@@ -593,6 +593,18 @@ run at once.
     connections.
     A map with path nodes but no `.pth` gets its paths worked out by the page the first
     time they are drawn, as the game does when it loads it (Modify, below).
+    **Alt+I** works them out here even where the map has a `.pth` (`PA_OWN`, `paRework`;
+    `paUsePth` says whose paths are in use), from the map as it is now, the Map Editor's
+    brushes included (`pgSolids` is rebuilt from the new geometry), and turns AI routes on;
+    pressed again it works them out again. **Alt+Shift+I** goes back to the `.pth`'s
+    (`paBackToPth`; on a map without one it is Alt+I). While the paths in use were worked
+    out here (Alt+I, or no `.pth`), a Map Editor change to the geometry (`paGeoChanged`,
+    called after each rebuild) works them out again 800 ms later, so a run of changes does it
+    once, when the last time took under 2.5 seconds and something shows them; otherwise they
+    are marked as from before the change and Output says Alt+I reworks them. The `.pth`'s
+    paths don't follow the Editor's brushes: the game builds new ones only once the
+    recompiled `.bsp`'s map_time no longer matches its `.pth`. (Ctrl+I was already the
+    rain filter.)
   - `r_lockpvs 1` keeps the leafs marked from where the camera was (`R_MarkLeaves` stops);
     `r_novis 1` keeps every leaf. The server's marks (what it sends) and the renderer's
     are kept apart, so with the lock the entities still follow the camera.
@@ -1489,7 +1501,7 @@ with an `ai` record, built and drawn as the path node's actor is.
   pitch only while the camera is tilted.
 - A page always opens at the player start. `V` switches cameras, `R` returns to the player start, `B` toggles Full Brightness,
   `K` Simple Sky, `M` Simple models, `J` Sun flare, `0` Lights off, `-` Sun light, `=`
-  Decals, `Y` Weather, `P` Leak trail, `I` AI routes, `Ctrl+E` Script ents,
+  Decals, `Y` Weather, `P` Leak trail, `I` AI routes (`Alt+I` worked out here, `Alt+Shift+I` back to the `.pth`), `Ctrl+E` Script ents,
   `Ctrl+B` Script trigs, `L`
   opens the legend, `` ` `` the game cvars list and `Ctrl+T` switches the theme (the launcher's, in its pane). The FOV
   slider runs from 60 to 150. Press `H` in the viewer for all of them (Keyboard

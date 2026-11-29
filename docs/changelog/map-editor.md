@@ -101,7 +101,42 @@ on release as one text change (one Undo step).
 | ✥ Move | a brush, patch or terrain block; Shift up and down; Alt a copy | `edMoveDown` |
 | ✂ Clip | two points and the eye make the plane (a third tilts it); Enter, Shift+Enter split, Tab flips | `edClipDown`, `edClipFace`, `edClipDo` |
 | ▦ Texture | click paints, Shift the brush, Alt picks, Ctrl selects a face for Fit / turn / flip / shift / scale / Natural | `edPaintDown`, `edFaceTex`, `TEXPRESETS` |
-| ▲ Terrain | triangles cut / filled, raise, flatten, smooth, paint a patch's texture, draw a new block | `edTerrHit`, `edTerrDown`, `edPaintDown(..., true)`, `edTerrNewDown`, `edTerrNewText` |
+| ▲ Terrain | triangles cut / filled, raise, flatten, smooth, paint a patch's texture (and fill its holes), draw a new block, fill empty cells | `edTerrHit`, `edTerrDown`, `edPaintDown(..., true)`, `edTerrNewDown`, `edTerrNewText`, `terrFillCell`, `edTerrFillHolesSel`, `edTerrFillDown`, `edTerrFillGaps`, `edTerrAddCells` |
+
+Shift+click (no drag) adds to the selection or takes out with Resize, Clip (before its
+first point) and Terrain (Ctrl+click in paint texture, where Shift fills the cell) as with Move (`edShiftPick`, the tool's own press on a Shift+drag).
+A click a tool takes calls `preventDefault`, which kept the focus on a panel drop-down or
+check box, so Esc only left it. A change while New brushes is off in Show hides what was
+changed (it is a new brush until saved or compiled): `edNewHidNote` says so after `edDo` /
+`edDoMany`. Before that, filling a cell's holes looked as if it wiped the cell away; the click now takes the focus off it, and Esc in a
+drop-down, check box or button also does what it does in the view (`typing()` stays for
+text boxes).
+
+**Terrain cells.** A cell is one 512-unit patch (a decompiled map has one 9 x 9 terrainDef
+per cell). `terrVerts` gives every block's vertex heights by "x,y" and which ones a drawn
+triangle touches. `terrSolve(known, unknown, z0)` works out heights for unknown vertices:
+a first guess weighted by distance from the known ones within 768 units, then relaxed to
+the average of their neighbours (SOR, a soap film that meets every known edge exactly),
+then bent to a thin plate (13-point biharmonic stencil, over-relaxed 1.8, where the whole
+stencil is in the field; the average elsewhere), at most about 2.5 seconds; a bend that runs
+past the known heights falls back to the soap film. Checked on synthetic fields: a slope is
+exact, a bowl through a 2 x 2 gap within 0.01, a hill within 2; a hill wholly inside a 7 x 7
+gap can't be recovered (its top leaves no trace at the edges).
+- Shift+click in paint texture clears `nodraw` / `invisible` from the clicked cell's
+  triangles as well as painting it (Shift while hovering draws every triangle of the cell,
+  `edTexHover`); Ctrl+click picks there instead. **Fill holes** does every cell of the selected blocks
+  in one `edDoMany`. *reshape them* (`ED.tpShape`) solves the vertices that only hole
+  triangles touched and no other block shares.
+- **Fill empty cells** (`ED.terr` `fill`): dragging (`edTerrFillDown`) picks the empty squares
+  of the nearest cell's 512 lattice whose middle is in the area; **Fill gaps**
+  (`edTerrFillGaps`) floods the empty squares of the selection's box (grown by one) from its
+  border, fills those not reached, then any with ground on three sides or two opposite ones
+  until none is left; terrain that isn't selected counts as ground and is never covered.
+  `edTerrAddCells` solves their vertices against every block's, writes a 9 x 9 terrainDef per
+  cell (its base the lowest height; a span past 510 is reported) into the world in one
+  `edDo`, and selects them. The texture line is a neighbouring cell's with its shift moved on
+  by the step between the two blocks' origins through `texVecs` (`terrTexLine`), so the
+  picture runs on across the seam; *texture from the cells beside* off uses the Texture box's.
 
 With a terrain block selected: **Join edges** and **Fit to neighbours** (`terrHeightsMap`,
 `terrFit`, `edTerrFitSel`). With a patch selected (Select or Resize): **+rows / −rows /

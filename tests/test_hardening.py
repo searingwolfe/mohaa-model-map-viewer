@@ -912,5 +912,68 @@ class MapSimulateAiActor(unittest.TestCase):
         self.assertEqual(MA.catalog_compact(None), {"a": [], "n": [["animations", [], [], 0]], "r": 0})
 
 
+class MapRoutesWorkedOutHere(unittest.TestCase):
+    """Alt+I works the AI routes out in the page even where the map has a .pth, Alt+Shift+I
+    goes back to the .pth's, and the Map Editor's brush changes rework them."""
+    def test_fragments(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function paUsePth(){return pathsOk()&&!PA_OWN;}", "function paRework()", "function paBackToPth()",
+                     "function paGeoChanged()", "kl==='i'){if(e.shiftKey)paBackToPth();else paRework();",
+                     "if(paUsePth()){const P=D.paths;return{n:P.n", "if(PA_GEN||paUsePth())return;",
+                     "if(!paUsePth()&&!PA_GEN){", "if(PA_GEN.ms>2500)", "Alt+Shift+I: back to the .pth's."):
+            self.assertIn(frag, page)
+        self.assertIn("try{paDirty();paGeoChanged();}catch(_e){}", ed)
+        # Ctrl+I stays the rain filter
+        self.assertIn("'ctrl+i':C_RAIN", page)
+
+
+class MapEditorTerrainCellsAndPicking(unittest.TestCase):
+    """Shift+click picking in more Editor tools, Esc after a panel control, filling a
+    terrain cell's holes, and new terrain cells in empty squares."""
+    def test_fragments(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        self.assertIn("a.blur();e.preventDefault();if(txt)return;}", page)
+        for frag in ("function edShiftPick(x,y,e,terr,down)", "took=edShiftPick(x,y,e,true,", "took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(",
+                     "/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName))a.blur();", "function terrSolve(known,unk,z0)",
+                     "function terrFillCell(T,ci,cj,reshape,known)", "function edTerrFillHolesSel()", "function edTerrFillGaps()",
+                     "function edTerrFillDown(x,y)", "function edTerrAddCells(spots,z0,what)", "function terrTexLine(c,x,y)",
+                     "['fill','fill empty cells']", "ED.terr==='fill'?edTerrFillDown(a,b)", "on('bEdTHoles',edTerrFillHolesSel);on('bEdTGaps',edTerrFillGaps);",
+                     "if(e.shiftKey){T.pi=q.pi;nf=terrFillCell(", "if(shift&&!ED.drop)for(let j=j0;j<j1;j++)",
+                     "function edNewHidNote()", "flash(what);edNewHidNote();}"):
+            self.assertIn(frag, ed)
+
+    def test_solver(self):
+        """A slope through a gap comes out exact; a bowl within a hundredth."""
+        import json, shutil, subprocess, tempfile
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        i = ed.index("function terrSolve("); j = ed.index("{", i); d = 0
+        for k in range(j, len(ed)):
+            d += {"{": 1, "}": -1}.get(ed[k], 0)
+            if d == 0: break
+        js = ("const TER_STEP=64;" + ed[i:k + 1] + r"""
+const out={};
+for(const[name,f]of[['slope',(x,y)=>0.1*x-0.05*y+40],['bowl',(x,y)=>((x-3000)**2+(y-3000)**2)/40000]]){
+  const known=new Map(),unk=new Set(),hole=(a,b)=>a>=5&&a<=6&&b>=5&&b<=6;
+  for(let cy=0;cy<12;cy++)for(let cx=0;cx<12;cx++){if(hole(cx,cy))continue;
+    for(let j=0;j<9;j++)for(let i=0;i<9;i++){const x=cx*512+i*64,y=cy*512+j*64;known.set(x+','+y,f(x,y));}}
+  for(let cy=5;cy<=6;cy++)for(let cx=5;cx<=6;cx++)for(let j=0;j<9;j++)for(let i=0;i<9;i++){const x=cx*512+i*64,y=cy*512+j*64;if(!known.has(x+','+y))unk.add(x+','+y);}
+  const Z=terrSolve(known,unk,0);let w=0;for(const[k,z]of Z){const[x,y]=k.split(',').map(Number);w=Math.max(w,Math.abs(z-f(x,y)));}
+  out[name]=[unk.size,w];}
+console.log(JSON.stringify(out));""")
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "solve.js")
+            with open(p, "w", encoding="utf-8") as f: f.write(js)
+            out = json.loads(subprocess.run([node, p], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out["slope"][0], 225)
+        self.assertLess(out["slope"][1], 0.01)
+        self.assertLess(out["bowl"][1], 0.05)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

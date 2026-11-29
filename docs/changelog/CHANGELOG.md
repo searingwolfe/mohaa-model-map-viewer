@@ -4146,3 +4146,52 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Limits: he has no weapon in hand; clicking him selects what is behind him; a .tik in a
   subfolder under models/human can't be posed (as for the path node's actor).
   `MAP_VIEWER_REV` 121.
+
+## AI routes worked out here on request: Alt+I and Alt+Shift+I (November 2026)
+
+- **Alt+I** works the AI paths out in the page as the game does for a map with no `.pth`
+  (PathSearch::CreatePaths), even where the map has one, from the map as it is now: the Map
+  Editor's new and changed brushes, and Modify's nodes. It turns AI routes on, and pressed
+  again works them out again. **Alt+Shift+I** goes back to the `.pth`'s routes (on a map
+  without one it does what Alt+I does). Ctrl+I stays the rain filter.
+- While the routes in use were worked out here (Alt+I, or a map with no `.pth`), a Map
+  Editor change to the geometry works them out again 800 ms later (once for a run of
+  changes) when the last time took under 2.5 seconds and something shows them; a slower map
+  says in Output that Alt+I reworks them, and its status lines say the routes are from before
+  the latest brush change. The `.pth`'s routes don't follow the Editor: the game makes new
+  ones only once the recompiled `.bsp`'s map_time no longer matches its `.pth`.
+- The AI routes button's tooltip, the shortcut list, Output's "AI routes on" line, the path
+  node cards and the status lines say which routes are in use. `MAP_VIEWER_REV` 122.
+
+## Map Editor: Shift+click in more tools, Esc after the panel, filling terrain cells (November 2026)
+
+- Shift+click adds to the selection or takes out with Resize, Clip (before its first point)
+  and Terrain, as with Select and Move; a Shift+drag is still the tool's own.
+- Esc didn't let go of the selection with the Terrain tool (or another one) after its
+  drop-down had been used: a click a tool takes kept the focus on the drop-down, and Esc
+  there only left it. The click now takes the focus off it, and Esc in a drop-down, check
+  box or button does what it does in the view.
+- Terrain *paint texture*: *fill the cell's holes too* draws the whole 512-unit cell inside
+  the yellow outline again when it is clicked; **Fill holes** does it for the selected
+  blocks; *reshape them* gives the vertices only cut-away triangles touched heights that
+  carry on the ground round them.
+- Terrain *fill empty cells*: drag out an area to give every empty cell in it new terrain,
+  or **Fill gaps** for the empty squares the selected cells close in and the notches one
+  cell deep. New cells sit on the 512 lattice of the cells round them, meet their edges
+  exactly, carry their slopes and curves on across, and take a neighbour's texture lined up
+  across the seam. One Undo step each.
+- `MAP_VIEWER_REV` 123.
+
+## Map Editor: Shift+click fills a terrain cell; a note when New brushes hides a change (November 2026)
+
+- Terrain *paint texture*: holding Shift shows every triangle of the cell under the mouse, the
+  cut-away ones too, and Shift+click textures the whole cell and fills its holes, as the
+  Texture tool's Shift+click takes the whole brush (the *fill the cell's holes too* check box
+  is gone). Ctrl+click adds a block to the selection there; the other Terrain modes keep
+  Shift+click for that.
+- Filling a cell looked as if it wiped the whole cell away: a changed block counts as a New
+  brush until it is saved or compiled, and New brushes was off in Show, so it was hidden.
+  Checked on m3l1a's cell at 1856 5888 (86 of 128 triangles cut away): filled, it is drawn
+  whole with New brushes on and hidden with it off. Output now says so after any Editor
+  change made while New brushes is off.
+- `MAP_VIEWER_REV` 124.

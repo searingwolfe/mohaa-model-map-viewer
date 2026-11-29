@@ -115,7 +115,7 @@ Model Viewer and what both share; the Map Viewer has its own notes in
 
 - Version 1.0.013, with both viewers and the Map Editor (Edit map: brushes, patches,
   terrain, Modify, the level script, Compile with the built-in compiler ommap) and
-  SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 83; the Map Viewer's `MAP_VIEWER_REV` 121 and
+  SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 83; the Map Viewer's `MAP_VIEWER_REV` 124 and
   `INDEX_VERSION` 11. 1.0.010 added the Map Editor and the compiler; 1.0.011 adds the
   ladder climb and the editor's trim, draw-plane and angle tools; 1.0.012 the editor's
   Align, Clip and Texture rework, static props in Save as .bsp, the model viewer's padded

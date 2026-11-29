@@ -461,7 +461,13 @@ function edDo(at,del,ins,sel,what){
   edRebuild(sel);
   modChanged(true);
   flash(what);
+  edNewHidNote();
 }
+// New brushes off in Show hides what the Editor has just added or changed (until it is saved
+// or compiled): say so, or the change looks like it wiped the brush or terrain away
+function edNewHidNote(){
+  try{if(!(hiddenMask&C_NEWBR)||!EDNEW||!EDNEW.size)return;
+    flash('New brushes is off in Show ('+(lookOn('game')?'In-game look':lookOn('edit')?'Editor look':'this view')+'), so what you just changed is hidden until it is saved or compiled: click New brushes to see it');}catch(_e){}}
 // ---- what the editor added or changed and hasn't saved: drawn always, outlined, marked ----
 // A primitive is new when its whole text is part of what an edit since the last save wrote
 // (a new brush, a moved or resized one, a new patch or terrain block). These are drawn and
@@ -545,7 +551,7 @@ function edRebuild(sel){
       const o=ko(m.kv);if(o==null||o!==ko(m.orig))continue;
       const a=brInfo(m.ei).anchor.map(fmt).join(' ');if(a===o)continue;
       for(const L of[m.kv,m.orig])for(const kv of L)if(kv[0].toLowerCase()==='origin')kv[1]=a;}}catch(err){console.error(err);}
-  try{paDirty();}catch(_e){}
+  try{paDirty();paGeoChanged();}catch(_e){}
   if(gl){
     gl.bindBuffer(gl.ARRAY_BUFFER,B.pos);gl.bufferData(gl.ARRAY_BUFFER,SC.pos,gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER,B.uv);gl.bufferData(gl.ARRAY_BUFFER,SC.uv,gl.STATIC_DRAW);
@@ -1674,9 +1680,13 @@ function edToolHtml(){
     (ED_SIDED[ED.shape]?' sides '+edSel('edSides',[3,4,5,6,7,8,9,10,12,16].map(n=>[String(n),String(n)]),String(ED.sides)):'')+
     '<label title="Put new brushes and patches in the selected brush entity instead of the world"><input type="checkbox" id="edIntoEnt"'+(ED.into?' checked':'')+'>in entity</label>'+
     '<button class="sm" id="bEdDPlane" title="'+esc('Which plane a new brush\'s outline is drawn on (click for the next):\nDraw any axis: the surface under the mouse, a slope too (the brush stands square on it)\nDraw XY: flat, as a floor\nDraw XZ: upright, facing y, through the point clicked\nDraw YZ: upright, facing x, through the point clicked\nThen the mouse sets its depth.')+'">▭ '+({any:'Draw any axis',xy:'Draw XY',xz:'Draw XZ',yz:'Draw YZ'}[ED.dplane||'any'])+'</button>');
-  if(ED.tool==='terrain'){h+=edRow(edSel('edTerrMode',[['holes','cut / fill triangles'],['raise','raise / lower'],['flatten','flatten'],['smooth','smooth'],['paint','paint texture'],['new','draw a new block']],ED.terr)+
+  if(ED.tool==='terrain'){h+=edRow(edSel('edTerrMode',[['holes','cut / fill triangles'],['raise','raise / lower'],['flatten','flatten'],['smooth','smooth'],['paint','paint texture'],['new','draw a new block'],['fill','fill empty cells']],ED.terr)+
     (['raise','flatten','smooth'].indexOf(ED.terr)>=0?' radius '+edSel('edTrad',[64,128,192,256,384,512,768,1024].map(n=>[String(n),String(n)]),String(ED.trad)):'')+
-    (ED.terr==='new'?'<label title="Give the new block\'s edges the heights of the terrain round it, and blend its inside between them"><input type="checkbox" id="edTFit" checked>meet the terrain round it</label>':''));}
+    (ED.terr==='new'?'<label title="Give the new block\'s edges the heights of the terrain round it, and blend its inside between them"><input type="checkbox" id="edTFit" checked>meet the terrain round it</label>':''));
+    if(ED.terr==='paint')h+=edRow('<label title="'+esc('Filling holes (Shift+click, Fill holes): give the vertices only cut-away triangles touched new heights that carry on the ground round them. Off: they keep the heights the map has for them (the yellow outline shows those)')+'"><input type="checkbox" id="edTpShape"'+(ED.tpShape?' checked':'')+'>reshape them</label>'+
+      edBtn('bEdTHoles','Fill holes','Every cell of the selected terrain blocks drawn whole again (Shift+click adds a block to the selection); Undo puts the holes back'));
+    if(ED.terr==='fill')h+=edRow(edBtn('bEdTGaps','Fill gaps','New 512-unit cells in every empty square the selected terrain cells close in on all sides, and in every notch one cell deep, shaped to carry on the ground round them (Shift+click adds a cell to the selection)')+
+      '<label title="'+esc('New cells take the texture of the cell beside them, lined up across the seam. Off: the Texture box\'s')+'"><input type="checkbox" id="edTfTexN"'+(ED.tfTexN!==false?' checked':'')+'>texture from the cells beside</label>');}
   if(edTerr())h+=edRow('terrain block '+edBtn('bEdTJoin','Join edges','Give the selected block\'s edges the heights of the neighbouring blocks\' edges, so no gaps or steps show between them')+
       edBtn('bEdTFit','Fit to neighbours','Join the edges, then blend the inside between them (fills a gap smoothly)'));
   if(ED.tool==='texture')h+=edRow('face '+edBtn('bTxFit','Fit','Stretch the texture once across the face')+edBtn('bTxRl','⟲','Turn it 90 degrees')+edBtn('bTxRr','⟳','Turn it -90 degrees')+
@@ -1731,7 +1741,8 @@ function edHelp(){
       n===2?'Enter: cut (the red part stays, the cyan face is the cut). Shift+Enter: split in two. Tab: keep the other side. Or click a third point: the cut then passes through all three (one on another face tilts it).':
       'Three points: the cut passes through all of them. Enter: cut. Shift+Enter: split in two. Tab: the other side. A fourth click starts over.';}
   if(t==='terrain'){const m=ED.terr;
-    if(m==='paint')return'Click a terrain patch (512 x 512) to give it the Texture box\'s texture; Alt+click takes the texture under the mouse.';
+    if(m==='paint')return'Click a terrain cell (512 x 512) to give it the Texture box\'s texture; Alt+click takes the texture under the mouse. Hold Shift to see every triangle of the cell, cut-away ones too: Shift+click textures the whole cell and fills its holes. Ctrl+click: add a block to the selection or take it out.';
+    if(m==='fill')return'Drag out an area: every empty 512-unit cell whose middle is inside it gets new terrain, lined up with the cells round it and shaped to carry on their ground. Or select the cells round some gaps (Shift+click adds one) and press Fill gaps.';
     if(m==='new')return'Drag out the area for a new terrain block (whole 512-unit patches, on the 64 grid, at the height clicked). Its edges meet the terrain round it.';
     return m==='holes'?'Click a terrain triangle to cut it away (or fill it back); drag across to do many. The game draws and collides with what is left.':
       m==='raise'?'Press on the terrain and drag up or down to raise or lower it round that spot ('+ED.trad+' units across, smooth at the edges).':
@@ -1762,6 +1773,9 @@ function edToolBind(el){
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=edRun(fn);};
   on('bEdCut',()=>edClipDo(false));on('bEdSplit',()=>edClipDo(true));
   on('bEdTJoin',()=>edTerrFitSel(false));on('bEdTFit',()=>edTerrFitSel(true));
+  on('bEdTHoles',edTerrFillHolesSel);on('bEdTGaps',edTerrFillGaps);
+  const tps=$('edTpShape');if(tps)tps.onchange=()=>{ED.tpShape=tps.checked;};
+  const tfn=$('edTfTexN');if(tfn)tfn.onchange=()=>{ED.tfTexN=tfn.checked;};
   for(const[id,op]of[['bTxFit','fit'],['bTxRl','rl'],['bTxRr','rr'],['bTxFh','fh'],['bTxFv','fv'],['bTxUp','up2'],['bTxDn','dn2'],['bTxSl','sl'],['bTxSr','sr'],['bTxSu','su'],['bTxSd','sd'],['bTxNat','nat']])on(id,()=>edFaceTex(op));
   on('bPCap',edPatchCap);on('bPThk',()=>{ED.thick=+$('edThick').value||16;edPatchThicken();});
   on('bPRa',()=>edPatchRows('w',true));on('bPRr',()=>edPatchRows('w',false));on('bPCa',()=>edPatchRows('h',true));on('bPCr',()=>edPatchRows('h',false));
@@ -1964,7 +1978,10 @@ function edTexHover(x,y,shift){
         const V=(i,j)=>[t.org[0]+i*64,t.org[1]+j*64,t.org[2]+(ht?ht[j*W+i]||0:0)];
         for(let i=i0;i<i1;i++){segPush(H,V(i,j0),V(i+1,j0),Y);segPush(H,V(i,j1),V(i+1,j1),Y);}
         for(let j=j0;j<j1;j++){segPush(H,V(i0,j),V(i0,j+1),Y);segPush(H,V(i1,j),V(i1,j+1),Y);}
-        pi=q.pi;key='t:'+pi+':'+bx+':'+by;
+        // Shift: every triangle of the cell, the cut-away ones too (Shift+click fills them)
+        if(shift&&!ED.drop)for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const tr=terrainTris(i,j);
+          for(let g=0;g<2;g++){const a=V(...tr[g*3]),b=V(...tr[g*3+1]),c=V(...tr[g*3+2]);segPush(H,a,b,Y);segPush(H,b,c,Y);segPush(H,c,a,Y);}}
+        pi=q.pi;key='t:'+pi+':'+bx+':'+by+(shift?':s':'');
         const x0=t.org[0]+i0*64-0.05,x1=t.org[0]+i1*64+0.05,y0=t.org[1]+j0*64-0.05,y1=t.org[1]+j1*64+0.05;
         const inn=v=>P[v*3]>=x0&&P[v*3]<=x1&&P[v*3+1]>=y0&&P[v*3+1]<=y1;skip=(a,b)=>inn(a)&&inn(b);}
       else if(!q&&ED.drop){const f=h.face,ea=SC.faceE0[f],ec=SC.faceEN[f],vs=new Set();   // a surface of the page's own (a .bsp's)
@@ -2144,7 +2161,7 @@ function edDoMany(ops,what){
   catch(err){while(ED.n>n0){ED.n--;edTextApply(ED.all[ED.n],true);}ED.all.length=n0;MOD.undo.pop();throw err;}
   edRebuild(null);
   modChanged(true);
-  flash(what);}
+  flash(what);edNewHidNote();}
 function edCarryPlace(o){
   const C=ED.carry;if(!C)return;
   if(C.ed!==ED.n){edCarryEnd();throw new Error('The map changed while copying: copy again');}
@@ -2320,13 +2337,19 @@ window.addEventListener('mousedown',e=>{
   let took=false;
   try{
     if(ED.tool==='draw')took=edDrawDown(x,y);
-    else if(ED.tool==='resize')took=edGrabDown(x,y,e)||edResizeDown(x,y);
+    else if(ED.tool==='resize')took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(a,b,ev)||edResizeDown(a,b));
     else if(ED.tool==='texture')took=edPaintDown(x,y,e);
     else if(ED.tool==='move')took=edMoveDown(x,y,e);
-    else if(ED.tool==='clip'){edClipCtrl=e.ctrlKey||e.metaKey;took=edClipDown(x,y);}
-    else if(ED.tool==='terrain')took=ED.terr==='new'?edTerrNewDown(x,y):ED.terr==='paint'?edPaintDown(x,y,e,true):edTerrDown(x,y,e);
+    else if(ED.tool==='clip'){edClipCtrl=e.ctrlKey||e.metaKey;took=(ED.clip&&ED.clip.pts.length)?edClipDown(x,y):edShiftPick(x,y,e,false,(a,b)=>edClipDown(a,b));}
+    else if(ED.tool==='terrain'){
+      const down=(a,b,ev)=>ED.terr==='new'?edTerrNewDown(a,b):ED.terr==='fill'?edTerrFillDown(a,b):ED.terr==='paint'?edPaintDown(a,b,ev,true):edTerrDown(a,b,ev);
+      // paint texture: Shift+click fills the cell, so Ctrl+click picks; the other modes pick with Shift
+      if(ED.terr!=='paint')took=edShiftPick(x,y,e,true,down);
+      else if(e.ctrlKey||e.metaKey)took=edShiftPick(x,y,{shiftKey:true,altKey:false,ctrlKey:false,metaKey:false},true,()=>false);
+      else took=down(x,y,e);}
   }catch(err){flash(err.message);EDDRAG=null;edShow();took=true;}
-  if(took){e.stopPropagation();e.preventDefault();}},true);
+  if(took){e.stopPropagation();e.preventDefault();
+    const a=document.activeElement;if(a&&a!==document.body&&/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName))a.blur();}},true);
 window.addEventListener('mousemove',e=>{
   if(ED.carry||!EON()||ED.tool==='select'||!MAP)return;
   const[x,y]=edXY(e);
@@ -2553,6 +2576,23 @@ function edResizeDown(x,y){
 // ---- Move: slide a brush, patch or terrain block ----------------------------------------------
 // Move with Shift: a click (no drag) adds the brush to the selection or takes it out, as
 // with Select; a Shift+drag still moves up and down
+// Resize, Clip and Terrain likewise: Shift+click (no drag) adds what is under the mouse to the
+// selection or takes it out; a Shift+drag is the tool's own (down: the tool's press)
+function edShiftPick(x,y,e,terr,down){
+  if(!e.shiftKey)return down(x,y,e);
+  const h=terr?edTerrHit(x,y):edHit(x,y),q=edPrimOfHit(h);if(!q)return false;
+  const k=keyOfHit(h),d={kind:'shiftpick',inner:null};
+  d.move=(mx,my,ev)=>{
+    if(!d.inner){if(Math.abs(mx-x)+Math.abs(my-y)<5)return;
+      EDDRAG=null;down(x,y,{shiftKey:true,altKey:e.altKey,ctrlKey:false,metaKey:false});d.inner=EDDRAG;EDDRAG=d;if(!d.inner)return;}
+    d.inner.move(mx,my,ev);};
+  d.up=(mx,my,ev)=>{
+    if(d.inner){EDDRAG=d.inner;return d.inner.up(mx,my,ev);}
+    EDDRAG=null;if(!k)return;
+    if(SEL.has(k))SEL.delete(k);else SEL.add(k);
+    lastHit=h;selectionChanged();
+    flash(SEL.size+' selected (Shift+click adds or takes out; Esc lets go of them all)');};
+  EDDRAG=d;return true;}
 function edMoveDown(x,y,e){
   if(!e.shiftKey)return edMoveDown0(x,y,e);
   const h=edHit(x,y),q=edPrimOfHit(h);if(!q||!h.point)return false;
@@ -2875,7 +2915,8 @@ function edPaintDown(x,y,e,terr){
   else{const T=edTerrData(q.pr),pi=Math.max(0,Math.min((T.W-1)/8-1,Math.floor((h.point[0]-T.org[0])/512))),pj=Math.max(0,Math.min((T.H-1)/8-1,Math.floor((h.point[1]-T.org[1])/512))),nx=(T.W-1)/8;
     const c=T.cl[pj*(nx+1)+pi];if(!c)throw new Error('that terrain patch has no texture line');c[0]=tx;
     const tt=dt&&dt.kind==='terrain';if(tt){while(c.length<7)c.push('0');c[1]=edN6(dt.sh[0]);c[2]=edN6(dt.sh[1]);c[3]=edN6(dt.rot);c[5]=edN6(dt.sc[0]);c[6]=edN6(dt.sc[1]);}
-    edSetTerr(T,'Terrain patch '+pi+' '+pj+': '+tx+(tt?tl:''));}
+    let nf=0;if(e.shiftKey){T.pi=q.pi;nf=terrFillCell(T,pi,pj,!!ED.tpShape,ED.tpShape?terrVerts(new Set([q.pi])).Z:null);}
+    edSetTerr(T,'Terrain patch '+pi+' '+pj+': '+tx+(tt?tl:'')+(nf?', '+nf+' hole triangles filled'+(ED.tpShape?' and reshaped':''):''));}
   return true;}
 // how the selected face's texture lies: fit once across, turn, flip, shift, scale, reset
 function edFaceTex(op){
@@ -3033,6 +3074,197 @@ function edTerrNewDown(x,y){
     const T={W:W,H:Hh,org:B.org,V:[]};for(let k=0;k<W*Hh;k++)T.V.push({h:0,g:[[],[]]});
     if($('edTFit')?$('edTFit').checked:true)terrFit(T,-1,true);
     edAddBlock(0,edTerrNewText(W,Hh,B.org,edTexBox(),T.V.map(v=>v.h)),'terrain','New terrain '+B.nx+' x '+B.ny+' patches at '+B.org.map(fmt).join(' '));};
+  EDDRAG=d;d.move(x,y);return true;}
+
+// ---- terrain cells: filling a cell's holes, and new cells in the empty squares --------------
+// A terrain cell is one 512-unit patch (8 x 8 squares of 64): a decompiled map has one 9 x 9
+// terrainDef per cell. Every vertex is keyed "x,y" on the 64 grid, in world units.
+const TER_CELL=512;
+// every terrain block's vertices: height by "x,y", and whether a drawn triangle touches it
+function terrVerts(skip){
+  const Z=new Map(),drawn=new Set();
+  for(let pi=0;pi<SC.prims.length;pi++){if(skip&&skip.has(pi))continue;const r=SC.prims[pi];if(!r||r.kind!==2)continue;
+    const pr=MAP.ents[r.ent]&&MAP.ents[r.ent].prims[r.bn];if(!pr||!pr.d)continue;const t=pr.d;
+    for(let j=0;j<t.H;j++)for(let i=0;i<t.W;i++){const k=(t.org[0]+i*TER_STEP)+','+(t.org[1]+j*TER_STEP);
+      if(!Z.has(k))Z.set(k,t.org[2]+t.heights[j*t.W+i]);
+      for(const[a,b]of[[i,j],[i-1,j],[i,j-1],[i-1,j-1]]){if(a<0||b<0||a>=t.W-1||b>=t.H-1)continue;const q=b*t.W+a;if(!t.hole1[q]||!t.hole2[q]){drawn.add(k);break;}}}}
+  return{Z:Z,drawn:drawn};}
+// Heights for the unknown vertices ("x,y" keys) that carry on the known ground round them
+// smoothly: a first guess from the known heights within 768 units (nearer counting more),
+// then relaxed until each is the average of its neighbours (a soap film over the gap: it
+// meets every known edge exactly), then bent so slopes run on through the gap as well (each
+// point where the 13-point stencil fits settles to a thin plate). A vertex with no known
+// height near it takes z0. Returns a Map key -> height.
+function terrSolve(known,unk,z0){
+  const U=[...unk],n=U.length,idx=new Map(),X=new Float64Array(n),Y=new Float64Array(n),val=new Float64Array(n);
+  U.forEach((k,i)=>{idx.set(k,i);const p=k.split(',');X[i]=+p[0];Y[i]=+p[1];});
+  if(!n)return new Map();
+  // the known heights in 512-unit buckets, for the first guess
+  const B=new Map(),bk=(x,y)=>Math.floor(x/512)+','+Math.floor(y/512);
+  for(const[k,z]of known){const p=k.split(','),x=+p[0],y=+p[1],b=bk(x,y);let L=B.get(b);if(!L){L=[];B.set(b,L);}L.push(x,y,z);}
+  let lo=Infinity,hi=-Infinity;for(const z of known.values()){if(z<lo)lo=z;if(z>hi)hi=z;}
+  for(let i=0;i<n;i++){let sw=0,sz=0;const bx=Math.floor(X[i]/512),by=Math.floor(Y[i]/512);
+    for(let a=bx-2;a<=bx+2;a++)for(let b=by-2;b<=by+2;b++){const L=B.get(a+','+b);if(!L)continue;
+      for(let q=0;q<L.length;q+=3){const d2=(L[q]-X[i])**2+(L[q+1]-Y[i])**2;if(d2>768*768)continue;const w=1/(d2+1);sw+=w;sz+=w*L[q+2];}}
+    val[i]=sw?sz/sw:z0;}
+  // each vertex's stencil, worked out once: for the 4 sides, 4 corners and 4 two-away points,
+  // the unknown's index (>= 0), or -1 with the known height in kv, or -2 for nothing there
+  const S=TER_STEP,OFF=[[S,0],[-S,0],[0,S],[0,-S],[S,S],[S,-S],[-S,S],[-S,-S],[2*S,0],[-2*S,0],[0,2*S],[0,-2*S]];
+  const ni=new Int32Array(n*12),kv=new Float64Array(n*12);
+  for(let i=0;i<n;i++)for(let o=0;o<12;o++){const k=(X[i]+OFF[o][0])+','+(Y[i]+OFF[o][1]),u=idx.get(k);
+    if(u!==undefined)ni[i*12+o]=u;else{const z=known.get(k);if(z!==undefined){ni[i*12+o]=-1;kv[i*12+o]=z;}else ni[i*12+o]=-2;}}
+  const at=(i,o)=>{const u=ni[i*12+o];return u>=0?val[u]:u===-1?kv[i*12+o]:NaN;};
+  const harm=i=>{let s=0,c=0;for(let o=0;o<4;o++){const v=at(i,o);if(v===v){s+=v;c++;}}return c?s/c:val[i];};
+  for(let it=0;it<3000;it++){let ch=0;
+    for(let i=0;i<n;i++){const v=val[i]+1.7*(harm(i)-val[i]);ch=Math.max(ch,Math.abs(v-val[i]));val[i]=v;}
+    if(ch<0.005)break;}
+  const soap=Float64Array.from(val);
+  const full=new Uint8Array(n);for(let i=0;i<n;i++){let ok=1;for(let o=0;o<12;o++)if(ni[i*12+o]===-2){ok=0;break;}full[i]=ok;}
+  const plate=i=>{let s1=0,s2=0,s3=0;for(let o=0;o<4;o++)s1+=at(i,o);for(let o=4;o<8;o++)s2+=at(i,o);for(let o=8;o<12;o++)s3+=at(i,o);return(8*s1-2*s2-s3)/20;};
+  const t0=performance.now();
+  for(let it=0;it<20000;it++){let ch=0;
+    for(let i=0;i<n;i++){const v=val[i]+1.8*((full[i]?plate(i):harm(i))-val[i]);ch=Math.max(ch,Math.abs(v-val[i]));val[i]=v;}
+    if(ch<0.0002||(it%50===49&&performance.now()-t0>2500))break;}
+  // a bend that runs away (far past the known heights) falls back to the soap film
+  const span=isFinite(lo)?Math.max(64,hi-lo):64;
+  if(!val.every(v=>isFinite(v)&&(!isFinite(lo)||(v>lo-span&&v<hi+span))))val.set(soap);
+  const out=new Map();U.forEach((k,i)=>out.set(k,Math.round(val[i]*100)/100));return out;}
+// the terrain blocks selected (any tool), as their prim numbers
+function edTerrSelPis(){const L=[];for(const k of SEL){if(k[0]!=='p')continue;const pi=+k.slice(1),r=SC.prims[pi];if(r&&r.kind===2)L.push(pi);}
+  if(!L.length&&edTerr()){const pi=SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn);if(pi>=0)L.push(pi);}
+  return L;}
+function edPrOfPi(pi){const r=SC.prims[pi];return r&&MAP.ents[r.ent]?MAP.ents[r.ent].prims[r.bn]:null;}
+// Fill a cell's holes: every triangle of 512-unit patch (ci, cj) of block T drawn again.
+// reshape: the vertices only hole triangles touched before (and no other block shares) are
+// given heights that carry on the ground round them; otherwise they keep the heights the map
+// already has for them (the yellow outline shows those). Returns how many triangles it filled.
+function terrFillCell(T,ci,cj,reshape,known){
+  let n=0;const W=T.W,i0=ci*8,j0=cj*8,was=new Set();
+  const hole=(i,j)=>{const v=T.V[j*W+i];return[edHole(v,0),edHole(v,1)];};
+  for(let j=j0;j<j0+8;j++)for(let i=i0;i<i0+8;i++){const v=T.V[j*W+i],h=hole(i,j);
+    for(let s=0;s<2;s++)if(h[s]){v.g[s]=v.g[s].filter(x=>!/^(nodraw|invisible)$/i.test(x));n++;}}
+  if(!reshape||!n)return n;
+  // which vertices a drawn triangle touched before (in the whole block)
+  const T0=edTerrData(edPrOfPi(T.pi)),drawn=new Set();
+  for(let j=0;j<T.H-1;j++)for(let i=0;i<W-1;i++){const v=T0.V[j*W+i];if(edHole(v,0)&&edHole(v,1))continue;for(const[a,b]of[[i,j],[i+1,j],[i,j+1],[i+1,j+1]])drawn.add(a+','+b);}
+  const K=new Map(known),unk=new Set(),key=(i,j)=>(T.org[0]+i*TER_STEP)+','+(T.org[1]+j*TER_STEP);
+  for(let j=0;j<T.H;j++)for(let i=0;i<W;i++){const k=key(i,j);
+    const inCell=i>=i0&&i<=i0+8&&j>=j0&&j<=j0+8;
+    if(inCell&&!drawn.has(i+','+j)&&!known.has(k)){unk.add(k);was.add(i+','+j);}else if(!K.has(k)||inCell)K.set(k,T.org[2]+T.V[j*W+i].h);}
+  const Z=terrSolve(K,unk,T.org[2]);
+  for(const ij of was){const[i,j]=ij.split(',').map(Number);T.V[j*W+i].h=Math.round((Z.get(key(i,j))-T.org[2])*100)/100;}
+  return n;}
+// Fill holes (terrain paint): every cell of the selected blocks drawn whole, in one Undo step
+function edTerrFillHolesSel(){
+  const pis=edTerrSelPis();if(!pis.length)throw new Error('select the terrain blocks whose holes to fill (Shift+click adds one)');
+  const reshape=!!ED.tpShape,ops=[];let tris=0,cells=0;
+  for(const pi of pis){const pr=edPrOfPi(pi);if(!pr)continue;const T=edTerrData(pr);T.pi=pi;
+    const known=reshape?terrVerts(new Set([pi])).Z:null;let m=0;
+    for(let cj=0;cj<(T.H-1)/8;cj++)for(let ci=0;ci<(T.W-1)/8;ci++){const k=terrFillCell(T,ci,cj,reshape,known);if(k){m+=k;cells++;}}
+    if(!m)continue;tris+=m;edTerrCheck(T);
+    ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:edTerrText(T),sel:null});}
+  if(!ops.length){flash('No holes in the selected terrain');return;}
+  const keep=[...SEL];edDoMany(ops,'Filled '+tris+' terrain triangles in '+cells+' cell'+(cells===1?'':'s')+(reshape?', reshaped to meet the ground round them':''));
+  SEL.clear();for(const k of keep){const n=+k.slice(1);if(k[0]==='p'&&SC.prims[n])SEL.add(k);}selectionChanged();lineDirty=true;requestDraw();}
+// every terrain cell (512-unit patch) in the map: its lowest corner, and the block it is in
+function terrCells(){
+  const L=[];
+  for(let pi=0;pi<SC.prims.length;pi++){const r=SC.prims[pi];if(!r||r.kind!==2)continue;const pr=edPrOfPi(pi);if(!pr||!pr.d)continue;const t=pr.d;
+    for(let cj=0;cj<Math.max(1,(t.H-1)>>3);cj++)for(let ci=0;ci<Math.max(1,(t.W-1)>>3);ci++)
+      L.push({x:t.org[0]+ci*TER_CELL,y:t.org[1]+cj*TER_CELL,pi:pi,ci:ci,cj:cj,pr:pr});}
+  return L;}
+// The texture line a new cell at (x, y) takes from a neighbouring cell c: the same texture,
+// its shift moved on by the step between the two blocks' origins, so the picture runs on
+// across the seam (terrain texture coordinates start at each terrainDef's own origin).
+function terrTexLine(c,x,y){
+  const t=c.pr.d,nbx=Math.max(1,(t.W-1)>>3),cr=t.corners[c.cj*(nbx+1)+c.ci]||t.corners[0];if(!cr)return null;
+  const vs=texVecs([0,0,1],cr.sh,cr.rot,cr.sc),dx=x-t.org[0],dy=y-t.org[1],te=texFor(cr.tex)||{};
+  const tw=cr.tw||te.w||64,th=cr.tw?cr.tw*((te.h||64)/(te.w||64)):(te.h||64),md=(v,m)=>((v%m)+m)%m;
+  const s0=md(cr.sh[0]+dx*vs[0]+dy*vs[1],tw),s1=md(cr.sh[1]+dx*vs[4]+dy*vs[5],th);
+  return[cr.tex,edN6(Math.round(s0*1e4)/1e4),edN6(Math.round(s1*1e4)/1e4),edN6(cr.rot),String(cr.tw|0),edN6(cr.sc[0]),edN6(cr.sc[1]),String(cr.cont|0),String(cr.flags|0),'0'];}
+// New 9 x 9 terrain cells at these lowest corners ([x, y] on one 512 lattice), shaped to carry
+// on the ground round them (terrSolve), each textured as a neighbouring cell (or the Texture
+// box's), added to the world in one Undo step and selected.
+function edTerrAddCells(spots,z0,what){
+  if(!spots.length)throw new Error('no empty cell to fill there');
+  const V=terrVerts(null),known=V.Z,unk=new Set(),key=(x,y)=>x+','+y;
+  for(const[x,y]of spots)for(let j=0;j<9;j++)for(let i=0;i<9;i++){const k=key(x+i*TER_STEP,y+j*TER_STEP);if(!known.has(k))unk.add(k);}
+  const Z=terrSolve(known,unk,z0),hz=(x,y)=>{const k=key(x,y);return Z.has(k)?Z.get(k):known.get(k);};
+  const cells=terrCells(),fromN=ED.tfTexN!==false,box=edTexBox();
+  const nearCell=(x,y)=>{let best=null,bd=Infinity;for(const c of cells){const d=Math.hypot(c.x-x,c.y-y);if(d<bd){bd=d;best=c;}}return bd<=TER_CELL*1.5?best:null;};
+  let txt='',span=0;const e=MAP.ents[0],nb0=e.prims.length;
+  spots.forEach(([x,y],k)=>{
+    const hs=[];for(let j=0;j<9;j++)for(let i=0;i<9;i++)hs.push(hz(x+i*TER_STEP,y+j*TER_STEP));
+    const base=Math.floor(Math.min(...hs)),top=Math.max(...hs);span=Math.max(span,top-base);
+    const c=fromN?nearCell(x,y):null,tl=(c&&terrTexLine(c,x,y))||[box,'0','0','0.00','256','1','1','0','0','0'];
+    const T={W:9,H:9,org:[x,y,base],V:hs.map(h=>({h:Math.round((h-base)*100)/100,g:[[],[]]})),cl:[tl,tl,tl,tl]};
+    edTerrCheck(T);
+    txt+='// terrain '+(nb0+k)+' (Map Editor)\n{\nterrainDef\n{\n9 9 0\n'+T.org.map(v=>v.toFixed(6)).join(' ')+'\n\t\t'+edTerrCorners(T)+'\n\t\t'+edTerrHeights(T)+'\n}\n}\n';});
+  const end=D.srcText.lastIndexOf('}',e.te-1);if(end<e.ts)throw new Error('the world\'s block can\'t be found in the text');
+  edDo(end,'',txt,null,what+(span>510?' - a cell spans '+fmt(Math.round(span))+' in height: a .bsp holds 510 above each patch\'s lowest point':''));
+  SEL.clear();lastHit=null;
+  for(let k=0;k<spots.length;k++){const pi=SC.prims.findIndex(p=>p.ent===0&&p.bn===nb0+k);if(pi>=0)SEL.add('p'+pi);}
+  selectionChanged();lineDirty=true;requestDraw();}
+// the 512 lattice of a cell, and whether a square of it is taken by any terrain cell
+const terrLat=c=>[((c.x%TER_CELL)+TER_CELL)%TER_CELL,((c.y%TER_CELL)+TER_CELL)%TER_CELL];
+const terrTaken=(cells,x,y)=>cells.some(c=>Math.abs(c.x-x)<TER_CELL&&Math.abs(c.y-y)<TER_CELL);
+// Fill gaps: among the selected blocks' cells, every empty square they close in on all sides,
+// then every notch one cell deep (an empty square with terrain on three sides, or on two
+// opposite ones), again until none is left. Squares open to the outside stay empty.
+function edTerrFillGaps(){
+  const pis=new Set(edTerrSelPis());if(pis.size<2&&!(pis.size===1&&(edPrOfPi([...pis][0]).d.W>9||edPrOfPi([...pis][0]).d.H>9)))
+    throw new Error('select the terrain cells round the gaps first: Shift+click adds one, with any tool');
+  const cells=terrCells(),sel=cells.filter(c=>pis.has(c.pi)),lat=terrLat(sel[0]);
+  const onLat=c=>terrLat(c)[0]===lat[0]&&terrLat(c)[1]===lat[1];
+  const g=c=>[Math.round((c.x-lat[0])/TER_CELL),Math.round((c.y-lat[1])/TER_CELL)];
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const c of sel){if(!onLat(c))continue;const[a,b]=g(c);x0=Math.min(x0,a);y0=Math.min(y0,b);x1=Math.max(x1,a);y1=Math.max(y1,b);}
+  if(!isFinite(x0))throw new Error('the selected cells aren\'t on one 512-unit lattice');
+  x0--;y0--;x1++;y1++;
+  const W=x1-x0+1,H=y1-y0+1,full=new Uint8Array(W*H),at=(a,b)=>(b-y0)*W+(a-x0),wx=a=>lat[0]+a*TER_CELL,wy=b=>lat[1]+b*TER_CELL;
+  for(const c of sel)if(onLat(c)){const[a,b]=g(c);full[at(a,b)]=1;}
+  // taken by terrain that isn't selected: not filled, and counts as ground for the notches
+  const taken=new Uint8Array(W*H);for(let b=y0;b<=y1;b++)for(let a=x0;a<=x1;a++)if(!full[at(a,b)]&&terrTaken(cells,wx(a),wy(b)))taken[at(a,b)]=1;
+  const add=new Uint8Array(W*H);
+  // squares closed in: not reached by a flood from the border over empty squares
+  const out=new Uint8Array(W*H),st=[];
+  for(let b=y0;b<=y1;b++)for(let a=x0;a<=x1;a++)if((a===x0||a===x1||b===y0||b===y1)&&!full[at(a,b)]&&!taken[at(a,b)]){out[at(a,b)]=1;st.push([a,b]);}
+  while(st.length){const[a,b]=st.pop();for(const[da,db]of[[1,0],[-1,0],[0,1],[0,-1]]){const A=a+da,Bb=b+db;if(A<x0||A>x1||Bb<y0||Bb>y1)continue;const k=at(A,Bb);
+    if(out[k]||full[k]||taken[k])continue;out[k]=1;st.push([A,Bb]);}}
+  for(let b=y0+1;b<y1;b++)for(let a=x0+1;a<x1;a++){const k=at(a,b);if(!full[k]&&!taken[k]&&!out[k])add[k]=1;}
+  // notches one cell deep, inside the selection's box
+  const solid=(a,b)=>a>=x0&&a<=x1&&b>=y0&&b<=y1&&(full[at(a,b)]||taken[at(a,b)]||add[at(a,b)]);
+  for(let pass=0;pass<64;pass++){let more=false;
+    for(let b=y0+1;b<y1;b++)for(let a=x0+1;a<x1;a++){const k=at(a,b);if(full[k]||taken[k]||add[k])continue;
+      const e=solid(a+1,b),w=solid(a-1,b),n=solid(a,b+1),s=solid(a,b-1),c=e+w+n+s;
+      if(c>=3||(e&&w)||(n&&s)){add[k]=1;more=true;}}
+    if(!more)break;}
+  const spots=[];for(let b=y0;b<=y1;b++)for(let a=x0;a<=x1;a++)if(add[at(a,b)])spots.push([wx(a),wy(b)]);
+  if(!spots.length){flash('No gap to fill: every empty square round the selected cells is open to the outside (drag out an area to fill those)');return;}
+  const z0=sel.reduce((s,c)=>s+c.pr.d.org[2],0)/sel.length;
+  edTerrAddCells(spots,z0,'Filled '+spots.length+' terrain cell'+(spots.length===1?'':'s')+' in the gaps');}
+// Fill empty cells by dragging out an area: every empty square of the nearest terrain's 512
+// lattice whose middle is in the area gets a new cell
+function edTerrFillDown(x,y){
+  const h=edHit(x,y);const z=h&&h.point?h.point[2]:(ED.lastZ!=null?ED.lastZ:0);
+  const at=(px,py)=>rayPlane(px,py,[0,0,1],z);
+  const a=at(x,y);if(!a)return false;
+  const cells=terrCells();let lat=[0,0],bd=Infinity;
+  for(const c of cells){const d=Math.hypot(c.x+256-a[0],c.y+256-a[1]);if(d<bd){bd=d;lat=terrLat(c);}}
+  const d={kind:'tfill',a:a,b:a.slice(),spots:[]};
+  const pick=()=>{const mn=[Math.min(d.a[0],d.b[0]),Math.min(d.a[1],d.b[1])],mx=[Math.max(d.a[0],d.b[0]),Math.max(d.a[1],d.b[1])],L=[];
+    for(let gy=Math.floor((mn[1]-lat[1])/TER_CELL)-1;gy<=Math.ceil((mx[1]-lat[1])/TER_CELL);gy++)
+      for(let gx=Math.floor((mn[0]-lat[0])/TER_CELL)-1;gx<=Math.ceil((mx[0]-lat[0])/TER_CELL);gx++){
+        const cx=lat[0]+gx*TER_CELL,cy=lat[1]+gy*TER_CELL,mx2=cx+256,my2=cy+256;
+        if(mx2<mn[0]||mx2>mx[0]||my2<mn[1]||my2>mx[1])continue;if(!terrTaken(cells,cx,cy))L.push([cx,cy]);}
+    return L;};
+  d.move=(mx,my)=>{const b=at(mx,my);if(b)d.b=b;d.spots=pick();const H=[],c=C_GOOD,r=C_HOT();
+    const mn=[Math.min(d.a[0],d.b[0]),Math.min(d.a[1],d.b[1])],mxx=[Math.max(d.a[0],d.b[0]),Math.max(d.a[1],d.b[1])];
+    segPush(H,[mn[0],mn[1],z],[mxx[0],mn[1],z],r);segPush(H,[mxx[0],mn[1],z],[mxx[0],mxx[1],z],r);segPush(H,[mxx[0],mxx[1],z],[mn[0],mxx[1],z],r);segPush(H,[mn[0],mxx[1],z],[mn[0],mn[1],z],r);
+    for(const[cx,cy]of d.spots){const A=[cx,cy,z],B=[cx+TER_CELL,cy,z],C=[cx+TER_CELL,cy+TER_CELL,z],D2=[cx,cy+TER_CELL,z];segPush(H,A,B,c);segPush(H,B,C,c);segPush(H,C,D2,c);segPush(H,D2,A,c);}
+    edShow(H,null);flash(d.spots.length+' empty cell'+(d.spots.length===1?'':'s')+' to fill');};
+  d.up=()=>{EDDRAG=null;edShow();if(!d.spots.length){flash('No empty cell in that area (a cell is filled when its middle is inside)');return;}
+    edTerrAddCells(d.spots,z,'Filled '+d.spots.length+' empty terrain cell'+(d.spots.length===1?'':'s'));};
   EDDRAG=d;d.move(x,y);return true;}
 
 // ---- the panel's patch and terrain parts ---------------------------------------------------

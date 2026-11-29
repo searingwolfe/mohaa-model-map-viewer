@@ -453,6 +453,9 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   that Add and Move snap to.
 * **Game cvars** (`` ` ``): the game's debugging cvars, working in the page:
   `r_showtris`, `r_farplane`, `ai_showroutes` (from the map's `.pth`, or worked out when it has none: only once AI routes or another `ai_show...` cvar is turned on, or a Simulate run needs them, never just for selecting a node or editing an entity), `sv_showentnums`,
+  `Alt+I` works the AI routes out here even where there is a `.pth`, from the map as it is now
+  (the Map Editor's new brushes too), and again each time it is pressed; while they are worked
+  out here the Editor's brush changes rework them by themselves. `Alt+Shift+I` goes back to the `.pth`'s.
   `sv_showbboxes`, `g_entinfo`, `r_lightmap` and more; Reset at the top of the list sets them all back.
 * **MOHRadiant-style filters** (`Alt+1` … `Alt+0`, `Ctrl+D / H / M / R / T / P / K`) for
   caulk, clips, triggers, hints, AI nodes, lights, details, terrain, sky and more, with
@@ -781,6 +784,27 @@ way here.
     its edges take the heights of the blocks next to it and its inside is blended between
     them, to fill a gap in the ground. The Terrain tool reaches terrain behind clip and
     other brushes.
+    In **paint texture**, holding Shift shows every triangle of the 512-unit cell under the
+    mouse, the cut-away ones too, and **Shift+click** textures the whole cell and draws all of
+    it again (as the Texture tool's Shift+click takes the whole brush); Ctrl+click adds a block
+    to the selection there. **Fill holes** does it for every cell of the selected blocks;
+    *reshape them* gives the
+    vertices only cut-away triangles touched new heights that carry on the ground round them
+    (off, they keep the heights the map already has, which the outline shows).
+    **Fill empty cells**: drag out an area and every empty 512-unit cell whose middle is in it
+    gets new terrain, on the same 512 lattice as the cells round it; or select the cells round
+    some gaps and press **Fill gaps**, which fills every empty square they close in and every
+    notch one cell deep (squares open to the outside stay empty). New cells meet the ground
+    round them exactly at their edges and carry its slopes and curves on across (a slope or
+    bowl comes out true; a hill hidden wholly inside a big gap can't be guessed), and take
+    the texture of the cell beside them, lined up across the seam (or the Texture box's).
+    Each fill is one Undo step, and the new cells are selected.
+  * **Shift+click** adds what is under the mouse to the selection or takes it out with
+    **Resize**, **Clip** (before its first point), **Terrain** (Ctrl+click in paint texture) and **Move**, as with Select;
+    a Shift+drag is still the tool's own. **Esc** lets go of the selection with every tool,
+    also straight after using one of the panel's drop-downs or check boxes. What the Editor adds
+    or changes counts as a **New brush** until it is saved or compiled: with New brushes off in
+    Show it is hidden, and Output says so after each change.
   * With a **terrain block** selected: **Join edges** gives its edges the heights of the
     neighbouring blocks' edges (no gaps or steps), **Fit to neighbours** also blends its
     inside.
