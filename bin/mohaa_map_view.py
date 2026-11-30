@@ -66,7 +66,7 @@ import mohaa_map_actor as MA              # SIMULATE's actors: skin weights, cli
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAP_VIEWER_REV = 124
+MAP_VIEWER_REV = 131
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 INDEX_VERSION = 11
@@ -1047,11 +1047,11 @@ MAP_VIEWER_KEYS = {
                 ("Ctrl+B", "Script trigs", "show / hide the level script's trigger volumes")),
             _kx("I", "AI routes on / off: the connections the AI can walk between path nodes (ai_showroutes)",
                 ("I", "AI routes")),
-            _kx("Alt+I", "AI routes worked out here, as the game does for a map with no .pth: from the map as it "
-                "is now, the Map Editor's brushes too, instead of the .pth (again: worked out again; Alt+Shift+I "
-                "goes back to the .pth's)",
-                ("Alt+I", "Work out routes", "work the AI routes out here from the map as it is now"),
-                ("Alt+Shift+I", "Back to .pth", "the AI routes from the map's .pth again")),
+            _kx("Alt+I", "AI routes: switch between the game's .pth and the viewer's own paths (worked out here as the "
+                "game does for a map with no .pth, kept in the output folder; Alt+Shift+I works them out again; "
+                "Esc cancels while they are being worked out)",
+                ("Alt+I", ".pth / viewer's", "switch the AI routes between the game's .pth and the viewer's own paths"),
+                ("Alt+Shift+I", "Work out again", "work the viewer's AI paths out again from the map as it is now, and keep them")),
             _kx("Ctrl+A", "show every group (All)", ("Ctrl+A", "All")),
             _kx("Ctrl+Shift+A", "hide all but the map's surfaces: World, Patches, Translucent, Liquids, Details, Terrain (None)", ("Ctrl+Shift+A", "None")),
             _kx("G", "In-game look: hide what the game never draws, with the game's light, sky and sun flare",

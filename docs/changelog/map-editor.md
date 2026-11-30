@@ -96,7 +96,7 @@ on release as one text change (one Undo step).
 | Tool | What it does | Code |
 |---|---|---|
 | Select | picks brushes, patches, terrain blocks, entities | the page's own picking |
-| ▭ Draw brush | outline on the surface under the mouse (the shape's own, `edOutline2D`), then height, then click. Brushes: box, 3- to 16-sided prism, pyramid / cone, wedge, sphere; patches: cylinder, cone, sphere, dome, pipe bend (curved ones built on z and turned to the face drawn on; a cone or dome drawn downward hangs) | `edDrawDown`, `edShapeFaces`, `edPrismFaces`, `edPyramidFaces`, `edWedgeFaces`, `edSphereFaces`, `edPatchShape`, `edPatchCone`, `edPatchElbow`, `edDrawMake` |
+| ▭ Draw brush | outline on the surface under the mouse (the shape's own, `edOutline2D`), then height, then click. Brushes: box, 3- to 16-sided prism, pyramid / cone, wedge, sphere; patches: cylinder, cone, sphere, dome, pipe bend, and (`edShapeMore`) frustum, diamond, spike, bevelled box, wedge with low end and landing, 3-sided and corner ramps, staircases, spiral staircases, gable / hip / gambrel / mansard roofs, archways, window frames, rings, L / T / cross walls, torus, vault, bevel / cove, trench, S-curve, tarp (curved ones built on z and turned to the face drawn on; a cone or dome drawn downward hangs) | `edDrawDown`, `edShapeMore`, `edLoc`, `edHullB`, `edAddBrushes`, `edShapeFaces`, `edPrismFaces`, `edPyramidFaces`, `edWedgeFaces`, `edSphereFaces`, `edPatchShape`, `edPatchCone`, `edPatchElbow`, `edDrawMake` |
 | ⇕ Resize | a face along its normal; a corner or edge anywhere (convex hull of the corners, textures from the nearest-facing old face); a patch control point | `edResizeDown`, `edGrabAt`, `edGrabDown`, `pointDrag`, `hull3`, `facesFromCorners`, `edCornerMarks` |
 | ✥ Move | a brush, patch or terrain block; Shift up and down; Alt a copy | `edMoveDown` |
 | ✂ Clip | two points and the eye make the plane (a third tilts it); Enter, Shift+Enter split, Tab flips | `edClipDown`, `edClipFace`, `edClipDo` |
@@ -127,8 +127,38 @@ gap can't be recovered (its top leaves no trace at the edges).
   `edTexHover`); Ctrl+click picks there instead. **Fill holes** does every cell of the selected blocks
   in one `edDoMany`. *reshape them* (`ED.tpShape`) solves the vertices that only hole
   triangles touched and no other block shares.
-- **Fill empty cells** (`ED.terr` `fill`): dragging (`edTerrFillDown`) picks the empty squares
-  of the nearest cell's 512 lattice whose middle is in the area; **Fill gaps**
+- **Draw a new block** (`edTerrNewDown`): the cells under the drag on the 512 lattice of the
+  nearest cell (`edTerrLatAt`; the 64 grid where none is within 1536), Shift (or Shift held
+  down) moving the block up and down by the mouse's travel in units at its middle (8-unit
+  steps). With *meet the terrain round it*, vertices on other blocks' take their heights, the
+  block's other edge vertices its drawn height, and the inside is solved by `terrSolve`
+  (40 ms for the preview, worked out again a moment after the mouse stops; the full budget
+  when made); cells already terrain (`terrTaken`) are cut away (`nodraw`) in the new block and
+  shown yellow. The preview draws every triangle (`terrainTris`) of the cells to be made. The
+  cursor in draw and fill modes is the cell under the mouse; the brush circle shows only for
+  raise, flatten and smooth.
+- **Terrain tilings** (`edTileAt`, `edSelTile`) carry the line's size (`tw`, the 5th number)
+  and the block's origin; `edTerrTileApply` writes them, moving the shift on by the step
+  between the origins through `texVecs` (checked over 48 offsets, rotations and scales: the
+  texture coordinates agree to 1e-7 of a width). New blocks write the image's width
+  (`edTexSize`), not 256; the Tiling row's *size* field sets it.
+- **Holes under the mouse.** The view's picking meets drawn triangles only, so `edTerrRayAll`
+  casts the mouse ray at every triangle of every block from its heights (a block's box first,
+  `edTerrBB`, `edRayBox`, `edRayTri`), cut away or not. Cut / fill triangles uses it
+  (`edTerrHolesDown`: a press on a drawn triangle cuts, on a cut one fills, and the drag
+  takes more of the same kind) and outlines the block's holes while hovering (`edTerrHoleLines`).
+- **Fill holes in cells** (`ED.terr` `fill`): a click (`edTerrFillDown`) fills the cell under
+  the mouse, a drag every cell with holes whose middle is in the area, **Fill holes** the
+  selected blocks; all through `edTerrFillCellsJoint`: the vertices no drawn triangle touches
+  (anywhere in the map) are solved together from the drawn ones (`terrSolve`), so filled cells
+  meet each other and the ground round them, and a neighbouring block's edge copies of those
+  vertices take the same heights (not a block lying over the cells). Checked on m3l1b's cells
+  at -3776 5568 and -3776 6080 (52 and 51 cut-away triangles): filled, Join edges finds all 50
+  shared vertices meeting.
+- **Join edges / Fit to neighbours** (`edTerrFitSel`) work on every selected block: edge
+  vertices take the average of the other blocks' vertices at the same spot; Fit then solves
+  the inside from the edges. Each says how many vertices moved, or that the edges already meet.
+- **Fill gaps** (in the fill mode's row)
   (`edTerrFillGaps`) floods the empty squares of the selection's box (grown by one) from its
   border, fills those not reached, then any with ground on three sides or two opposite ones
   until none is left; terrain that isn't selected counts as ground and is never covered.
@@ -137,6 +167,33 @@ gap can't be recovered (its top leaves no trace at the edges).
   `edDo`, and selects them. The texture line is a neighbouring cell's with its shift moved on
   by the step between the two blocks' origins through `texVecs` (`terrTexLine`), so the
   picture runs on across the seam; *texture from the cells beside* off uses the Texture box's.
+
+**Brush rows** (`edBrushToolsHtml`, with brushes selected in Select, Resize, Clip or Move):
+`edBrushRun` applies a function from a brush's faces to its pieces to every selected brush
+(`edSelBrushPis`: brush entities' brushes too, never a common/origin brush), replaces each
+brush's text in one `edDoMany`, and selects the pieces by where their text now lies. **Split**
+(`edSplitFaces`, `edCutAxis`) adds a face on the plane through the middle of the box (whole
+units) facing each way, with the cut texture Clip uses (`edCutTex`), and drops the faces the
+cut leaves unused (`edPrune`). **top / base − +** (`edTaperFaces`) moves the corners at the
+highest (lowest) z toward or away from their middle by the grid step and rebuilds the brush
+from its corners (`facesFromCorners`, textures from the nearest-facing old face); **mirror**
+(`edMirrorFaces`) does the same with the corners reflected. Corners read back from faces are
+snapped (`edCornerSnap`).
+
+**More shapes** (`edShapeMore`). Each is built in a frame (`edLoc`): a along the outline's
+rising side (the longer one, toward the drag's end; `ED.drot`, turned by Tab while the height
+is set), b across, h up from the base. A brush is the convex hull of corners given in that
+frame (`edHullB` through `facesFromCorners`, corners on whole units), so it is always a sound
+convex brush; shapes that can't be one convex brush (inner corner ramp, stairs, spiral,
+archway, window frame, ring, L / T / cross walls) are lists of them (`{brushes}`), written in
+one `edDo` by `edAddBrushes` and selected. Curved ones are control nets in the frame, turned
+round when the frame is mirrored so they face the way they should (`edPatchFacing`). Settings
+per shape are `ED_SP` (number, select or check box; `spv`), shown under the list
+(`edShapeParamsHtml`) and kept per shape in `ED.sp`. Settings that can't make the shape say
+why (a gambrel whose lower slope isn't the steeper, an arch that doesn't fit under the wall's
+top: its sides drop first). The list is grouped with `<optgroup>`s (`edShapeSelHtml`).
+Every shape was built in both directions, flat and upright, upright the other way and with each
+setting at its limits, and checked with `edCheck` / `edPatchCheck`.
 
 With a terrain block selected: **Join edges** and **Fit to neighbours** (`terrHeightsMap`,
 `terrFit`, `edTerrFitSel`). With a patch selected (Select or Resize): **+rows / −rows /

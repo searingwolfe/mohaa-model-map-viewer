@@ -453,9 +453,13 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   that Add and Move snap to.
 * **Game cvars** (`` ` ``): the game's debugging cvars, working in the page:
   `r_showtris`, `r_farplane`, `ai_showroutes` (from the map's `.pth`, or worked out when it has none: only once AI routes or another `ai_show...` cvar is turned on, or a Simulate run needs them, never just for selecting a node or editing an entity), `sv_showentnums`,
-  `Alt+I` works the AI routes out here even where there is a `.pth`, from the map as it is now
-  (the Map Editor's new brushes too), and again each time it is pressed; while they are worked
-  out here the Editor's brush changes rework them by themselves. `Alt+Shift+I` goes back to the `.pth`'s.
+  `Alt+I` switches the AI routes between the game's `.pth` and the viewer's own paths, worked
+  out here as the game does for a map with no `.pth` (from the map as it is now, the Map Editor's
+  new brushes too) and kept in the output folder (`ai_paths/<map>_<key>_viewer.pth.json`, the
+  viewer's own format: the game never reads it, and still makes its own `.pth`), so switching
+  is instant the next time the map opens. `Alt+Shift+I` works the viewer's out again. They are
+  worked out a little at a time with a progress line (a big map can take a minute); Esc
+  cancels. While they are in use, the Editor's brush changes rework them by themselves.
   `sv_showbboxes`, `g_entinfo`, `r_lightmap` and more; Reset at the top of the list sets them all back.
 * **MOHRadiant-style filters** (`Alt+1` … `Alt+0`, `Ctrl+D / H / M / R / T / P / K`) for
   caulk, clips, triggers, hints, AI nodes, lights, details, terrain, sky and more, with
@@ -647,6 +651,35 @@ way here.
     any axis draws on the surface under the mouse, a slope too (the outline lies on the
     slope and the brush stands square on it); XY always draws flat, XZ and YZ upright
     (facing y or x), through the point clicked, then the mouse sets the depth.
+    The **Shape** list is grouped:
+    - *Solids*: box, n-sided prism, pyramid / cone, **frustum** (flat top, *top %*),
+      **octahedron / diamond**, **spike / tetrahedron** (with a flat top: dragon's teeth),
+      **bevelled box** (upright, upright and top, or every edge cut back by *bevel*), sphere.
+    - *Ramps*: **wedge / ramp** (a *low end %* above 0 makes a truncated wedge, a *flat top %* a
+      landing), **ramp on 3 sides** (half frustum, back straight up), **outer** and **inner corner
+      ramps**, **staircase** (one brush a step, to the floor or as slabs, with a common/clip ramp
+      over the noses), **spiral staircase** (steps, turns, inner hole, a column up the middle).
+    - *Roofs*: **gable**, **hip** (ridge length), **gambrel** (barn: break height and inset),
+      **mansard** (two slopes all round to a flat top).
+    - *Walls and openings*: **archway** (round, pointed or flat, opening width, side height,
+      sill, how many pieces), **window / door frame** (sides, sill and lintel round an
+      opening), **hollow ring / tube** (n pieces, wall thickness), **L**, **T** and **cross
+      walls** (thickness). Each piece is its own convex brush, as the game needs.
+    - *Curved patches*: cylinder, cone, sphere, dome, pipe bend, **torus**, **barrel vault /
+      tunnel** (facing in or out), **bevel / cove**, **trench / ditch** (U or V), **S-curve
+      ramp**, **tarp / cloth** (sag, ripple, 5 to 13 points each way).
+    A shape's settings show under the list when it is picked and change the outline while
+    you set its height. Shapes with a way round rise toward where the drag ends, along the
+    longer side; **Tab** turns them a quarter round while you set the height (Shift+Tab back).
+    A shape of several brushes is one Undo step, and its brushes are selected after.
+  * With brushes selected (Select, Resize, Clip or Move), the **brush** rows: **Split** cuts each
+    through the middle of its box, in half across x, y or z, in 4 (x and y, x and z, y and z) or
+    in 8, each piece its own brush (a frustum split in half is a three-sided ramp, in 4 across x
+    and y four outer corner ramps); **top − / +** and **base − / +** narrow or widen the top or
+    base by the grid step each side (a point opens into a square, and narrowing past nothing
+    leaves a point); **mirror x / y / z** flips it across the middle of its box (z: upside
+    down). A brush entity's common/origin brush is left alone. One Undo step each, the pieces
+    selected after.
   * **⇕ Resize**: drag a face of a brush to pull it out or push it in, along its own
     direction. The brush's corners show as white crosses: drag a **corner** or an
     **edge** to reshape the brush freely (it stays a closed, convex brush; the faces keep
@@ -774,16 +807,27 @@ way here.
     stands to the ladder); the arrow follows a new `angle` at once.
     Giving brushes a class with Classname says what that class still needs (a rotating
     door's origin brush, a ladder's or sliding door's `angle`...).
-  * **▲ Terrain**: click a terrain triangle to cut it away (or click a cut one to fill it
-    back); drag across to do many. Each square of terrain is two triangles and the game
+  * **▲ Terrain**: **cut / fill triangles**: the block under the mouse shows its cut-away
+    triangles outlined in yellow, the one under the mouse red (a click cuts it) or green (a
+    click fills it back); drag across to do many. Each square of terrain is two triangles and the game
     keeps either one on its own, as the original maps do where terrain meets a trench wall.
     **Raise / lower** (press and drag up or down), **flatten** and **smooth** shape the
     ground round the spot within the radius chosen. **Paint texture** gives a terrain
-    patch (512 x 512) the Texture box's texture. **Draw a new block**: drag out an area
-    (whole 512-unit patches on the 64-unit grid); with *meet the terrain round it* ticked,
-    its edges take the heights of the blocks next to it and its inside is blended between
-    them, to fill a gap in the ground. The Terrain tool reaches terrain behind clip and
+    patch (512 x 512) the Texture box's texture. **Draw a new block**: the cursor shows the
+    512-unit cell under the mouse (yellow where there is terrain already); drag out whole cells,
+    lined up with the terrain nearest, and hold **Shift** while dragging to raise or lower the
+    block. The red triangles show the ground it will make: with *meet the terrain round it*
+    ticked it takes the heights of the terrain it touches, its other edges stay at the height
+    drawn, and the ground between carries on smoothly from them (off: flat). Cells that are
+    terrain already are left out (cut away in the new block). The Terrain tool reaches terrain behind clip and
     other brushes.
+    A terrain texture line's fifth number is the texture's **size**: how many units one width
+    of it covers at scale 1 (the game's own blocks use the image's width, often 512). The
+    Tiling row shows it as *size*; new blocks take the image's width, and the eyedropper copies
+    it with the scale, rotation and shift, the shift moved on to suit the other block's origin
+    (terrain texture coordinates start at each block's own corner), so the picture runs on
+    across them. (Blocks made with earlier versions have 256, half the size: Alt+click an
+    original block's texture, then click the new cells.)
     In **paint texture**, holding Shift shows every triangle of the 512-unit cell under the
     mouse, the cut-away ones too, and **Shift+click** textures the whole cell and draws all of
     it again (as the Texture tool's Shift+click takes the whole brush); Ctrl+click adds a block
@@ -791,9 +835,14 @@ way here.
     *reshape them* gives the
     vertices only cut-away triangles touched new heights that carry on the ground round them
     (off, they keep the heights the map already has, which the outline shows).
-    **Fill empty cells**: drag out an area and every empty 512-unit cell whose middle is in it
-    gets new terrain, on the same 512 lattice as the cells round it; or select the cells round
-    some gaps and press **Fill gaps**, which fills every empty square they close in and every
+    **Fill holes in cells**: the cell under the mouse is outlined with its holes in green; a
+    click fills every hole in it at once, a drag fills every cell with holes whose middle is in
+    the area, and **Fill holes** fills the selected blocks. With *reshape to meet the ground
+    round it* (on at first) the ground that was cut away gets heights worked out from the drawn
+    ground round it, all the cells together, so they meet it and each other without steps; a
+    neighbouring block's edge takes the same heights. One Undo step each. **Fill gaps** (beside
+    it) makes new cells in empty squares: select the cells round
+    some gaps and press it, which fills every empty square they close in and every
     notch one cell deep (squares open to the outside stay empty). New cells meet the ground
     round them exactly at their edges and carry its slopes and curves on across (a slope or
     bowl comes out true; a hill hidden wholly inside a big gap can't be guessed), and take
@@ -805,9 +854,11 @@ way here.
     also straight after using one of the panel's drop-downs or check boxes. What the Editor adds
     or changes counts as a **New brush** until it is saved or compiled: with New brushes off in
     Show it is hidden, and Output says so after each change.
-  * With a **terrain block** selected: **Join edges** gives its edges the heights of the
-    neighbouring blocks' edges (no gaps or steps), **Fit to neighbours** also blends its
-    inside.
+  * With **terrain blocks** selected: **Join edges** gives their edge vertices the heights of
+    the neighbouring blocks' vertices at the same spots (no gaps or steps), and says how many
+    moved, or that they already meet (blocks from a compiled map usually do); **Fit to
+    neighbours** also works the whole inside out again as smooth ground between the edges
+    (this replaces the inside's shape).
   * With a **patch** selected (Select or Resize): **+rows / −rows / +cols / −cols** add or
     remove control points without changing the shape, **Cap ends** closes the open ends
     of a pipe, cylinder or cone, and **Thicken** adds a copy pushed back by the amount

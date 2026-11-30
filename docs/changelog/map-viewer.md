@@ -593,11 +593,20 @@ run at once.
     connections.
     A map with path nodes but no `.pth` gets its paths worked out by the page the first
     time they are drawn, as the game does when it loads it (Modify, below).
-    **Alt+I** works them out here even where the map has a `.pth` (`PA_OWN`, `paRework`;
-    `paUsePth` says whose paths are in use), from the map as it is now, the Map Editor's
-    brushes included (`pgSolids` is rebuilt from the new geometry), and turns AI routes on;
-    pressed again it works them out again. **Alt+Shift+I** goes back to the `.pth`'s
-    (`paBackToPth`; on a map without one it is Alt+I). While the paths in use were worked
+    **Alt+I** (`paToggle`) switches between the `.pth`'s paths and the viewer's own
+    (`PA_OWN`; `paUsePth` says whose are in use), worked out from the map as it is now, the
+    Map Editor's brushes included (`pgSolids` is rebuilt from the new geometry), and turns AI
+    routes on; **Alt+Shift+I** (`paRework`) works the viewer's out again. The work runs in
+    30 ms slices (`pgCreateJob`, the same per-node step as `pgCreate`, checked to give the same
+    links), with a progress line; Esc cancels (`paCancel`, back to the `.pth`'s, and nothing
+    starts it again until AI routes or Alt+I ask: `PA_STOP`), and Alt+I meanwhile only says it
+    is still working. The result is kept by the launcher (`mohaa-paths-save` →
+    `output/ai_paths/<map>_<sha1 of name, path, map_time>_viewer.pth.json`: node origins,
+    flags and links as base64, with `paFp`, a fingerprint of the nodes and the geometry) and
+    handed back when the page opens (`mohaa-paths-load` → `MOHAA_VIEWER_PATHS`), used only when
+    the fingerprint still matches; a map with no `.pth` for its version uses it at once instead
+    of working its paths out again. On m3l1a's .bsp the viewer's come to 2,043 links where the
+    game's `.pth` has 2,044. While the paths in use were worked
     out here (Alt+I, or no `.pth`), a Map Editor change to the geometry (`paGeoChanged`,
     called after each rebuild) works them out again 800 ms later, so a run of changes does it
     once, when the last time took under 2.5 seconds and something shows them; otherwise they

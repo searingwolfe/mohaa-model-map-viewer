@@ -467,7 +467,7 @@ function edDo(at,del,ins,sel,what){
 // or compiled): say so, or the change looks like it wiped the brush or terrain away
 function edNewHidNote(){
   try{if(!(hiddenMask&C_NEWBR)||!EDNEW||!EDNEW.size)return;
-    flash('New brushes is off in Show ('+(lookOn('game')?'In-game look':lookOn('edit')?'Editor look':'this view')+'), so what you just changed is hidden until it is saved or compiled: click New brushes to see it');}catch(_e){}}
+    flash('New brushes is off in Show ('+(lookOn('game')?'In-game look':lookOn('edit')?'Editor look':'this view')+'), so what you just changed ('+whoPrims([...EDNEW])+') is hidden until it is saved or compiled: click New brushes to see it');}catch(_e){}}
 // ---- what the editor added or changed and hasn't saved: drawn always, outlined, marked ----
 // A primitive is new when its whole text is part of what an edit since the last save wrote
 // (a new brush, a moved or resized one, a new patch or terrain block). These are drawn and
@@ -489,11 +489,11 @@ function edNewSync(){const old=EDNEW;edNewCalc();
   if(gl){rebuildWorld();lineDirty=true;requestDraw();}
   // brushes no longer new (saved, compiled) are drawn as their kind now: one a Show button or
   // the look hides (a ladder's common/trigger in the In-game look) goes from view, so say so
-  try{let bits=0,n=0;for(const pi of old){if(EDNEW.has(pi))continue;const p=SC.prims[pi];if(!p||hidPrim.has(pi)||hidEnt.has(p.ent))continue;
+  try{let bits=0,n=0;const L=[];for(const pi of old){if(EDNEW.has(pi))continue;const p=SC.prims[pi];if(!p||hidPrim.has(pi)||hidEnt.has(p.ent))continue;
       let any=false,b=0;for(let f=p.f0;f<p.f1;f++){if(faceShown(f)){any=true;break;}b|=SC.faceCat[f]&hiddenMask;}
-      if(!any&&b){bits|=b;n++;}}
-    if(n){const fb=filterNamesFor(bits),pl=/buttons$/.test(fb);
-      setTimeout(()=>flashWarn(n+' saved brush'+(n===1?' is':'es are')+' drawn as '+(n===1?'its':'their')+' kind now, no longer as new: '+fb+(pl?' hide ':' hides ')+(n===1?'it':'them')+' (click '+(pl?'them':'it')+' to show '+(n===1?'it':'them')+')'),1700);}}
+      if(!any&&b){bits|=b;n++;L.push(pi);}}
+    if(n){const fb=filterNamesFor(bits),pl=/buttons$/.test(fb),who=whoPrims(L);
+      setTimeout(()=>flash(n+' saved brush'+(n===1?'':'es')+' ('+who+') '+(n===1?'is':'are')+' drawn as '+(n===1?'its':'their')+' kind now, no longer as new: '+fb+(pl?' hide ':' hides ')+(n===1?'it':'them')+' (click '+(pl?'them':'it')+' to show '+(n===1?'it':'them')+')'),1700);}}
   catch(err){console.error(err);}}
 function edNewLines(L){
   if(!EDNEW.size||(hiddenMask&C_NEWBR))return;
@@ -626,7 +626,7 @@ function edTexApplySel(tx,tile){
   if(ED.tool==='texture'&&!(pr&&ED.txBrush))return false;
   if(pr&&tile&&tile.kind==='face'){const fs=edFaces(pr);for(const f of fs){f.tex=tx;if(!f.tm){f.sc=tile.sc.slice();f.rot=tile.rot;f.sh=tile.sh.slice();}}
     edSetFaces(fs,'Every face of the brush: '+tx+', its tiling too');return true;}
-  if(tp&&tile&&tile.kind==='terrain'){const T=edTerrData(tp);for(const c of T.cl){while(c.length<7)c.push('0');c[0]=tx;c[1]=edN6(tile.sh[0]);c[2]=edN6(tile.sh[1]);c[3]=edN6(tile.rot);c[5]=edN6(tile.sc[0]);c[6]=edN6(tile.sc[1]);}
+  if(tp&&tile&&tile.kind==='terrain'){const T=edTerrData(tp);for(const c of T.cl){c[0]=tx;edTerrTileApply(c,tile,T.org,tx);}
     edSetTerr(T,'Every patch of the terrain block: '+tx+', its tiling too');return true;}
   if(pr){const fs=edFaces(pr);if(fs.every(f=>f.tex===tx))return false;for(const f of fs)f.tex=tx;edSetFaces(fs,'Every face of the brush: '+tx);return true;}
   if(pp){if(pp.d.tex===tx)return false;const P=edPatchData(pp);P.tex=tx;edSetPatch(P,'Patch: '+tx);return true;}
@@ -641,23 +641,38 @@ function edTileAt(h){
   if(q.kind===0){const f=q.pr.d.faces[q.side];if(!f||f.tm)return null;return{kind:'face',sc:f.sc.slice(),rot:f.rot,sh:f.sh.slice()};}
   if(q.kind===2&&h.point){const t=q.pr.d,nx=(t.W-1)/8,ny=(t.H-1)/8;
     const pi=Math.max(0,Math.min(nx-1,Math.floor((h.point[0]-t.org[0])/512))),pj=Math.max(0,Math.min(ny-1,Math.floor((h.point[1]-t.org[1])/512)));
-    const c=t.corners[pj*(nx+1)+pi]||t.corners[0];if(!c)return null;return{kind:'terrain',sc:c.sc.slice(),rot:c.rot,sh:c.sh.slice()};}
+    const c=t.corners[pj*(nx+1)+pi]||t.corners[0];if(!c)return null;return{kind:'terrain',sc:c.sc.slice(),rot:c.rot,sh:c.sh.slice(),tw:c.tw||0,org:t.org.slice()};}
   return null;}
 function edSelTile(){
   const pr=edPrim(),tp=edTerr();
   if(pr){const f=pr.d.faces[ED.face>=0?ED.face:0];if(!f||f.tm)return null;return{kind:'face',sc:f.sc.slice(),rot:f.rot,sh:f.sh.slice()};}
-  if(tp){const c=tp.d.corners[0];if(!c)return null;return{kind:'terrain',sc:c.sc.slice(),rot:c.rot,sh:c.sh.slice()};}
+  if(tp){const c=tp.d.corners[0];if(!c)return null;return{kind:'terrain',sc:c.sc.slice(),rot:c.rot,sh:c.sh.slice(),tw:c.tw||0,org:tp.d.org.slice()};}
   return null;}
+// A terrain texture line given a tiling: scale, rotate, shift and the texture's size (the 5th
+// number: how many units one width of the texture covers at scale 1; the decompiler writes the
+// image's width). Terrain texture coordinates start at each block's own origin, so a tiling
+// taken from another block has its shift moved on by the step between the two origins (as
+// Fill gaps does), and the picture runs on across them.
+function edTerrTileApply(c,tile,org,tx){
+  while(c.length<7)c.push('0');
+  let sh=tile.sh;
+  if(tile.org&&org&&(tile.org[0]!==org[0]||tile.org[1]!==org[1])){
+    const vs=texVecs([0,0,1],tile.sh,tile.rot,tile.sc),dx=org[0]-tile.org[0],dy=org[1]-tile.org[1],te=texFor(tx||c[0])||{};
+    const tw=tile.tw||te.w||64,th=tile.tw?tile.tw*((te.h||64)/(te.w||64)):(te.h||64),md=(v,m)=>((v%m)+m)%m;
+    sh=[Math.round(md(tile.sh[0]+dx*vs[0]+dy*vs[1],tw)*1e4)/1e4,Math.round(md(tile.sh[1]+dx*vs[4]+dy*vs[5],th)*1e4)/1e4];}
+  c[1]=edN6(sh[0]);c[2]=edN6(sh[1]);c[3]=edN6(tile.rot);if(tile.tw)c[4]=String(Math.round(tile.tw));c[5]=edN6(tile.sc[0]);c[6]=edN6(tile.sc[1]);}
 function edTileHtml(){
   if(!ED.sel)return'';const pr=edPrim(),tp=edTerr();if(!pr&&!tp)return'';
   const kind=pr?'face':'terrain',t=(ED.tileV&&ED.tileV.kind===kind)?ED.tileV:edSelTile();if(!t)return'';
   const who=pr?(ED.face>=0?'face '+(ED.face+1)+' (the one clicked)':'every face'):'every patch of the block';
   return edLine('Tiling',edCap('scale')+edField('edTlK0',fmt(t.sc[0]),38)+edField('edTlK1',fmt(t.sc[1]),38)+edCap('rotate')+edField('edTlR',fmt(t.rot),34)+
-    edCap('shift')+edField('edTlS0',fmt(t.sh[0]),38)+edField('edTlS1',fmt(t.sh[1]),38)+edBtn('bEdTile','Set','This scale, rotate and shift on '+who+'. The eyedropper takes them with a texture'),
-    'How the texture lies on '+who+': scale x y (on a brush 0.5 is the editor\'s default, 1 twice as big; below 0 flips), rotate in degrees, shift x y in texels. The eyedropper copies them from the surface it takes a texture from.');}
+    edCap('shift')+edField('edTlS0',fmt(t.sh[0]),38)+edField('edTlS1',fmt(t.sh[1]),38)+
+    (kind==='terrain'?edCap('size')+edField('edTlW',fmt(t.tw||edTexSize((tp.d.corners[0]||{}).tex||'')[0]),40):'')+edBtn('bEdTile','Set','This scale, rotate and shift on '+who+'. The eyedropper takes them with a texture'),
+    'How the texture lies on '+who+': scale x y (on a brush 0.5 is the editor\'s default, 1 twice as big; below 0 flips), rotate in degrees, shift x y in texels'+(kind==='terrain'?', and size: how many units one width of the texture covers at scale 1 (the game\'s own blocks use the image\'s width, often 512; 256 tiles it twice as small)':'')+'. The eyedropper copies them from the surface it takes a texture from.');}
 function edTileRead(){
   const v=id=>num($(id).value,-1e6,1e6),kind=edPrim()?'face':'terrain';
   const t={kind:kind,sc:[v('edTlK0'),v('edTlK1')],rot:v('edTlR'),sh:[v('edTlS0'),v('edTlS1')]};
+  if(kind==='terrain'&&$('edTlW')){t.tw=num($('edTlW').value,1,65536)|0;if(t.tw<1)throw new Error('the size must be at least 1');}
   if(!t.sc[0]||!t.sc[1])throw new Error('a scale can\'t be 0');return t;}
 function edTileSet(){
   const t=edTileRead();ED.tileV=t;const pr=edPrim(),tp=edTerr();
@@ -665,8 +680,8 @@ function edTileSet(){
     for(const k of ks){const f=fs[k];if(!f||f.tm)continue;f.sc=t.sc.slice();f.rot=t.rot;f.sh=t.sh.slice();n++;}
     if(!n)throw new Error('that face uses brush-primitive texturing: its matrix is kept');
     edSetFaces(fs,'Tiling on '+(ks.length===1?'face '+(ks[0]+1):'every face')+': scale '+t.sc.map(fmt).join(' ')+', rotate '+fmt(t.rot)+', shift '+t.sh.map(fmt).join(' '));return;}
-  if(tp){const T=edTerrData(tp);for(const c of T.cl){while(c.length<7)c.push('0');c[1]=edN6(t.sh[0]);c[2]=edN6(t.sh[1]);c[3]=edN6(t.rot);c[5]=edN6(t.sc[0]);c[6]=edN6(t.sc[1]);}
-    edSetTerr(T,'Tiling on every patch: scale '+t.sc.map(fmt).join(' ')+', rotate '+fmt(t.rot)+', shift '+t.sh.map(fmt).join(' '));return;}
+  if(tp){const T=edTerrData(tp);for(const c of T.cl)edTerrTileApply(c,{sc:t.sc,rot:t.rot,sh:t.sh,tw:t.tw},null,c[0]);
+    edSetTerr(T,'Tiling on every patch: scale '+t.sc.map(fmt).join(' ')+', rotate '+fmt(t.rot)+', shift '+t.sh.map(fmt).join(' ')+(t.tw?', size '+t.tw:''));return;}
   throw new Error('select a brush or a terrain block');}
 
 // ---- Delete (the Delete key, or the Delete beside the selection): the selected brushes ----
@@ -1095,6 +1110,17 @@ function edAddBrush(ei,faces,what){
   edDo(end,'',ins,{ei:ei,bn:e.prims.length},what);
 }
 
+// several new brushes in one Undo step, all selected after (a staircase, an archway...)
+function edAddBrushes(ei,list,what){
+  for(const f of list)edCheck(f);
+  const e=MAP.ents[ei],end=D.srcText.lastIndexOf('}',e.te-1),nb0=e.prims.length;
+  if(end<e.ts)throw new Error('the entity\'s block can\'t be found in the text');
+  const ins=list.map((f,k)=>'// brush '+(nb0+k)+' (Map Editor)\n'+edBrushText(f)+'\n').join('');
+  edDo(end,'',ins,{ei:ei,bn:nb0},what);
+  SEL.clear();lastHit=null;
+  for(let k=0;k<list.length;k++){const pi=SC.prims.findIndex(p=>p.ent===ei&&p.bn===nb0+k);if(pi>=0)SEL.add(edKeyOfPrim(pi));}
+  selectionChanged();lineDirty=true;requestDraw();}
+
 // ---- Undo: brush changes are steps in Modify's own Undo -------------------------------
 const _modSnap=modSnap;
 // the view's selection goes with each step too: an Undo or Redo of a brush change selects
@@ -1518,7 +1544,7 @@ function edTerrText(T){
   return out+t.slice(at);
 }
 function edTerrNewText(W,H,org,tex,hs){
-  const nc=((W-1)/8+1)*((H-1)/8+1),cl=[];for(let k=0;k<nc;k++)cl.push([tex,'0','0','0.00','256','1','1','0','0','0']);
+  const nc=((W-1)/8+1)*((H-1)/8+1),cl=[];for(let k=0;k<nc;k++)cl.push([tex,'0','0','0.00',String(edTexSize(tex)[0]),'1','1','0','0','0']);
   const V=[];for(let k=0;k<W*H;k++)V.push({h:hs?hs[k]:0,g:[[],[]]});
   const T={W:W,H:H,org:org,V:V,cl:cl};edTerrCheck(T);
   return '{\nterrainDef\n{\n'+W+' '+H+' 0\n'+org.map(v=>v.toFixed(6)).join(' ')+'\n\t\t'+edTerrCorners(T)+'\n\t\t'+edTerrHeights(T)+'\n}\n}';
@@ -1641,11 +1667,43 @@ rebuildLines=function(){
 // text once, on release (one Undo step). Coordinates snap to the view's grid size (the Grid
 // slider, 8 at first, whether the grid is drawn or not).
 // the shapes Draw brush makes: brushes, then curved patches (sides for the n-sided ones)
-const ED_SHAPES=[['box','box','box'],['prism','n-sided prism','prism'],['pyramid','pyramid / cone (n sides, a point on top)','pyramid'],
-  ['wedge','wedge / ramp','wedge'],['bsphere','sphere (n-sided brush)','sphere'],
-  ['cyl','cylinder / pipe (curved patch)','cylinder'],['cone','cone (curved patch)','cone'],['sphere','sphere (curved patch)','sphere'],
-  ['dome','dome (curved patch)','dome'],['elbow','pipe bend (curved patch)','pipe bend']];
-const ED_SIDED={prism:1,pyramid:1,bsphere:1};
+// id, menu label, name in messages, menu group, and (for most) what the shape is for
+const ED_SHAPES=[
+  ['box','box','box','Solids'],['prism','n-sided prism','prism','Solids'],['pyramid','pyramid / cone (n sides, a point on top)','pyramid','Solids'],
+  ['frustum','frustum (n sides, flat top)','frustum','Solids','A pyramid or cone with its top cut off flat: bunker roofs, pillboxes, pedestals'],
+  ['bipyramid','octahedron / diamond (n sides)','diamond','Solids','Two pyramids base to base: finials, light fittings, rocks'],
+  ['spike','spike / tetrahedron','spike','Solids','Four faces (three sides and a base); with a flat top, the dragon\'s teeth anti-tank obstacles'],
+  ['bevel','bevelled box','bevelled box','Solids','A box with its edges cut at 45 degrees: pillars, crates, concrete barriers'],
+  ['bsphere','sphere (n-sided brush)','sphere','Solids'],
+  ['wedge','wedge / ramp (low end, landing)','wedge','Ramps','A ramp; a low end above 0 makes a truncated wedge, a flat top a landing at the high end'],
+  ['ramp3','ramp on 3 sides (half frustum)','three-sided ramp','Ramps','Slopes on three sides up to a flat top; the back stands straight up at the high end'],
+  ['cornerout','corner ramp, outer','outer corner ramp','Ramps','Where two ramps meet round an outside corner: it rises toward the high corner'],
+  ['cornerin','corner ramp, inner (2 brushes)','inner corner ramp','Ramps','Where two ramps meet in an inside corner: high along the two sides that meet at the high corner'],
+  ['stairs','staircase (step brushes)','staircase','Ramps','Steps rising toward the high end, each its own brush, and a clip ramp over them'],
+  ['spiral','spiral staircase','spiral staircase','Ramps','Steps round a middle, rising as they turn'],
+  ['gable','gable roof','gable roof','Roofs','A pitched roof: two slopes up to a ridge along the longer side'],
+  ['hip','hip roof','hip roof','Roofs','Slopes on all four sides up to a ridge (or a point)'],
+  ['gambrel','gambrel roof (barn)','gambrel roof','Roofs','Two slopes on each side: steep low down, shallow above, up to a ridge'],
+  ['mansard','mansard roof','mansard roof','Roofs','Two slopes on all four sides, steep then shallow, up to a flat top'],
+  ['arch','archway in a wall (brushes)','archway','Walls and openings','A wall with a round, pointed or flat-topped opening through it, from convex brushes'],
+  ['window','window / door frame (4 brushes)','window frame','Walls and openings','A wall with a rectangular opening: the sides, sill and lintel round it'],
+  ['ring','hollow ring / tube (n brushes)','ring','Walls and openings','A round wall of n pieces: wells, round bunkers, thick pipes'],
+  ['lwall','L-shaped walls (2 brushes)','L walls','Walls and openings','Two walls meeting in a corner, not overlapping'],
+  ['twall','T-shaped walls (2 brushes)','T walls','Walls and openings','A wall with another meeting its middle'],
+  ['xwall','cross walls (3 brushes)','cross walls','Walls and openings','Two walls crossing'],
+  ['cyl','cylinder / pipe','cylinder','Curved patches'],['cone','cone','cone','Curved patches'],['sphere','sphere','sphere','Curved patches'],
+  ['dome','dome','dome','Curved patches'],['elbow','pipe bend','pipe bend','Curved patches'],
+  ['torus','torus / donut','torus','Curved patches','A closed ring of pipe'],
+  ['vault','barrel vault / tunnel','barrel vault','Curved patches','A half cylinder along the longer side: tunnel ceilings, vaulted halls (or a barrel roof facing out)'],
+  ['bevelp','bevel / cove','bevel','Curved patches','A quarter-round: a rounded outside edge, or a cove filling an inside corner'],
+  ['trench','trench / ditch','trench','Curved patches','A U- or V-shaped channel along the longer side: foxholes, trenches, drains'],
+  ['scurve','S-curve ramp','S-curve','Curved patches','A strip that curves up from the low end to the high one and levels off, smoothly both ways'],
+  ['tarp','tarp / cloth','tarp','Curved patches','A sheet hung from its corners, sagging in the middle: tents, covers, banners']];
+const ED_SIDED={prism:1,pyramid:1,bsphere:1,frustum:1,bipyramid:1,ring:1};
+// shapes whose frame has a way round (a rises toward the drag's end): Tab turns them
+const ED_TURNS={wedge:1,ramp3:1,cornerout:1,cornerin:1,stairs:1,gable:1,hip:1,gambrel:1,arch:1,window:1,lwall:1,twall:1,xwall:1,vault:1,bevelp:1,trench:1,scurve:1,spike:1};
+function edShapeSelHtml(){const groups=[];for(const x of ED_SHAPES){let g=groups.find(q=>q[0]===x[3]);if(!g)groups.push(g=[x[3],[]]);g[1].push(x);}
+  return'<select id="edShape" style="padding:2px 4px;font-size:11px;max-width:100%">'+groups.map(g=>'<optgroup label="'+esc(g[0])+'">'+g[1].map(x=>'<option value="'+x[0]+'"'+(x[0]===ED.shape?' selected':'')+(x[4]?' title="'+esc(x[4])+'"':'')+'>'+esc(x[1])+'</option>').join('')+'</optgroup>').join('')+'</select>';}
 function edShapeName(){const x=ED_SHAPES.find(q=>q[0]===ED.shape)||ED_SHAPES[0];return ED_SIDED[ED.shape]?ED.sides+'-sided '+x[2]:x[2];}
 ED.tool='select';ED.drop=false;ED.shape='box';ED.sides=8;ED.terr='holes';ED.trad=192;ED.clip=null;ED.prev=null;ED.exact=false;
 let EDDRAG=null,EDHOV=null,_edHovT=0,edClipCtrl=false;
@@ -1676,19 +1734,20 @@ function edToolHtml(){
   for(const[k,l,ic,tip]of EDTOOLS){const d=off&&!ED_ENT_TOOLS.has(k);
     h+='<button class="sm'+(ED.tool===k?' on':'')+'" data-edtool="'+k+'"'+(d?' disabled':'')+' title="'+esc(tip+(d?ED_ENT_OFF:''))+'" style="flex:1 1 30%">'+ic+' '+l+'</button>';}
   h+='</div>';
-  if(ED.tool==='draw')h+=edRow('shape '+edSel('edShape',ED_SHAPES.map(x=>[x[0],x[1]]),ED.shape)+
+  if(ED.tool==='draw')h+=edRow('shape '+edShapeSelHtml()+
     (ED_SIDED[ED.shape]?' sides '+edSel('edSides',[3,4,5,6,7,8,9,10,12,16].map(n=>[String(n),String(n)]),String(ED.sides)):'')+
     '<label title="Put new brushes and patches in the selected brush entity instead of the world"><input type="checkbox" id="edIntoEnt"'+(ED.into?' checked':'')+'>in entity</label>'+
-    '<button class="sm" id="bEdDPlane" title="'+esc('Which plane a new brush\'s outline is drawn on (click for the next):\nDraw any axis: the surface under the mouse, a slope too (the brush stands square on it)\nDraw XY: flat, as a floor\nDraw XZ: upright, facing y, through the point clicked\nDraw YZ: upright, facing x, through the point clicked\nThen the mouse sets its depth.')+'">▭ '+({any:'Draw any axis',xy:'Draw XY',xz:'Draw XZ',yz:'Draw YZ'}[ED.dplane||'any'])+'</button>');
-  if(ED.tool==='terrain'){h+=edRow(edSel('edTerrMode',[['holes','cut / fill triangles'],['raise','raise / lower'],['flatten','flatten'],['smooth','smooth'],['paint','paint texture'],['new','draw a new block'],['fill','fill empty cells']],ED.terr)+
+    '<button class="sm" id="bEdDPlane" title="'+esc('Which plane a new brush\'s outline is drawn on (click for the next):\nDraw any axis: the surface under the mouse, a slope too (the brush stands square on it)\nDraw XY: flat, as a floor\nDraw XZ: upright, facing y, through the point clicked\nDraw YZ: upright, facing x, through the point clicked\nThen the mouse sets its depth.')+'">▭ '+({any:'Draw any axis',xy:'Draw XY',xz:'Draw XZ',yz:'Draw YZ'}[ED.dplane||'any'])+'</button>')+(ED.tool==='draw'?edShapeParamsHtml():'');
+  if(ED.tool==='terrain'){h+=edRow(edSel('edTerrMode',[['holes','cut / fill triangles'],['raise','raise / lower'],['flatten','flatten'],['smooth','smooth'],['paint','paint texture'],['new','draw a new block'],['fill','fill holes in cells']],ED.terr)+
     (['raise','flatten','smooth'].indexOf(ED.terr)>=0?' radius '+edSel('edTrad',[64,128,192,256,384,512,768,1024].map(n=>[String(n),String(n)]),String(ED.trad)):'')+
-    (ED.terr==='new'?'<label title="Give the new block\'s edges the heights of the terrain round it, and blend its inside between them"><input type="checkbox" id="edTFit" checked>meet the terrain round it</label>':''));
+    (ED.terr==='new'?'<label title="Where the new block touches other terrain it takes its heights, its other edges stay at the height drawn, and the ground between carries on smoothly from them. Off: flat at the height drawn"><input type="checkbox" id="edTFit" checked>meet the terrain round it</label>':''));
     if(ED.terr==='paint')h+=edRow('<label title="'+esc('Filling holes (Shift+click, Fill holes): give the vertices only cut-away triangles touched new heights that carry on the ground round them. Off: they keep the heights the map has for them (the yellow outline shows those)')+'"><input type="checkbox" id="edTpShape"'+(ED.tpShape?' checked':'')+'>reshape them</label>'+
       edBtn('bEdTHoles','Fill holes','Every cell of the selected terrain blocks drawn whole again (Shift+click adds a block to the selection); Undo puts the holes back'));
-    if(ED.terr==='fill')h+=edRow(edBtn('bEdTGaps','Fill gaps','New 512-unit cells in every empty square the selected terrain cells close in on all sides, and in every notch one cell deep, shaped to carry on the ground round them (Shift+click adds a cell to the selection)')+
+    if(ED.terr==='fill')h+=edRow('<label title="'+esc('Give the ground that was cut away new heights, worked out from the drawn ground round it, so the filled cells meet it (and each other) without steps. Off: it keeps the heights the map has for it')+'"><input type="checkbox" id="edTfShape"'+(ED.tfShape!==false?' checked':'')+'>reshape to meet the ground round it</label>')+
+      edRow(edBtn('bEdTHoles','Fill holes','Fill every hole in the selected terrain blocks, worked out together (Shift+click adds a block)')+edBtn('bEdTGaps','Fill gaps','New 512-unit cells in every empty square the selected terrain cells close in on all sides, and in every notch one cell deep, shaped to carry on the ground round them (Shift+click adds a cell to the selection)')+
       '<label title="'+esc('New cells take the texture of the cell beside them, lined up across the seam. Off: the Texture box\'s')+'"><input type="checkbox" id="edTfTexN"'+(ED.tfTexN!==false?' checked':'')+'>texture from the cells beside</label>');}
-  if(edTerr())h+=edRow('terrain block '+edBtn('bEdTJoin','Join edges','Give the selected block\'s edges the heights of the neighbouring blocks\' edges, so no gaps or steps show between them')+
-      edBtn('bEdTFit','Fit to neighbours','Join the edges, then blend the inside between them (fills a gap smoothly)'));
+  if(edTerrSelPis().length)h+=edRow('terrain block'+(edTerrSelPis().length>1?'s':'')+' '+edBtn('bEdTJoin','Join edges','Give the selected blocks\' edge vertices the heights of the neighbouring blocks\' vertices at the same spots, so no gaps or steps show between them (it says when they already meet)')+
+      edBtn('bEdTFit','Fit to neighbours','Join the edges, then work the whole inside out again as smooth ground between them (this replaces the inside\'s shape)'));
   if(ED.tool==='texture')h+=edRow('face '+edBtn('bTxFit','Fit','Stretch the texture once across the face')+edBtn('bTxRl','⟲','Turn it 90 degrees')+edBtn('bTxRr','⟳','Turn it -90 degrees')+
     edBtn('bTxFh','↔','Flip it left-right')+edBtn('bTxFv','↕','Flip it up-down')+edBtn('bTxUp','×2','Twice as big')+edBtn('bTxDn','÷2','Half as big'))+
     edRow('shift '+edBtn('bTxSl','←')+edBtn('bTxSr','→')+edBtn('bTxSu','↑')+edBtn('bTxSd','↓')+edBtn('bTxNat','Natural','No shift or turn, scale 0.5 (the editor\'s default)'));
@@ -1696,6 +1755,7 @@ function edToolHtml(){
     edBtn('bPCa','+cols','Two more columns of control points')+edBtn('bPCr','−cols'))+
     edRow(edBtn('bPCap','Cap ends','Close the open ends of a pipe, cylinder or cone with disc patches')+edBtn('bPThk','Thicken','A copy pushed back this far (facing the other way), with strips joining the open edges')+
       edField('edThick',ED.thick||16,36));
+  if(['select','resize','clip','move'].indexOf(ED.tool)>=0)h+=edBrushToolsHtml();
   h+=edRow(edBtn('bEdReg',ED.region?'Region off':'Region: selection',ED.region?'Draw the whole map again':'Draw only what is near the selection (plus the margin), as MOHRadiant\'s Region: easier to work in a crowded spot')+
     (ED.region?'':' margin '+edSel('edRegM',[0,64,128,256,512,1024].map(n=>[String(n),String(n)]),String(ED.regm||256)))+
     (ED.tool==='move'||ED.tool==='resize'?'<button class="sm'+(ED.trim?' on':'')+'" id="bEdTrim"'+(off?' disabled':'')+' title="'+esc((off?'Trim (brushes): Modify\'s Trim origin moves the selected entity.\n\n':'')+(ED.tool==='move'?
@@ -1728,8 +1788,8 @@ function edHelp(){
   const t=ED.tool,g=snapG();
   if(ED._entOnly)return'An entity, path node or static prop is selected: Modify (below) moves it (Move, Trim origin), turns it (Yaw, angles) and edits its keys. The tools here work on brushes, patches and terrain: select one (or click an empty spot) to use them.';
   if(t==='select')return'Pick a tool above to build in the view. Grid '+g+'.';
-  if(t==='draw')return EDDRAG&&EDDRAG.phase==='height'?'Move the mouse to set the height, then click to make it. Esc cancels.':
-    'Drag on '+({any:'a floor, wall, ceiling or slope',xy:'any surface (the outline lies flat, XY)',xz:'any surface (the outline stands upright facing y, XZ)',yz:'any surface (the outline stands upright facing x, YZ)'}[ED.dplane||'any'])+' to draw the '+edShapeName()+'\'s outline (grid '+g+'), then set its height'+(ED.shape==='wedge'?' (it rises toward where the drag ends, along its longer side)':'')+'. It gets the texture below.';
+  if(t==='draw')return EDDRAG&&EDDRAG.phase==='height'?'Move the mouse to set the height, then click to make it'+(ED_TURNS[ED.shape]?'; Tab turns it a quarter round (Shift+Tab back)':'')+'. Esc cancels.':
+    'Drag on '+({any:'a floor, wall, ceiling or slope',xy:'any surface (the outline lies flat, XY)',xz:'any surface (the outline stands upright facing y, XZ)',yz:'any surface (the outline stands upright facing x, YZ)'}[ED.dplane||'any'])+' to draw the '+edShapeName()+'\'s outline (grid '+g+'), then set its height'+(ED_TURNS[ED.shape]?' (it rises toward where the drag ends, along its longer side; Tab turns it a quarter round, Shift+Tab back)':'')+'. It gets the texture below.'+((ED_SHAPES.find(x=>x[0]===ED.shape)||[])[4]?' '+ED_SHAPES.find(x=>x[0]===ED.shape)[4]+'.':'');
   if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it; with a patch selected, drag its control points. Shift: up and down. Grid '+g+'.';
   if(t==='texture')return ED.hold?'Click: lay '+ED.hold.tx+' on that face (Shift+click: the whole brush; patches and terrain too). Ctrl+click: select without laying. Esc or Let go: stop laying it.':
     'Click: select that face (Shift+click: the whole brush), then fit, turn, flip, shift or scale its texture below. To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures).';
@@ -1742,9 +1802,9 @@ function edHelp(){
       'Three points: the cut passes through all of them. Enter: cut. Shift+Enter: split in two. Tab: the other side. A fourth click starts over.';}
   if(t==='terrain'){const m=ED.terr;
     if(m==='paint')return'Click a terrain cell (512 x 512) to give it the Texture box\'s texture; Alt+click takes the texture under the mouse. Hold Shift to see every triangle of the cell, cut-away ones too: Shift+click textures the whole cell and fills its holes. Ctrl+click: add a block to the selection or take it out.';
-    if(m==='fill')return'Drag out an area: every empty 512-unit cell whose middle is inside it gets new terrain, lined up with the cells round it and shaped to carry on their ground. Or select the cells round some gaps (Shift+click adds one) and press Fill gaps.';
-    if(m==='new')return'Drag out the area for a new terrain block (whole 512-unit patches, on the 64 grid, at the height clicked). Its edges meet the terrain round it.';
-    return m==='holes'?'Click a terrain triangle to cut it away (or fill it back); drag across to do many. The game draws and collides with what is left.':
+    if(m==='fill')return'Click a terrain cell to fill all its holes at once (the green outlines show them), or drag across many: each cell whose middle is in the area. With "reshape", the filled ground is worked out to meet the ground round it, all the cells together. Fill holes does the selected blocks; Fill gaps makes new cells in empty squares the selection closes in.';
+    if(m==='new')return'Drag out the cells for a new terrain block (whole 512-unit cells, lined up with the terrain nearest, at the height clicked); hold Shift while dragging to raise or lower it. The red triangles show the ground it will make: with "meet the terrain round it", it takes the heights of the terrain it touches and carries on smoothly from them. Cells that are terrain already are left out (yellow).';
+    return m==='holes'?'Click a terrain triangle to cut it away, or a cut-away one (outlined in yellow) to fill it back; drag across to do many. The game draws and collides with what is left.':
       m==='raise'?'Press on the terrain and drag up or down to raise or lower it round that spot ('+ED.trad+' units across, smooth at the edges).':
       m==='flatten'?'Click on the terrain: the ground within '+ED.trad+' units takes that spot\'s height.':'Click or drag on the terrain to smooth bumps within '+ED.trad+' units.';}
   return'';}
@@ -1760,7 +1820,8 @@ function edSetTool(t){
   lineDirty=true;requestDraw();edPanel();}
 function edToolBind(el){
   el.querySelectorAll('[data-edtool]').forEach(b=>b.onclick=()=>edSetTool(b.getAttribute('data-edtool')));
-  const s=$('edShape');if(s)s.onchange=()=>{ED.shape=s.value;edPanel();};
+  const s=$('edShape');if(s)s.onchange=()=>{ED.shape=s.value;edPanel();if(EDDRAG&&EDDRAG.kind==='draw')edDrawPrev();};
+  edShapeParamsBind(el);edBrushToolsBind();
   const n=$('edSides');if(n)n.onchange=()=>{ED.sides=+n.value;edPanel();};
   const ie=$('edIntoEnt');if(ie)ie.onchange=()=>{ED.into=ie.checked;};
   const sc=$('edStepC');if(sc)sc.oninput=()=>{MOD.stepI=+sc.value;$('modStep').value=MOD.stepI;$('modStepV').textContent=MOD_STEPS[MOD.stepI];$('edStepCV').textContent=MOD_STEPS[MOD.stepI];slidersPost();};
@@ -1776,6 +1837,7 @@ function edToolBind(el){
   on('bEdTHoles',edTerrFillHolesSel);on('bEdTGaps',edTerrFillGaps);
   const tps=$('edTpShape');if(tps)tps.onchange=()=>{ED.tpShape=tps.checked;};
   const tfn=$('edTfTexN');if(tfn)tfn.onchange=()=>{ED.tfTexN=tfn.checked;};
+  const tfs=$('edTfShape');if(tfs)tfs.onchange=()=>{ED.tfShape=tfs.checked;};
   for(const[id,op]of[['bTxFit','fit'],['bTxRl','rl'],['bTxRr','rr'],['bTxFh','fh'],['bTxFv','fv'],['bTxUp','up2'],['bTxDn','dn2'],['bTxSl','sl'],['bTxSr','sr'],['bTxSu','su'],['bTxSd','sd'],['bTxNat','nat']])on(id,()=>edFaceTex(op));
   on('bPCap',edPatchCap);on('bPThk',()=>{ED.thick=+$('edThick').value||16;edPatchThicken();});
   on('bPRa',()=>edPatchRows('w',true));on('bPRr',()=>edPatchRows('w',false));on('bPCa',()=>edPatchRows('h',true));on('bPCr',()=>edPatchRows('h',false));
@@ -2344,7 +2406,7 @@ window.addEventListener('mousedown',e=>{
     else if(ED.tool==='terrain'){
       const down=(a,b,ev)=>ED.terr==='new'?edTerrNewDown(a,b):ED.terr==='fill'?edTerrFillDown(a,b):ED.terr==='paint'?edPaintDown(a,b,ev,true):edTerrDown(a,b,ev);
       // paint texture: Shift+click fills the cell, so Ctrl+click picks; the other modes pick with Shift
-      if(ED.terr!=='paint')took=edShiftPick(x,y,e,true,down);
+      if(ED.terr!=='paint')took=ED.terr==='new'?edTerrNewDown(x,y,e):edShiftPick(x,y,e,true,down);
       else if(e.ctrlKey||e.metaKey)took=edShiftPick(x,y,{shiftKey:true,altKey:false,ctrlKey:false,metaKey:false},true,()=>false);
       else took=down(x,y,e);}
   }catch(err){flash(err.message);EDDRAG=null;edShow();took=true;}
@@ -2356,7 +2418,25 @@ window.addEventListener('mousemove',e=>{
   if(EDDRAG){e.stopPropagation();
     if(!EDDRAG.raf)EDDRAG.raf=requestAnimationFrame(()=>{const d=EDDRAG;if(!d)return;d.raf=0;try{d.move(x,y,e);}catch(err){flash(err.message);}});return;}
   // terrain: the brush's circle where the mouse is
-  if(ED.tool==='terrain'&&ED.terr!=='holes'&&e.target===glcv){const now=performance.now();if(now-_edHovT<60)return;_edHovT=now;
+  if(ED.tool==='terrain'&&(ED.terr==='holes'||ED.terr==='fill')&&e.target===glcv){const now=performance.now();if(now-_edHovT<60)return;_edHovT=now;
+    // the block's cut-away triangles outlined (fill: the cell's), the one under the mouse red (to cut) or green (to fill)
+    const H=edTerrRayAll(x,y);if(!H){if(ED.prev)edShow();return;}
+    const L=[],t=H.t,Y=[1,0.85,0.2,0.55];
+    if(ED.terr==='holes'){edTerrHoleLines(L,t,Y);tTriEdges(L,t,H,H.hole?C_GOOD:C_BAD);}
+    else{const ci=Math.min(Math.max(1,(t.W-1)>>3)-1,H.i>>3),cj=Math.min(Math.max(1,(t.H-1)>>3)-1,H.j>>3),i0=ci*8,j0=cj*8,c=C_HOT();
+      const P=(i,j)=>tVert(t,i,j).map((v,k)=>k===2?v+1:v);
+      for(let k=0;k<8;k++){segPush(L,P(i0+k,j0),P(i0+k+1,j0),c);segPush(L,P(i0+k,j0+8),P(i0+k+1,j0+8),c);segPush(L,P(i0,j0+k),P(i0,j0+k+1),c);segPush(L,P(i0+8,j0+k),P(i0+8,j0+k+1),c);}
+      edTerrHoleLines(L,t,C_GOOD,ci,cj);}
+    edShow(L,null);return;}
+  if(ED.tool==='terrain'&&ED.terr==='new'&&e.target===glcv){const now=performance.now();if(now-_edHovT<60)return;_edHovT=now;
+    // the 512-unit cell a drag would start in, on the lattice of the terrain nearest
+    const h=edHit(x,y);if(!h||!h.point){if(ED.prev)edShow();return;}
+    const cells=terrCells(),lat=edTerrLatAt(h.point,cells)||[0,0],cx=lat[0]+Math.floor((h.point[0]-lat[0])/512)*512,cy=lat[1]+Math.floor((h.point[1]-lat[1])/512)*512,z=h.point[2]+1;
+    const tk=terrTaken(cells,cx,cy);
+    const q=[[cx,cy,z],[cx+512,cy,z],[cx+512,cy+512,z],[cx,cy+512,z]],L=[],col=tk?[1,0.85,0.2,1]:C_HOT();
+    for(let m=0;m<4;m++)segPush(L,q[m],q[(m+1)%4],col);for(let k=1;k<8;k++){segPush(L,[cx+k*64,cy,z],[cx+k*64,cy+512,z],[col[0],col[1],col[2],0.35]);segPush(L,[cx,cy+k*64,z],[cx+512,cy+k*64,z],[col[0],col[1],col[2],0.35]);}
+    edShow(L,null);return;}
+  if(ED.tool==='terrain'&&['raise','flatten','smooth'].indexOf(ED.terr)>=0&&e.target===glcv){const now=performance.now();if(now-_edHovT<60)return;_edHovT=now;
     const h=edTerrHit(x,y),q=edPrimOfHit(h);
     if(q&&q.kind===2&&h.point){const L=[];edCircle(L,h.point,ED.trad,C_HOT());edShow(null,L);}else if(ED.prev)edShow();}},true);
 window.addEventListener('mouseup',e=>{
@@ -2368,6 +2448,8 @@ window.addEventListener('keydown',e=>{
   if(!EON()||ED.tool==='select'||!MAP)return;
   const tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT')return;
   if(e.key==='Escape'&&(EDDRAG||(ED.clip&&ED.clip.pts.length))){e.stopPropagation();e.preventDefault();EDDRAG=null;if(ED.clip){ED.clip={pts:[],flip:false};edClipPrev(true);}else edShow();edPanel();return;}
+  if(e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&ED_TURNS[ED.shape]){e.stopPropagation();e.preventDefault();
+    ED.drot=((ED.drot||0)+(e.shiftKey?3:1))%4;edDrawPrev();return;}
   if(ED.tool==='clip'&&ED.clip&&ED.clip.pts.length>=2){
     if(e.key==='Enter'){e.stopPropagation();e.preventDefault();edRun(()=>edClipDo(e.shiftKey))();return;}
     if(e.key==='Tab'){e.stopPropagation();e.preventDefault();ED.clip.flip=!ED.clip.flip;edClipPrev();return;}}},true);
@@ -2433,8 +2515,8 @@ function edDrawShape(){
   const d=EDDRAG,b=edDrawBox();
   if(!d.slope)return{f:edShapeFaces(b.mn,b.mx,d.ax,edDrawOpt()),b:b};
   const f=edShapeFaces(b.mn,b.mx,2,edDrawOpt()),S=d.slope;
-  if(f.faces)for(const F of f.faces)for(let i=0;i<9;i+=3){const q=edSlopeW(S,F.p.slice(i,i+3));F.p[i]=q[0];F.p[i+1]=q[1];F.p[i+2]=q[2];}
-  else for(let o=0;o<f.patch.pts.length;o+=5){const q=edSlopeW(S,f.patch.pts.slice(o,o+3));f.patch.pts[o]=q[0];f.patch.pts[o+1]=q[1];f.patch.pts[o+2]=q[2];}
+  for(const L of f.faces?[f.faces]:f.brushes||[])for(const F of L)for(let i=0;i<9;i+=3){const q=edSlopeW(S,F.p.slice(i,i+3));F.p[i]=q[0];F.p[i+1]=q[1];F.p[i+2]=q[2];}
+  if(f.patch)for(let o=0;o<f.patch.pts.length;o+=5){const q=edSlopeW(S,f.patch.pts.slice(o,o+3));f.patch.pts[o]=q[0];f.patch.pts[o+1]=q[1];f.patch.pts[o+2]=q[2];}
   return{f:f,b:b};}
 function edDrawPrev(){
   const d=EDDRAG;if(!d)return;const H=[],col=C_HOT();
@@ -2442,16 +2524,18 @@ function edDrawPrev(){
     if(d.phase==='rect'){const S=d.slope,p=(a,b)=>edSlopeW(S,[a,b,0]);
       for(const[a,b]of edOutline2D(d.a[0],d.b[0],d.a[1],d.b[1]))segPush(H,p(a[0],a[1]),p(b[0],b[1]),col);
       flash(Math.abs(d.b[0]-d.a[0])+' x '+Math.abs(d.b[1]-d.a[1])+' on the slope');}
-    else{let R=null;try{R=edDrawShape();}catch(_e){}const b=R?R.b:edDrawBox();try{if(R.f.faces)facesEdges(H,R.f.faces,col);else edNetEdges(H,R.f.patch,col);}catch(_e){}
+    else{let R=null;try{R=edDrawShape();}catch(_e){}const b=R?R.b:edDrawBox();try{edShapeEdges(H,R.f,col);}catch(_e){}
       flash((b.mx[0]-b.mn[0])+' x '+(b.mx[1]-b.mn[1])+' x '+(b.mx[2]-b.mn[2])+' on the slope  (click to make it)');}
     edShow(H,null);return;}
   if(d.phase==='rect'){const u=(d.ax+1)%3,w=(d.ax+2)%3,p=(cu,cw)=>{const q=d.a.slice();q[u]=cu;q[w]=cw;return q;};
     for(const[a,b]of edOutline2D(d.a[u],d.b[u],d.a[w],d.b[w]))segPush(H,p(a[0],a[1]),p(b[0],b[1]),col);
     flash(Math.abs(d.b[u]-d.a[u])+' x '+Math.abs(d.b[w]-d.a[w]));}
   else{const b=edDrawBox();
-    try{const f=edShapeFaces(b.mn,b.mx,d.ax,edDrawOpt());if(f.faces)facesEdges(H,f.faces,col);else edNetEdges(H,f.patch,col);}catch(_e){}
-    flash((b.mx[0]-b.mn[0])+' x '+(b.mx[1]-b.mn[1])+' x '+(b.mx[2]-b.mn[2])+'  (click to make it)');}
+    let why='';try{edShapeEdges(H,edShapeFaces(b.mn,b.mx,d.ax,edDrawOpt()),col);}catch(err){why=err.message;}
+    flash((b.mx[0]-b.mn[0])+' x '+(b.mx[1]-b.mn[1])+' x '+(b.mx[2]-b.mn[2])+(why?'  - '+why:'  (click to make it'+(ED_TURNS[ED.shape]?'; Tab turns it':'')+')'));}
   edShow(H,null);}
+// the outlines of a shape being drawn: one brush, several, or a patch's control net
+function edShapeEdges(H,f,col){if(f.faces)facesEdges(H,f.faces,col);else if(f.brushes)for(const L of f.brushes)facesEdges(H,L,col);else edNetEdges(H,f.patch,col);}
 // which way the shape being drawn points: up 1 when its depth goes up its axis (the outline
 // is its base: a pyramid's point, a dome's top are at the far end), hi the side a wedge rises
 // toward (the end of the drag, along the outline's longer side)
@@ -2459,16 +2543,18 @@ function edDrawOpt(){
   const d=EDDRAG;if(!d)return{up:1};
   const up=(d.depth||0)<0?-1:1;
   let du,dw;if(d.slope){du=d.b[0]-d.a[0];dw=d.b[1]-d.a[1];}else{const u=(d.ax+1)%3,w=(d.ax+2)%3;du=d.b[u]-d.a[u];dw=d.b[w]-d.a[w];}
-  return{up:up,hi:Math.abs(du)>=Math.abs(dw)?{k:0,s:du<0?-1:1}:{k:1,s:dw<0?-1:1}};}
+  let hi=Math.abs(du)>=Math.abs(dw)?{k:0,s:du<0?-1:1}:{k:1,s:dw<0?-1:1};
+  for(let r=0;r<(ED.drot||0);r++)hi=hi.k===0?{k:1,s:hi.s}:{k:0,s:-hi.s};      // Tab: a quarter turn each
+  return{up:up,hi:hi};}
 // the outline the drag draws, in the plane (u, w): the shape seen from above its base
 function edOutline2D(a0,a1,b0,b1){
   const u0=Math.min(a0,a1),u1=Math.max(a0,a1),w0=Math.min(b0,b1),w1=Math.max(b0,b1),out=[],cu=(u0+u1)/2,cw=(w0+w1)/2;
   const loop=V=>{for(let k=0;k<V.length;k++)out.push([V[k],V[(k+1)%V.length]]);};
   const ell=n=>{const V=[];for(let k=0;k<n;k++){const a=2*Math.PI*k/n;V.push([cu+(u1-u0)/2*Math.cos(a),cw+(w1-w0)/2*Math.sin(a)]);}return V;};
   const sh=ED.shape;
-  if(sh==='prism'||sh==='pyramid'||sh==='bsphere'){const V=edPolyUV(u0,u1,w0,w1,ED.sides);loop(V);
-    if(sh==='pyramid')for(const v of V)out.push([v,[cu,cw]]);}
-  else if(sh==='cyl'||sh==='cone'||sh==='sphere'||sh==='dome'){const V=ell(32);loop(V);
+  if(sh==='prism'||sh==='pyramid'||sh==='bsphere'||sh==='frustum'||sh==='bipyramid'||sh==='ring'){const V=edPolyUV(u0,u1,w0,w1,ED.sides);loop(V);
+    if(sh==='pyramid'||sh==='bipyramid')for(const v of V)out.push([v,[cu,cw]]);}
+  else if(sh==='cyl'||sh==='cone'||sh==='sphere'||sh==='dome'||sh==='spiral'||sh==='torus'){const V=ell(32);loop(V);
     if(sh==='cone')for(let k=0;k<32;k+=4)out.push([V[k],[cu,cw]]);}
   else if(sh==='elbow'){const R=Math.min(u1-u0,w1-w0);let q=[u0+R,w0];
     for(let k=1;k<=8;k++){const a=k/8*Math.PI/2,v=[u0+R*Math.cos(a),w0+R*Math.sin(a)];out.push([q,v]);q=v;}
@@ -2492,8 +2578,9 @@ function edShapeFaces(mn,mx,ax,opt){
   if(ED.shape==='box')return{faces:edBoxFaces(mn,mx,tex)};
   if(ED.shape==='prism')return{faces:edPrismFaces(mn,mx,ax,ED.sides,tex)};
   if(ED.shape==='pyramid')return{faces:edPyramidFaces(mn,mx,ax,ED.sides,opt.up,tex)};
-  if(ED.shape==='wedge')return{faces:edWedgeFaces(mn,mx,ax,opt,tex)};
+  if(ED.shape==='wedge'&&!spv('low')&&!spv('flat'))return{faces:edWedgeFaces(mn,mx,ax,opt,tex)};
   if(ED.shape==='bsphere')return{faces:edSphereFaces(mn,mx,ax,ED.sides,tex)};
+  if(['cyl','cone','sphere','dome','elbow'].indexOf(ED.shape)<0)return edShapeMore(mn,mx,ax,opt,tex);
   // the curved shapes are built standing on z, then turned so they stand on the face they were
   // drawn on (a cyclic swap of the axes keeps the patch facing outward)
   const u=(ax+1)%3,w=(ax+2)%3,lmn=[mn[u],mn[w],mn[ax]],sz=[mx[u]-mn[u],mx[w]-mn[w],mx[ax]-mn[ax]];
@@ -2552,11 +2639,265 @@ function edPrismFaces(mn,mx,ax,n,tex){
     if(nn[u]*mid[0]+nn[w]*mid[1]<0)P=[P[2],P[1],P[0]];
     out.push({p:[].concat(P[0],P[1],P[2]),tex:tex,sh:[0,0],rot:0,sc:[0.5,0.5],cont:0,flags:0,val:0,extra:'',tm:null});}
   return out;}
+// ---- more shapes: each built in its own frame, then placed --------------------------------
+// The frame (edLoc): a runs along the outline's rising side (the longer side, toward where the
+// drag ended; Tab turns it), b across it, h up from the base the outline lies on. A brush is
+// the convex hull of its corners (facesFromCorners), so any set of corners makes a sound
+// brush; corners are put on whole units. Shapes of more than one brush (stairs, arches, rings,
+// walls) are a list of such brushes; curved ones are patches, turned to face the right way.
+function edLoc(mn,mx,ax,opt){
+  const u=(ax+1)%3,w=(ax+2)%3,up=opt.up||1,h0=up>0?mn[ax]:mx[ax];
+  const L=opt.hi&&opt.hi.k===1?w:u,K=L===u?w:u,s=opt.hi?opt.hi.s:1;
+  const P=(a,b,h)=>{const q=[0,0,0];q[L]=s>0?mn[L]+a:mx[L]-a;q[K]=mn[K]+b;q[ax]=h0+up*h;return q;};
+  const V=(da,db,dh)=>vsub(P(da,db,dh),P(0,0,0));
+  return{A:mx[L]-mn[L],B:mx[K]-mn[K],H:mx[ax]-mn[ax],P:P,V:V};}
+function edTmplFace(tex){return{p:[0,0,0,0,0,0,0,0,0],tex:tex,sh:[0,0],rot:0,sc:[0.5,0.5],cont:0,flags:0,val:0,extra:'',tm:null};}
+// a brush through these corners (frame points [a, b, h]): their convex hull
+function edHullB(F,pts,tex){
+  const seen=new Set(),Q=[];
+  for(const p of pts){const q=F.P(p[0],p[1],p[2]).map(v=>Math.round(v));const k=q.join(',');if(!seen.has(k)){seen.add(k);Q.push(q);}}
+  if(Q.length<4)throw new Error('too small to make that shape: draw it bigger');
+  return facesFromCorners(Q,[edTmplFace(tex)]);}
+// a box in the frame, and a prism standing on a polygon (b, a pairs) between two heights
+const edBoxB=(F,a0,a1,b0,b1,h0,h1,tex)=>edHullB(F,[[a0,b0,h0],[a1,b0,h0],[a1,b1,h0],[a0,b1,h0],[a0,b0,h1],[a1,b0,h1],[a1,b1,h1],[a0,b1,h1]],tex);
+const edPrismB=(F,poly,h0,h1,tex)=>edHullB(F,[].concat(poly.map(p=>[p[0],p[1],h0]),poly.map(p=>[p[0],p[1],h1])),tex);
+// n corners round the ellipse in the frame's outline (as a prism's), around its middle
+function edPolyAB(F,n){return edPolyUV(0,F.A,0,F.B,n);}
+const edShrink=(poly,c,t)=>poly.map(p=>[c[0]+(p[0]-c[0])*t,c[1]+(p[1]-c[1])*t]);
+// the settings each shape has (shown under the shape when it is picked): id, label, kind
+// (number, select or check box), default, then the choices or the range, and a tip
+const ED_SP={
+  frustum:[['top','top %','n',50,[0,95],'How big the flat top is, as a share of the base (0: a point, a pyramid)']],
+  spike:[['top','top %','n',0,[0,95],'0: a point (a tetrahedron); more: a flat top, as the dragon\'s teeth anti-tank obstacles']],
+  bevel:[['cut','bevel','n',16,[1,4096],'How far each edge is cut back (units)'],['edges','edges','s','vert',[['vert','upright edges'],['top','upright and top edges'],['all','every edge']],'Which edges are cut at 45 degrees']],
+  wedge:[['low','low end %','n',0,[0,95],'The low end\'s height, as a share of the full height (0: a thin edge; more: a truncated wedge)'],['flat','flat top %','n',0,[0,95],'How much of the top at the high end is flat (a ramp that ends in a landing)']],
+  ramp3:[['top','top %','n',50,[0,100],'How big the flat top is; its back side stands straight up at the high end']],
+  cornerout:[['top','top %','n',0,[0,95],'0: rises to a point at the high corner; more: to a flat square there']],
+  hip:[['ridge','ridge','s','auto',[['auto','slopes the same all round'],['0','none (a point)'],['25','25 % of the length'],['50','50 %'],['75','75 %']],'How long the ridge along the top is']],
+  gambrel:[['brk','break %','n',60,[5,95],'Where the steep lower slope turns into the shallow upper one, as a share of the height'],['in','inset %','n',15,[1,45],'How far in the break is, as a share of the width']],
+  mansard:[['brk','break %','n',70,[5,95],'Where the steep lower slopes turn into the shallow upper ones, as a share of the height'],['in','inset %','n',12,[1,45],'How far in the break is, as a share of the size'],['top','top %','n',40,[0,90],'How big the flat top is']],
+  stairs:[['steps','steps','n',0,[0,128],'How many steps (0: one for each 16 units of height)'],['clip','clip ramp','c',1,null,'Also a common/clip ramp over the step noses, so players walk up smoothly'],['solid','to the floor','c',1,null,'Each step down to the floor; off: slabs one step thick']],
+  spiral:[['steps','steps','n',16,[3,128],'How many steps'],['turns','turns','n',1,[0.25,8],'How many times round'],['inner','inner %','n',20,[0,90],'The hole in the middle, as a share of the radius'],['col','column','c',1,null,'A column up the middle'],['solid','to the floor','c',0,null,'Each step down to the floor; off: slabs one step thick']],
+  arch:[['open','opening %','n',60,[5,95],'How wide the opening is, as a share of the wall\'s length'],['spring','sides %','n',50,[0,95],'How high the opening\'s sides are before the arch starts (lower when the arch wouldn\'t fit under the wall\'s top)'],['sill','sill %','n',0,[0,90],'How high the bottom of the opening is (0: a doorway to the floor)'],['form','arch','s','round',[['round','round'],['pointed','pointed'],['flat','flat (a lintel)']],'The arch\'s shape'],['seg','pieces','n',8,[2,32],'How many brushes the arch is made of']],
+  window:[['open','opening %','n',40,[5,95],'How wide the opening is, as a share of the wall\'s length'],['high','height %','n',40,[5,95],'How tall the opening is'],['sill','sill %','n',35,[0,90],'How high the bottom of the opening is (0: a door)']],
+  ring:[['wall','wall','n',16,[1,4096],'How thick the ring\'s wall is (units)']],
+  lwall:[['t','thickness','n',16,[1,4096],'How thick the walls are (units)']],
+  twall:[['t','thickness','n',16,[1,4096],'How thick the walls are (units)']],
+  xwall:[['t','thickness','n',16,[1,4096],'How thick the walls are (units)']],
+  vault:[['face','faces','s','in',[['in','inward (a tunnel or vault ceiling)'],['out','outward (a barrel roof)']],'Which side the patch is drawn on']],
+  bevelp:[['form','curve','s','round',[['round','round edge (convex)'],['cove','cove (concave corner)']],'A rounded outside edge, or a curved fill in an inside corner']],
+  trench:[['form','profile','s','u',[['u','U (rounded)'],['v','V']],'The channel\'s cross-section']],
+  tarp:[['sag','sag %','n',30,[0,100],'How far the middle hangs down, as a share of the height'],['pts','points','s','9',[['5','5 x 5'],['9','9 x 9'],['13','13 x 13']],'How many control points each way (more: a softer drape)'],['rip','ripple','n',0,[0,100],'Small waves across it, as a share of the height']],
+  scurve:[['across','points across','s','3',[['3','3'],['5','5']],'Control points across the strip']],
+  torus:[]};
+function spv(id){const sh=ED.shape,L=ED_SP[sh]||[],d=L.find(x=>x[0]===id);ED.sp=ED.sp||{};const v=ED.sp[sh+'.'+id];
+  if(v==null)return d?d[3]:0;if(d&&d[2]==='n'){const n=+v;return isFinite(n)?Math.min(d[4][1],Math.max(d[4][0],n)):d[3];}return v;}
+function edShapeParamsHtml(){
+  const L=ED_SP[ED.shape];if(!L||!L.length)return'';
+  return edRow(L.map(([id,lab,kind,def,ch,tip])=>{const v=spv(id),t=' title="'+esc(tip)+'"';
+    if(kind==='c')return'<label'+t+'><input type="checkbox" data-edsp="'+id+'"'+(v&&v!=='0'?' checked':'')+'>'+esc(lab)+'</label>';
+    if(kind==='s')return'<span class="co"'+t+'>'+esc(lab)+'</span> <select data-edsp="'+id+'" style="padding:2px 4px;font-size:11px"'+t+'>'+ch.map(o=>'<option value="'+o[0]+'"'+(String(v)===o[0]?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select>';
+    return'<span class="co"'+t+'>'+esc(lab)+'</span> <input data-edsp="'+id+'" value="'+esc(String(v))+'" style="width:44px"'+t+'>';}).join(' '));}
+function edShapeParamsBind(el){
+  el.querySelectorAll('[data-edsp]').forEach(x=>{const id=x.getAttribute('data-edsp');
+    const set=()=>{ED.sp=ED.sp||{};ED.sp[ED.shape+'.'+id]=x.type==='checkbox'?(x.checked?1:0):x.value;if(EDDRAG&&EDDRAG.kind==='draw')edDrawPrev();};
+    x.oninput=set;x.onchange=set;});}
+// the shape in the frame: {faces} (one brush), {brushes} (several) or {patch}
+function edShapeMore(mn,mx,ax,opt,tex){
+  const F=edLoc(mn,mx,ax,opt),A=F.A,B=F.B,H=F.H,sh=ED.shape,pct=id=>spv(id)/100,c=[A/2,B/2];
+  const one=f=>({faces:f}),many=L=>({brushes:L});
+  if(sh==='frustum'||sh==='spike'){const n=sh==='spike'?3:ED.sides,base=edPolyAB(F,n);
+    return one(edHullB(F,[].concat(base.map(p=>[p[0],p[1],0]),edShrink(base,c,pct('top')).map(p=>[p[0],p[1],H])),tex));}
+  if(sh==='bipyramid'){const e=edPolyAB(F,ED.sides);return one(edHullB(F,[].concat(e.map(p=>[p[0],p[1],H/2]),[[c[0],c[1],0],[c[0],c[1],H]]),tex));}
+  if(sh==='bevel'){const k=Math.min(spv('cut'),Math.floor(Math.min(A,B)/2)-1,spv('edges')==='vert'?Infinity:Math.floor(H/2)-1),ed=spv('edges'),P=[];
+    if(k<1)throw new Error('too small for that bevel: draw it bigger or bevel less');
+    // a corner whose three edges are cut: a point on each of its three faces, set in along the
+    // other two axes; one whose upright edge alone is cut: a point each side of that edge
+    for(const a of[0,A])for(const b of[0,B])for(const h of[0,H]){const da=a?-k:k,db=b?-k:k,dh=h?-k:k,cut3=ed==='all'||(ed==='top'&&h===H);
+      if(cut3)P.push([a+da,b+db,h],[a+da,b,h+dh],[a,b+db,h+dh]);else P.push([a+da,b,h],[a,b+db,h]);}
+    return one(edHullB(F,P,tex));}
+  if(sh==='wedge'){const lo=pct('low')*H,fl=pct('flat')*A,P=[];
+    for(const b of[0,B])P.push([0,b,0],[A,b,0],[A,b,H],[A-fl,b,H],[0,b,lo]);return one(edHullB(F,P,tex));}
+  if(sh==='ramp3'){const t=pct('top'),P=[[0,0,0],[A,0,0],[A,B,0],[0,B,0]];
+    P.push([A*(1-t),B*(1-t)/2,H],[A,B*(1-t)/2,H],[A,B*(1+t)/2,H],[A*(1-t),B*(1+t)/2,H]);return one(edHullB(F,P,tex));}
+  if(sh==='cornerout'){const t=pct('top');return one(edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[0,B,0],[A,B,H],[A*(1-t),B,H],[A,B*(1-t),H],[A*(1-t),B*(1-t),H]],tex));}
+  if(sh==='cornerin')return many([edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[A,0,H],[A,B,H]],tex),edHullB(F,[[0,0,0],[0,B,0],[A,B,0],[0,B,H],[A,B,H]],tex)]);
+  if(sh==='gable')return one(edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[0,B,0],[0,B/2,H],[A,B/2,H]],tex));
+  if(sh==='hip'){const rr=spv('ridge'),r=rr==='auto'?Math.max(0,A-B):A*(+rr)/100;
+    return one(edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[0,B,0],[A/2-r/2,B/2,H],[A/2+r/2,B/2,H]],tex));}
+  if(sh==='gambrel'){const bh=pct('brk')*H,i=pct('in')*B;
+    if(bh/i<=(H-bh)/(B/2-i))throw new Error('the lower slope must be steeper than the upper one: raise the break or bring it in');
+    const P=[];for(const a of[0,A])P.push([a,0,0],[a,i,bh],[a,B/2,H],[a,B-i,bh],[a,B,0]);return one(edHullB(F,P,tex));}
+  if(sh==='mansard'){const bh=pct('brk')*H,ia=pct('in')*A/2,ib=pct('in')*B/2,t=pct('top');
+    const P=[[0,0,0],[A,0,0],[A,B,0],[0,B,0],[ia,ib,bh],[A-ia,ib,bh],[A-ia,B-ib,bh],[ia,B-ib,bh]];
+    for(const p of edShrink([[ia,ib],[A-ia,ib],[A-ia,B-ib],[ia,B-ib]],c,t))P.push([p[0],p[1],H]);
+    const steep=(i,half)=>bh/i>(H-bh)/Math.max(1e-6,(half-i)*(1-t));
+    if(!steep(ia,A/2)||!steep(ib,B/2))throw new Error('the lower slopes must be steeper than the upper ones: raise the break, bring it in, or make the top bigger');
+    return one(edHullB(F,P,tex));}
+  if(sh==='stairs'){let n=spv('steps')|0;if(!n)n=Math.max(2,Math.round(H/16));n=Math.max(2,Math.min(128,n));
+    const ea=k=>Math.round(A*k/n),eh=k=>Math.round(H*k/n),solid=!!spv('solid'),L=[];
+    for(let k=0;k<n;k++){if(ea(k+1)-ea(k)<1||eh(k+1)<1)throw new Error('too many steps for that size: fewer steps or a bigger outline');
+      L.push(edBoxB(F,ea(k),ea(k+1),0,B,solid?0:eh(k),eh(k+1),tex));}
+    if(spv('clip')){const r=eh(1),last=ea(n-1);L.push(edHullB(F,[[0,0,0],[A,0,0],[A,0,H],[last,0,H],[0,0,r],[0,B,0],[A,B,0],[A,B,H],[last,B,H],[0,B,r]],'common/clip'));}
+    return many(L);}
+  if(sh==='spiral'){const n=spv('steps')|0,tu=spv('turns'),q=pct('inner'),solid=!!spv('solid'),L=[];
+    if(2*Math.PI*tu/n>Math.PI/2+1e-9)throw new Error('each step would turn more than a quarter of the way round: more steps or fewer turns');
+    const pt=(ang,f)=>[c[0]+A/2*f*Math.cos(ang),c[1]+B/2*f*Math.sin(ang)],eh=k=>Math.round(H*k/n);
+    for(let k=0;k<n;k++){const a0=2*Math.PI*tu*k/n,a1=2*Math.PI*tu*(k+1)/n,am=(a0+a1)/2;
+      const poly=[pt(a0,1),pt(am,1),pt(a1,1)];if(q>0)poly.push(pt(a1,q),pt(a0,q));else poly.push([c[0],c[1]]);
+      L.push(edPrismB(F,poly,solid?0:eh(k),eh(k+1),tex));}
+    if(spv('col')&&q>0)L.push(edPrismB(F,edShrink(edPolyAB(F,12),c,q),0,H,tex));
+    return many(L);}
+  if(sh==='arch'||sh==='window'){
+    const ow=Math.round(A*pct('open')),x0=Math.round((A-ow)/2),x1=x0+ow,sill=Math.round(H*pct('sill')),L=[];
+    if(x0<1)throw new Error('the opening is as wide as the wall: make it narrower');
+    L.push(edBoxB(F,0,x0,0,B,0,H,tex),edBoxB(F,x1,A,0,B,0,H,tex));
+    if(sill>0)L.push(edBoxB(F,x0,x1,0,B,0,sill,tex));
+    if(sh==='window'){const top=sill+Math.round(H*pct('high'));if(top>=H)throw new Error('the opening reaches the top: make it lower or the sill lower');
+      L.push(edBoxB(F,x0,x1,0,B,top,H,tex));return many(L);}
+    const form=spv('form'),seg=form==='flat'?1:spv('seg')|0,rise=form==='round'?ow/2:form==='pointed'?ow*Math.sqrt(3)/2:0;
+    // the sides as high as asked, or lower so the arch's top stays at least 8 under the wall's
+    const spring=Math.min(Math.max(sill,Math.round(H*pct('spring'))),Math.floor(H-rise-8));
+    if(spring<sill)throw new Error('the arch doesn\'t fit in the wall: make it taller, the opening narrower or the sill lower');
+    // the opening's sides up to where the arch starts are the piers; above, one brush per piece
+    const curve=x=>form==='round'?Math.sqrt(Math.max(0,(ow/2)**2-(x-(x0+x1)/2)**2)):form==='pointed'?Math.sqrt(Math.max(0,ow*ow-(x-(x<(x0+x1)/2?x1:x0))**2)):0;
+    const xs=[];for(let k=0;k<=seg;k++)xs.push(form==='round'?(x0+x1)/2-ow/2*Math.cos(Math.PI*k/seg):x0+ow*k/seg);
+    for(let k=0;k<seg;k++){const xa=xs[k],xb=xs[k+1],ya=spring+curve(xa),yb=spring+curve(xb);
+      L.push(edHullB(F,[[xa,0,ya],[xb,0,yb],[xb,0,H],[xa,0,H],[xa,B,ya],[xb,B,yb],[xb,B,H],[xa,B,H]],tex));}
+    return many(L.filter(Boolean));}
+  if(sh==='ring'){const n=ED.sides,t=spv('wall'),fo=1,fi=Math.max(0,1-t/Math.min(A/2,B/2));
+    if(fi<=0)throw new Error('the wall is as thick as the ring: make it thinner');
+    const outer=edPolyAB(F,n),inner=edShrink(outer,c,fi),L=[];
+    for(let k=0;k<n;k++){const k2=(k+1)%n;L.push(edPrismB(F,[outer[k],outer[k2],inner[k2],inner[k]],0,H,tex));}
+    return many(L);}
+  if(sh==='lwall'||sh==='twall'||sh==='xwall'){const t=Math.min(spv('t'),Math.floor(Math.min(A,B)/2));
+    if(t<1)throw new Error('too small for walls that thick');
+    if(sh==='lwall')return many([edBoxB(F,0,A,0,t,0,H,tex),edBoxB(F,0,t,t,B,0,H,tex)]);
+    const m0=Math.round(A/2-t/2),m1=m0+t;
+    if(sh==='twall')return many([edBoxB(F,0,A,B-t,B,0,H,tex),edBoxB(F,m0,m1,0,B-t,0,H,tex)]);
+    const n0=Math.round(B/2-t/2),n1=n0+t;
+    return many([edBoxB(F,0,A,n0,n1,0,H,tex),edBoxB(F,m0,m1,0,n0,0,H,tex),edBoxB(F,m0,m1,n1,B,0,H,tex)]);}
+  // ---- curved patches: rows along a (j), points along the profile (i); look: the way it faces
+  const net=(rows,look)=>{const Pp={tex:tex,w:rows.length,h:rows[0].length,pts:[]};
+    for(const r of rows)for(const q of r){const w=F.P(q[0],q[1],q[2]);Pp.pts.push(Math.round(w[0]*1000)/1000,Math.round(w[1]*1000)/1000,Math.round(w[2]*1000)/1000,0,0);}
+    const fc=edPatchFacing(Pp),want=F.V(look[0],look[1],look[2]);
+    if(fc&&vdot(fc,want)<0){const q=Pp.pts.slice();for(let j=0;j<Pp.w;j++)for(let i=0;i<Pp.h;i++)for(let k=0;k<5;k++)Pp.pts[(j*Pp.h+i)*5+k]=q[(j*Pp.h+(Pp.h-1-i))*5+k];}
+    return{patch:edPatchTex(Pp,'natural',0.5)};};
+  const along=(prof,n)=>{const rows=[];for(let j=0;j<n;j++){const a=A*j/(n-1);rows.push(prof.map(p=>[a,p[0],p[1]]));}return rows;};
+  if(sh==='vault'){const inw=spv('face')!=='out',prof=[[0,0],[0,H],[B/2,H],[B,H],[B,0]];return net(along(prof,3),inw?[0,0,-1]:[0,0,1]);}
+  if(sh==='trench'){const prof=spv('form')==='v'?[[0,H],[B/4,H/2],[B/2,0],[3*B/4,H/2],[B,H]]:[[0,H],[0,0],[B/2,0],[B,0],[B,H]];return net(along(prof,3),[0,0,1]);}
+  if(sh==='bevelp'){const cove=spv('form')==='cove',rows=[];
+    for(let k=0;k<3;k++){const b=B*k/2;rows.push([[0,b,H],cove?[0,b,0]:[A,b,H],[A,b,0]]);}
+    return net(rows,[1,0,1]);}
+  if(sh==='scurve'){const n=+spv('across'),rows=[],prof=[[0,0],[A/4,0],[A/2,H/2],[3*A/4,H],[A,H]];
+    for(const[a,h]of prof){const r=[];for(let i=0;i<n;i++)r.push([a,B*i/(n-1),h]);rows.push(r);}
+    return net(rows,[-1,0,2]);}
+  if(sh==='tarp'){const n=+spv('pts'),sg=pct('sag'),rp=pct('rip'),rows=[];
+    for(let j=0;j<n;j++){const r=[],u=j/(n-1);for(let i=0;i<n;i++){const v=i/(n-1),f=(1-(2*u-1)**2)*(1-(2*v-1)**2);
+      r.push([A*u,B*v,H-H*sg*f*1.6+(rp?H*rp*0.5*Math.sin(u*Math.PI*6)*f:0)]);}rows.push(r);}
+    for(const r of rows)for(const q of r)q[2]=Math.max(0,Math.min(H,q[2]));
+    return net(rows,[0,0,1]);}
+  if(sh==='torus'){const r=Math.min(H/2,A/4,B/4),Ra=A/2-r,Rb=B/2-r,r2=Math.SQRT2,rows=[];
+    const arc=n=>{const o=[];for(let j=0;j<n;j++){const a=2*Math.PI*j/(n-1),k=(j&1)?r2:1;o.push([Math.cos(a)*k,Math.sin(a)*k]);}return o;};
+    for(const[ca,sa]of arc(9)){const row=[];for(const[cb,sb]of arc(9))row.push([c[0]+(Ra+r*cb)*ca,c[1]+(Rb+r*cb)*sa,H/2+r*sb]);rows.push(row);}
+    const P=net(rows,[0,0,0]);const fc=edPatchFacing(P.patch);
+    // faces out: away from the tube's middle at the net's middle point
+    const mid=P.patch.pts.slice(((4*9)+4)*5,((4*9)+4)*5+3),ring=F.P(c[0]+Ra*Math.cos(Math.PI),c[1]+Rb*Math.sin(Math.PI),H/2);
+    if(fc&&vdot(fc,vsub(mid,ring))<0){const Q=P.patch,q=Q.pts.slice();for(let j=0;j<Q.w;j++)for(let i=0;i<Q.h;i++)for(let k=0;k<5;k++)Q.pts[(j*Q.h+i)*5+k]=q[(j*Q.h+(Q.h-1-i))*5+k];edPatchTex(Q,'natural',0.5);}
+    return P;}
+  throw new Error('pick a shape');}
+// ---- brush tools: split, widen or narrow the top or base, mirror ---------------------------
+// They work on every brush selected (a brush entity's brushes too, but never its common/origin
+// brush), each brush's text replaced by its new piece or pieces in one Undo step, and the
+// pieces selected after.
+function edSelBrushPis(){
+  const S=new Set();
+  for(const k of SEL){const n=+k.slice(1);
+    if(k[0]==='p'){const r=SC.prims[n];if(r&&r.kind===0)S.add(n);}
+    else if(k[0]==='e'&&n>0)for(const pi of primsOfEnt(n))if(SC.prims[pi].kind===0)S.add(pi);}
+  if(!S.size&&edPrim()){const pi=SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn);if(pi>=0)S.add(pi);}
+  return[...S].filter(pi=>{const pr=edPrOfPi(pi);return pr&&pr.d&&!pr.d.faces.every(f=>/(^|\/)common\/origin$/i.test(f.tex));});}
+// fn(faces) -> a list of face lists (the pieces); one op per brush, then the pieces selected
+function edBrushRun(fn,what){
+  const pis=edSelBrushPis();if(!pis.length)throw new Error('select a brush first (Shift+click adds more)');
+  const ops=[];let pieces=0,skipped=0;
+  for(const pi of pis){const pr=edPrOfPi(pi);let L;try{L=fn(edFaces(pr));}catch(err){if(pis.length===1)throw err;skipped++;continue;}
+    if(!L||!L.length){skipped++;continue;}
+    for(const f of L)edCheck(f);
+    pieces+=L.length;ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:L.map(edBrushText).join('\n'),sel:null});}
+  if(!ops.length)throw new Error('nothing to change: '+(skipped?'it can\'t be done to the selected brush'+(pis.length>1?'es':''):'select a brush'));
+  edDoMany(ops,what(pis.length-skipped,pieces)+(skipped?' ('+skipped+' brush'+(skipped===1?'':'es')+' left as '+(skipped===1?'it was':'they were')+')':''));
+  // the pieces: the text each op put in, found where it now starts (edDoMany wrote them from the
+  // end of the text back, so each starts where its op did, moved on by the ops before it)
+  const asc=ops.slice().sort((a,b)=>a.at-b.at),spans=[];let shift=0;
+  for(const op of asc){spans.push([op.at+shift,op.at+shift+op.ins.length]);shift+=op.ins.length-op.del.length;}
+  SEL.clear();lastHit=null;
+  SC.prims.forEach((p,pi)=>{const pr=edPrOfPi(pi);if(!pr||p.kind!==0)return;if(spans.some(([a,b])=>pr.ts>=a&&pr.te<=b))SEL.add('p'+pi);});
+  selectionChanged();lineDirty=true;requestDraw();}
+// a brush cut by the plane x[k] = v into the part below and the part above (either may be null)
+function edCutAxis(faces,k,v){
+  const tex=edCutTex(faces),u=(k+1)%3,w=(k+2)%3,bb=edBounds(faces);
+  const P=(a,b)=>{const q=[0,0,0];q[k]=v;q[u]=a;q[w]=b;return q;},A=P(0,0),B=P(64,0),C=P(0,64);
+  const mid=[0,1,2].map(i=>(bb.mn[i]+bb.mx[i])/2),lo=mid.slice(),hi=mid.slice();lo[k]=v-1;hi[k]=v+1;
+  const side=inside=>{try{return edPrune(faces.concat([edFace3(A,B,C,inside,tex)]));}catch(_e){return null;}};
+  return[side(lo),side(hi)];}
+// split along the axes given ('x', 'xy', 'xyz'...): in half across each, through the middle of
+// the brush's box (on whole units)
+function edSplitFaces(faces,axes){
+  let L=[faces];
+  for(const ch of axes){const k='xyz'.indexOf(ch),out=[];
+    for(const f of L){const bb=edBounds(f),v=Math.round((bb.mn[k]+bb.mx[k])/2);
+      if(v<=bb.mn[k]||v>=bb.mx[k]){out.push(f);continue;}
+      for(const p of edCutAxis(f,k,v))if(p)out.push(p);}
+    L=out;}
+  if(L.length<2)throw new Error('too thin to split that way');
+  return L;}
+function edBrushSplit(axes){
+  edBrushRun(f=>edSplitFaces(f,axes),(n,p)=>(n===1?'Brush':n+' brushes')+' split '+({x:'in half across x',y:'in half across y',z:'in half across z (top and bottom)',xy:'in 4 (across x and y)',xz:'in 4 (across x and z)',yz:'in 4 (across y and z)',xyz:'in 8'}[axes]||axes)+': '+p+' pieces');}
+// a corner read back from the brush's faces, its float noise taken off (whole units when within 0.01)
+const edCornerSnap=v=>v.map(x=>{const r=Math.round(x);return Math.abs(x-r)<0.01?r:Math.round(x*1000)/1000;});
+// the corners at the top (or base) moved out from (or in toward) their middle by the grid step
+// each side; a point widens into a square, and narrowing past nothing leaves a point
+function edTaperFaces(faces,top,grow){
+  const G=brushGeom(faces),V=G.V.map(edCornerSnap),zs=V.map(v=>v[2]),z=top?Math.max(...zs):Math.min(...zs);
+  const ids=V.map((v,i)=>Math.abs(v[2]-z)<0.01?i:-1).filter(i=>i>=0);
+  const c=[0,1].map(k=>ids.reduce((s,i)=>s+V[i][k],0)/ids.length);
+  const ext=Math.max(...ids.map(i=>Math.max(Math.abs(V[i][0]-c[0]),Math.abs(V[i][1]-c[1]))));
+  const g=gridSize();let out;
+  if(ext<0.01){if(!grow)throw new Error('the '+(top?'top':'base')+' is already a point');
+    out=V.filter((v,i)=>ids.indexOf(i)<0);for(const[dx,dy]of[[-g,-g],[g,-g],[g,g],[-g,g]])out.push([c[0]+dx,c[1]+dy,z]);}
+  else{const f=Math.max(0,(ext+(grow?g:-g))/ext);out=V.map((v,i)=>ids.indexOf(i)<0?v:[Math.round(c[0]+(v[0]-c[0])*f),Math.round(c[1]+(v[1]-c[1])*f),v[2]]);}
+  const seen=new Set(),Q=[];for(const v of out){const s=v.map(x=>Math.round(x*1000)).join(',');if(!seen.has(s)){seen.add(s);Q.push(v);}}
+  return[facesFromCorners(Q,faces)];}
+function edBrushTaper(top,grow){
+  edBrushRun(f=>edTaperFaces(f,top,grow),n=>(n===1?'The brush\'s ':n+' brushes\' ')+(top?'top':'base')+(grow?' widened':' narrowed')+' by '+gridSize()+' each side (the grid step)');}
+// mirrored across its own middle along one axis (a pyramid upside down: z)
+function edMirrorFaces(faces,k){
+  const G=brushGeom(faces),bb=edBounds(faces),m=bb.mn[k]+bb.mx[k];
+  return[facesFromCorners(G.V.map(v=>{const q=edCornerSnap(v);q[k]=Math.round((m-q[k])*1000)/1000;return q;}),faces)];}
+function edBrushMirror(k){edBrushRun(f=>edMirrorFaces(f,k),n=>(n===1?'Brush':n+' brushes')+' mirrored across '+'xyz'[k]+(k===2?' (upside down)':''));}
+function edBrushToolsHtml(){
+  const n=edSelBrushPis().length;if(!n)return'';
+  const g=gridSize();
+  return edRow('brush'+(n>1?'es ('+n+')':'')+' '+
+    edSel('edSplitAx',[['x','in half across x'],['y','in half across y'],['z','in half across z'],['xy','in 4 (x and y)'],['xz','in 4 (x and z)'],['yz','in 4 (y and z)'],['xyz','in 8']],ED.splitAx||'x')+
+    edBtn('bEdSplit2','Split','Cut the selected brush'+(n>1?'es':'')+' through the middle of '+(n>1?'each':'its')+' box, as chosen; each piece is its own brush (a frustum split in half across x is a three-sided ramp, in 4 across x and y four outer corner ramps)'))+
+    edRow('top '+edBtn('bEdTopM','−','Narrow the top: its corners '+g+' (the grid step) nearer its middle each side; past nothing it becomes a point')+edBtn('bEdTopP','+','Widen the top: its corners '+g+' further out each side; a point opens into a square')+
+      ' base '+edBtn('bEdBaseM','−','Narrow the base the same way')+edBtn('bEdBaseP','+','Widen the base the same way')+
+      ' mirror '+edBtn('bEdMirX','x','Mirror across x (through the middle of its box)')+edBtn('bEdMirY','y','Mirror across y')+edBtn('bEdMirZ','z','Mirror across z: upside down'));}
+function edBrushToolsBind(){
+  const on=(id,fn)=>{const b=$(id);if(b)b.onclick=edRun(fn);};
+  const sa=$('edSplitAx');if(sa)sa.onchange=()=>{ED.splitAx=sa.value;};
+  on('bEdSplit2',()=>edBrushSplit(ED.splitAx||'x'));
+  on('bEdTopM',()=>edBrushTaper(true,false));on('bEdTopP',()=>edBrushTaper(true,true));
+  on('bEdBaseM',()=>edBrushTaper(false,false));on('bEdBaseP',()=>edBrushTaper(false,true));
+  on('bEdMirX',()=>edBrushMirror(0));on('bEdMirY',()=>edBrushMirror(1));on('bEdMirZ',()=>edBrushMirror(2));}
 function edDrawMake(){
   const d=EDDRAG,R=edDrawShape(),b=R.b,f=R.f;EDDRAG=null;edShow();
   const sz=[0,1,2].map(k=>b.mx[k]-b.mn[k]),at=d.slope?edSlopeW(d.slope,b.mn):b.mn;
   const ent=ED.sel&&ED.sel.ei>0&&!isWorldlike(ED.sel.ei)&&ED.into?ED.sel.ei:0;
   if(f.faces)edAddBrush(ent,f.faces,'New '+(ED.shape==='box'?'brush':edShapeName())+' '+sz.map(fmt).join(' x ')+(d.slope?' on the slope':'')+' at '+at.map(fmt).join(' '));
+  else if(f.brushes)edAddBrushes(ent,f.brushes,'New '+edShapeName()+' ('+f.brushes.length+' brushes) '+sz.map(fmt).join(' x ')+(d.slope?' on the slope':'')+' at '+at.map(fmt).join(' '));
   else{edPatchCheck(f.patch);edAddBlock(ent,edPatchText(f.patch),'patch','New '+edShapeName()+' '+sz.map(fmt).join(' x '));}}
 
 // ---- Resize: pull one face of a brush ---------------------------------------------------------
@@ -2756,20 +3097,10 @@ function edTerrHit(x,y){
     if(d<bd){bd=d;best={id:f+1,face:f,ent:SC.faceEnt[f],prim:pi,point:pt};}}
   return best||h;}
 function edTerrDown(x,y,e){
+  if(ED.terr==='holes')return edTerrHolesDown(x,y);
   const h=edTerrHit(x,y),q=edPrimOfHit(h);if(!q||q.kind!==2||!h.point){if(q){edSelectHit(h);flash('The Terrain tool works on terrain blocks');return true;}return false;}
   edSelectHit(h);
   const t=q.pr.d,mode=ED.terr;
-  if(mode==='holes'){
-    const first=tTriAt(t,h.point),paint=!tIsHole(t,first),set=new Map();
-    const add=tt=>set.set(tt.i+','+tt.j+','+tt.g,tt);add(first);
-    const d={kind:'thole'};
-    const prev=()=>{const H=[];for(const tt of set.values())tTriEdges(H,t,tt,paint?C_BAD:C_GOOD);edShow(H,null);
-      flash((paint?'cut ':'fill ')+set.size+' triangle'+(set.size===1?'':'s'));};
-    d.move=(mx,my)=>{const h2=edTerrHit(mx,my),q2=edPrimOfHit(h2);if(q2&&q2.pi===q.pi&&h2.point){add(tTriAt(t,h2.point));prev();}};
-    d.up=()=>{EDDRAG=null;edShow();const T=edTerrData(q.pr);
-      for(const tt of set.values()){const v=T.V[tt.j*T.W+tt.i];v.g[tt.g]=v.g[tt.g].filter(s=>!/^(nodraw|invisible)$/i.test(s));if(paint)v.g[tt.g].push('nodraw');}
-      edSetTerr(T,(paint?'Cut ':'Filled ')+set.size+' terrain triangle'+(set.size===1?'':'s'));};
-    EDDRAG=d;prev();return true;}
   const C=h.point,R=ED.trad;
   const near=[];for(let j=0;j<t.H;j++)for(let i=0;i<t.W;i++){const dd=Math.hypot(t.org[0]+i*TER_STEP-C[0],t.org[1]+j*TER_STEP-C[1]);if(dd<=R)near.push([i,j,(1+Math.cos(Math.PI*dd/R))/2]);}
   if(!near.length){flash('no terrain vertex within '+R+' units of that spot');return true;}
@@ -2914,7 +3245,7 @@ function edPaintDown(x,y,e,terr){
   else if(q.kind===1){const P=edPatchData(q.pr);P.tex=tx;edSetPatch(P,'Patch: '+tx);}
   else{const T=edTerrData(q.pr),pi=Math.max(0,Math.min((T.W-1)/8-1,Math.floor((h.point[0]-T.org[0])/512))),pj=Math.max(0,Math.min((T.H-1)/8-1,Math.floor((h.point[1]-T.org[1])/512))),nx=(T.W-1)/8;
     const c=T.cl[pj*(nx+1)+pi];if(!c)throw new Error('that terrain patch has no texture line');c[0]=tx;
-    const tt=dt&&dt.kind==='terrain';if(tt){while(c.length<7)c.push('0');c[1]=edN6(dt.sh[0]);c[2]=edN6(dt.sh[1]);c[3]=edN6(dt.rot);c[5]=edN6(dt.sc[0]);c[6]=edN6(dt.sc[1]);}
+    const tt=dt&&dt.kind==='terrain';if(tt)edTerrTileApply(c,dt,T.org,tx);
     let nf=0;if(e.shiftKey){T.pi=q.pi;nf=terrFillCell(T,pi,pj,!!ED.tpShape,ED.tpShape?terrVerts(new Set([q.pi])).Z:null);}
     edSetTerr(T,'Terrain patch '+pi+' '+pj+': '+tx+(tt?tl:'')+(nf?', '+nf+' hole triangles filled'+(ED.tpShape?' and reshaped':''):''));}
   return true;}
@@ -3055,27 +3386,102 @@ function terrFit(T,skipPi,inside){
     for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){const u=i/(W-1),v=j/(H-1);
       hv(i,j).h=Math.round(((1-v)*h(i,0)+v*h(i,H-1)+(1-u)*h(0,j)+u*h(W-1,j)-((1-u)*(1-v)*c00+u*(1-v)*c10+(1-u)*v*c01+u*v*c11))*100)/100;}}
   return n;}
+// Join edges: each selected block's edge vertices take the heights of the other blocks'
+// vertices at the same spot (their average where several meet), so no gaps or steps show.
+// Fit to neighbours: that, then its inside worked out again as smooth ground between its
+// edges (terrSolve; this replaces the inside's shape). Says what moved, or that nothing needed to.
 function edTerrFitSel(inside){
-  const pr=edTerr();if(!pr)throw new Error('select a terrain block first');
-  const pi=SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn),T=edTerrData(pr),n=terrFit(T,pi,inside);
-  if(!n)throw new Error('no other terrain block shares an edge with this one');
-  edSetTerr(T,(inside?'Fitted to its neighbours: ':'Edges joined: ')+n+' edge vertices'+(inside?', the inside blended':''));}
-function edTerrNewDown(x,y){
-  const h=edHit(x,y);let z=h&&h.point?Math.round(h.point[2]):(ED.lastZ!=null?ED.lastZ:0);
-  const at=(px,py)=>{const q=rayPlane(px,py,[0,0,1],z);return q?[Math.round(q[0]/TER_STEP)*TER_STEP,Math.round(q[1]/TER_STEP)*TER_STEP,z]:null;};
-  const a=at(x,y);if(!a)return false;
-  const d={kind:'tnew',a:a,b:a.slice()};
-  const box=()=>{const nx=Math.max(1,Math.ceil(Math.abs(d.b[0]-d.a[0])/512)),ny=Math.max(1,Math.ceil(Math.abs(d.b[1]-d.a[1])/512));
-    return{nx:nx,ny:ny,org:[Math.min(d.a[0],d.b[0]),Math.min(d.a[1],d.b[1]),z]};};
-  d.move=(mx,my)=>{const b=at(mx,my);if(b)d.b=b;const B=box(),H=[],c=C_HOT(),X=B.nx*512,Y=B.ny*512,o=B.org;
-    for(let i=0;i<=B.nx;i++)segPush(H,[o[0]+i*512,o[1],z],[o[0]+i*512,o[1]+Y,z],c);for(let j=0;j<=B.ny;j++)segPush(H,[o[0],o[1]+j*512,z],[o[0]+X,o[1]+j*512,z],c);
-    edShow(H,null);flash('new terrain '+B.nx+' x '+B.ny+' patches ('+X+' x '+Y+')');};
+  const pis=edTerrSelPis();if(!pis.length)throw new Error('select a terrain block first (Shift+click adds more)');
+  const M=new Map(),key=(t,i,j)=>(t.org[0]+i*TER_STEP)+','+(t.org[1]+j*TER_STEP);
+  SC.prims.forEach((p,pi)=>{if(p.kind!==2)return;const t=edPrOfPi(pi).d;
+    for(let j=0;j<t.H;j++)for(let i=0;i<t.W;i++){if(i&&j&&i<t.W-1&&j<t.H-1)continue;const k=key(t,i,j);let L=M.get(k);if(!L){L=[];M.set(k,L);}L.push([pi,t.org[2]+t.heights[j*t.W+i]]);}});
+  const ops=[];let shared=0,moved=0,worst=0,inn=0;
+  for(const pi of pis){const pr=edPrOfPi(pi),T=edTerrData(pr),W=T.W,H=T.H;let ch=false;
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++){if(i&&j&&i<W-1&&j<H-1)continue;
+      const o=(M.get(key(T,i,j))||[]).filter(x=>x[0]!==pi);if(!o.length)continue;shared++;
+      const z=o.reduce((s,x)=>s+x[1],0)/o.length,h=Math.round((z-T.org[2])*100)/100,v=T.V[j*W+i];
+      if(Math.abs(h-v.h)>=0.01){worst=Math.max(worst,Math.abs(h-v.h));v.h=h;moved++;ch=true;}}
+    if(inside){const known=new Map(),unk=new Set();
+      for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=key(T,i,j);if(i&&j&&i<W-1&&j<H-1)unk.add(k);else known.set(k,T.org[2]+T.V[j*W+i].h);}
+      const S=terrSolve(known,unk,T.org[2]);
+      for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){const h=Math.round((S.get(key(T,i,j))-T.org[2])*100)/100,v=T.V[j*W+i];if(h!==v.h){v.h=h;inn++;ch=true;}}}
+    if(!ch)continue;edTerrCheck(T);ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:edTerrText(T),sel:null});}
+  if(!shared)throw new Error('no other terrain block shares an edge with '+(pis.length===1?'this one':'these'));
+  if(!ops.length){flash((pis.length===1?'Its':'Their')+' edges already meet the neighbouring blocks\' ('+shared+' shared vertices): nothing to move');return;}
+  const keep=[...SEL];
+  edDoMany(ops,(inside?'Fitted to its neighbours: ':'Edges joined: ')+moved+' edge vertices moved'+(moved?' (the largest step '+fmt(Math.round(worst*100)/100)+')':'')+
+    (inside?', '+inn+' inside vertices worked out again':'')+' on '+ops.length+' block'+(ops.length===1?'':'s'));
+  SEL.clear();for(const k of keep){const n=+k.slice(1);if(k[0]==='p'&&SC.prims[n])SEL.add(k);}selectionChanged();lineDirty=true;requestDraw();}
+// Draw a new block: drag out whole 512-unit cells, on the 512 lattice of the terrain nearest
+// (or the 64 grid where there is none); Shift+drag raises or lowers it. With "meet the terrain
+// round it" its vertices on other blocks' take their heights, the edges with nothing beside
+// them its own height, and the rest is worked out to carry on smoothly between (terrSolve);
+// cells already terrain are left out (cut away in the new block). The preview shows the cells
+// and the ground they will make, triangle by triangle.
+function edTerrLatAt(p,cells){let best=null,bd=1536;for(const c of cells){const d=Math.hypot(c.x+256-p[0],c.y+256-p[1]);if(d<bd){bd=d;best=c;}}return best?terrLat(best):null;}
+function edTerrNewDown(x,y,e){
+  const h=edHit(x,y);
+  const fit=$('edTFit')?$('edTFit').checked:true,cells=terrCells();
+  const d={kind:'tnew',z0:h&&h.point?Math.round(h.point[2]):(ED.lastZ!=null?ED.lastZ:0),dz:0,sy:null,sz:0,mx:x,my:y,shift:!!(e&&e.shiftKey),prevT:0,prevKey:''};
+  const z=()=>d.z0+d.dz;
+  const onPlane=(px,py)=>rayPlane(px,py,[0,0,1],z());
+  const a=onPlane(x,y);if(!a)return false;
+  const lat=edTerrLatAt(a,cells)||[((Math.round(a[0]/64)*64)%512+512)%512,((Math.round(a[1]/64)*64)%512+512)%512];
+  d.a=a;d.b=a.slice();
+  // the known ground near (taken once: it doesn't change while the block is drawn)
+  const KZ=fit?terrVerts(null).Z:new Map();
+  const box=()=>{const ci=v=>Math.floor((v-lat[0])/512),cj=v=>Math.floor((v-lat[1])/512);
+    const i0=Math.min(ci(d.a[0]),ci(d.b[0])),i1=Math.max(ci(d.a[0]),ci(d.b[0])),j0=Math.min(cj(d.a[1]),cj(d.b[1])),j1=Math.max(cj(d.a[1]),cj(d.b[1]));
+    const nx=Math.min(32,i1-i0+1),ny=Math.min(32,j1-j0+1),org=[lat[0]+i0*512,lat[1]+j0*512];
+    const taken=[];for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)taken.push(terrTaken(cells,org[0]+i*512,org[1]+j*512));
+    return{nx:nx,ny:ny,org:org,taken:taken};};
+  // the block's heights (world z), worked out for the preview (short) or for good (long)
+  const heights=(B,budget)=>{const W=B.nx*8+1,H=B.ny*8+1,Z=new Float64Array(W*H).fill(z());if(!fit)return Z;
+    const key=(i,j)=>(B.org[0]+i*64)+','+(B.org[1]+j*64),known=new Map(),unk=new Set();
+    const x0=B.org[0]-1024,x1=B.org[0]+B.nx*512+1024,y0=B.org[1]-1024,y1=B.org[1]+B.ny*512+1024;
+    for(const[k,v]of KZ){const p=k.split(',');if(+p[0]>=x0&&+p[0]<=x1&&+p[1]>=y0&&+p[1]<=y1)known.set(k,v);}
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=key(i,j);if(known.has(k))continue;
+      if(i===0||j===0||i===W-1||j===H-1)known.set(k,z());else unk.add(k);}
+    const S=terrSolve(known,unk,z(),budget);
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=key(i,j);Z[j*W+i]=S.has(k)?S.get(k):known.get(k);}
+    return Z;};
+  const draw=(full)=>{const B=box(),W=B.nx*8+1,c=C_HOT(),Y=[1,0.85,0.2,1],L=[],zz=z();
+    const P=(i,j,Z)=>[B.org[0]+i*64,B.org[1]+j*64,(Z?Z[j*W+i]:zz)+1];
+    let Z=d.lastZ;const k=B.org.join(',')+'|'+B.nx+'x'+B.ny+'|'+zz;
+    if(full||k!==d.prevKey){if(full||performance.now()-d.prevT>90){Z=heights(B,40);d.lastZ=Z;d.prevKey=k;d.prevT=performance.now();}
+      else{Z=null;clearTimeout(d.rt);d.rt=setTimeout(()=>{if(EDDRAG===d)draw(false);},100);}}   // worked out again a moment later
+    for(let cj=0;cj<B.ny;cj++)for(let ci=0;ci<B.nx;ci++){const tk=B.taken[cj*B.nx+ci],i0=ci*8,j0=cj*8;
+      if(tk){const q=[P(i0,j0),P(i0+8,j0),P(i0+8,j0+8),P(i0,j0+8)];for(let m=0;m<4;m++)segPush(L,q[m],q[(m+1)%4],Y);continue;}
+      for(let j=j0;j<j0+8;j++)for(let i=i0;i<i0+8;i++){const tr=terrainTris(i,j);
+        for(let g=0;g<2;g++){const A=P(...tr[g*3],Z),Bv=P(...tr[g*3+1],Z),C=P(...tr[g*3+2],Z);segPush(L,A,Bv,c);segPush(L,Bv,C,c);segPush(L,C,A,c);}}}
+    edShow(L,null);
+    const nt=B.taken.filter(Boolean).length;
+    flash('new terrain '+B.nx+' x '+B.ny+' cells ('+B.nx*512+' x '+B.ny*512+') at height '+fmt(zz)+(d.dz?' ('+(d.dz>0?'+':'')+d.dz+')':'')+
+      (nt?' · '+nt+' cell'+(nt===1?' is':'s are')+' terrain already (left out)':'')+' · Shift+drag: up / down');};
+  d.move=(mx,my,ev)=>{d.mx=mx;d.my=my;const sh=ev?!!ev.shiftKey:d.shift;
+    if(sh){const C=[(d.a[0]+d.b[0])/2,(d.a[1]+d.b[1])/2,z()],sp=project(C),up=project(vadd(C,[0,0,64])),upp=sp&&up?64/Math.max(1,Math.hypot(up[0]-sp[0],up[1]-sp[1])):1;
+      if(d.sy==null){d.sy=my;d.sz=d.dz;}d.dz=d.sz+Math.round((d.sy-my)*upp/8)*8;}
+    else{d.sy=null;const q=onPlane(mx,my);if(q)d.b=q;}
+    draw(false);};
+  d.key=sh=>{d.shift=sh;if(!sh)d.sy=null;d.move(d.mx,d.my,{shiftKey:sh});};
   d.up=()=>{EDDRAG=null;edShow();const B=box(),W=B.nx*8+1,Hh=B.ny*8+1;
-    const T={W:W,H:Hh,org:B.org,V:[]};for(let k=0;k<W*Hh;k++)T.V.push({h:0,g:[[],[]]});
-    if($('edTFit')?$('edTFit').checked:true)terrFit(T,-1,true);
-    edAddBlock(0,edTerrNewText(W,Hh,B.org,edTexBox(),T.V.map(v=>v.h)),'terrain','New terrain '+B.nx+' x '+B.ny+' patches at '+B.org.map(fmt).join(' '));};
-  EDDRAG=d;d.move(x,y);return true;}
-
+    if(B.taken.every(Boolean))throw new Error('that area is terrain already');
+    const Z=heights(B,2500),base=Math.floor(Math.min(...Z)),tex=edTexBox();
+    const T={W:W,H:Hh,org:[B.org[0],B.org[1],base],V:[],cl:[]};
+    for(let k=0;k<W*Hh;k++)T.V.push({h:Math.round((Z[k]-base)*100)/100,g:[[],[]]});
+    for(let k=0;k<(B.nx+1)*(B.ny+1);k++)T.cl.push([tex,'0','0','0.00',String(edTexSize(tex)[0]),'1','1','0','0','0']);
+    // cells that are terrain already: cut away in the new block
+    B.taken.forEach((tk,c)=>{if(!tk)return;const ci=c%B.nx,cj=Math.floor(c/B.nx);
+      for(let j=cj*8;j<cj*8+8;j++)for(let i=ci*8;i<ci*8+8;i++)T.V[j*W+i].g=[['nodraw'],['nodraw']];});
+    edTerrCheck(T);const sp=edTerrSpan(T);ED.lastZ=z();
+    edAddBlock(0,'{\nterrainDef\n{\n'+W+' '+Hh+' 0\n'+T.org.map(v=>v.toFixed(6)).join(' ')+'\n\t\t'+edTerrCorners(T)+'\n\t\t'+edTerrHeights(T)+'\n}\n}','terrain',
+      'New terrain '+B.nx+' x '+B.ny+' cells at '+B.org.map(fmt).join(' ')+', height '+fmt(z())+(fit?', meeting the terrain round it':'')+
+      (B.taken.some(Boolean)?' ('+B.taken.filter(Boolean).length+' cell'+(B.taken.filter(Boolean).length===1?'':'s')+' already terrain: cut away)':'')+
+      (sp.n?' - '+sp.n+' cell'+(sp.n===1?' spans':'s span')+' more than 510 in height (a .bsp holds 510 above each cell\'s lowest point)':''));};
+  EDDRAG=d;d.move(x,y,e);return true;}
+// Shift pressed or let go while a block is drawn: up / down from here, without moving the mouse
+window.addEventListener('keydown',e=>{if(e.key==='Shift'&&EDDRAG&&EDDRAG.kind==='tnew'&&!e.repeat)EDDRAG.key(true);},true);
+window.addEventListener('keyup',e=>{if(e.key==='Shift'&&EDDRAG&&EDDRAG.kind==='tnew')EDDRAG.key(false);},true);
 // ---- terrain cells: filling a cell's holes, and new cells in the empty squares --------------
 // A terrain cell is one 512-unit patch (8 x 8 squares of 64): a decompiled map has one 9 x 9
 // terrainDef per cell. Every vertex is keyed "x,y" on the 64 grid, in world units.
@@ -3095,7 +3501,8 @@ function terrVerts(skip){
 // meets every known edge exactly), then bent so slopes run on through the gap as well (each
 // point where the 13-point stencil fits settles to a thin plate). A vertex with no known
 // height near it takes z0. Returns a Map key -> height.
-function terrSolve(known,unk,z0){
+function terrSolve(known,unk,z0,budget){
+  const T0=performance.now(),ms=budget||2500;
   const U=[...unk],n=U.length,idx=new Map(),X=new Float64Array(n),Y=new Float64Array(n),val=new Float64Array(n);
   U.forEach((k,i)=>{idx.set(k,i);const p=k.split(',');X[i]=+p[0];Y[i]=+p[1];});
   if(!n)return new Map();
@@ -3117,14 +3524,13 @@ function terrSolve(known,unk,z0){
   const harm=i=>{let s=0,c=0;for(let o=0;o<4;o++){const v=at(i,o);if(v===v){s+=v;c++;}}return c?s/c:val[i];};
   for(let it=0;it<3000;it++){let ch=0;
     for(let i=0;i<n;i++){const v=val[i]+1.7*(harm(i)-val[i]);ch=Math.max(ch,Math.abs(v-val[i]));val[i]=v;}
-    if(ch<0.005)break;}
+    if(ch<0.005||(it%25===24&&performance.now()-T0>ms*0.4))break;}
   const soap=Float64Array.from(val);
   const full=new Uint8Array(n);for(let i=0;i<n;i++){let ok=1;for(let o=0;o<12;o++)if(ni[i*12+o]===-2){ok=0;break;}full[i]=ok;}
   const plate=i=>{let s1=0,s2=0,s3=0;for(let o=0;o<4;o++)s1+=at(i,o);for(let o=4;o<8;o++)s2+=at(i,o);for(let o=8;o<12;o++)s3+=at(i,o);return(8*s1-2*s2-s3)/20;};
-  const t0=performance.now();
   for(let it=0;it<20000;it++){let ch=0;
     for(let i=0;i<n;i++){const v=val[i]+1.8*((full[i]?plate(i):harm(i))-val[i]);ch=Math.max(ch,Math.abs(v-val[i]));val[i]=v;}
-    if(ch<0.0002||(it%50===49&&performance.now()-t0>2500))break;}
+    if(ch<0.0002||(it%50===49&&performance.now()-T0>ms))break;}
   // a bend that runs away (far past the known heights) falls back to the soap film
   const span=isFinite(lo)?Math.max(64,hi-lo):64;
   if(!val.every(v=>isFinite(v)&&(!isFinite(lo)||(v>lo-span&&v<hi+span))))val.set(soap);
@@ -3157,6 +3563,10 @@ function terrFillCell(T,ci,cj,reshape,known){
 // Fill holes (terrain paint): every cell of the selected blocks drawn whole, in one Undo step
 function edTerrFillHolesSel(){
   const pis=edTerrSelPis();if(!pis.length)throw new Error('select the terrain blocks whose holes to fill (Shift+click adds one)');
+  if(ED.tool==='terrain'&&ED.terr==='fill'){const cells=[];for(const pi of pis){const t=edPrOfPi(pi).d;
+      for(let cj=0;cj<Math.max(1,(t.H-1)>>3);cj++)for(let ci=0;ci<Math.max(1,(t.W-1)>>3);ci++)if(edCellHoles(t,ci,cj))cells.push({pi:pi,ci:ci,cj:cj});}
+    if(!cells.length){flash('No holes in the selected terrain');return;}
+    edTerrFillCellsJoint(cells,ED.tfShape!==false,'Holes filled');return;}
   const reshape=!!ED.tpShape,ops=[];let tris=0,cells=0;
   for(const pi of pis){const pr=edPrOfPi(pi);if(!pr)continue;const T=edTerrData(pr);T.pi=pi;
     const known=reshape?terrVerts(new Set([pi])).Z:null;let m=0;
@@ -3196,7 +3606,7 @@ function edTerrAddCells(spots,z0,what){
   spots.forEach(([x,y],k)=>{
     const hs=[];for(let j=0;j<9;j++)for(let i=0;i<9;i++)hs.push(hz(x+i*TER_STEP,y+j*TER_STEP));
     const base=Math.floor(Math.min(...hs)),top=Math.max(...hs);span=Math.max(span,top-base);
-    const c=fromN?nearCell(x,y):null,tl=(c&&terrTexLine(c,x,y))||[box,'0','0','0.00','256','1','1','0','0','0'];
+    const c=fromN?nearCell(x,y):null,tl=(c&&terrTexLine(c,x,y))||[box,'0','0','0.00',String(edTexSize(box)[0]),'1','1','0','0','0'];
     const T={W:9,H:9,org:[x,y,base],V:hs.map(h=>({h:Math.round((h-base)*100)/100,g:[[],[]]})),cl:[tl,tl,tl,tl]};
     edTerrCheck(T);
     txt+='// terrain '+(nb0+k)+' (Map Editor)\n{\nterrainDef\n{\n9 9 0\n'+T.org.map(v=>v.toFixed(6)).join(' ')+'\n\t\t'+edTerrCorners(T)+'\n\t\t'+edTerrHeights(T)+'\n}\n}\n';});
@@ -3243,30 +3653,100 @@ function edTerrFillGaps(){
   if(!spots.length){flash('No gap to fill: every empty square round the selected cells is open to the outside (drag out an area to fill those)');return;}
   const z0=sel.reduce((s,c)=>s+c.pr.d.org[2],0)/sel.length;
   edTerrAddCells(spots,z0,'Filled '+spots.length+' terrain cell'+(spots.length===1?'':'s')+' in the gaps');}
-// Fill empty cells by dragging out an area: every empty square of the nearest terrain's 512
-// lattice whose middle is in the area gets a new cell
+// ---- terrain triangles under the mouse, cut-away ones too --------------------------------
+// The view's picking only meets drawn triangles, so a hole can't be clicked through it: this
+// casts the mouse ray at every triangle of the terrain blocks (from their heights), drawn or
+// cut away. Returns {pi, t, i, j, g (0: the square's first triangle), hole, point} or null.
+function edTerrBB(t){if(t._bb)return t._bb;let lo=Infinity,hi=-Infinity;for(const h of t.heights){if(h<lo)lo=h;if(h>hi)hi=h;}
+  return t._bb={mn:[t.org[0],t.org[1],t.org[2]+lo-1],mx:[t.org[0]+(t.W-1)*TER_STEP,t.org[1]+(t.H-1)*TER_STEP,t.org[2]+hi+1]};}
+function edRayBox(o,d,mn,mx){let t0=0,t1=Infinity;
+  for(let k=0;k<3;k++){if(Math.abs(d[k])<1e-12){if(o[k]<mn[k]||o[k]>mx[k])return null;continue;}
+    let a=(mn[k]-o[k])/d[k],b=(mx[k]-o[k])/d[k];if(a>b){const s=a;a=b;b=s;}t0=Math.max(t0,a);t1=Math.min(t1,b);if(t0>t1)return null;}
+  return t0;}
+function edRayTri(o,d,A,B,C){const e1=vsub(B,A),e2=vsub(C,A),pv=vcross(d,e2),det=vdot(e1,pv);if(Math.abs(det)<1e-9)return null;
+  const tv=vsub(o,A),u=vdot(tv,pv)/det;if(u<0||u>1)return null;const qv=vcross(tv,e1),v=vdot(d,qv)/det;if(v<0||u+v>1)return null;
+  const t=vdot(e2,qv)/det;return t>0?t:null;}
+function edTerrRayAll(x,y,onlyPi){
+  const o=cam.pos,d=screenRay(x,y);let best=null,bd=Infinity;
+  for(let pi=0;pi<SC.prims.length;pi++){if(onlyPi!=null&&pi!==onlyPi)continue;const r=SC.prims[pi];if(!r||r.kind!==2)continue;
+    const pr=edPrOfPi(pi);if(!pr||!pr.d||!pr.d.heights)continue;const t=pr.d,bb=edTerrBB(t),tb=edRayBox(o,d,bb.mn,bb.mx);if(tb==null||tb>bd)continue;
+    for(let j=0;j<t.H-1;j++)for(let i=0;i<t.W-1;i++){const tr=terrainTris(i,j);
+      for(let g=0;g<2;g++){const A=tVert(t,...tr[g*3]),B=tVert(t,...tr[g*3+1]),C=tVert(t,...tr[g*3+2]),q=edRayTri(o,d,A,B,C);
+        if(q!=null&&q<bd){bd=q;const k=j*t.W+i;best={pi:pi,t:t,i:i,j:j,g:g,hole:!!(g?t.hole2[k]:t.hole1[k])};}}}}
+  if(best)best.point=vadd(o,vscale(d,bd));
+  return best;}
+// the cut-away triangles of one block (or of one of its cells), as outlines
+function edTerrHoleLines(L,t,col,ci,cj){
+  const i0=ci!=null?ci*8:0,i1=ci!=null?Math.min(t.W-1,ci*8+8):t.W-1,j0=cj!=null?cj*8:0,j1=cj!=null?Math.min(t.H-1,cj*8+8):t.H-1;
+  for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const k=j*t.W+i;for(let g=0;g<2;g++){if(!(g?t.hole2[k]:t.hole1[k]))continue;tTriEdges(L,t,{i:i,j:j,g:g},col);}}}
+const edCellHoles=(t,ci,cj)=>{let n=0;for(let j=cj*8;j<Math.min(t.H-1,cj*8+8);j++)for(let i=ci*8;i<Math.min(t.W-1,ci*8+8);i++){const k=j*t.W+i;n+=(t.hole1[k]?1:0)+(t.hole2[k]?1:0);}return n;};
+// cut / fill triangles: press on a triangle, drawn or cut away, and drag across more
+function edTerrHolesDown(x,y){
+  const H=edTerrRayAll(x,y);if(!H)return false;
+  SEL.clear();SEL.add('p'+H.pi);lastHit=null;selectionChanged();
+  const pr=edPrOfPi(H.pi),t=pr.d,cut=!H.hole,set=new Map();
+  const add=tt=>set.set(tt.i+','+tt.j+','+tt.g,tt);add(H);
+  const d={kind:'thole'};
+  const prev=()=>{const L=[];edTerrHoleLines(L,t,[1,0.85,0.2,0.5]);for(const tt of set.values())tTriEdges(L,t,tt,cut?C_BAD:C_GOOD);edShow(L,null);
+    flash((cut?'cut ':'fill ')+set.size+' triangle'+(set.size===1?'':'s'));};
+  d.move=(mx,my)=>{const h2=edTerrRayAll(mx,my,H.pi);if(h2&&h2.hole===H.hole){add(h2);prev();}};
+  d.up=()=>{EDDRAG=null;edShow();const T=edTerrData(pr);
+    for(const tt of set.values()){const v=T.V[tt.j*T.W+tt.i];v.g[tt.g]=v.g[tt.g].filter(s=>!/^(nodraw|invisible)$/i.test(s));if(cut)v.g[tt.g].push('nodraw');}
+    edSetTerr(T,(cut?'Cut ':'Filled ')+set.size+' terrain triangle'+(set.size===1?'':'s'));};
+  EDDRAG=d;prev();return true;}
+// Fill holes in whole cells, one Undo step: every triangle of the cells drawn again. reshape:
+// the vertices no drawn triangle touched (anywhere in the map) are given new heights, worked out
+// together for all the cells (terrSolve) from the drawn ground round them, so neighbouring
+// filled cells meet without seams; off, they keep the heights the map has for them.
+function edTerrFillCellsJoint(cells,reshape,what){
+  if(!cells.length)throw new Error('no terrain cell there');
+  const V=terrVerts(null),key=(t,i,j)=>(t.org[0]+i*TER_STEP)+','+(t.org[1]+j*TER_STEP);
+  const byPi=new Map();for(const c of cells){let L=byPi.get(c.pi);if(!L){L=[];byPi.set(c.pi,L);}L.push(c);}
+  const unk=new Set();
+  if(reshape)for(const c of cells){const t=edPrOfPi(c.pi).d;
+    for(let j=c.cj*8;j<=Math.min(t.H-1,c.cj*8+8);j++)for(let i=c.ci*8;i<=Math.min(t.W-1,c.ci*8+8);i++){const k=key(t,i,j);if(!V.drawn.has(k))unk.add(k);}}
+  let S=new Map();
+  if(unk.size){const known=new Map();for(const k of V.drawn)known.set(k,V.Z.get(k));
+    const z0=cells.reduce((s,c)=>s+edPrOfPi(c.pi).d.org[2],0)/cells.length;S=terrSolve(known,unk,z0);}
+  // a neighbouring block whose edge holds a copy of a reshaped vertex takes it too, so the seam
+  // stays closed (only along its edges: a block lying over the cells is left as it is)
+  const onEdge=(t,i,j)=>i===0||j===0||i===t.W-1||j===t.H-1;
+  if(S.size)SC.prims.forEach((p,pi)=>{if(p.kind!==2||byPi.has(pi))return;const t=edPrOfPi(pi).d;
+    for(let j=0;j<t.H;j++)for(let i=0;i<t.W;i++)if(onEdge(t,i,j)&&S.has(key(t,i,j))){byPi.set(pi,[]);return;}});
+  const ops=[];let tris=0,nc=0,moved=0;
+  for(const[pi,L]of byPi){const pr=edPrOfPi(pi),T=edTerrData(pr);let m=0;
+    if(!L.length)for(let j=0;j<T.H;j++)for(let i=0;i<T.W;i++){const z=onEdge(T,i,j)?S.get(key(T,i,j)):null;if(z!=null){const v=T.V[j*T.W+i],h=Math.round((z-T.org[2])*100)/100;if(h!==v.h){v.h=h;moved++;m=-1;}}}
+    for(const c of L){let k=0;
+      for(let j=c.cj*8;j<Math.min(T.H-1,c.cj*8+8);j++)for(let i=c.ci*8;i<Math.min(T.W-1,c.ci*8+8);i++){const v=T.V[j*T.W+i];
+        for(let s=0;s<2;s++)if(edHole(v,s)){v.g[s]=v.g[s].filter(x=>!/^(nodraw|invisible)$/i.test(x));k++;}}
+      for(let j=c.cj*8;j<=Math.min(T.H-1,c.cj*8+8);j++)for(let i=c.ci*8;i<=Math.min(T.W-1,c.ci*8+8);i++){const z=S.get(key(T,i,j));
+        if(z!=null){const v=T.V[j*T.W+i],h=Math.round((z-T.org[2])*100)/100;if(h!==v.h){v.h=h;moved++;}}}
+      if(k){nc++;m+=k;}}
+    if(!m&&!moved)continue;if(m>0)tris+=m;edTerrCheck(T);
+    ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:edTerrText(T),sel:null});}
+  if(!ops.length){flash('No holes in '+(cells.length===1?'that cell':'those cells'));return;}
+  const keep=[...SEL];
+  edDoMany(ops,what+': '+tris+' triangle'+(tris===1?'':'s')+' filled in '+nc+' cell'+(nc===1?'':'s')+(reshape&&moved?', '+moved+' vertices reshaped to meet the ground round them':''));
+  SEL.clear();for(const k of keep){const n=+k.slice(1);if(k[0]==='p'&&SC.prims[n])SEL.add(k);}selectionChanged();lineDirty=true;requestDraw();}
+// fill holes mode: click a cell to fill its holes, or drag across many (each cell whose middle
+// is in the area)
 function edTerrFillDown(x,y){
-  const h=edHit(x,y);const z=h&&h.point?h.point[2]:(ED.lastZ!=null?ED.lastZ:0);
-  const at=(px,py)=>rayPlane(px,py,[0,0,1],z);
-  const a=at(x,y);if(!a)return false;
-  const cells=terrCells();let lat=[0,0],bd=Infinity;
-  for(const c of cells){const d=Math.hypot(c.x+256-a[0],c.y+256-a[1]);if(d<bd){bd=d;lat=terrLat(c);}}
-  const d={kind:'tfill',a:a,b:a.slice(),spots:[]};
-  const pick=()=>{const mn=[Math.min(d.a[0],d.b[0]),Math.min(d.a[1],d.b[1])],mx=[Math.max(d.a[0],d.b[0]),Math.max(d.a[1],d.b[1])],L=[];
-    for(let gy=Math.floor((mn[1]-lat[1])/TER_CELL)-1;gy<=Math.ceil((mx[1]-lat[1])/TER_CELL);gy++)
-      for(let gx=Math.floor((mn[0]-lat[0])/TER_CELL)-1;gx<=Math.ceil((mx[0]-lat[0])/TER_CELL);gx++){
-        const cx=lat[0]+gx*TER_CELL,cy=lat[1]+gy*TER_CELL,mx2=cx+256,my2=cy+256;
-        if(mx2<mn[0]||mx2>mx[0]||my2<mn[1]||my2>mx[1])continue;if(!terrTaken(cells,cx,cy))L.push([cx,cy]);}
-    return L;};
-  d.move=(mx,my)=>{const b=at(mx,my);if(b)d.b=b;d.spots=pick();const H=[],c=C_GOOD,r=C_HOT();
-    const mn=[Math.min(d.a[0],d.b[0]),Math.min(d.a[1],d.b[1])],mxx=[Math.max(d.a[0],d.b[0]),Math.max(d.a[1],d.b[1])];
-    segPush(H,[mn[0],mn[1],z],[mxx[0],mn[1],z],r);segPush(H,[mxx[0],mn[1],z],[mxx[0],mxx[1],z],r);segPush(H,[mxx[0],mxx[1],z],[mn[0],mxx[1],z],r);segPush(H,[mn[0],mxx[1],z],[mn[0],mn[1],z],r);
-    for(const[cx,cy]of d.spots){const A=[cx,cy,z],B=[cx+TER_CELL,cy,z],C=[cx+TER_CELL,cy+TER_CELL,z],D2=[cx,cy+TER_CELL,z];segPush(H,A,B,c);segPush(H,B,C,c);segPush(H,C,D2,c);segPush(H,D2,A,c);}
-    edShow(H,null);flash(d.spots.length+' empty cell'+(d.spots.length===1?'':'s')+' to fill');};
-  d.up=()=>{EDDRAG=null;edShow();if(!d.spots.length){flash('No empty cell in that area (a cell is filled when its middle is inside)');return;}
-    edTerrAddCells(d.spots,z,'Filled '+d.spots.length+' empty terrain cell'+(d.spots.length===1?'':'s'));};
-  EDDRAG=d;d.move(x,y);return true;}
-
+  const H=edTerrRayAll(x,y),h=H?null:edHit(x,y);
+  const z=H?H.point[2]:h&&h.point?h.point[2]:(ED.lastZ!=null?ED.lastZ:0);
+  const at=(px,py)=>rayPlane(px,py,[0,0,1],z);const a=at(x,y);if(!a&&!H)return false;
+  const d={kind:'tfill',a:a,b:a,x0:x,y0:y,far:false,cells:[]};
+  const pick=()=>{const mn=[Math.min(d.a[0],d.b[0]),Math.min(d.a[1],d.b[1])],mx=[Math.max(d.a[0],d.b[0]),Math.max(d.a[1],d.b[1])];
+    return terrCells().filter(c=>{const t=c.pr.d,cx=c.x+256,cy=c.y+256;return cx>=mn[0]&&cx<=mx[0]&&cy>=mn[1]&&cy<=mx[1]&&edCellHoles(t,c.ci,c.cj);});};
+  d.move=(mx,my)=>{if(Math.abs(mx-d.x0)+Math.abs(my-d.y0)>5)d.far=true;if(!d.far||!d.a)return;const b=at(mx,my);if(b)d.b=b;d.cells=pick();
+    const L=[],r=C_HOT(),zz=z+1,q=[[d.a[0],d.a[1],zz],[d.b[0],d.a[1],zz],[d.b[0],d.b[1],zz],[d.a[0],d.b[1],zz]];for(let m=0;m<4;m++)segPush(L,q[m],q[(m+1)%4],r);
+    for(const c of d.cells)edTerrHoleLines(L,c.pr.d,C_GOOD,c.ci,c.cj);
+    edShow(L,null);flash(d.cells.length+' cell'+(d.cells.length===1?'':'s')+' with holes to fill');};
+  d.up=()=>{EDDRAG=null;edShow();const reshape=ED.tfShape!==false;
+    if(!d.far){if(!H)throw new Error('click a terrain cell (its holes too: the outlines show them), or drag across several');
+      const pr=edPrOfPi(H.pi),ci=Math.min(Math.max(1,(pr.d.W-1)>>3)-1,H.i>>3),cj=Math.min(Math.max(1,(pr.d.H-1)>>3)-1,H.j>>3);
+      edTerrFillCellsJoint([{pi:H.pi,ci:ci,cj:cj}],reshape,'Cell filled');return;}
+    edTerrFillCellsJoint(d.cells.map(c=>({pi:c.pi,ci:c.ci,cj:c.cj})),reshape,'Cells filled');};
+  EDDRAG=d;return true;}
 // ---- the panel's patch and terrain parts ---------------------------------------------------
 const edRow=s=>'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">'+s+'</div>';
 const edSel=(id,opts,v)=>'<select id="'+id+'" style="padding:2px 4px;font-size:11px">'+opts.map(o=>'<option value="'+o[0]+'"'+(o[0]===v?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';

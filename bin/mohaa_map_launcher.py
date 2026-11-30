@@ -1454,6 +1454,48 @@ class MapApp(ML.App):
         except OSError:
             MC.swallowed()
 
+    # The viewer's own AI paths (Alt+I / Alt+Shift+I), kept per map in output/ai_paths as
+    # <map>_<key>_viewer.pth.json: the page's node positions, flags and links, with a
+    # fingerprint of the nodes and geometry they were worked out for (the page checks it).
+    # Not the game's .pth format: the game never reads them, and still makes its own.
+    PATHS_MAX = 64 * 1024 * 1024
+
+    def _paths_file(self, info):
+        import hashlib
+        name = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(info.get("map") or "map")).lstrip(".")[:60] or "map"
+        name = re.sub(r"\.(bsp|map|bak)$", "", name, flags=re.I) or "map"
+        h = hashlib.sha1(("%s|%s|%s" % (info.get("map") or "", info.get("path") or "", info.get("mt") or "")).encode("utf-8", "replace")).hexdigest()[:10]
+        return os.path.join(ML.DATADIR, "ai_paths", "%s_%s_viewer.pth.json" % (name, h))
+
+    def _paths_save(self, body):
+        """Keep the paths the page just worked out."""
+        if len(body) > self.PATHS_MAX: return
+        try: info = json.loads(body)
+        except Exception: MC.swallowed(); return
+        if not isinstance(info, dict) or not all(isinstance(info.get(k), str) for k in ("o", "f", "c", "fp")): return
+        p = self._paths_file(info)
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            MC.atomic_write_text(p, json.dumps(info, separators=(",", ":")))
+            self._log_line(f"  (the viewer's AI paths kept in {p}: Alt+I switches to them at once next time)", "dim")
+        except OSError as e:
+            MC.swallowed(); self._log_line(f"  (the viewer's AI paths couldn't be kept: {e})", "warn")
+
+    def _paths_load(self, body):
+        """The page opened: hand it the viewer's kept paths for its map, if there are any."""
+        try: info = json.loads(body)
+        except Exception: MC.swallowed(); return
+        if not isinstance(info, dict): return
+        p = self._paths_file(info)
+        try:
+            if not os.path.isfile(p) or os.path.getsize(p) > self.PATHS_MAX: return
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            MC.swallowed(); return
+        if not isinstance(data, dict) or data.get("map") != info.get("map"): return
+        self._page_js("try{MOHAA_VIEWER_PATHS(%s,%s)}catch(e){}" % (json.dumps(data, separators=(",", ":")), json.dumps(p)))
+
     SLIDER_KEYS = ("speed", "fov", "clipD", "gridSz", "modStep", "simZoom")
 
     def _sliders_push(self):
@@ -2035,6 +2077,14 @@ class MapApp(ML.App):
                         # MODIFY's unsaved work, a moment after each change (no entities: saved / gone)
                         body = m.split("\n", 1)[1]
                         self._page_requests.append(lambda b=body: self._modify_backup(b))
+                    elif m.startswith("mohaa-paths-save\n"):
+                        # the viewer's AI paths, just worked out: kept for next time
+                        body = m.split("\n", 1)[1]
+                        self._page_requests.append(lambda b=body: self._paths_save(b))
+                    elif m.startswith("mohaa-paths-load\n"):
+                        # the page opened: are the viewer's AI paths kept for this map?
+                        body = m.split("\n", 1)[1]
+                        self._page_requests.append(lambda b=body: self._paths_load(b))
                     elif m.startswith("mohaa-modify-recovery\n"):
                         # the page opened: is there unsaved work kept for this map?
                         body = m.split("\n", 1)[1]

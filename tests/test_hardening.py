@@ -919,12 +919,19 @@ class MapRoutesWorkedOutHere(unittest.TestCase):
         import mohaa_map_page as P
         page = open(P.__file__, encoding="utf-8").read()
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
-        for frag in ("function paUsePth(){return pathsOk()&&!PA_OWN;}", "function paRework()", "function paBackToPth()",
-                     "function paGeoChanged()", "kl==='i'){if(e.shiftKey)paBackToPth();else paRework();",
-                     "if(paUsePth()){const P=D.paths;return{n:P.n", "if(PA_GEN||paUsePth())return;",
-                     "if(!paUsePth()&&!PA_GEN){", "if(PA_GEN.ms>2500)", "Alt+Shift+I: back to the .pth's."):
+        for frag in ("function paUsePth(){return pathsOk()&&!PA_OWN;}", "function paRework()", "function paToggle()", "function paCancel()",
+                     "function paGeoChanged()", "kl==='i'){if(e.shiftKey)paRework();else paToggle();",
+                     "if(paUsePth()){const P=D.paths;return{n:P.n", "if(PA_JOB||PA_GEN||paUsePth())return;",
+                     "if(!paUsePth()&&!PA_GEN){", "if(PA_GEN.ms>2500)", "Alt+Shift+I: work the viewer's out again.",
+                     "function pgCreateJob(org,flags,prog,done)", "function pgCreateInit(org,flags,only)", "if(paCancel())return;",
+                     "'mohaa-paths-save\\n'", "'mohaa-paths-load\\n'", "window.MOHAA_VIEWER_PATHS=function(d,file)", "if(d.fp!==paFp())",
+                     "setTimeout(paLoadAsk,700);"):
             self.assertIn(frag, page)
         self.assertIn("try{paDirty();paGeoChanged();}catch(_e){}", ed)
+        src = open(os.path.join(BIN, "mohaa_map_launcher.py"), encoding="utf-8").read()
+        for frag in ('elif m.startswith("mohaa-paths-save\\n"):', 'elif m.startswith("mohaa-paths-load\\n"):',
+                     "def _paths_file(self, info):", '"%s_%s_viewer.pth.json"'):
+            self.assertIn(frag, src)
         # Ctrl+I stays the rain filter
         self.assertIn("'ctrl+i':C_RAIN", page)
 
@@ -937,11 +944,11 @@ class MapEditorTerrainCellsAndPicking(unittest.TestCase):
         page = open(P.__file__, encoding="utf-8").read()
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
         self.assertIn("a.blur();e.preventDefault();if(txt)return;}", page)
-        for frag in ("function edShiftPick(x,y,e,terr,down)", "took=edShiftPick(x,y,e,true,", "took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(",
-                     "/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName))a.blur();", "function terrSolve(known,unk,z0)",
+        for frag in ("function edShiftPick(x,y,e,terr,down)", "took=ED.terr==='new'?edTerrNewDown(x,y,e):edShiftPick(x,y,e,true,down);", "took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(",
+                     "/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName))a.blur();", "function terrSolve(known,unk,z0,budget)",
                      "function terrFillCell(T,ci,cj,reshape,known)", "function edTerrFillHolesSel()", "function edTerrFillGaps()",
                      "function edTerrFillDown(x,y)", "function edTerrAddCells(spots,z0,what)", "function terrTexLine(c,x,y)",
-                     "['fill','fill empty cells']", "ED.terr==='fill'?edTerrFillDown(a,b)", "on('bEdTHoles',edTerrFillHolesSel);on('bEdTGaps',edTerrFillGaps);",
+                     "['fill','fill holes in cells']", "ED.terr==='fill'?edTerrFillDown(a,b)", "on('bEdTHoles',edTerrFillHolesSel);on('bEdTGaps',edTerrFillGaps);",
                      "if(e.shiftKey){T.pi=q.pi;nf=terrFillCell(", "if(shift&&!ED.drop)for(let j=j0;j<j1;j++)",
                      "function edNewHidNote()", "flash(what);edNewHidNote();}"):
             self.assertIn(frag, ed)
@@ -973,6 +980,80 @@ console.log(JSON.stringify(out));""")
         self.assertEqual(out["slope"][0], 225)
         self.assertLess(out["slope"][1], 0.01)
         self.assertLess(out["bowl"][1], 0.05)
+
+
+class MapEditorTerrainNewBlock(unittest.TestCase):
+    """Draw a new block: lattice-snapped cells, Shift for height, a triangle preview, solved joins."""
+    def test_fragments(self):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edTerrNewDown(x,y,e)", "function edTerrLatAt(p,cells)", "Z=heights(B,40)", "const Z=heights(B,2500)",
+                     "EDDRAG.kind==='tnew'&&!e.repeat)EDDRAG.key(true)", "T.V[j*W+i].g=[['nodraw'],['nodraw']]",
+                     "if(ED.tool==='terrain'&&['raise','flatten','smooth'].indexOf(ED.terr)>=0&&e.target===glcv)",
+                     "function terrSolve(known,unk,z0,budget)", "function edTerrFillGaps()", "function edTerrAddCells(spots,z0,what)"):
+            self.assertIn(frag, ed)
+
+
+class MapEditorTerrainHolesAndFill(unittest.TestCase):
+    """Holes picked through every triangle, whole cells filled together, Join edges reporting."""
+    def test_fragments(self):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edTerrRayAll(x,y,onlyPi)", "function edTerrHolesDown(x,y)", "if(ED.terr==='holes')return edTerrHolesDown(x,y);",
+                     "function edTerrFillCellsJoint(cells,reshape,what)", "function edTerrHoleLines(L,t,col,ci,cj)", "onEdge(t,i,j)&&S.has(key(t,i,j))",
+                     "['fill','fill holes in cells']", "edges already meet the neighbouring blocks", "id=\"edTfShape\""):
+            self.assertIn(frag, ed)
+        self.assertNotIn("function edTerrFillDown(x,y){\n  const h=edHit(x,y);const z=h&&h.point", ed)
+
+
+class MapEditorTerrainTiling(unittest.TestCase):
+    """Terrain tilings carry the texture size and the block's origin; new blocks the image's width."""
+    def test_fragments(self):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edTerrTileApply(c,tile,org,tx)", "tw:c.tw||0,org:t.org.slice()", "if(tt)edTerrTileApply(c,dt,T.org,tx);",
+                     "for(const c of T.cl){c[0]=tx;edTerrTileApply(c,tile,T.org,tx);}", "edField('edTlW'", "String(edTexSize(tex)[0])"):
+            self.assertIn(frag, ed)
+        self.assertNotIn("'0.00','256','1','1'", ed)
+
+
+class MapEditorMoreShapes(unittest.TestCase):
+    """Draw brush's added shapes: built from corners as convex hulls, several-brush shapes in
+    one step, per-shape settings, Tab to turn."""
+    def test_fragments(self):
+        import re
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edLoc(mn,mx,ax,opt)", "function edHullB(F,pts,tex)", "function edShapeMore(mn,mx,ax,opt,tex)",
+                     "function edAddBrushes(ei,list,what)", "const ED_SP={", "function spv(id)", "function edShapeSelHtml()",
+                     "'<optgroup label=\"'", "edShapeParamsBind(el);", "else if(f.brushes)edAddBrushes(ent,f.brushes,",
+                     "e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&ED_TURNS[ED.shape]", "return edShapeMore(mn,mx,ax,opt,tex);"):
+            self.assertIn(frag, ed)
+        ids = re.findall(r"^  \['([a-z0-9]+)','", ed[ed.index("const ED_SHAPES=["):ed.index("const ED_SIDED=")], re.M)
+        for sh in ("frustum", "bipyramid", "spike", "bevel", "ramp3", "cornerout", "cornerin", "stairs", "spiral", "gable", "hip",
+                   "gambrel", "mansard", "arch", "window", "ring", "lwall", "twall", "xwall", "torus", "vault", "bevelp", "trench", "scurve", "tarp"):
+            self.assertIn(sh, ids)
+            self.assertIn("sh==='" + sh + "'", ed)
+
+
+class MapShowNotesNameWhat(unittest.TestCase):
+    """Notes about what a Show button hides are plain lines naming the entity and brush."""
+    def test_fragments(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function whoEnts(eis,max)", "function whoPrims(pis,max)", "still=' - but ('+whoEnts(L)+') '+fb", "  flash((step.all?'Undo Show all: '"):
+            self.assertIn(frag, page)
+        self.assertIn("setTimeout(()=>flash(n+' saved brush'", ed)
+        self.assertNotIn("flashWarn(n+' saved brush'", ed)
+        self.assertIn("what you just changed ('+whoPrims([...EDNEW])+')", ed)
+
+
+class MapEditorBrushRows(unittest.TestCase):
+    """Split, top / base narrower or wider, and mirror, on every selected brush."""
+    def test_fragments(self):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edSelBrushPis()", "function edBrushRun(fn,what)", "function edCutAxis(faces,k,v)", "function edSplitFaces(faces,axes)",
+                     "function edTaperFaces(faces,top,grow)", "function edMirrorFaces(faces,k)", "const edCornerSnap=",
+                     "if(['select','resize','clip','move'].indexOf(ED.tool)>=0)h+=edBrushToolsHtml();", "edShapeParamsBind(el);edBrushToolsBind();",
+                     "!pr.d.faces.every(f=>/(^|\\/)common\\/origin$/i.test(f.tex))"):
+            self.assertIn(frag, ed)
 
 
 if __name__ == "__main__":

@@ -4195,3 +4195,90 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   whole with New brushes on and hidden with it off. Output now says so after any Editor
   change made while New brushes is off.
 - `MAP_VIEWER_REV` 124.
+
+## Map Editor: 25 more Draw brush shapes, with settings (November 2026)
+
+- Draw brush's shape list is grouped (Solids, Ramps, Roofs, Walls and openings, Curved
+  patches) and has frustum, octahedron / diamond, spike / tetrahedron, bevelled box, a wedge
+  with a low end and a landing, a ramp on 3 sides, outer and inner corner ramps, staircase
+  (with a clip ramp), spiral staircase, gable, hip, gambrel and mansard roofs, archway (round,
+  pointed or flat), window / door frame, hollow ring, L, T and cross walls, and the patches
+  torus, barrel vault, bevel / cove, trench (U or V), S-curve ramp and tarp.
+- Each shape's settings show under the list and change the outline while its height is set;
+  Tab turns a shape with a way round a quarter round (Shift+Tab back). Shapes of several
+  brushes are one Undo step, all selected after.
+- Every brush is the convex hull of its corners, so none can come out broken; settings that
+  can't make the shape say why.
+- `MAP_VIEWER_REV` 125.
+
+## Output: notes about what a Show button hides say which entity, and aren't red (November 2026)
+
+- "N saved brushes are drawn as their kind now..." (after a save or compile), Undo Hide's
+  "but the ... button hides its kind" and the New brushes note were printed as warnings (red)
+  though they only say why something isn't drawn; they are ordinary (green) lines now. They,
+  and a Shift+click on a list square that leaves things hidden, name what they mean:
+  "entity 412 script_object $door_bunker_exit, brush 0", "the world's brush 1931" (up to four,
+  then "and N more"; `whoEnts`, `whoPrims`).
+- `MAP_VIEWER_REV` 126.
+
+## Map Editor: split, widen / narrow and mirror selected brushes (November 2026)
+
+- With brushes selected in Select, Resize, Clip or Move, new rows: **Split** in half across x,
+  y or z, in 4 (two axes) or in 8, through the middle of each brush's box (a frustum in half is
+  a three-sided ramp, in 4 four outer corner ramps); **top** and **base − / +** narrow or widen
+  the top or base by the grid step each side (a point opens into a square); **mirror x / y / z**.
+  They work on every selected brush at once, one Undo step, with the pieces selected after.
+- `MAP_VIEWER_REV` 127.
+
+## AI routes: the viewer's own paths kept, Alt+I switches, Esc cancels (November 2026)
+
+- The viewer's AI paths were worked out in one go on the page's thread: 50 seconds on m3l1b,
+  the page frozen meanwhile, and each Alt+I started it again. They are now worked out a little
+  at a time with a progress line (Working out the AI paths: 45 %), Esc cancels, and Alt+I while
+  they are being worked out only says so.
+- They are kept in the output folder (`ai_paths/<map>_<key>_viewer.pth.json`, the viewer's own
+  format; the game never reads it and still makes its own `.pth`) and read back when the map
+  opens again, while its nodes and geometry are the same.
+- **Alt+I** now switches between the game's `.pth` and the viewer's paths (instantly once they
+  are kept); **Alt+Shift+I** works the viewer's out again. A map with no `.pth` for its version
+  uses the kept ones at once.
+- `MAP_VIEWER_REV` 128.
+
+## Terrain: draw a new block with a preview, Shift for height, smooth joins (November 2026)
+
+- The cursor in *draw a new block* (and *fill empty cells*) is the 512-unit cell under the
+  mouse, not the raise brush's circle; the drag snaps to the 512 lattice of the terrain
+  nearest, so the new block's edges lie on its neighbours' and meet them vertex for vertex.
+- While dragging, red triangles show the ground the block will make; Shift+drag (or holding
+  Shift) raises or lowers it.
+- *meet the terrain round it* now joins smoothly: vertices on other terrain take its heights,
+  the free edges the drawn height, and the inside carries on between them (the solver Fill
+  gaps uses) instead of a flat plane blended at the edges. Cells already terrain are cut away
+  in the new block instead of lying over it.
+- `MAP_VIEWER_REV` 129.
+
+## Terrain: holes you can see and click, filling whole cells, Join edges that says what it did (November 2026)
+
+- *cut / fill triangles* couldn't fill a hole: the click found only drawn triangles. It now
+  finds cut-away ones too, outlines the block's holes in yellow while the mouse is over it,
+  and shows the triangle under the mouse red (to cut) or green (to fill).
+- *fill empty cells* is now *fill holes in cells*: a click fills every hole of the cell under
+  the mouse, a drag every cell with holes in the area, Fill holes the selected blocks. With
+  *reshape to meet the ground round it* (on at first) the cut-away ground is reshaped from the
+  drawn ground round it, all the cells together, and neighbouring blocks' edges follow, so
+  there are no steps or seams. Fill gaps (new cells in empty squares) stays in its row.
+- Join edges and Fit to neighbours work on every selected block and say how many vertices
+  moved, or that the edges already meet (as a compiled map's usually do, which is why they
+  seemed to do nothing).
+- `MAP_VIEWER_REV` 130.
+
+## Terrain textures: the size number, and the eyedropper's shift across blocks (November 2026)
+
+- New terrain blocks wrote 256 as their texture line's size (the fifth number) where the
+  game's own blocks have the image's width (512 on m3l1a's beach), so their textures came out
+  half as big, and the eyedropper couldn't put that right: it copied scale, rotation and shift
+  but not the size. New blocks now take the image's width, the eyedropper copies the size too,
+  and the Tiling row has a *size* field.
+- Terrain texture coordinates start at each block's own corner: the eyedropper's shift is now
+  moved on by the step between the blocks' origins, so a copied texture runs on across them.
+- `MAP_VIEWER_REV` 131.

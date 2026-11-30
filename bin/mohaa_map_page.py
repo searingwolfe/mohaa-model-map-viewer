@@ -509,7 +509,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
    </div>
    <div class="sect">
      <h2>Show</h2>
-     <div class="tg" style="margin-bottom:7px"><button id="bFull" title="Full Brightness (B). Off: the map lit the way the game lights it (lightmaps, vertex light); a .map without baked light gets the light preview: its ambient light, plus the lights you Turn on and the sun. On: every texture at full brightness, as MOHRadiant shows it.">Full Brightness<span class="k">B</span></button><button id="bSimpleSky" title="Simple Sky (K). On: the sky brushes solid, their picture tiled, as MOHRadiant draws them. Off: the game's sky box and its moving clouds, drawn behind everything, so whatever is behind a sky brush shows through it as in game.">Simple Sky<span class="k">K</span></button><button id="bSimpleMod" title="Simple models (M). On: each tree that has a sprite version is drawn as that sprite alone, the way the game draws trees far away; it turns about its upright axis to face the camera. Off: the whole tree. Models with no sprite version (bushes, props) don't change.">Simple models<span class="k">M</span></button><button id="bRoutes" title="AI routes: the game cvar ai_showroutes (game cvars, `): the connections the AI can walk between path nodes, from the map's .pth file (worked out here when it has none, and for Modify's new nodes), green both ways, a red arrowhead one way. Only the nodes within ai_showroutes_distance of the camera (I). Alt+I: work them out here as the game does when a map has no .pth, from the map as it is now (the Map Editor's new brushes and Modify's nodes too), instead of from the .pth; press it again to work them out again. While they are worked out here, the Map Editor's brush changes rework them by themselves (when that takes under 2.5 seconds). Alt+Shift+I: back to the .pth's.">AI routes<span class="k">I</span></button><button id="bAiErr" title="AI errors: the tags over path nodes saying what is wrong with them: no paths, N one-way, own group of N (joined to each other but not to the map's other nodes), in the wall, no angle (a CORNER_LEFT, CORNER_RIGHT, CRATE or LOW_WALL_ARC node without an angle). On by itself when AI routes is turned on and off when it is turned off; click to hide or show them while AI routes stays on. Tags that aren't errors (DONT_LINK, a duplicate, 48 paths or a cell full) stay">AI errors</button><button id="bSunFlare" title="Sun flare (J). On: the game's lens flare, drawn as the game draws it when the view looks toward the map's sun and nothing solid is between the camera and the sky that way, with the screen's glare that fades when the sun goes out of sight. Off: no flare, as in MOHRadiant.">Sun flare<span class="k">J</span></button></div>
+     <div class="tg" style="margin-bottom:7px"><button id="bFull" title="Full Brightness (B). Off: the map lit the way the game lights it (lightmaps, vertex light); a .map without baked light gets the light preview: its ambient light, plus the lights you Turn on and the sun. On: every texture at full brightness, as MOHRadiant shows it.">Full Brightness<span class="k">B</span></button><button id="bSimpleSky" title="Simple Sky (K). On: the sky brushes solid, their picture tiled, as MOHRadiant draws them. Off: the game's sky box and its moving clouds, drawn behind everything, so whatever is behind a sky brush shows through it as in game.">Simple Sky<span class="k">K</span></button><button id="bSimpleMod" title="Simple models (M). On: each tree that has a sprite version is drawn as that sprite alone, the way the game draws trees far away; it turns about its upright axis to face the camera. Off: the whole tree. Models with no sprite version (bushes, props) don't change.">Simple models<span class="k">M</span></button><button id="bRoutes" title="AI routes: the game cvar ai_showroutes (game cvars, `): the connections the AI can walk between path nodes, from the map's .pth file (worked out here when it has none, and for Modify's new nodes), green both ways, a red arrowhead one way. Only the nodes within ai_showroutes_distance of the camera (I). Alt+I: switch between the game's .pth and the viewer's own paths, worked out here as the game does for a map with no .pth (from the map as it is now: the Map Editor's new brushes and Modify's nodes too) and kept in the output folder, so the next switch is instant. Alt+Shift+I: work the viewer's out again. Esc cancels while they are being worked out. While they are in use, the Map Editor's brush changes rework them by themselves (when that takes under 2.5 seconds).">AI routes<span class="k">I</span></button><button id="bAiErr" title="AI errors: the tags over path nodes saying what is wrong with them: no paths, N one-way, own group of N (joined to each other but not to the map's other nodes), in the wall, no angle (a CORNER_LEFT, CORNER_RIGHT, CRATE or LOW_WALL_ARC node without an angle). On by itself when AI routes is turned on and off when it is turned off; click to hide or show them while AI routes stays on. Tags that aren't errors (DONT_LINK, a duplicate, 48 paths or a cell full) stay">AI errors</button><button id="bSunFlare" title="Sun flare (J). On: the game's lens flare, drawn as the game draws it when the view looks toward the map's sun and nothing solid is between the camera and the sky that way, with the screen's glare that fades when the sun goes out of sight. Off: no flare, as in MOHRadiant.">Sun flare<span class="k">J</span></button></div>
      <div class="tg" id="filtBtns" style="margin-bottom:7px"></div>
      <button id="bShowAll" title="Show every group (Ctrl+A)">All<span class="k">Ctrl+A</span></button>
      <button id="bShowNone" title="Hide everything with a label or a marker (entities, models, paths, AI nodes, lights, triggers, clips, caulk...): only the map's own surfaces stay, World, Patches, Translucent, Liquids, Details and Terrain (Ctrl+Shift+A)">None</button>
@@ -5806,8 +5806,8 @@ function pathsOk(){return !!(D.paths&&!D.paths.err&&D.paths.n>=0&&D.paths.o!=nul
 // where AI routes come from, for the Output line when they are turned on
 function routesFrom(){
   const nn=MOD.ents.filter(m=>!modIsMap(m)&&modIsNode(m)).length,plus=nn?' + '+nn+' new node'+(nn===1?'':'s')+' from Modify':'';
-  if(paUsePth())return 'from '+(D.paths.src||'the map\'s .pth')+', '+D.paths.n+' nodes'+plus+(pathsOk()?' (Alt+I works them out here instead)':'');
-  if(PA_OWN&&pathsOk())return 'worked out here (Alt+I), not taken from '+(D.paths.src||'the .pth')+' (Alt+Shift+I goes back to it)'+plus;
+  if(paUsePth())return 'from '+(D.paths.src||'the map\'s .pth')+', '+D.paths.n+' nodes'+plus+' (Alt+I: the viewer\'s instead)';
+  if(PA_OWN&&pathsOk())return 'from the viewer\'s own paths'+(PA_GEN&&PA_GEN.saved?', worked out '+new Date(PA_GEN.saved).toLocaleString():'')+' (Alt+I: back to the game\'s '+(D.paths.src||'.pth')+'; Alt+Shift+I works them out again)'+plus;
   if(pathsStale())return 'worked out here: '+(D.paths.src||'the .pth')+' is for another version of this map (its map_time "'+D.paths.time+
     '" isn\'t the .bsp\'s "'+((MAP.ents[0]&&MAP.ents[0].kvl.map_time)||'')+'"), so the game builds its paths again'+plus;
   return 'worked out here (no .pth for this map)'+plus;
@@ -7511,6 +7511,16 @@ function pgLink(a,b){
 // The whole of CreatePaths for nodes at these (spawn) origins with these spawnflags:
 // {o: dropped origins, f: flags (DONT_LINK added to duplicates), c: [from, to, fall, p1, p2]...}
 function pgCreate(org,flags,only){
+  const S=pgCreateInit(org,flags,only);for(let i=0;i<S.n;i++)S.step(i);return S.out();}
+// the same, a few milliseconds at a time so the page keeps going (a big map's paths take a
+// while): prog(done, n) as it goes, done(result) at the end; cancel() stops it
+function pgCreateJob(org,flags,prog,done){
+  const S=pgCreateInit(org,flags,null),job={cancelled:false,i:0,n:S.n,cancel(){job.cancelled=true;}};
+  const tick=()=>{if(job.cancelled)return;const t=performance.now();
+    while(job.i<S.n&&performance.now()-t<30)S.step(job.i++);
+    if(job.i<S.n){prog(job.i,S.n);setTimeout(tick,0);}else done(S.out());};
+  setTimeout(tick,0);return job;}
+function pgCreateInit(org,flags,only){
   const n=org.length,O=org.map(pgDrop),F=flags.slice();
   for(let i=0;i<n;i++){if(F[i]&1)continue;
     for(let j=i-1;j>=0;j--)if(O[j][0]===O[i][0]&&O[j][1]===O[i][1]&&O[j][2]===O[i][2]){F[i]|=1;break;}}
@@ -7518,16 +7528,15 @@ function pgCreate(org,flags,only){
   const cells=new Map(),add=(x,y,i)=>{if(x<0||x>=64||y<0||y>=64)return;const k=x*64+y;let l=cells.get(k);if(!l){l=[];cells.set(k,l);}if(l.length<128)l.push(i);};
   for(let i=0;i<n;i++){if(F[i]&1)continue;const x=NC(O[i][0]),y=NC(O[i][1]);add(x,y,i);add(x+1,y,i);add(x,y+1,i);add(x+1,y+1,i);}
   const C=[],over=[];     // over: [full node, the node the game was linking it to when it stopped]
-  for(let i=0;i<n;i++){
-    if(F[i]&1||(only&&!only(i)))continue;
+  const step=i=>{
+    if(F[i]&1||(only&&!only(i)))return;
     const gx=gridCoord(O[i][0]),gy=gridCoord(O[i][1]),seen=new Set([i]);let kids=0,full=false;
     for(let x=gx-1;x<=gx+1&&!full;x++)for(let y=gy-1;y<=gy+1&&!full;y++){
       if(x<0||x>=64||y<0||y>=64)continue;const l=cells.get(x*64+y);if(!l)continue;
       for(const j of l){if(seen.has(j))continue;seen.add(j);
         if(kids>=48){full=true;over.push([i,j]);break;}
-        const L=pgLink(O[i],O[j]);if(L){C.push(i,j,L.fall,L.p1[0],L.p1[1],L.p1[2],L.p2[0],L.p2[1],L.p2[2]);kids++;}}}
-  }
-  return{o:O,f:F,c:C,over:over};
+        const L=pgLink(O[i],O[j]);if(L){C.push(i,j,L.fall,L.p1[0],L.p1[1],L.p1[2],L.p2[0],L.p2[1],L.p2[2]);kids++;}}}};
+  return{n:n,step:step,out:()=>({o:O,f:F,c:C,over:over})};
 }
 
 // ---- splines: sv_showcameras and g_showflypath -------------------------------------------
@@ -8026,7 +8035,7 @@ function setCvar(name,val){
   const n=CVAR_NAMES[String(name).toLowerCase()];if(!n)return false;
   const v=cvarClamp(n,val);if(v==null)return false;
   if(n==='cg_weather'){if(!wxPreset(v))return false;}
-  if(n==='ai_showroutes'&&!!v!==!!CVARS[n]){AIERR=!!v;TRACEPATH=!!v;}     // AI errors and Trace path follow AI routes
+  if(n==='ai_showroutes'&&!!v!==!!CVARS[n]){AIERR=!!v;TRACEPATH=!!v;if(v)PA_STOP=false;}     // AI errors and Trace path follow AI routes
   CVARS[n]=v;
   if(n==='cg_rain_wholemap')WX.world=null;
   if(n.startsWith('cg_rain')||n==='cg_weather'||n==='ai_showroutes')syncButtons();
@@ -8658,8 +8667,8 @@ function undoHide(){
   else{for(const i of step.e)hidEnt.delete(i);for(const i of step.p)hidPrim.delete(i);}
   rebuildWorld();updateSelPanel();
   // shown again, but a Show button (or a look) hides its kind: say which, or it seems lost
-  let still='';if(!step.all&&!step.show){const L=step.e.filter(ei=>MAP.ents[ei]&&!entVisible(ei));if(L.length){const fb=filterNamesOf(L),pl=/buttons$/.test(fb);still=' - but '+fb+(pl?' hide ':' hides ')+(L.length===1?'its':'their')+' kind (click '+(pl?'them':'it')+' to show '+(L.length===1?'it':'them')+')';}}
-  (still?flashWarn:flash)((step.all?'Undo Show all: '+n+' hidden again':step.show?'Undo Show: '+n+' hidden again':'Undo Hide: '+n+' shown again')+still+(!still&&HIDE_UNDO.length?' (Ctrl+Z again for the step before)':''));
+  let still='';if(!step.all&&!step.show){const L=step.e.filter(ei=>MAP.ents[ei]&&!entVisible(ei));if(L.length){const fb=filterNamesOf(L),pl=/buttons$/.test(fb);still=' - but ('+whoEnts(L)+') '+fb+(pl?' hide ':' hides ')+(L.length===1?'its':'their')+' kind (click '+(pl?'them':'it')+' to show '+(L.length===1?'it':'them')+')';}}
+  flash((step.all?'Undo Show all: '+n+' hidden again':step.show?'Undo Show: '+n+' hidden again':'Undo Hide: '+n+' shown again')+still+(!still&&HIDE_UNDO.length?' (Ctrl+Z again for the step before)':''));
 }
 
 // ============================================================================
@@ -8990,7 +8999,7 @@ window.addEventListener('keydown',e=>{
     if(b&&!b.disabled)b.click();else flash(modNothingMsg(id==='bModHUndo'?-1:1));
     e.preventDefault();return;}
   // Alt+Q Turn (Alt+Shift+Q the other way)
-  if(e.altKey&&!e.ctrlKey&&!e.metaKey&&kl==='i'){if(e.shiftKey)paBackToPth();else paRework();e.preventDefault();return;}
+  if(e.altKey&&!e.ctrlKey&&!e.metaKey&&kl==='i'){if(e.shiftKey)paRework();else paToggle();e.preventDefault();return;}
   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&kl==='q'){modTurn(e.shiftKey?-90:90);e.preventDefault();return;}
   // Alt+A Add: Modify's Add, as clicked (again cancels the placing)
   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&kl==='a'){const b=$('bModAdd');if(b&&!b.disabled)b.click();e.preventDefault();return;}
@@ -9071,6 +9080,7 @@ function gridStep(kl){const a=camAxes(),g=64;const flat=vnorm([a.f[0],a.f[1],0])
   camChanged();requestDraw();}
 // Esc peels one layer at a time: help or legend, info card, selection, then the map itself.
 function escape(){
+  if(paCancel())return;
   if($('simOv').style.display!=='none'){simClose();return;}
   if(ACT.pick){actPickCancel();return;}
   if(MOD.placing){modPlaceCancel();return;}
@@ -9668,8 +9678,8 @@ function toggleHideEnts(list,label){
   if(back.length){for(const ei of back)hidEnt.delete(ei);HIDE_UNDO.push({show:true,e:back,p:[]});if(HIDE_UNDO.length>500)HIDE_UNDO.shift();
     rebuildWorld();selectionChanged();}
   const still=list.filter(ei=>!entVisible(ei)), btn=filterNamesOf(still);
-  flash(back.length?label+': '+back.length+' shown again'+(still.length?', '+still.length+' still hidden by '+btn:'')
-    :label+': hidden by '+btn+', not by Hide');
+  flash(back.length?label+': '+back.length+' shown again'+(still.length?', '+still.length+' ('+whoEnts(still)+') still hidden by '+btn:'')
+    :label+' ('+whoEnts(list)+'): hidden by '+btn+', not by Hide');
 }
 // The Show buttons that hide these entities: by their kind, or (a brush entity) by its faces.
 function filterNamesOf(list){
@@ -9684,6 +9694,13 @@ function texFilterNames(ti){
   for(const[ei]of texUse(ti).mi)bits|=ENTS[ei].cat&hiddenMask;
   return filterNamesFor(bits);
 }
+// what a message is about, by number: "entity 412 script_object $door_bunker_exit" (its
+// brush too where it is brushes), or "the world's brush 1931"; past max, "and N more"
+function whoEnts(eis,max){max=max||4;const L=[...new Set(eis)].filter(ei=>MAP.ents[ei]).map(ei=>ei>0?'entity '+ei+' '+entName(ei):'the world');
+  return L.length>max?L.slice(0,max).join('; ')+' and '+(L.length-max)+' more':L.join('; ');}
+function whoPrims(pis,max){max=max||4;const L=[];for(const pi of pis){const p=SC.prims[pi];if(!p||!MAP.ents[p.ent])continue;
+    L.push(p.ent>0&&!isWorldlike(p.ent)?'entity '+p.ent+' '+entName(p.ent)+', brush '+p.bn:'the world\'s brush '+p.bn);}
+  return L.length>max?L.slice(0,max).join('; ')+' and '+(L.length-max)+' more':L.join('; ');}
 function filterNamesFor(bits){
   // the buttons that are off: Entities only when all of it is (not just its Lights, say)
   let names=FILTERS.filter(f=>(f.m&bits)&&(hiddenMask&f.m)===f.m).map(f=>f.l);
@@ -10330,10 +10347,38 @@ const MOD={cls:'info_pathnode',ents:[],sel:-1,nid:1,trim:false,edit:-1,flash:{},
   multi:new Set(),undo:[],redo:[]};
 const MOD_STEPS=[1,2,3,4,5,8,10,12,16,20,25,32,40,50];
 let PA_C=null,PA_GEN=null,PA_PEND=false;
-// Alt+I: the paths worked out here as the game does when it has no .pth, even where the map
-// has one, so new brushes and nodes show in them; Alt+Shift+I goes back to the .pth's.
-let PA_OWN=false,PA_GEOT=0;
+// The viewer's own paths (worked out here as the game does when it has no .pth): Alt+I
+// switches between them and the game's .pth, Alt+Shift+I works them out again. They are kept
+// in the output folder (ai_paths, mohaa-paths-save) and read back when the map opens again
+// (mohaa-paths-load), for the same nodes and geometry (paFp).
+// PA_FRESH: Alt+Shift+I asked for new ones (the kept copy isn't used meanwhile); PA_STOP:
+// cancelled with Esc, so nothing starts the work again until AI routes or Alt+I ask for it
+let PA_OWN=false,PA_GEOT=0,PA_JOB=null,PA_SAVED=null,PA_FRESH=false,PA_STOP=false;
 function paUsePth(){return pathsOk()&&!PA_OWN;}
+// the map's nodes and geometry in a few characters: a kept copy is used only when these match
+function paFp(){
+  const pn=pnEnts();let h=2166136261>>>0;
+  const mix=v=>{v|=0;for(let k=0;k<4;k++){h^=(v>>>(k*8))&255;h=Math.imul(h,16777619)>>>0;}};
+  for(const ei of pn){const o=ENTS[ei].origin||[0,0,0];mix(Math.round(o[0]));mix(Math.round(o[1]));mix(Math.round(o[2]));mix(parseInt(MAP.ents[ei].kvl.spawnflags||'0',10));}
+  return pn.length+':'+h.toString(16)+':'+SC.nf+':'+(D.srcText?D.srcText.length:0);}
+function paId(){return{map:String(D.name||''),path:String(D.path||''),mt:String((MAP.ents[0]&&MAP.ents[0].kvl.map_time)||'')};}
+const b64of=a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s);};
+const b64to=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new T(u.buffer);};
+function paSave(G){
+  try{if(!(window.chrome&&window.chrome.webview))return;
+    const msg=Object.assign(paId(),{fp:paFp(),t:Date.now(),n:G.n,ms:G.ms,over:G.over,o:b64of(G.o),f:b64of(G.f),c:b64of(G.c)});
+    window.chrome.webview.postMessage('mohaa-paths-save\n'+JSON.stringify(msg));}catch(_e){}}
+function paLoadAsk(){try{if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage('mohaa-paths-load\n'+JSON.stringify(paId()));}catch(_e){}}
+// the kept copy, from the launcher: used when it is for these nodes and this geometry
+window.MOHAA_VIEWER_PATHS=function(d,file){
+  try{if(!d||d.map!==String(D.name||''))return;
+    if(d.fp!==paFp()){hostLog('dim','  (the viewer\'s kept AI paths are for another version of this map: Alt+Shift+I works them out again)');return;}
+    const G={n:d.n|0,o:b64to(d.o,Float32Array),f:b64to(d.f,Int32Array),c:b64to(d.c,Float32Array),gen:true,over:Array.isArray(d.over)?d.over:[],ms:d.ms|0,saved:d.t||0,file:String(file||'')};
+    if(G.o.length!==G.n*3||G.f.length!==G.n||G.c.length%9)return;
+    PA_SAVED=G;
+    // a map with no .pth for its version uses them at once (instead of working them out again)
+    if(!pathsOk()&&!PA_GEN){if(PA_JOB){PA_JOB.cancel();PA_JOB=null;PA_PEND=false;}PA_GEN=G;paDirty();}
+  }catch(err){console.error(err);}};
 function modKv(m,k){for(const[a,v]of m.kv)if(a.toLowerCase()===k)return v;return null;}
 function modSetKv(m,k,v){const i=m.kv.findIndex(x=>x[0].toLowerCase()===k);if(i>=0)m.kv[i][1]=v;else m.kv.push([k,v]);}
 // Yaw (Alt+R): the selected entity turned to the next of 0, 90, 180 and 270 degrees, after the
@@ -10748,36 +10793,52 @@ function paBase(){
   if(PA_GEN)return PA_GEN;
   return null;
 }
-// a map with no .pth (or Alt+I): its own nodes' paths, made as the game does at load, from
-// the map's geometry as it is now (the Map Editor's brushes too)
-function paGenerate(){
-  if(PA_GEN||paUsePth())return;
+// a map with no .pth (or the viewer's asked for): its own nodes' paths, made as the game does at
+// load, from the map's geometry as it is now (the Map Editor's brushes too), a slice at a time
+// (Esc cancels), then kept in the output folder
+function paStartJob(){
+  if(PA_JOB||PA_GEN||paUsePth())return;
   const pn=pnEnts();
   const org=pn.map(ei=>ENTS[ei].origin?ENTS[ei].origin.slice():[0,0,0]),fl=pn.map(ei=>parseInt(MAP.ents[ei].kvl.spawnflags||'0',10)|0);
-  const t0=performance.now(),G=pgCreate(org,fl);
-  const O=new Float32Array(G.o.length*3);G.o.forEach((p,i)=>O.set(p,i*3));
-  PA_GEN={n:G.o.length,o:O,f:Int32Array.from(G.f),c:Float32Array.from(G.c),gen:true,over:G.over||[],ms:Math.round(performance.now()-t0)};
-  flash((PA_OWN&&pathsOk()?'Alt+I':pathsStale()?(D.paths.src||'The .pth')+' is for another version of this map (map_time differs)':'No .pth for this map')+
-    ': its AI paths were worked out here ('+PA_GEN.n+' nodes, '+PA_GEN.ms+' ms)'+(PA_GEN.over.length?' · '+PA_GEN.over.length+' node'+(PA_GEN.over.length===1?'':'s')+' hit the 48-path limit (see their cards)':''));
+  const t0=performance.now(),why=PA_OWN&&pathsOk()?'The viewer\'s AI paths':pathsStale()?(D.paths.src||'The .pth')+' is for another version of this map':'No .pth for this map';
+  PA_PEND=true;let lastPct=-1;
+  flash(why+': working out its AI paths... (Esc cancels)');
+  PA_JOB=pgCreateJob(org,fl,(i,n)=>{const pct=Math.floor(i*100/n);if(pct===lastPct)return;lastPct=pct;
+      const h=$('hintHover');if(h){h.textContent='Working out the AI paths: '+pct+' % ('+i+' of '+n+' nodes) - Esc cancels';h.style.color='var(--accent)';clearTimeout(_flashT);}},
+    G=>{PA_JOB=null;PA_PEND=false;
+      const O=new Float32Array(G.o.length*3);G.o.forEach((p,i)=>O.set(p,i*3));
+      PA_GEN={n:G.o.length,o:O,f:Int32Array.from(G.f),c:Float32Array.from(G.c),gen:true,over:G.over||[],ms:Math.round(performance.now()-t0),saved:Date.now()};
+      PA_SAVED=PA_GEN;PA_FRESH=false;paSave(PA_GEN);paDirty();
+      flash(why+': worked out here ('+PA_GEN.n+' nodes, '+(PA_GEN.ms/1000).toFixed(1)+' s) and kept for next time'+(PA_GEN.over.length?' · '+PA_GEN.over.length+' node'+(PA_GEN.over.length===1?'':'s')+' hit the 48-path limit (see their cards)':''));});
 }
+// Esc while they are being worked out: stop (back to the .pth's, where there is one)
+function paCancel(){
+  if(!PA_JOB)return false;
+  PA_JOB.cancel();PA_JOB=null;PA_PEND=false;PA_FRESH=false;PA_STOP=true;
+  if(pathsOk()&&!PA_GEN)PA_OWN=false;
+  paDirty();flash('Working out the AI paths cancelled'+(paUsePth()?': AI routes are from '+(D.paths.src||'the map\'s .pth')+' again':''));return true;}
 function paOk(){return !!PA();}
 function paDirty(){PA_C=null;ROUTES=null;PATHCELLS=null;NODELIST=null;requestDraw();}
-// Alt+I: work the AI paths out here again, from the map as it is now (instead of its .pth,
-// where it has one). AI routes are turned on to show them.
+const paBusyNote=()=>flash('Still working out the AI paths ('+(PA_JOB?Math.floor(PA_JOB.i*100/Math.max(1,PA_JOB.n)):0)+' %): Esc cancels');
+function paRoutesOn(){if(!CVARS.ai_showroutes){setCvar('ai_showroutes',1);syncButtons();}}
+// Alt+Shift+I: work the viewer's paths out again, from the map as it is now (and keep them)
 function paRework(){
   if(!routesOk()){flash($('bRoutes').title);return;}
-  if(PA_PEND)return;
-  PA_OWN=true;PA_GEN=null;clearTimeout(PA_GEOT);paDirty();
-  if(!CVARS.ai_showroutes){setCvar('ai_showroutes',1);syncButtons();}
-  PA(true);
+  if(PA_JOB){paBusyNote();return;}
+  PA_OWN=pathsOk();PA_GEN=null;PA_FRESH=true;PA_STOP=false;clearTimeout(PA_GEOT);paDirty();paRoutesOn();
+  paStartJob();
 }
-// Alt+Shift+I: back to the .pth's paths; on a map with none, the same as Alt+I
-function paBackToPth(){
-  if(!pathsOk()){flash((pathsStale()?(D.paths.src||'The .pth')+' is for another version of this map':'This map has no .pth')+': its AI paths can only be worked out here (Alt+I)');paRework();return;}
-  if(!PA_OWN){flash('AI routes are already from '+(D.paths.src||'the map\'s .pth'));return;}
-  PA_OWN=false;PA_GEN=null;clearTimeout(PA_GEOT);paDirty();
-  if(!CVARS.ai_showroutes){setCvar('ai_showroutes',1);syncButtons();}
-  flash('AI routes '+routesFrom());
+// Alt+I: the game's .pth or the viewer's paths (kept from before, else worked out now)
+function paToggle(){
+  if(!routesOk()){flash($('bRoutes').title);return;}
+  if(PA_JOB){paBusyNote();return;}
+  PA_STOP=false;paRoutesOn();
+  if(!pathsOk()){flash((pathsStale()?(D.paths.src||'The .pth')+' is for another version of this map':'This map has no .pth')+': the viewer\'s AI paths are the only ones (Alt+Shift+I works them out again)');
+    if(!PA_GEN)PA(true);return;}
+  clearTimeout(PA_GEOT);
+  if(PA_OWN){PA_OWN=false;paDirty();flash('AI routes '+routesFrom());return;}
+  PA_OWN=true;if(!PA_GEN&&PA_SAVED)PA_GEN=PA_SAVED;paDirty();
+  if(PA_GEN)flash('AI routes '+routesFrom());else paStartJob();
 }
 // The Map Editor changed the map's geometry. Paths worked out here are made again from it
 // (a moment later, so a run of changes makes them once) when that took under 2.5 seconds
@@ -10789,8 +10850,8 @@ function paGeoChanged(){
   PA_GEN.stale=true;
   clearTimeout(PA_GEOT);
   if(!paWanted())return;
-  if(PA_GEN.ms>2500){flash('AI routes were worked out before this brush change: Alt+I works them out again ('+PA_GEN.ms+' ms last time)');return;}
-  PA_GEOT=setTimeout(()=>{if(PA_GEN&&PA_GEN.stale&&!PA_PEND){PA_GEN=null;paDirty();PA(true);}},800);
+  if(PA_GEN.ms>2500){flash('AI routes were worked out before this brush change: Alt+Shift+I works them out again ('+(PA_GEN.ms/1000).toFixed(1)+' s last time)');return;}
+  PA_GEOT=setTimeout(()=>{if(PA_GEN&&PA_GEN.stale&&!PA_PEND){PA_GEN=null;paDirty();paStartJob();}},800);
 }
 // Whether the paths of a map with no .pth (or one for another version) may be worked out now:
 // only for what was asked for, AI routes (ai_showroutes, I), ai_shownode / ai_shownodenums,
@@ -10804,9 +10865,8 @@ function PA(want){
   // no .pth: work the map's paths out first, a moment later so the note shows before it
   if(!paUsePth()&&!PA_GEN){
     if(!want&&!paWanted())return null;
-    if(!PA_PEND){PA_PEND=true;flash((PA_OWN&&pathsOk()?'Alt+I':pathsStale()?'The .pth is for another version of this map':'No .pth for this map')+': working out its AI paths...');
-      setTimeout(()=>{try{paGenerate();}finally{PA_PEND=false;paDirty();}},40);}
-    return null;}
+    if(PA_SAVED&&!PA_FRESH&&!PA_JOB){PA_GEN=PA_SAVED;}
+    else{if(!PA_STOP)paStartJob();return null;}}
   const B0=paBase();if(!B0)return null;
   // the map's own nodes Modify changed (not while being edited, moved or trimmed): node k
   // of the .pth is the map's k-th info_pathnode
@@ -14189,7 +14249,7 @@ async function main(){
     initGL();
     buildPanel();
     modInit();
-    setTimeout(modRecoverAsk,500);
+    setTimeout(modRecoverAsk,500);setTimeout(paLoadAsk,700);
     simInit();
     actInit();
     cvarCountRender();
