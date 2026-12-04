@@ -4282,3 +4282,151 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Terrain texture coordinates start at each block's own corner: the eyedropper's shift is now
   moved on by the step between the blocks' origins, so a copied texture runs on across them.
 - `MAP_VIEWER_REV` 131.
+
+## Compile: decompiled maps no longer grow every time (MAX_MAP_BRUSHSIDES) (December 2026)
+
+- A compiled .bsp keeps the static props' collision brushes in the world. Decompiling it
+  wrote them into the .map, and compiling that added them again, so each round left one
+  more copy until the compile stopped with `MAX_MAP_BRUSHSIDES`.
+- The compiler now takes any copy of a prop's collision out of its working copy of the map
+  before adding the brushes fresh, which also cleans maps that already have piles of them.
+  Only the collision of `static_*` props in the map is replaced: other clip brushes stay,
+  such as those of a prop made scripted (`nonstatic_*`). A static prop you move or delete in
+  a decompiled map leaves its old clip brushes behind, to delete in the editor.
+  Your .map file isn't changed.
+
+## Map Editor: Recompute vis, and vis groups kept in the .map (December 2026)
+
+- **Recompute vis** (in place of the Level script... button) compiles bsp and full vis of
+  the map as the page shows it, in the workspace, and updates `r_showtris` to match, so
+  hint, vis and `vis_leafgroup` brushes can be tried without saving or a full compile. A
+  `.map` page gets `r_showtris` this way. The level script editor opens from the "level
+  script" link's card.
+- A `.map` made from a `.bsp` (on opening it, Save as .map, Compile) now holds the `.bsp`'s
+  `vis_leafgroup` entities.
+- Compiling no longer looks for an original `.bsp` to bring vis groups or terrain detail
+  back: the `.map` is compiled as it stands, so what you delete stays deleted. A `.map`
+  decompiled by an earlier version has loose vis brushes (and may lack the terrain's
+  `nodetail` words); decompile its `.bsp` again, or the compile treats the vis brushes as
+  hints.
+- Adding a `vis_leafgroup` of your own no longer loses the ones from the `.bsp`.
+- `MAP_VIEWER_REV` 132, and older cached pages are built again.
+
+## Map Editor: surface content, and picking faces (December 2026)
+
+- A **Surface content** list under Classname turns the selected brushes solid (they block
+  vis), detail or detail translucent. A see-through first face such as `common/nodraw` is
+  swapped behind a textured one, as the compiler goes by the first.
+- The face names on a brush's info card select that face (Shift+click: several of one
+  brush). A **Faces** list shows when more than one is selected, and a texture, Tiling and
+  the face buttons work on all of them.
+- The Editor numbers faces from 0, as the info card does.
+- The Texture box follows the face selected. **Same faces** selects every face with that
+  texture on the selected brushes, and **Apply** puts the box's texture on everything
+  selected.
+- Fixed: a face given a new texture kept the old shader's surface flags, so a wall texture
+  laid on a `common/nodraw` face stayed undrawn after compiling.
+- `MAP_VIEWER_REV` 135.
+- Fixed: a texture the map didn't use yet, put on from *- tool textures -*, **Apply**, a
+  typed name or a new brush, stayed a plain stand-in ("not in the paks", no picture) until
+  the map was reopened. Only **Browse...** fetched it. The selection also stays as it was
+  when the picture arrives.
+- `MAP_VIEWER_REV` 136.
+- Fixed: **Move into** refused to take the last brushes out of a `detail` or `func_group`
+  entity ("would have no brushes left"), so a brush alone in one, such as an areaportal,
+  couldn't be put back in the world. The empty group is dropped when compiled.
+- `MAP_VIEWER_REV` 137.
+- Fixed: the compiler's vis step crashed (code 3221225477) on some maps, such as an m3l1b
+  with more `vis_leafgroup` or "solid: blocks vis" brushes. Its passage stage read past the
+  end of a portal's points. `ommap` is rebuilt with the fix for Windows, Linux and macOS.
+- A compile whose vis step still crashes says in a second red line to give vis `-nopassage`.
+- Angles: **Turn** now sits on the same line as pitch, yaw and roll, and a new **Yaw** button
+  in its old place turns the selection 90 degrees of yaw (as `Alt+Q`).
+- Tiling: **shift** now starts the second line, with its two boxes and **Set**.
+- Trim (Move / Resize): held or quickly tapped keys no longer rebuild the map as they go. The
+  steps add up under an outline in the selection colour and are made as one edit just after the keys are let go
+  (`edTrimPress`, `edTrimFlush`).
+- Draw brush has 30 more shapes (chamfered cylinder, capsule, twisted prism, hollow pipe,
+  brush torus, star / gear, curved ramp and staircase, sawtooth, pyramid stairs, shed, spire,
+  dormer and factory roofs, U walls, room, porthole and gothic archway, pillar, I-beam,
+  buttress, battlement, cornice, mound, crater, terrain grid, funnel, corner bevel, end cap,
+  spiral strip), built by `edShapeAdded`; **tarp** can hang upright as a banner. The list is
+  regrouped into eight groups, with the last 4 shapes made at its top (kept in the page's
+  local storage). The **shape** button pops it out beside the panel with a filter box at
+  its top, as the game cvars list (`edShapeOpen`).
+- The staircase shape has a **rises along** setting: the longer side of the outline (as
+  before) or the shorter side, for wide stairs only a few steps up. Changing it rebuilds
+  the staircase just made while it is still selected (`edStairsRemake`), as one Undo step.
+- Terrain raise / lower, flatten and smooth outline the triangles a press would change in
+  yellow in place of the circle (`edTerrReach`, `edTerrReachLines`); the raise drag's
+  height lines are green. The whole 512 cell: Ctrl with raise / lower, Shift with flatten
+  and smooth, which now pick blocks with Ctrl+click.
+- Fixed: the Texture tool's **face** and **shift** buttons did nothing on terrain. A click
+  now picks one 512 patch (framed in yellow) and the buttons and Tiling work on it, or on
+  every patch of the block with none picked (`edTerrTexOp`, `edTerrFaceTex`). Turns and
+  flips keep the patch's middle in place and write exact right angles, so clamped border
+  and corner textures don't smear in the game.
+- Known: `ommap` divides a terrain texture's shift by its scale; mohdm7's shipped terrain
+  (scale 0.75) shows EA's compiler does not. It shows on flipped or rescaled patches that
+  also have a shift. The buttons warn about it.
+- **Hide changes** / **Show changes**, after **Delete** with the Terrain tool, takes the
+  amber outline off new and changed terrain and brings it back.
+- Fixed: *draw a new block* made one big terrain block of the whole drag, so hovering or
+  clicking any new cell took all of them. Each cell is now its own 9 x 9 block (cells that
+  are terrain already are simply left out), still one Undo step, with nothing selected
+  afterwards.
+- Terrain raise / lower, flatten and smooth carry across the selected blocks when two or
+  more are selected and the press is on one of them: shared vertices move together, the
+  selection stays, and it is one Undo step. The whole-cell key then takes all of every
+  selected block (`edTerrGroup`, `edTerrShape`).
+- Terrain tool: *tool textures* and **Apply** are gone from under the Texture box, and the
+  eyedropper sits on the **Region** line. Draw brush and Texture keep all three.
+- Fixed: a new terrain block ignored how the eyedropper's terrain texture lay (rotate, shift,
+  scale, size) and laid it plain. It now copies it, also after changing the Terrain mode.
+- A terrain shift carried to another spot is now written as 0 when it falls a hair short of a
+  whole repeat.
+- **Terrain streaks shown as in the game**: the In-game look draws terrain on a `clampmap`
+  texture clamped, after moving each patch's texture coordinates back by whole repeats as
+  `R_PreTessellateTerrain` does, so the long colour bars appear in the viewer (m3l1b's grass
+  borders). The Editor look repeats it. Map page revision 138, index format 12.
+- **Fix streaks** button (Texture tool, after Natural, with terrain selected).
+- **Compile** warns about terrain patches in the new `.bsp` that will streak in the game.
+
+## Both viewers: Esc asks before closing the file (December 2026)
+
+- When an Esc would close the file, the page asks *Are you sure you want to close this
+  file?* with **No** chosen: Esc again, Enter, N or a click outside keeps it open; **Yes**
+  or Y closes it (`askClose`, in `KEYS_JS`).
+- The Map Viewer with unsaved changes asks only its own question about them. The Model
+  Viewer's question adds a line when the Animation Editor has unsaved changes.
+- File > Close file and opening another file are as before.
+- `VIEWER_REV` 84, `MAP_VIEWER_REV` 139 (pages rebuild).
+
+## Map Viewer: File > Clear unsaved geometry (December 2026)
+
+- Removes the unsaved brush, patch and terrain changes kept in `modify_recovery` for every
+  map (Clear built maps leaves them). Modify's unsaved entity changes stay; changes to map
+  entities are dropped only where a geometry change wrote entity keys, which could have
+  renumbered them. The open map closes first. Greyed out, *(empty)*, when there are none.
+
+## 1.0.223 (December 2026)
+
+- Released as v1.0.223: everything since 1.0.013 (the sections above). From this release the
+  last number is the two viewers' page revisions added together: `VIEWER_REV` 84 +
+  `MAP_VIEWER_REV` 139 = 223.
+- Both viewers: Esc asks before it closes a file.
+- Map Viewer: **File → Clear unsaved geometry**.
+- Model Viewer: the Animation Editor gets undo keys, whole-body and part drags, snap to
+  origin, and face, head and movement keys.
+- Map Editor: 55 more Draw brush shapes with settings in a pop-out list; split, widen /
+  narrow and mirror; surface content and face picking; Recompute vis; its own Copy, Undo,
+  Redo and Delete.
+- Terrain: drawing new cells, cutting and filling holes, joining and shaping across several
+  blocks, texture turning, flipping and copying, and **Fix streaks** for textures the game
+  smears into long bars, which the In-game look now shows.
+- Map Viewer: AI routes worked out on request, an `ai_` actor in any of his animations, grid
+  on the floor, and New brushes / New entities filters.
+- Compiler: decompiled maps no longer grow with every compile, a vis crash is fixed, and
+  terrain that will streak is listed in the Output.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.223;
+  the updater finds it by the tag `v1.0.223`.

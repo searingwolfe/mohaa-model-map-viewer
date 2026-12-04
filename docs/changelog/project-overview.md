@@ -113,16 +113,20 @@ Model Viewer and what both share; the Map Viewer has its own notes in
 
 ## Current state
 
-- Version 1.0.013, with both viewers and the Map Editor (Edit map: brushes, patches,
+- Version 1.0.223 (the last number is `VIEWER_REV` + `MAP_VIEWER_REV`), with both viewers and the Map Editor (Edit map: brushes, patches,
   terrain, Modify, the level script, Compile with the built-in compiler ommap) and
-  SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 83; the Map Viewer's `MAP_VIEWER_REV` 131 and
-  `INDEX_VERSION` 11. 1.0.010 added the Map Editor and the compiler; 1.0.011 adds the
+  SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 84; the Map Viewer's `MAP_VIEWER_REV` 139 and
+  `INDEX_VERSION` 12. 1.0.010 added the Map Editor and the compiler; 1.0.011 adds the
   ladder climb and the editor's trim, draw-plane and angle tools; 1.0.012 the editor's
   Align, Clip and Texture rework, static props in Save as .bsp, the model viewer's padded
   bone names, wheel spin and beam shaders, and .bsp lumps in the header's order so maps load
   from a .pk3; 1.0.013 water and shorelines as in game, the level script's start (hidden
   entities, fog), Draw brush's new shapes, the .map light preview and the Model Viewer's
-  Baked in list (see the changelog). 1.0.001 was the hardening pass (see
+  Baked in list; 1.0.223 the Animation Editor's whole-body
+  drags, face and movement keys, many more Map Editor brush shapes and terrain tools, AI routes
+  worked out on request, and terrain streaks shown (and fixed) as the game draws them, and
+  a question before Esc closes a file (see the
+  changelog). 1.0.001 was the hardening pass (see
   [hardening-notes.md](hardening-notes.md)); 1.0.002 makes Modify's list and undo cheap
   with many entities; 1.0.003 adds Simulate on path nodes (a human with a weapon who
   plays a node's animation and runs or walks the AI's routes, opening doors), deleting the

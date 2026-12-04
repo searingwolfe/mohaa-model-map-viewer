@@ -179,6 +179,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
  #infoBody .desc{white-space:pre-wrap;color:var(--dim);font-size:11px;max-height:200px;overflow:auto}
  .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.35)}
  .face{padding:3px 0;border-top:1px dashed var(--line)}
+ .face a.fsel{color:var(--txt);cursor:pointer;user-select:none;text-decoration:none}
+ .face a.fsel:hover{color:var(--accent);text-decoration:underline}
  .face.hit{background:rgba(255,77,77,.12)}
  #selBox .row{margin:3px 0}
  #selSum{white-space:pre-wrap;word-break:break-word}
@@ -895,6 +897,21 @@ function bpAxes(n){
   return [[-Math.sin(RotZ),Math.cos(RotZ),0],[-Math.sin(RotY)*Math.cos(RotZ),-Math.sin(RotY)*Math.sin(RotZ),-Math.cos(RotY)]];
 }
 
+// A terrain patch's texture coordinates at its four corners as its texture line c lays them
+// (pi, pj: the patch in its block), in repeats of the picture: s and t in corner order
+// (0,0) (1,0) (0,1) (1,1). base is what the game takes off them, floor() of the lowest s and
+// of the lowest t (R_PreTessellateTerrain), so every patch starts inside the first repeat;
+// on a clampmap shader whatever then lies past 1 is drawn as long bars.
+function terrPatchTC(c,te,pi,pj){
+  const vs=texVecs([0,0,1],c.sh,c.rot,c.sc), tw=c.tw||te.w||64, th=c.tw?c.tw*((te.h||64)/(te.w||64)):(te.h||64);
+  // the compiler's floats, a right angle's rounding noise taken out as it does
+  const f=v=>{const r=Math.round(v);return Math.fround(Math.abs(v-r)<1e-9?r:v);};
+  const s=[],t=[];
+  for(let n=0;n<4;n++){const x=(pi+(n&1))*512,y=(pj+(n>>1))*512;
+    s.push(f((x*vs[0]+y*vs[1]+vs[3])/tw));t.push(f((x*vs[4]+y*vs[5]+vs[7])/th));}
+  return{s:s,t:t,base:[Math.floor(Math.min(...s)),Math.floor(Math.min(...t))],tw:tw,th:th};
+}
+
 // ---- Bezier patches: each 3x3 block of control points is a biquadratic surface ----
 function patchFlat(P,j0,i0){
   // how far the middle control points stray from the straight line between corners
@@ -1115,20 +1132,25 @@ function buildScene(map,texFor,progress){
           const cat=(worldlike?0:C_ENTBRUSH)|C_TERRAIN|texCat(te,c0.cont);
           const fi=addFace(ei,pi,-1,te.i,cat,2,[0,0,1,0]);
           const vmap=new Map(); const v0=P.length/3;
-          const vert=(i,j,c)=>{const key=j*W+i; let id=vmap.get(key);
-            if(id===undefined){id=P.length/3;vmap.set(key,id);
+          // each patch's coordinates are moved back by whole repeats as the game moves them
+          // (unseen while the picture repeats), so patches of a clamped texture can't
+          // share corners
+          const vert=(i,j,c,bx,by,T)=>{const key=j*W+i, vk=te.cm?key+(by*nbx+bx)*W*H:key; let id=vmap.get(vk);
+            if(id===undefined){id=P.length/3;vmap.set(vk,id);
               const x=ox+i*64,y=oy+j*64,z=oz+Td.heights[key];
               P.push(x,y,z);grow(x,y,z);K.push(fi+1);
               const vs=texVecs([0,0,1],c.sh,c.rot,c.sc), tw=c.tw||te.w||64, th=c.tw?c.tw*((te.h||64)/(te.w||64)):(te.h||64);
               const rx=x-ox, ry=y-oy;
-              U.push((rx*vs[0]+ry*vs[1]+vs[3])/tw,(rx*vs[4]+ry*vs[5]+vs[7])/th);}
+              const back=te.cm?T.base:[0,0];
+              U.push((rx*vs[0]+ry*vs[1]+vs[3])/tw-back[0],(rx*vs[4]+ry*vs[5]+vs[7])/th-back[1]);}
             return id;};
           for(let q=0;q<L.length;q+=4){
             const i=L[q],j=L[q+1],c=corner(L[q+2],L[q+3]), k=j*W+i, tr=terrainTris(i,j);
             const holes=[Td.hole1[k],Td.hole2[k]];
+            const bx=L[q+2],by=L[q+3],T=te.cm?terrPatchTC(c,te,bx,by):null;
             for(let s=0;s<2;s++){
               if(holes[s])continue;
-              const a=vert(tr[s*3][0],tr[s*3][1],c), b=vert(tr[s*3+1][0],tr[s*3+1][1],c), d=vert(tr[s*3+2][0],tr[s*3+2][1],c);
+              const a=vert(tr[s*3][0],tr[s*3][1],c,bx,by,T), b=vert(tr[s*3+1][0],tr[s*3+1][1],c,bx,by,T), d=vert(tr[s*3+2][0],tr[s*3+2][1],c,bx,by,T);
               TRI.push(a,d,b);                          // clockwise seen from above
               EDG.push(a,b,b,d,d,a);
             }
@@ -2290,11 +2312,12 @@ function rebuildWorld(){
   // instead, so each texture gets one run of those faces and one of the rest.
   const rep=LIT?LIT.rep:null;
   for(const ti of matOrder){
-    for(const want of (rep?[1,0]:[0])){
+    const cm=(TEX[ti]||{}).cm|0;
+    for(const want of (rep?[1,0]:[0]))for(const tc of (cm?[0,1]:[0])){
       const start=n,sg=cullSegs();
-      for(const f of matFaces[ti])if(faceVis[f]&&(!rep||rep[f]===want)){const a=SC.faceI0[f],c=SC.faceIN[f];
+      for(const f of matFaces[ti])if(faceVis[f]&&(!rep||rep[f]===want)&&(!cm||(SC.faceKind[f]===2?1:0)===tc)){const a=SC.faceI0[f],c=SC.faceIN[f];
         sg.add(CULL.fk[f],CULL.fb,f*6,n,c);tri.set(SC.tri.subarray(a,a+c),n);n+=c;}
-      if(n>start){const op={ti:ti,start:start,count:n-start,m:MAT[ti],rep:want===1,back:(TEX[ti]||{}).g==='caulk',sky:!!((TEX[ti]||{}).f&TF_SKY),seg:sg.done()};
+      if(n>start){const op={ti:ti,start:start,count:n-start,m:MAT[ti],rep:want===1,clamp:tc?cm:0,back:(TEX[ti]||{}).g==='caulk',sky:!!((TEX[ti]||{}).f&TF_SKY),seg:sg.done()};
         (MAT[ti].kind>=2?drawTrans:drawOps).push(op);}
     }
   }
@@ -2905,11 +2928,11 @@ function rebuildLit(){
   const tri=new Uint32Array(LIT.tri.length);let n=0;
   LIT.ops=[];LIT.trans=[];LIT.sky=[];LIT.fxo=[];LIT.fxt=[];
   cullPrepLit();
-  for(const[ti,list]of LIT.byTex){
-    const start=n,sg=cullSegs();
-    for(const k of list){const u=LIT.units[k];if(!litUnitShown(u))continue;sg.add(CULL.uk[k],CULL.ub,k*6,n,u.n);tri.set(LIT.tri.subarray(u.i0,u.i0+u.n),n);n+=u.n;}
+  for(const[ti,list]of LIT.byTex)for(const tc of ((TEX[ti]||{}).cm?[0,1]:[0])){
+    const start=n,sg=cullSegs(),cm=(TEX[ti]||{}).cm|0;
+    for(const k of list){const u=LIT.units[k];if(!litUnitShown(u)||(cm&&(u.k===2?1:0)!==tc))continue;sg.add(CULL.uk[k],CULL.ub,k*6,n,u.n);tri.set(LIT.tri.subarray(u.i0,u.i0+u.n),n);n+=u.n;}
     if(n===start)continue;
-    const te=TEX[ti]||{f:0}, m=(MAT[ti]&&MAT[ti].lit)||{kind:0,af:0,alpha:1}, op={ti:ti,start:start,count:n-start,m:m,seg:sg.done()};
+    const te=TEX[ti]||{f:0}, m=(MAT[ti]&&MAT[ti].lit)||{kind:0,af:0,alpha:1}, op={ti:ti,start:start,count:n-start,m:m,seg:sg.done(),clamp:tc?cm:0};
     if(te.f&TF_SKY)LIT.sky.push(op);else(m.kind>=2?LIT.trans:LIT.ops).push(op);
     // a moving surface is also listed for FX, which draws it instead while it can: with
     // its first stage drawn solid among the solid surfaces, else among the see-through ones
@@ -4988,7 +5011,23 @@ function cullSegs(){
 }
 // draw a run's parts that can be seen, joining neighbours (and small hidden gaps between
 // them, so a run isn't cut into many tiny draws)
+// Terrain on a clampmap texture is drawn clamped in the In-game look, so the bars the game
+// will show are seen here. A sampler of its own does it, for those batches alone.
+let terrClamp=true;
+const CLAMPS={};
+function clampSampler(cm){
+  let s=CLAMPS[cm];if(s)return s;
+  s=CLAMPS[cm]=gl.createSampler();
+  gl.samplerParameteri(s,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.samplerParameteri(s,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.samplerParameteri(s,gl.TEXTURE_WRAP_S,cm&1?gl.CLAMP_TO_EDGE:gl.REPEAT);gl.samplerParameteri(s,gl.TEXTURE_WRAP_T,cm&2?gl.CLAMP_TO_EDGE:gl.REPEAT);
+  if(B.aniso)gl.samplerParameterf(s,B.aniso.TEXTURE_MAX_ANISOTROPY_EXT,4);
+  return s;}
 function drawRuns(op){
+  if(!op.clamp||!terrClamp){drawRunsPlain(op);return;}
+  gl.bindSampler(0,clampSampler(op.clamp));
+  try{drawRunsPlain(op);}finally{gl.bindSampler(0,null);}
+}
+function drawRunsPlain(op){
   const S=op.seg;
   if(!S||!FR){gl.drawElements(gl.TRIANGLES,op.count,gl.UNSIGNED_INT,op.start*4);return;}
   let a=-1,b=0,gap=0;
@@ -5304,14 +5343,28 @@ function draw2D(){
 // outlined at full detail (the game thins it out with distance) and models at their full
 // detail too.
 let GV=null;
+// Recompute vis (the Map Editor) compiles the map as it is now and sends the same data
+// again, with what its numbers stand for (match); it then takes the place of the page's own
+let GVNEW=null;
 const DOOR_CLASSES={func_door:1,func_rotatingdoor:1,script_door:1};
 function gvInit(){
-  const V=D.vis;if(!V||!V.nl)return;
-  const G={np:D.f32(V.np),nc:D.i32(V.nc),nb:D.i32(V.nb),lf:D.i32(V.lf),ls:D.i32(V.ls),lt:D.i32(V.lt),lm:D.i32(V.lm),
-    pvs:V.pvs!=null?D.bytes(V.pvs):null,ncl:V.ncl|0,cb:V.cb|0,si:D.i32(V.si),sf:D.f32(V.sf),v:D.f32(V.v),l:D.u32(V.l),
-    ge:D.f32(V.ge),nn:V.nn|0,nl:V.nl|0,ns:V.ns|0,sk:V.sk!=null?D.u32(V.sk):new Uint32Array(0),
-    vn:V.vn!=null?D.nrm(V.vn):null,              // r_shownormals: each point's normal
-    sun:V.sun!=null?D.bytes(V.sun):null};        // the leafs that see the sun (sunLeafOK)
+  const S=GVNEW||D,V=S.vis,M=GVNEW?GVNEW.match:null;if(!V||!V.nl)return;
+  // a door moves the points and planes in place, so data that is read again after an edit
+  // is copied first
+  const own=a=>M?a.slice():a;
+  const G={np:S.f32(V.np),nc:S.i32(V.nc),nb:S.i32(V.nb),lf:S.i32(V.lf),ls:S.i32(V.ls),lt:S.i32(V.lt),lm:S.i32(V.lm),
+    pvs:V.pvs!=null?S.bytes(V.pvs):null,ncl:V.ncl|0,cb:V.cb|0,si:own(S.i32(V.si)),sf:own(S.f32(V.sf)),v:own(S.f32(V.v)),l:S.u32(V.l),
+    ge:S.f32(V.ge),nn:V.nn|0,nl:V.nl|0,ns:V.ns|0,sk:V.sk!=null?S.u32(V.sk):new Uint32Array(0),
+    vn:V.vn!=null?S.nrm(V.vn):null,              // r_shownormals: each point's normal
+    sun:V.sun!=null?S.bytes(V.sun):null};        // the leafs that see the sun (sunLeafOK)
+  // which of the page's entities are the static props the leafs list, by static model number
+  G.fs=D.bsp&&D.bsp.firstStatic!=null?D.bsp.firstStatic:MAP.ents.length;
+  G.stEi=null;G.stOf=null;let brushEnts=V.bm||[],terBlocks=null;
+  if(M){const R=gvMatch(M);G.stEi=R.stEi;G.stOf=R.stOf;G.lost=R.lost;terBlocks=R.ter;
+    brushEnts=[];for(const r of V.bm||[]){const ei=R.ent.get(r[0]);if(ei!=null)brushEnts.push([ei,r[1],r[2]]);}
+    // a sky polygon names its shader's place in the page's own textures
+    const ti=(M.sky||[]).map(n=>TEX.findIndex(t=>String(t.n).toLowerCase()===String(n).toLowerCase()));
+    for(let s=0;s<G.ns;s++)if(G.si[s*8]===4){const i=ti[G.si[s*8+5]];if(i>=0)G.si[s*8+5]=i;else G.si[s*8]=0;}}
   let na=0;for(let l=0;l<G.nl;l++){const a=G.lf[l*14+1];if(a+1>na)na=a+1;}
   G.na=na;
   gvFar(G);
@@ -5320,7 +5373,7 @@ function gvInit(){
   // come first, in the .bsp's order (vertex m of the list is the m-th line end of G.l),
   // then the terrain's, each block's edges once, from the page's own terrain.
   const blk=new Map();SC.prims.forEach((p,pi)=>{if(p.ent===0&&p.kind===2)blk.set(p.bn,pi);});
-  G.terPrim=(V.to||[]).map(bn=>blk.has(bn)?blk.get(bn):-1);
+  G.terPrim=terBlocks||(V.to||[]).map(bn=>blk.has(bn)?blk.get(bn):-1);
   const TL=[];G.terRange=G.terPrim.map(pi=>{
     if(pi<0)return null;const p=SC.prims[pi],seen=new Set(),start=G.l.length+TL.length;
     for(let fc=p.f0;fc<p.f1;fc++)for(let k=SC.faceE0[fc],ke=k+SC.faceEN[fc];k+1<ke;k+=2){
@@ -5334,17 +5387,18 @@ function gvInit(){
   // a patch's lines are made each time, as many as its finest level can have
   let gm=0;for(let s=0;s<G.ns;s++)if(G.si[s*8]===3){const w=G.si[s*8+4],h=G.si[s*8+5];gm+=(w-1)*h+w*(h-1)+(w-1)*(h-1);}
   G.grid=new Float32Array(Math.max(12,gm*12));
-  G.stS=new Int32Array(G.ns).fill(-1);G.stT=new Int32Array(Math.max(1,(V.to||[]).length)).fill(-1);G.stM=new Int32Array(Math.max(1,G.lm.length)).fill(-1);
+  G.stS=new Int32Array(G.ns).fill(-1);G.stT=new Int32Array(Math.max(1,(V.to||[]).length)).fill(-1);G.stM=new Int32Array(Math.max(1,G.lm.length,G.stEi?G.stEi.length:0)).fill(-1);
   G.frame=0;
   // brush entities: their own surfaces
-  G.bm=new Map();for(const r of V.bm||[]){let a=G.bm.get(r[0]);if(!a){a=[];G.bm.set(r[0],a);}a.push(r[1],r[2]);}
+  G.bm=new Map();for(const r of brushEnts){let a=G.bm.get(r[0]);if(!a){a=[];G.bm.set(r[0],a);}a.push(r[1],r[2]);}
   // every entity the game sends: its clusters and areas from its box grown by a unit
   // (SV_LinkEntity). A door's two areas are the ones its area portal joins while it is
   // open; the doors keep G.portals, the pairs open now (doorPortals).
   G.ent=new Map();G.portals=[];G.doorArea=new Map();
-  const fs=D.bsp&&D.bsp.firstStatic!=null?D.bsp.firstStatic:MAP.ents.length;
   for(const X of ENTS){
-    if(X.ei===0||X.ei>=fs||!X.box)continue;
+    // (what the level script spawns is linked on a .map page's recomputed data only, as it
+    // has no static model lump to tell where its entities end)
+    if(X.ei===0||(M&&D.kind!=='bsp'?X.ei<MAP.nMap&&isStaticProp(X.ei):X.ei>=G.fs)||!X.box)continue;
     const door=DOOR_CLASSES[MAP.ents[X.ei].cls];
     if(!G.bm.has(X.ei)&&X.model<0&&!door)continue;
     const b=X.box,o=b.origin;
@@ -5355,6 +5409,103 @@ function gvInit(){
   G.sig='';G.nIdx=0;G.nGrid=0;G.nX=0;G.stats='';
   GV=G;
 }
+// a static model's entity in the page (or -1), and an entity's static model number (or -1)
+function gvStaticEnt(G,m){return G.stEi?(m<G.stEi.length?G.stEi[m]:-1):G.fs+m;}
+function gvStaticNum(G,ei){if(G.stOf){const m=G.stOf.get(ei);return m==null?-1:m;}return ei>=G.fs?ei-G.fs:-1;}
+// Recomputed vis data numbers brush entities, terrain patches and static models as the new
+// .bsp does. Each is found in the page by what it is and where it is: a brush entity by its
+// class, name and box, terrain by its corner and height, a static prop by its origin.
+function gvMatch(M){
+  const R={ent:new Map(),ter:[],stEi:null,stOf:new Map(),lost:0};
+  const low=v=>String(v||'').toLowerCase();
+  const mine=new Map();
+  for(let ei=1;ei<MAP.nMap;ei++){const X=ENTS[ei];if(!X||!X.hasGeo||!X.box||isWorldlike(ei))continue;
+    const e=MAP.ents[ei],k=low(e.kvl.classname)+'|'+low(e.kvl.targetname);
+    if(!mine.has(k))mine.set(k,[]);mine.get(k).push(ei);}
+  const pairs=[];
+  M.ents.forEach((r,i)=>{for(const ei of mine.get(r[1]+'|'+r[2])||[]){const b=ENTS[ei].box;let d=0;
+    for(let k=0;k<3;k++)d+=Math.abs(b.origin[k]+b.wmins[k]-r[3][k])+Math.abs(b.origin[k]+b.wmaxs[k]-r[4][k]);
+    pairs.push([d,i,ei]);}});
+  pairs.sort((a,b)=>a[0]-b[0]);
+  const done=new Set(),used=new Set();
+  for(const[,i,ei]of pairs){if(done.has(i)||used.has(ei))continue;done.add(i);used.add(ei);R.ent.set(M.ents[i][0],ei);}
+  R.lost+=M.ents.length-done.size;
+  // terrain
+  // (a block's corner and lowest height come from its terrainDef: holes can leave what is
+  // drawn smaller than the block)
+  const at=new Map(),low3=new Map();
+  SC.prims.forEach((p,pi)=>{if(p.kind!==2)return;const pr=MAP.ents[p.ent].prims[p.bn],T=pr&&pr.d;if(!T||!T.org)return;
+    let h=Infinity;for(const v of T.heights)if(v<h)h=v;low3.set(pi,T.org[2]+h);
+    const k=Math.round(T.org[0]/64)+','+Math.round(T.org[1]/64);
+    if(!at.has(k))at.set(k,[]);at.get(k).push(pi);});
+  const taken=new Set();
+  R.ter=M.ter.map(t=>{let best=-1,bd=Infinity;
+    for(const pi of at.get(Math.round(t[0]/64)+','+Math.round(t[1]/64))||[]){const d=Math.abs(low3.get(pi)-t[2]);
+      if(!taken.has(pi)&&d<bd){bd=d;best=pi;}}
+    if(best>=0)taken.add(best);else R.lost++;
+    return best;});
+  // static props
+  const cell=o=>Math.round(o[0]/8)+','+Math.round(o[1]/8)+','+Math.round(o[2]/8);
+  const props=new Map();
+  for(let ei=1;ei<MAP.nMap;ei++){const X=ENTS[ei];if(!X||!X.origin||!isStaticProp(ei))continue;
+    const k=cell(X.origin);if(!props.has(k))props.set(k,[]);props.get(k).push(ei);}
+  R.stEi=new Int32Array(M.stat.length).fill(-1);
+  M.stat.forEach((s,m)=>{let best=-1,bd=Infinity;
+    for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){
+      for(const ei of props.get(cell([s[0]+8*x,s[1]+8*y,s[2]+8*z]))||[]){if(R.stOf.has(ei))continue;
+        const o=ENTS[ei].origin,kv=MAP.ents[ei].kvl;
+        let d=Math.hypot(o[0]-s[0],o[1]-s[1],o[2]-s[2]);
+        if(!low(kv.model||kv.classname).includes(s[3]))d+=2;       // the same spot, another model
+        if(d<bd){bd=d;best=ei;}}}
+    if(best>=0&&bd<4){R.stEi[m]=best;R.stOf.set(best,m);}else R.lost++;});
+  return R;
+}
+// Let go of what was uploaded for the old data, so it is made again from the new
+function gvFree(){
+  if(gl){
+    gl.bindVertexArray(null);
+    for(const k of['gvS','gvIdx','gvGrid','gvX','gvN','gvNIdx']){if(B[k])gl.deleteBuffer(B[k]);B[k]=null;}
+    for(const k of['vGvS','vGvG','vGvX','vGvN']){if(B[k])gl.deleteVertexArray(B[k]);B[k]=null;}
+    for(const R of MODELS){
+      for(const k of['gvVao','nVao']){if(R[k])gl.deleteVertexArray(R[k]);R[k]=null;}
+      for(const k of['gvLine','gvInst','nLine','nInst']){if(R[k])gl.deleteBuffer(R[k]);R[k]=null;}
+      R.gvN=0;R.nN=0;}
+  }
+  GV=null;
+}
+// the recomputed data put to use, now and again after every edit rebuilds the scene
+function gvRebuild(){
+  if(!GVNEW)return;
+  gvFree();gvInit();if(!GV)return;
+  GVGEN++;
+  // the doors: the areas have new numbers, and a door that is open holds its portal there
+  PORTAL_REF.clear();
+  if(DOORS)for(const d of DOORS.values()){if(doorXf(d.ei))doorPose(d);if(d.master===d.ei&&d.state!=='closed')doorPortal(d,true);}
+  lineDirty=true;requestDraw();
+}
+let GVGEN=0;
+// The launcher's answers to Recompute vis
+// VISREQ: the request being waited for. An answer to any other (a map opened since, whose
+// page this now is) is dropped.
+let VISREQ='',VISN=0;
+window.MOHAA_VIS=async function(b64,tag){
+  if(!VISREQ||tag!==VISREQ)return;
+  VISREQ='';
+  try{
+    const P=await decodePacket(String(b64||''));
+    if(!P.vis||!P.match)throw new Error('no vis data came back');
+    GVNEW=P;gvRebuild();
+    if(!GV)throw new Error('the new data has no BSP tree');
+    cvarMenuRender();cvarCountRender();cvarWhereRender();
+    visDone('Vis recomputed: r_showtris shows the map as it is now'+(CVARS.r_showtris?'':' (turn r_showtris on under the game cvars, `)')+
+      (GV.lost?'. '+GV.lost+' entities, terrain patches or props couldn\'t be matched and aren\'t outlined':''));
+  }catch(e){console.error(e);visDone('Recompute vis failed: '+(e&&e.message||e));}
+};
+window.MOHAA_VIS_FAIL=function(why,tag){if(tag&&tag!==VISREQ)return;VISREQ='';visDone('Recompute vis: '+why);};
+function visAsked(){VISREQ=String(D.srcFile||D.name||'map')+'#'+Date.now()+'.'+(++VISN);return VISREQ;}
+function visDone(msg){const b=$('bEdVis');if(b){b.disabled=false;b.textContent='Recompute vis';}
+  flash(msg);const n=$('edNote2');if(n)n.textContent=msg;}
+
 // The farplane the game culls with: the map's (worldspawn "farplane" and "farplane_cull":
 // nodes are dropped past it with farplane_cull 1, the default, boxes and spheres with any
 // but 0; terrain patches 768 units past it), or r_farplane's in its place with
@@ -5571,9 +5722,8 @@ function gvUpdate(){
       cross(dx?xfP(dx,o):o,dx&&dx.ang?anglesAxis(dx.ang):dx&&dx.yaw?anglesAxis([0,dx.yaw,0]):I3,1);nbm++;sig=(Math.imul(sig,31)+ei*5+2)|0;}
   }
   // models: entities the server sends, static props their leafs list
-  const fs=D.bsp&&D.bsp.firstStatic!=null?D.bsp.firstStatic:MAP.ents.length;
   const vis=new Set();
-  for(const m of stats){const ei=fs+m;if(ei<ENTS.length&&ENTS[ei].model>=0)vis.add(ei);}
+  for(const m of stats){const ei=gvStaticEnt(G,m);if(ei>=0&&ei<ENTS.length&&ENTS[ei].model>=0)vis.add(ei);}
   for(const ei of G.ent.keys())if(ENTS[ei].model>=0&&gvSent(G,ei))vis.add(ei);
   for(const R of MODELS){
     const a=[],an=[];
@@ -5584,10 +5734,11 @@ function gvUpdate(){
       // a static prop's cross takes its .tik scale and its own (R_RotateForStaticModel);
       // an entity's axes are unit length
       const kv=MAP.ents[ei].kvl,ax=anglesAxis(entAngles(kv)),ks=parseFloat(kv.scale)||1;
-      cross(o,ax,ei>=fs?ks*(R.M.sc||1):1);
+      const isSt=gvStaticNum(G,ei)>=0;
+      cross(o,ax,isSt?ks*(R.M.sc||1):1);
       // r_shownormals: a static prop's lines are 2 of its own units (its scale is in the
       // matrix), an entity's 2 world units (RB_SkelMesh scales the points, not the normals)
-      if(R.nVao){for(const v of rows)an.push(v);an.push(ei>=fs?2*(R.M.sc||1):2/ks);nnM+=R.nVerts/2;}
+      if(R.nVao){for(const v of rows)an.push(v);an.push(isSt?2*(R.M.sc||1):2/ks);nnM+=R.nVerts/2;}
     }
     R.gvRows=a;R.gvNRows=an;
   }
@@ -6083,8 +6234,8 @@ function runsOf(sorted){const out=[];for(const v of sorted){const r=out[out.leng
 // The parts of a door that move, each with a copy of where the .map has it: its .map faces
 // (one run of vertices), the game's polygons for it (LIT) and its r_showtris surfaces.
 function doorGeom(d){
-  if(d.gm)return d.gm;
-  const g={prims:primsOfEnt(d.ei),faces:[],pl:[],sc:null,lit:[],gv:null};
+  if(d.gm){if(d.gm.gen!==GVGEN){d.gm.gen=GVGEN;d.gm.gv=doorGvGeom(d);}return d.gm;}
+  const g={prims:primsOfEnt(d.ei),faces:[],pl:[],sc:null,lit:[],gv:null,gen:GVGEN};
   let v0=Infinity,v1=-Infinity;
   for(const pi of g.prims){const p=SC.prims[pi];
     for(let f=p.f0;f<p.f1;f++){g.faces.push(f);g.pl.push(SC.facePlane[f]?SC.facePlane[f].slice():null);
@@ -6092,6 +6243,11 @@ function doorGeom(d){
   if(v0<v1)g.sc={v0:v0,v1:v1,P:SC.pos.slice(v0*3,v1*3)};
   if(LIT){const vs=new Set();for(const u of LIT.units)if(u.ei===d.ei)for(let k=u.i0;k<u.i0+u.n;k++)vs.add(LIT.tri[k]);
     g.lit=runsOf([...vs].sort((a,b)=>a-b)).map(([a,b])=>({v0:a,v1:b,P:LIT.pos.slice(a*3,b*3)}));}
+  g.gv=doorGvGeom(d);
+  return d.gm=g;
+}
+// the entity's part of r_showtris's data as the map has it, or null
+function doorGvGeom(d){
   const G=GV,R=G&&G.bm.get(d.ei);
   if(R){const S=[];let p0=Infinity,p1=-Infinity,l0=Infinity,l1=-Infinity;
     for(let r=0;r<R.length;r+=2)for(let s=R[r];s<R[r]+R[r+1]&&s<G.ns;s++){
@@ -6103,8 +6259,8 @@ function doorGeom(d){
         if(mc){l0=Math.min(l0,m0);l1=Math.max(l1,m0+mc);}}
       if(!(a<b))continue;
       S.push({s:s,k:k,a:a,b:b,f:G.sf.slice(s*10,s*10+10)});p0=Math.min(p0,a);p1=Math.max(p1,b);}
-    if(S.length)g.gv={S:S,p0:p0,p1:p1,P:G.v.slice(p0*3,p1*3),N:G.vn?G.vn.slice(p0*3,p1*3):null,l0:l0,l1:l1};}
-  return d.gm=g;
+    if(S.length)return{S:S,p0:p0,p1:p1,P:G.v.slice(p0*3,p1*3),N:G.vn?G.vn.slice(p0*3,p1*3):null,l0:l0,l1:l1};}
+  return null;
 }
 // Put a door where it is now (d.a): its faces, with the planes and boxes that picking and
 // the see-through test read, the game's polygons and r_showtris's surfaces; its box,
@@ -6731,7 +6887,8 @@ function openScr(i){
 function scrCard(){
   infoMode='scr';
   const S=D.scr;if(!S){card('Level script','<div class="note">This map has no level script.</div>');return;}
-  let h='<div class="note">What the map\'s .scr spawns and sets, read from its lines (the script isn\'t run). Spawned entities are placed where the lines that follow give their origin; one whose origin comes from something only the game knows (a thread\'s parameter, a loop, another entity moved by script) is listed below, not drawn. Show > Script ents (Ctrl+E) shows or hides them.</div>';
+  let h=(window.edScrCardBtn?window.edScrCardBtn():'')+
+    '<div class="note">What the map\'s .scr spawns and sets, read from its lines (the script isn\'t run). Spawned entities are placed where the lines that follow give their origin; one whose origin comes from something only the game knows (a thread\'s parameter, a loop, another entity moved by script) is listed below, not drawn. Show > Script ents (Ctrl+E) shows or hides them.</div>';
   h+='<h4>Files</h4>'+kvTable(S.files.map((F,i)=>[i?'runs':'map',esc(F[0])+' <button class="sm" data-openscr="'+i+'" title="Open it in your Text Editor (from the launcher)">Open</button> <span class="co">'+esc(F[1])+'</span>']));
   if(S.miss&&S.miss.length)h+='<div class="note warn">Run by the script but not found: '+S.miss.map(esc).join(', ')+'</div>';
   // the placed entities, by class
@@ -7623,9 +7780,9 @@ function dlRain(feet){
 // R_AddStaticModelSurfaces: each static model the game draws gets its .tik's bounds times
 // its scale, turned with it, every edge magenta (R_DebugRotatedBBox)
 function dlStaticBoxes(){
-  const G=GV,fs=D.bsp&&D.bsp.firstStatic!=null?D.bsp.firstStatic:MAP.ents.length,f=camAxes().f,fe=vdot(f,cam.pos);
-  for(let ei=fs;ei<MAP.nMap;ei++){const X=ENTS[ei];if(X.model<0||!X.origin)continue;
-    if(G.stM[ei-fs]!==G.frame)continue;          // not in a leaf the game draws
+  const G=GV,f=camAxes().f,fe=vdot(f,cam.pos);
+  for(let ei=1;ei<MAP.nMap;ei++){const X=ENTS[ei],m=gvStaticNum(G,ei);if(m<0||X.model<0||!X.origin)continue;
+    if(G.stM[m]!==G.frame)continue;              // not in a leaf the game draws
     const M=D.models[X.model],k=MAP.ents[ei].kvl,sc=parseFloat(k.scale)||1,tb=M.tb||[[-4,-4,-4],[4,4,4]];
     const P=boxPts(X.origin,tb[0].map(v=>v*sc),tb[1].map(v=>v*sc),anglesAxis(entAngles(k)));
     if(G.farBoxes){const b=ptsBounds(P);if(gvBeyond(f,fe,G.far,b.mins[0],b.mins[1],b.mins[2],b.maxs[0],b.maxs[1],b.maxs[2]))continue;}
@@ -8007,7 +8164,7 @@ function cvarValRow(n){return CVAR_ROWS.find(r=>r.n===n&&(r.num||r.str));}
 function cvarWhyNot(need){
   if(need==='vis'||need==='sky'||need==='nrm'){if(GV){if(need==='sky'&&!(GV.sk&&GV.sk.length))return 'this map has no sky polygons';
       if(need==='nrm'&&!GV.vn)return 'the build couldn\'t give this map its normals (see the Output pane)';return '';}
-    return D.kind==='map'?'a .map has no PVS yet: open the compiled .bsp':'this .bsp has no BSP tree to walk';}
+    return D.kind==='map'?'a .map has no PVS yet: use Recompute vis (Edit map), or open the compiled .bsp':'this .bsp has no BSP tree to walk';}
   if(need==='paths'){if(routesOk())return '';
     if(D.paths&&D.paths.err)return 'the path file '+(D.paths.src||'')+' can\'t be read: '+D.paths.err;
     if(!MAP.ents.some(e=>e.cls==='info_pathnode'&&!e.scr))return 'this map has no AI path nodes (info_pathnode), so the game makes no path file for it';
@@ -8379,15 +8536,15 @@ function primsOfEnt(ei){
   if(!ENTPRIMS){ENTPRIMS=MAP.ents.map(()=>[]);SC.prims.forEach((p,pi)=>ENTPRIMS[p.ent].push(pi));}
   return ENTPRIMS[ei];
 }
-// selFaceOf(pi): the one face (side) of that brush the selection shows, -1 for all of it, or
-// -2 for none (the Map Editor draws it itself: Clip tints the half that stays). The Map
+// selFaceOf(pi): the one face (side) of that brush the selection shows (or a Set of sides),
+// -1 for all of it, or -2 for none (the Map Editor draws it itself: Clip tints the half that stays). The Map
 // Editor's Texture tool sets it, so a click there selects a face, not the brush.
 let selFaceOf=null;
 function rebuildSelection(){
   if(!gl)return;
   const tri=[],edg=[];
   const addPrim=pi=>{const p=SC.prims[pi],fo=selFaceOf?selFaceOf(pi):-1;if(fo===-2)return;for(let f=p.f0;f<p.f1;f++){if(faceVis&&!faceVis[f])continue;
-    if(fo>=0&&SC.faceSide[f]!==fo)continue;
+    if(typeof fo==='object'?!fo.has(SC.faceSide[f]):fo>=0&&SC.faceSide[f]!==fo)continue;
     const a=SC.faceI0[f],c=SC.faceIN[f];for(let k=a;k<a+c;k++)tri.push(SC.tri[k]);
     const ea=SC.faceE0[f],ec=SC.faceEN[f];for(let k=ea;k<ea+ec;k++)edg.push(SC.edge[k]);}};
   const selE=selectedEnts();
@@ -9095,7 +9252,10 @@ function escape(){
   if(MOD.sel>=0){const m=MOD.ents[MOD.sel],all=m&&modIsMap(m)&&SEL.size>1&&SEL.has('e'+m.ei);
     modDeselect();if(all&&SEL.size){SEL.clear();selectionChanged();if(MOD.sel>=0)modDeselect();}return;}
   if(SEL.size){SEL.clear();selectionChanged();return;}
-  closeViewer();
+  // With changes not saved, closing already asks about them. Otherwise ask first, so that
+  // one Esc too many doesn't close the map.
+  if((typeof modUnsaved==='function'&&modUnsaved())||typeof askClose!=='function'){closeViewer();return;}
+  stopCamera();askClose('',()=>closeViewer());
 }
 
 // ============================================================================
@@ -9230,10 +9390,10 @@ const GAME_LOOK=C_CAULK|C_CLIP|C_TRIGGER|C_HINT|C_ORIGIN|C_PORTAL|C_NODRAW|C_POI
 // New brushes / New entities: each look keeps its own choice (LOOK_NEW, set by clicking
 // those buttons while the look is on; saved with the options); both shown at first
 const LOOK_NEW={game:0,edit:0};
-function gameLook(){hiddenMask=GAME_LOOK|LOOK_NEW.game;simpleSky=false;fullBright=false;setSunFlare(true);filtersChanged();requestDraw();}
-function editorLook(){hiddenMask=EDIT_LOOK|LOOK_NEW.edit;simpleSky=true;fullBright=true;PV.on=false;setSunFlare(false);filtersChanged();requestDraw();}
-function lookOn(k){return k==='game'?((hiddenMask&~C_NEW)===GAME_LOOK&&!simpleSky&&!fullBright&&flareAs(true))
-  :((hiddenMask&~C_NEW)===EDIT_LOOK&&simpleSky&&fullBright&&!PV.on&&flareAs(false));}
+function gameLook(){hiddenMask=GAME_LOOK|LOOK_NEW.game;simpleSky=false;fullBright=false;terrClamp=true;setSunFlare(true);filtersChanged();requestDraw();}
+function editorLook(){hiddenMask=EDIT_LOOK|LOOK_NEW.edit;simpleSky=true;fullBright=true;terrClamp=false;PV.on=false;setSunFlare(false);filtersChanged();requestDraw();}
+function lookOn(k){return k==='game'?((hiddenMask&~C_NEW)===GAME_LOOK&&!simpleSky&&!fullBright&&terrClamp&&flareAs(true))
+  :((hiddenMask&~C_NEW)===EDIT_LOOK&&simpleSky&&fullBright&&!terrClamp&&!PV.on&&flareAs(false));}
 // a look's sun flare setting counts only on a map that has a flare
 function flareAs(on){return !sunHas()||sunFlare===on;}
 function syncButtons(){
@@ -9314,10 +9474,11 @@ function setCamMode(m){camMode=m;keys.clear();radFly=null;syncButtons();saveOpts
 function setClipDist(v){clipDist=Math.max(128,Math.min(32768,v));$('clipD').value=clipDist;$('clipV').textContent=clipDist;saveOpts();requestDraw();}
 function toggleClip(){clipOn=!clipOn;$('bClip').classList.toggle('on',clipOn);saveOpts();requestDraw();}
 function saveOpts(){slidersPost();const cv={};for(const k of cvarsSet())if(!CVAR_NOSAVE.has(k))cv[k]=CVARS[k];
-  LS.set('mohaaMapViewerOpts',JSON.stringify({ov:2,view:view,hidden:hiddenMask,lookNew:LOOK_NEW,mode:camMode,speed:moveSpeed,fov:fovX,clip:clipOn,clipD:clipDist,fb:fullBright,ss:simpleSky,sm:simpleModels,sf:sunFlare,cv:cv}));}
+  LS.set('mohaaMapViewerOpts',JSON.stringify({ov:2,view:view,hidden:hiddenMask,lookNew:LOOK_NEW,mode:camMode,speed:moveSpeed,fov:fovX,clip:clipOn,clipD:clipDist,fb:fullBright,ss:simpleSky,sm:simpleModels,sf:sunFlare,tcl:terrClamp,cv:cv}));}
 function loadOpts(){try{const o=JSON.parse(LS.get('mohaaMapViewerOpts')||'null');if(!o)return;
   for(const k in view)if(k in (o.view||{}))view[k]=!!o.view[k];
   fullBright=!!o.fb;simpleSky=!!o.ss;simpleModels=!!o.sm;
+  terrClamp='tcl' in o?!!o.tcl:!(o.fb&&o.ss);          // saved in the Editor look: repeating
   if('sf' in o)sunFlare=!!o.sf;                  // options saved before the Sun flare button: on
   if(typeof o.hidden==='number')hiddenMask=o.hidden;if(o.mode==='rad'||o.mode==='free')camMode=o.mode;
   // options saved before Rain had a button of its own: it starts hidden, as on a first visit
@@ -10225,12 +10386,23 @@ function infoPrim(pi){
   h+='<h4>.map source<span class="sp"></span>'+copyBtn(srcText(pr.ts,pr.te),'Copy')+openBtn(pr.ts)+'</h4><pre>'+esc(clipText(srcText(pr.ts,pr.te)))+'</pre>';
   card(kind+' '+p.bn+(p.ent?' · entity '+p.ent:' · world'),h);
 }
+// a face's name clicked on a card: its brush is selected (Shift: added to the selection), that
+// face marked as the clicked one. The Map Editor goes further and selects the face alone.
+function selectCardFace(pi,side,add){
+  const p=SC.prims[pi];if(!p)return;
+  let face=-1;for(let f=p.f0;f<p.f1;f++)if(SC.faceSide[f]===side){face=f;break;}
+  lastHit={face:face,prim:pi,ent:p.ent,point:null};
+  if(!add)SEL.clear();
+  SEL.add(keyOfHit(lastHit));selectionChanged();
+}
 function faceHtml(f,hit){
   const p=SC.prims[SC.facePrim[f]],e=MAP.ents[p.ent],pr=e.prims[p.bn],te=TEX[SC.faceTex[f]];
   if(SC.faceKind[f]!==0)return '<div class="face'+(hit?' hit':'')+'">'+(hit?'<b>clicked: </b>':'')+esc(te.n.replace(/^textures\//,''))+'</div>';
   const fd=pr.d.faces[SC.faceSide[f]];if(!fd)return '';
   const pl=SC.facePlane[f];
-  let s='<div class="face'+(hit?' hit':'')+'">'+(hit?'<b>clicked face</b> · ':'face '+SC.faceSide[f]+' · ')+'<a data-tex="'+te.i+'">'+esc(fd.tex)+'</a>'+(te.f&TF_MISSING?' <span style="color:var(--err)">(not in the paks)</span>':'');
+  const side=SC.faceSide[f],fo=selFaceOf?selFaceOf(SC.facePrim[f]):-1,picked=typeof fo==='object'&&fo.has(side);
+  const name='<a class="fsel" data-facesel="'+SC.facePrim[f]+':'+side+'" title="Select this face (Shift+click: add it to the faces selected, or take it out)">'+(hit?'<b>clicked face '+side+'</b>':'face '+side)+'</a> · ';
+  let s='<div class="face'+(hit||picked?' hit':'')+'">'+name+'<a data-tex="'+te.i+'">'+esc(fd.tex)+'</a>'+(te.f&TF_MISSING?' <span style="color:var(--err)">(not in the paks)</span>':'');
   s+='<div class="co">'+(fd.tm?'brush-primitive texture matrix':'shift '+fnum(fd.sh[0])+' '+fnum(fd.sh[1])+' · scale '+fd.sc[0]+' '+fd.sc[1]+' · rotate '+fnum(fd.rot))+
     ' · normal '+fvec(pl.slice(0,3).map(v=>Math.round(v*1000)/1000))+'</div>';
   const cf=bitNames(fd.cont,CF_NAMES),sf=bitNames(fd.flags,SF_NAMES);
@@ -10276,6 +10448,9 @@ $('infoBody').addEventListener('click',e=>{
   const os_=e.target.closest('[data-openscr]');if(os_){openScr(+os_.getAttribute('data-openscr'));return;}
   const sp=e.target.closest('[data-selprims]');if(sp){SEL.clear();for(const pi of sp.getAttribute('data-selprims').split(','))SEL.add('p'+pi);lastHit=null;selectionChanged();focusSelection();
     if(infoMode!=='leak'){const t=$('infoBody').scrollTop;leakCard();$('infoBody').scrollTop=t;}flash('The brushes either side of the gap are selected (N: their info)');return;}
+  const fc=e.target.closest('[data-facesel]');
+  if(fc){const v=fc.getAttribute('data-facesel').split(':'),top=$('infoBody').scrollTop;
+    selectCardFace(+v[0],+v[1],e.shiftKey);showInfo(infoMode);$('infoBody').scrollTop=top;return;}   // the card stays where it was
   const t=e.target.closest('[data-tex]');if(t){selectByTexture(+t.getAttribute('data-tex'),false);selectionChanged();return;}
   const pa=e.target.closest('[data-path]');if(pa){const ei=+pa.getAttribute('data-path');selectPath({ent:ei,face:-1,prim:-1,point:null},false);return;}
   if(e.target.closest('[data-legend]'))toggleLegend(true);

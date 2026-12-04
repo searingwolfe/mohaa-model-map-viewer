@@ -1838,6 +1838,8 @@ if(!S||!ED||!ED.rig)return;
 const EON=()=>!!window.__EDITON__;
 const BONES=ED.rig, CTX=S.solverCtx(BONES), NBR=BONES.length;
 let doc=null, docIdx=-1;           // the animation being edited, and its DATA.anims slot
+// for the question before Esc closes the file
+window.animUnsaved=()=>!!(doc&&doc.dirty);
 let sel=-1;                        // selected bone (always one the user can key)
 let showSkel=true;                 // the editor's skeleton overlay
 
@@ -3389,7 +3391,7 @@ VIEWER_KEYS={
    _kx_sub("Window","win"),
    _kx("H or ?","show / hide this window",("H","keys","show / hide the keyboard shortcuts"),("Shift+/","keys","show / hide the keyboard shortcuts")),
    _kx("\\","collapse / expand the control panel",("\\","panel")),
-   _kx("Esc","close the viewer (the launcher goes back to its start page)",("Esc","close","close the viewer")),
+   _kx("Esc","close the viewer, after asking (the launcher goes back to its start page)",("Esc","close","close the viewer")),
   ]},
   {"title":"Pop-up lists","rows":[
    _kx_sub("Animations · surfaces · attach","list","list"),
@@ -3417,6 +3419,14 @@ KEYS_CSS = r"""
  /* ---- keyboard shortcuts window (KEYS_CSS, shared by the model and map viewers) ---- */
  .kx-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;
    justify-content:center;z-index:40}
+ .ask-ov{z-index:1000}
+ .kx-card.ask-card{width:auto;height:auto;max-width:min(440px,92vw);padding:16px 20px;gap:10px;
+   color:var(--txt);text-align:center}
+ .ask-q{font-size:14px;font-weight:bold}
+ .ask-note{font-size:12px;color:var(--dim)}
+ .ask-row{display:flex;gap:10px;justify-content:center}
+ .ask-row button{min-width:84px;padding:5px 14px}
+ .ask-row button:focus{outline:2px solid var(--accent);outline-offset:2px}
  .kx-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px 10px;
    width:min(1240px,96vw);height:min(900px,94vh);box-shadow:0 12px 40px rgba(0,0,0,.5);
    display:flex;flex-direction:column;overflow:hidden}
@@ -3838,6 +3848,46 @@ if(document.body)tipStart();else document.addEventListener('DOMContentLoaded',ti
 """
 KEYS_JS += TIP_JS
 
+# "Close this file?" (both viewer pages, with KEYS_JS): Esc is pressed over and over to back
+# out of menus and selections, and one press too many used to close the file at once.
+ASK_CLOSE_JS = r"""
+/* ---- the question before Esc closes the file ------------------------------------------ */
+(function(){
+let box=null,yesBtn=null,noBtn=null,onYes=null;
+function done(yes){if(!box)return;box.remove();box=null;const go=onYes;onYes=null;if(yes&&go)go();}
+// While the question is up it has the keyboard to itself. This listener is added as the page
+// loads, so it comes before the viewer's own. Letting keys go still reaches the page.
+window.addEventListener('keydown',e=>{
+  if(!box)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(e.repeat)return;
+  const k=e.key;
+  if(k==='Escape'||k==='n'||k==='N')done(false);
+  else if(k==='y'||k==='Y')done(true);
+  else if(k==='Enter'||k===' ')done(document.activeElement===yesBtn);
+  else if(k==='Tab'||k.indexOf('Arrow')===0)(document.activeElement===noBtn?yesBtn:noBtn).focus();
+},true);
+// Ask, with No already chosen; yes() runs only on Yes. note: a second line, or ''.
+window.askClose=function(note,yes){
+  if(box)return;
+  const make=(tag,cls,text,parent)=>{const el=document.createElement(tag);if(cls)el.className=cls;
+    if(text)el.textContent=text;parent.appendChild(el);return el;};
+  box=document.createElement('div');box.className='kx-ov ask-ov';box.id='askClose';
+  const card=make('div','kx-card ask-card','',box);
+  card.setAttribute('role','alertdialog');card.setAttribute('aria-label','Close this file?');
+  make('div','ask-q','Are you sure you want to close this file?',card);
+  if(note)make('div','ask-note',note,card);
+  const row=make('div','ask-row','',card);
+  yesBtn=make('button','','Yes',row);noBtn=make('button','','No',row);
+  yesBtn.id='askYes';noBtn.id='askNo';
+  yesBtn.onclick=()=>done(true);noBtn.onclick=()=>done(false);
+  box.addEventListener('click',e=>{if(e.target===box)done(false);});
+  onYes=yes;document.body.appendChild(box);noBtn.focus();
+};
+})();
+"""
+KEYS_JS += ASK_CLOSE_JS
+
 
 def write_html(path,title,payload,theme=None):
     # Model data is untrusted (it comes from whatever .pk3 was loaded). json.dumps leaves '<'
@@ -3867,7 +3917,7 @@ ANIM_PRELOAD_MAX=150
 # Page format revision, baked into each HTML as <!--mohaa-viewer-rev:N-->. Bump it when
 # the page gains features a cached HTML must pick up, and raise VIEWER_REV_REQUIRED in
 # mohaa_launcher.py to match so older pages are rebuilt. History: docs/CHANGELOG.md.
-VIEWER_REV=83
+VIEWER_REV=84
 
 _HTML_TEMPLATE = r"""<!DOCTYPE html>
 <!--mohaa-viewer-rev:__REV__-->
@@ -9176,9 +9226,11 @@ window.addEventListener('keydown',e=>{
   case 'h':case 'H':case '?':toggleHelp();break;
   case 'Escape':
     // Esc closes the shortcuts window when it is open; otherwise the viewer itself (the
-    // launcher returns to its start page).
+    // launcher returns to its start page), once the question is answered with Yes.
     if(helpOv.style.display!=='none'){toggleHelp(false);break;}
-    closeViewer();
+    if(e.repeat)break;
+    stopCamera();
+    askClose(window.animUnsaved&&window.animUnsaved()?'The Animation Editor has changes that are not saved. Closing loses them.':'',closeViewer);
     break;
  }
 });

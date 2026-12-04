@@ -166,6 +166,10 @@ game's headers. These are the changes made here:
   lit a map differently; it is set now (curved patches shade the grid and the props, as
   in the game's maps), and every build writes the same `.bsp`. An alphashadow texel
   lookup could read outside its image (a crash on m4l0 in the clang builds).
+- **Passage vis crash fixed** (`visflow.c`, `CreatePassages`): each portal's winding was
+  copied as a whole 12-point `winding_t`, though a loaded winding only holds its own
+  points. On some maps that read ran off the end of memory (vis stopped with code
+  3221225477). Only the winding's own points are copied now, and the vis data is the same.
 - **Threads on Linux and macOS** (pthreads): vis and light use every CPU there too.
 - **`info_splinepath`** entities (camera paths, often outside the world) don't count as
   inside for the leak test.

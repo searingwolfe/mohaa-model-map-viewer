@@ -516,8 +516,8 @@ class EditApp(MM.MapApp):
                 v = vars_["manvis"] = tk.BooleanVar(value=opts.get("manvis", True))
                 cb = widgets["manvis"] = chk(fr, "Vis groups (vis_leafgroup)", v); cb.pack(anchor="w")
                 self._tip(cb, "MoHAA's manual vis: areas marked by vis_leafgroup entities that never see each\n"
-                              "other are left out of what the game draws. A map decompiled from a .bsp gets its\n"
-                              "groups back from the original .bsp. Off: -nomanvis")
+                              "other are left out of what the game draws. Turning a .bsp into a .map writes its\n"
+                              "groups into the .map; compiling uses only what the .map says. Off: -nomanvis")
                 cf = F(fr); cf.pack(anchor="w", fill="x")
                 v = vars_["viscap"] = tk.BooleanVar(value=opts.get("viscap", True))
                 cb = widgets["viscap"] = chk(cf, "Cap the work per portal:", v); cb.pack(side="left")
@@ -912,6 +912,10 @@ class EditApp(MM.MapApp):
                            "shows it.", "warn")
         from_pak = bool(self._tmp) and os.path.normcase(src).startswith(os.path.normcase(os.path.abspath(self._tmp)))
         is_map = src.lower().endswith(".map")
+        if text is not None and not is_map and not gone:
+            # a .bsp's page: its vis groups go into the .map that is written, so that .map
+            # holds the whole map from now on
+            text = MCO.keep_vis_groups(text, src, lambda line: self._log_line("Compile: " + line, "dim"))
         if text is None and not is_map:
             self._log_line("Compile: the page didn't send the map's text (open the map in the viewer's own pane "
                            "and try again).", "err"); return
@@ -1144,6 +1148,8 @@ class EditApp(MM.MapApp):
             return
         if not res.get("ok"):
             self._log_line(f"Compile: {os.path.basename(src)} not compiled: {res.get('why')}", "err")
+            if res.get("hint"):
+                self._log_line("Compile: " + res["hint"], "err")
             if then:
                 self._log_line(f"Compile: {os.path.basename(src)} is saved with your changes; the map stays open "
                                "since the compile didn't finish.", "dim")
@@ -1188,6 +1194,98 @@ class EditApp(MM.MapApp):
         if choice == "open":
             self._path_var.set(res["bsp"])
             self._load(res["bsp"])
+
+    # ---- Recompute vis ------------------------------------------------------------
+    def _edit_vis_fail(self, why, tag=""):
+        self._log_line(f"Recompute vis: {why}", "err")
+        self._page_js("try{MOHAA_VIS_FAIL(%s,%s)}catch(e){}" % (json.dumps(str(why)[:300]), json.dumps(tag)))
+
+    def _edit_vis(self, body):
+        """The page's Recompute vis: compile bsp + full vis from the map as the page shows
+        it, in the workspace only, and hand the page what the game would now draw. Nothing
+        is written beside the user's files."""
+        try: req = json.loads(body)
+        except ValueError: MC.swallowed(); self._edit_vis_fail("a request the launcher can't read"); return
+        if not isinstance(req, dict):
+            self._edit_vis_fail("a request the launcher can't read"); return
+        # sent back with the answer, so a page opened meanwhile doesn't take it
+        tag = str(req.get("tag") or "")[:1000]
+        if getattr(self, "_compiling", False):
+            self._edit_vis_fail("a compile is already running (Shift+Esc stops it)", tag); return
+        text = req.get("mapText")
+        if not isinstance(text, str) or not text.strip():
+            self._edit_vis_fail("the page didn't send the map's text", tag); return
+        if self._vfs is None or not self._tex_ready or not self._tmp:
+            self._edit_vis_fail("the paks are still loading; try again in a moment", tag); return
+        exe = MCO.ommap_path()
+        if not exe:
+            self._edit_vis_fail(f"there is no ommap build for this system ({MCO.platform_dir()}) in bin/ommap", tag); return
+        src = str(req.get("src") or "")
+        stem = os.path.splitext(os.path.basename(src))[0]
+        if not NAME_RE.match(stem):
+            stem = "revis"
+        if req.get("isBsp"):
+            text = MCO.keep_vis_groups(text, src, lambda line: self._log_line("Recompute vis: " + line, "dim"))
+        # the Compile window's own switches, so the answer is what a compile would give
+        switches = self._compile_switches(dict(self._cfg.get("compile_opts") or {}))
+        switches["bsp"] = [w for w in switches["bsp"] if w.lower() != "-onlyents"]
+        folder = os.path.join(self._tmp, "revis")
+        path = os.path.join(folder, stem + ".map")
+        try:
+            os.makedirs(folder, exist_ok=True)
+            for ext in (".bsp", ".lin", ".prt"):          # never an earlier run's results
+                old = os.path.join(folder, stem + ext)
+                if os.path.isfile(old):
+                    os.remove(old)
+            MC.atomic_write_text(path, text, encoding="latin-1", errors="replace", newline="")
+        except OSError as e:
+            MC.swallowed(); self._edit_vis_fail(f"couldn't write the working copy: {e}", tag); return
+        self._compiling = True
+        self._compile_undo, self._compile_stopped = [], False
+        used = " | ".join("%s: %s" % (k, " ".join(switches[k]) or "no switches") for k in ("bsp", "vis"))
+        self._log_line(f"Recompute vis: compiling bsp + vis in the workspace ({used}; Shift+Esc stops it)", "ok")
+        for word, what in (("-nohint", "hint brushes"), ("-nomanvis", "vis_leafgroup entities")):
+            if word in switches["bsp"] or word in switches["vis"]:
+                self._log_line(f"Recompute vis: the Compile window has {word} set, so {what} have no effect.", "warn")
+        vfs, work, shaders = self._vfs, os.path.join(folder, "work"), self._SH
+        procs = self._compile_procs = []
+        def log(line):
+            if line.strip() and not line.startswith(("entering ", "Unknown surfaceparm")):
+                self._log_q.put(("dim", "  " + line))
+        def work_fn():
+            packet, res = None, {}
+            try:
+                res = MCO.compile_map(path, vfs, work, ("bsp", "vis"), log, procs, options=switches,
+                                      out_base=os.path.join(folder, stem),
+                                      stop=lambda: getattr(self, "_compile_stopped", False))
+                if res.get("ok") and res.get("leak") is None:
+                    import mohaa_map_view as MMV
+                    with open(res["bsp"], "rb") as f:
+                        data = f.read()
+                    packet = MMV.vis_refresh(data, stem + ".bsp", vfs, shaders, log)
+            except Exception as e:
+                MC.swallowed()
+                res = dict(ok=False, why=str(e))
+            self._page_requests.append(lambda r=res, p=packet: self._edit_vis_done(r, p, tag))
+        threading.Thread(target=work_fn, daemon=True).start()
+
+    def _edit_vis_done(self, res, packet, tag):
+        """Recompute vis finished (main thread)."""
+        self._compiling = False
+        if getattr(self, "_compile_stopped", False):
+            self._compile_stopped = False
+            self._edit_vis_fail("stopped", tag); return
+        if not res.get("ok"):
+            self._edit_vis_fail(res.get("why") or "the compile failed", tag); return
+        leak = res.get("leak")
+        if leak is not None:
+            self._page_js("try{MOHAA_EDIT_LEAK(%s)}catch(e){}" % json.dumps(leak[:2000]))
+            self._edit_vis_fail("the map leaks, so there is no vis to work out; the trail is drawn on the page", tag); return
+        if not packet:
+            self._edit_vis_fail("the compile gave no vis data", tag); return
+        took = sum((res.get("times") or {}).values())
+        self._log_line(f"Recompute vis: done in {MCO._duration(took)}.", "ok")
+        self._page_js("try{MOHAA_VIS(%s,%s)}catch(e){}" % (json.dumps(packet), json.dumps(tag)))
 
     # ---- the level script ---------------------------------------------------------
     def _edit_scr_target(self, req):
@@ -1417,6 +1515,10 @@ class EditApp(MM.MapApp):
         if m.startswith("mohaa-edit-tex\n"):
             name = m.split("\n", 1)[1][:300]
             self._page_requests.append(lambda n=name: self._edit_tex(n))
+            return True
+        if m.startswith("mohaa-edit-vis\n"):
+            body = m.split("\n", 1)[1]
+            self._page_requests.append(lambda b=body: self._edit_vis(b))
             return True
         if m == "mohaa-edit-compile-stop":
             self._page_requests.append(self._edit_compile_stop)

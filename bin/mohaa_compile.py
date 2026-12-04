@@ -33,6 +33,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OMMAP_DIR = os.path.join(HERE, "ommap")
 STEPS = ("bsp", "vis", "fastvis", "light")
 STEP_ARGS = {"bsp": [], "vis": ["-vis"], "fastvis": ["-vis", "-fast"], "light": ["-light"]}
+# how ommap ends when it crashes on memory: Windows' access violation, and SIGSEGV elsewhere
+CRASH_CODES = (3221225477, -11)
+# how to still get a .bsp when the vis step crashes
+VIS_CRASH_HINT = ('The vis step crashed. To get a .bsp anyway, type -nopassage in the Compile window\'s VIS '
+                  '"more switches" box and compile again (it hides a little less).')
 STEP_TIMEOUT = 3600                     # seconds a step may take before it is stopped
 NOWIN = dict(creationflags=0x08000000) if sys.platform.startswith("win") else {}
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -209,9 +214,11 @@ def static_collision(vfs, model, origin, angles, scale):
 # (BasePortalVis in tools/ommap, as EA's Q3map does), which is what makes full vis of a big
 # outdoor map take minutes rather than many hours. The compiler consumes those entities, so
 # a .bsp, and a map decompiled from it, has the vis brushes loose in the world (where they
-# only split the BSP as hint brushes). The groups come back from the original .bsp: each vis
-# brush is one group (as in every one of EA's released maps), and a group targets another
-# when, in that .bsp's vis data, no cluster inside the first sees any inside the second.
+# only split the BSP as hint brushes). When a .bsp is turned into a .map, the groups are put
+# back from that .bsp itself (keep_vis_groups), so the .map holds everything and compiling it
+# never looks at another file. Each vis brush is one group (as in
+# every one of EA's released maps), and a group targets another when, in that .bsp's vis data,
+# no cluster inside the first sees any inside the second.
 # Checked against EA's sources: mohdm3's 4,103 targets come back as 3,838 found and 1 extra,
 # obj_team1's 5,194 as 5,140 found (the shipped maps were changed after their sources).
 
@@ -313,11 +320,11 @@ def _planes_match(a, b):
     return True
 
 
-def restore_leafgroups(text, bsp_data, log=print):
+def restore_leafgroups(text, bsp_data, log=print, keep_lines=False):
     """A decompiled map's loose vis brushes put back in the vis_leafgroup entities they came
-    from (one each, named mv1, mv2 ...), with the blocks read from the original .bsp."""
-    if '"vis_leafgroup"' in text:
-        return text                                   # the map has its own
+    from (one each, named mv1, mv2 ...), with the blocks read from the .bsp it came from.
+    Groups the map already has stay as they are. keep_lines: each brush taken out of the
+    world leaves as many lines behind, so everything before the groups keeps its line number."""
     blocks = _top_blocks(text)
     if not blocks:
         return text
@@ -325,7 +332,7 @@ def restore_leafgroups(text, bsp_data, log=print):
         groups, pairs = bsp_leafgroups(bsp_data)
     except (ValueError, struct.error):
         MC.swallowed()
-        log("(vis groups not restored: the original .bsp can't be read)")
+        log("(vis groups not restored: the .bsp can't be read)")
         return text
     if not groups:
         return text
@@ -351,22 +358,64 @@ def restore_leafgroups(text, bsp_data, log=print):
     if not found:
         return text
     for a, b in sorted(cut, reverse=True):
-        inner = inner[:a] + inner[b:].lstrip("\r\n")
-    names = {k: "mv%d" % (i + 1) for i, k in enumerate(sorted(found))}
+        if keep_lines:
+            inner = inner[:a] + "\n" * inner[a:b].count("\n") + inner[b:]
+        else:
+            inner = inner[:a] + inner[b:].lstrip("\r\n")
+    taken = set(re.findall(r'"targetname"\s+"(mv\d+)"', text))
+    names, num = {}, 0
+    for k in sorted(found):
+        num += 1
+        while "mv%d" % num in taken:
+            num += 1
+        names[k] = "mv%d" % num
     targets = {k: [] for k in found}
     for a, b in pairs:
         if a in found and b in found:
             targets[a].append(names[b])
     ents = []
     for k in sorted(found):
-        ents.append("// vis_leafgroup (restored from the original .bsp's vis data for MoHAA's manual vis)\n{\n"
+        ents.append("// vis_leafgroup (restored from the .bsp's vis data for MoHAA's manual vis)\n{\n"
                     '"classname" "vis_leafgroup"\n"targetname" "%s"\n' % names[k]
                     + _target_keys(targets[k])
                     + "{" + found[k].rstrip() + "\n}\n}")
     n_blocks = sum(len(t) for t in targets.values())
-    log("(manual vis: %d vis brushes put back in their vis_leafgroups, %d blocks from the original .bsp's vis)"
+    log("(manual vis: %d vis brushes put back in their vis_leafgroups, %d blocks from the .bsp's vis)"
         % (len(found), n_blocks))
     return text[:w0] + "{" + inner + "}" + text[w1 + 1:] + "\n" + "\n".join(ents) + "\n"
+
+
+def keep_vis_groups(text, bsp_path, log=print):
+    """The text of a map decompiled from the .bsp at bsp_path, with that .bsp's vis groups
+    written into it. Anything that isn't a readable .bsp gives the text back unchanged."""
+    if not bsp_path or not str(bsp_path).lower().endswith(".bsp") or not os.path.isfile(bsp_path):
+        return text
+    if not re.search(r"\)\s+common/vis\s", text):
+        return text
+    try:
+        with open(bsp_path, "rb") as f:
+            data = f.read()
+        return restore_leafgroups(text, data, log)
+    except (OSError, ValueError, IndexError, struct.error) as e:
+        MC.swallowed()
+        log("(the vis groups of %s can't be read (%s): the .map has its vis brushes without them)"
+            % (os.path.basename(bsp_path), str(e)[:120]))
+        return text
+
+
+def loose_vis_brushes(text):
+    """How many of the world's brushes are vis brushes that no vis_leafgroup holds."""
+    blocks = _top_blocks(text)
+    if not blocks or "common/vis" not in text:
+        return 0
+    w0, w1 = blocks[0]
+    inner = text[w0 + 1:w1]
+    n = 0
+    for a, b in _top_blocks(inner):
+        body = inner[a + 1:b]
+        if "common/vis" in body and "patchDef" not in body and "terrainDef" not in body and _brush_planes(body):
+            n += 1
+    return n
 
 
 def _target_keys(names, limit=1000):
@@ -455,76 +504,153 @@ def set_worldspawn_keys(text, kv):
     return text[:sp[0]] + nl.join(lines) + nl + text[sp[1]:]
 
 
-def decompiled_from(text):
-    """The .bsp a decompiled map was rebuilt from (its first line), or None."""
-    first = text[:300].split("\n", 1)[0]
-    m = re.match(r"// MOHAA map source rebuilt from (\S+?\.bsp)\b", first)
-    return m.group(1) if m else None
+# ---- collision brushes left in a map by an earlier compile ----------------------------------
+# A .bsp keeps the props' collision brushes as ordinary world brushes, so a map decompiled
+# from it already has them, beside the static_* entities that bring them in again. Left
+# there, every decompile and compile added one more copy until the map passed the
+# compiler's limit (MAX_MAP_BRUSHSIDES). So any world brush that is the collision of a
+# static prop in the map is taken out before that collision is added fresh. They are
+# matched by shape and textures, not by text: a decompiled copy writes other points on the
+# same planes. Every other brush stays, even clip that once came from a prop: a prop made
+# scripted (nonstatic_*) gets no collision added, and its clip brushes in the world are
+# all it has.
+SAME_CORNER = 1.0                       # units a decompiled copy's corners may be out
+_NORMAL_SNAP = 0.00001                  # ommap's NORMAL_EPSILON and DIST_EPSILON (map.c)
+_DIST_SNAP = 0.01
+_CELL = 8.0                             # grid brushes are looked up in, by their middles
 
 
-def find_origin_bsp(text, map_path, vfs, hint=None):
-    """The original .bsp of a decompiled map: the one given, else one of its name beside the
-    map, else the paks' maps/.../<name>.bsp. Its bytes, or None."""
-    if hint and os.path.isfile(hint):
-        with open(hint, "rb") as f:
-            return f.read()
-    name = decompiled_from(text)
-    if not name:
+def _snapped_plane(normal, dist):
+    """A plane as ommap stores it: a normal that is all but along an axis is made exactly
+    that, and a distance all but whole is made whole. Without this a slightly tilted side
+    of a prop's brush doesn't match the straightened one in a compiled map."""
+    for i in range(3):
+        for sign in (1.0, -1.0):
+            if abs(normal[i] - sign) < _NORMAL_SNAP:
+                normal = tuple(sign if k == i else 0.0 for k in range(3))
+    if abs(dist - round(dist)) < _DIST_SNAP:
+        dist = float(round(dist))
+    return normal, dist
+
+
+def _brush_shape(body):
+    """(textures, corners, box) of a .map brush's text; None for a patch, terrain, or
+    anything that doesn't close into a solid."""
+    if "patchDef" in body or "terrainDef" in body:
         return None
-    base = os.path.basename(name)
-    if map_path:
-        p = os.path.join(os.path.dirname(os.path.abspath(map_path)), base)
-        if os.path.isfile(p):
-            with open(p, "rb") as f:
-                return f.read()
-    if vfs is not None:
-        want = base.lower()
-        for n in vfs.names():
-            if n.lower().startswith("maps/") and n.lower().rsplit("/", 1)[-1] == want:
-                return vfs.read(n)
-    return None
-
-
-def origin_bsp_candidates(text, map_path, vfs, hint=None):
-    """Every .bsp find_origin_bsp could take, in its order: the one given, the one beside
-    the map, the paks' copy. Bytes, without repeats."""
-    out, seen = [], set()
-    def add(data):
-        if data and hash(data) not in seen:
-            seen.add(hash(data)); out.append(data)
-    if hint and os.path.isfile(hint):
-        with open(hint, "rb") as f:
-            add(f.read())
-    name = decompiled_from(text)
-    if name:
-        base = os.path.basename(name)
-        if map_path:
-            p = os.path.join(os.path.dirname(os.path.abspath(map_path)), base)
-            if os.path.isfile(p):
-                with open(p, "rb") as f:
-                    add(f.read())
-        if vfs is not None:
-            want = base.lower()
-            for n in vfs.names():
-                if n.lower().startswith("maps/") and n.lower().rsplit("/", 1)[-1] == want:
-                    add(vfs.read(n))
-    return out
-
-
-def _has_nodetail(data):
-    """Whether a .bsp's terrain has any never-split node (0x4000): a .bsp compiled from a
-    map that lost its nodetail words has none, so the next candidate is tried."""
     import mohaa_bsp as MB
-    for t in MB.Bsp(data).terrain:
-        for tree in t["var"]:
-            if any(v & 0x4000 for v in tree):
-                return True
-    return False
+    planes, textures = [], set()
+    for line in body.splitlines():
+        m = _FACE.match(line)
+        if not m:
+            continue
+        rest = m.group(11).split()
+        try:
+            v = [float(x) for x in m.groups()[1:10]]
+        except ValueError:
+            return None
+        if not rest or not all(math.isfinite(x) for x in v):
+            return None
+        plane = MB.plane_from_points(v[0:3], v[3:6], v[6:9])
+        if plane is None:
+            continue
+        planes.append(_snapped_plane(tuple(plane[0]), plane[1]))
+        textures.add(rest[0].lower())
+    if len(planes) < 4:
+        return None
+    corners = [p for w in MB.brush_windings(planes) for p in w]
+    if not corners:
+        return None
+    box = tuple(min(p[i] for p in corners) for i in range(3)) + tuple(max(p[i] for p in corners) for i in range(3))
+    return frozenset(textures), corners, box
+
+
+def _shape_cell(box):
+    """The grid cell the middle of a brush's box falls in."""
+    return tuple(int(math.floor((box[i] + box[i + 3]) * 0.5 / _CELL)) for i in range(3))
+
+
+def _same_shape(a, b):
+    """Two brush shapes with the same textures, box and corners."""
+    if a[0] != b[0] or any(abs(a[2][i] - b[2][i]) > SAME_CORNER for i in range(6)):
+        return False
+    for mine, theirs in ((a[1], b[1]), (b[1], a[1])):
+        for p in mine:
+            if not any(all(abs(p[i] - q[i]) <= SAME_CORNER for i in range(3)) for q in theirs):
+                return False
+    return True
+
+
+def remove_brush_copies(world, collisions):
+    """world: the worldspawn's block, braces and all. collisions: .map texts of prop
+    collision brushes. Returns (world without any brush that is one of those, the number
+    taken out)."""
+    wanted = {}
+    for text in collisions:
+        for a, b in _top_blocks(text):
+            shape = _brush_shape(text[a + 1:b])
+            if shape:
+                wanted.setdefault(_shape_cell(shape[2]), []).append(shape)
+    if not wanted:
+        return world, 0
+    inner = world[1:-1]
+    cut = []
+    for a, b in _top_blocks(inner):
+        shape = _brush_shape(inner[a + 1:b])
+        if not shape:
+            continue
+        cx, cy, cz = _shape_cell(shape[2])
+        near = (w for x in (cx - 1, cx, cx + 1) for y in (cy - 1, cy, cy + 1) for z in (cz - 1, cz, cz + 1)
+                for w in wanted.get((x, y, z), ()))
+        if not any(_same_shape(shape, w) for w in near):
+            continue
+        # the brush's own comment line goes with it
+        end = a
+        start = inner.rfind("\n", 0, a) + 1
+        if not inner[start:a].strip() and start:
+            before = inner.rfind("\n", 0, start - 1) + 1
+            if inner[before:start].strip().startswith("//"):
+                end = before
+            else:
+                end = start
+        cut.append((end, b + 1))
+    if not cut:
+        return world, 0
+    kept, pos = [], 0
+    for a, b in cut:
+        kept.append(inner[pos:a])
+        pos = b
+        while pos < len(inner) and inner[pos] in "\r\n":
+            pos += 1
+        if kept[-1] and not kept[-1].endswith("\n"):
+            kept.append("\n")
+    kept.append(inner[pos:])
+    return world[0] + "".join(kept) + world[-1], len(cut)
+
+
+def _prop_placement(keys):
+    """(model, origin, angles, scale) of a static_* entity's keys; None for any other
+    entity, or one whose numbers can't be read."""
+    if not keys.get("classname", "").lower().startswith("static_") or not keys.get("model"):
+        return None
+    try:
+        org = [float(x) for x in (keys.get("origin") or "0 0 0").split()[:3]]
+        if keys.get("angles"):
+            ang = [float(x) for x in keys["angles"].split()[:3]]
+        else:
+            ang = [0.0, float(keys.get("angle") or 0), 0.0]
+        sc = float(keys.get("scale") or 1) or 1.0
+    except ValueError:
+        return None
+    if len(org) != 3 or len(ang) != 3:
+        return None
+    return keys["model"], org, ang, sc
 
 
 def ea_prepare(text, vfs, log=print, now=None):
     """The map's text as EA's compiler builds it: worldspawn's map_time set to the time of
-    this compile, and each static prop's collision brushes added to the world."""
+    this compile, and each static prop's collision brushes added to the world. Copies of
+    those brushes already in the world are taken out first."""
     blocks = _top_blocks(text)
     if not blocks:
         return text
@@ -539,28 +665,22 @@ def ea_prepare(text, vfs, log=print, now=None):
         world = world[:m.start()] + '"map_time" "%s"' % stamp + world[m.end():]
     else:
         world = world[:1] + '\n"map_time" "%s"' % stamp + world[1:]
-    added, missing = [], 0
+    added, missing, collisions = [], 0, []
     for a, b in blocks[1:]:
-        k = _entity_keys(text[a:b + 1])
-        if not k.get("classname", "").lower().startswith("static_") or not k.get("model"):
+        prop = _prop_placement(_entity_keys(text[a:b + 1]))
+        if not prop:
             continue
-        try:
-            org = [float(x) for x in (k.get("origin") or "0 0 0").split()[:3]]
-            if k.get("angles"):
-                ang = [float(x) for x in k["angles"].split()[:3]]
-            else:
-                ang = [0.0, float(k.get("angle") or 0), 0.0]
-            sc = float(k.get("scale") or 1) or 1.0
-            if len(org) != 3 or len(ang) != 3:
-                raise ValueError
-        except ValueError:
-            continue
-        brushes = static_collision(vfs, k["model"], org, ang, sc)
+        brushes = static_collision(vfs, *prop)
         if brushes:
+            collisions.append(brushes)
             added.append("// collision of %s at %s (from its model's .map, as EA's compiler adds it)\n%s"
-                         % (k["model"], " ".join(_num(c) for c in org), brushes))
+                         % (prop[0], " ".join(_num(c) for c in prop[1]), brushes))
         else:
             missing += 1
+    world, removed = remove_brush_copies(world, set(collisions))
+    if removed:
+        log("(static props: %d collision brushes left in the map by earlier compiles taken out of this one)"
+            % removed)
     if added:
         world = world[:-1].rstrip() + "\n" + "\n".join(added) + "\n}"
     if added or missing:
@@ -589,108 +709,16 @@ def prepare(vfs, work, map_path):
     return gamedir, copy
 
 
-_TERRAIN_HEAD = re.compile(r"terrainDef\s*\{\s*9 9 0\s*\n\s*(-?[\d.]+) (-?[\d.]+) (-?[\d.]+)\s*\n")
-# a terrain vertex line already naming one of EA's other face words
-_TERRAIN_WORDS = re.compile(r"^\s*-?[\d.]+ \([^)\n]*\b(nodetail|trivial|important|invisible)\b", re.M)
-_TERRAIN_VERT = re.compile(r"^(\s*\S+) \(([^)]*)\) \(([^)]*)\)\s*$")
-
-
-def restore_terrain_detail(text, bsp_data, log=print):
-    """A decompiled map's terrain given back the "nodetail" triangles and "invisible" holes
-    of its original .bsp (made before the decompiler wrote them): for each 9 x 9 terrainDef
-    at the place of one of the .bsp's patches, each triangle whose deepest node never splits
-    (0x4000) gets nodetail, and each nodraw hole the original doesn't split the land down to
-    becomes invisible. Without them steep land is split to full detail in the game and its
-    texture drawn out into stripes. A map that already names either is left as it is."""
-    if "terrainDef" not in text or _TERRAIN_WORDS.search(text):
-        return text
-    import mohaa_bsp as MB
-    patches = {(int(t["x"]) * 64, int(t["y"]) * 64): t for t in MB.Bsp(bsp_data).terrain}
-    out, pos, n_tri, n_inv, n_blocks = [], 0, 0, 0, 0
-    for m in _TERRAIN_HEAD.finditer(text):
-        key = (int(round(float(m.group(1)))), int(round(float(m.group(2)))))
-        tp = patches.get(key)
-        if tp is None:
-            continue
-        nd = MB.terrain_lod_words(tp)
-        iv = MB.terrain_invisible(tp)
-        if not nd and not iv:
-            continue
-        # the heights block: the second { after the head, then 81 vertex lines
-        k = text.find("{", text.find("}", m.end()))
-        if k < 0:
-            continue
-        line_start = text.find("\n", k) + 1
-        vlines, q = [], line_start
-        for _ in range(81):
-            e = text.find("\n", q)
-            if e < 0:
-                break
-            vlines.append((q, e))
-            q = e + 1
-        if len(vlines) != 81:
-            continue
-        out.append(text[pos:line_start])
-        for idx, (a, e) in enumerate(vlines):
-            line = text[a:e]
-            i, j = idx % 9, idx // 9
-            n0, n1 = nd.get((i, j), ((), ()))
-            i0, i1 = iv.get((i, j), (False, False))
-            mv = _TERRAIN_VERT.match(line.rstrip("\r"))
-            if mv and (n0 or n1 or i0 or i1):
-                g0, g1 = mv.group(2), mv.group(3)
-                # a hole the original has as invisible (no land split down to it), still a
-                # hole here: invisible again
-                if i0 and re.search(r"\bnodraw\b", g0):
-                    g0 = re.sub(r"\bnodraw\b", "invisible", g0, 1); n_inv += 1
-                if i1 and re.search(r"\bnodraw\b", g1):
-                    g1 = re.sub(r"\bnodraw\b", "invisible", g1, 1); n_inv += 1
-                for wd in n0:
-                    if wd not in g0.split():
-                        g0 = (g0.strip() + " " + wd + " ").lstrip(); n_tri += 1
-                for wd in n1:
-                    if wd not in g1.split():
-                        g1 = (g1.strip() + " " + wd + " ").lstrip(); n_tri += 1
-                cr = "\r" if line.endswith("\r") else ""
-                line = "%s ( %s) ( %s)%s" % (mv.group(1), g0, g1, cr)
-            out.append(line + "\n")
-        pos = vlines[-1][1] + 1
-        n_blocks += 1
-    if not n_blocks:
-        return text
-    out.append(text[pos:])
-    log("(terrain: %d level-of-detail words (nodetail, trivial, important) and %d invisible holes in %d "
-        "patches put back from the original .bsp)"
-        % (n_tri, n_inv, n_blocks))
-    return "".join(out)
-
-
-def prepare_ea(vfs, copy, log=print, origin_bsp=None, map_path=None):
-    """The map's copy made as EA's compiler takes it (ea_prepare), with a decompiled map's
-    vis_leafgroups restored from its original .bsp (restore_leafgroups)."""
+def prepare_ea(vfs, copy, log=print):
+    """The map's copy made as EA's compiler takes it (ea_prepare). Only what the .map says is
+    compiled: nothing is brought back from an older .bsp, so what was deleted stays deleted."""
     with open(copy, "r", encoding="latin-1", newline="") as f:
         text = f.read()
     out = ea_prepare(text, vfs, log)
-    if '"vis_leafgroup"' not in out and re.search(r"\)\s+common/vis\s", out):
-        data = find_origin_bsp(out, map_path, vfs, origin_bsp)
-        if data:
-            try:
-                out = restore_leafgroups(out, data, log)
-            except (ValueError, IndexError, struct.error) as e:
-                MC.swallowed()     # a damaged .bsp: compile without the groups
-                log("(the original .bsp's vis groups can't be read (%s): compiling without them)" % str(e)[:120])
-        else:
-            log("(this map's vis brushes have no vis_leafgroups and its original .bsp wasn't found: "
-                "full vis may take very long; fast vis doesn't)")
-    if "terrainDef" in out and not _TERRAIN_WORDS.search(out) and decompiled_from(out):
-        for data in origin_bsp_candidates(out, map_path, vfs, origin_bsp):
-            try:
-                if _has_nodetail(data):
-                    out = restore_terrain_detail(out, data, log)
-                    break
-            except Exception as e:
-                MC.swallowed()     # a damaged .bsp: try the next, else the terrain as it is
-                log("(a .bsp's terrain detail can't be read (%s))" % str(e)[:120])
+    loose = loose_vis_brushes(out)
+    if loose:
+        log("(%d vis brush%s in no vis_leafgroup: %s only split%s the map, as a hint does)"
+            % (loose, " is" if loose == 1 else "es are", "it" if loose == 1 else "they", "s" if loose == 1 else ""))
     if out != text:
         with open(copy, "w", encoding="latin-1", newline="") as f:
             f.write(out)
@@ -1061,6 +1089,7 @@ def compile_map(map_path, vfs, work, steps=STEPS, log=print, procs=None, origin_
     copy kept elsewhere). stop: a function saying whether the compile was stopped (checked
     before each step: between two, no compiler is running for the stop to kill). A dict: ok, bsp (its
     path), leak (the trail's points, or None), steps (those that ran), why (when not ok),
+    hint (what to do about it, when something is known to help),
     times ({step: seconds}). options: extra switches {"bsp": [...], "vis": [...], "light":
     [...]} (vis's go to fast vis too)."""
     extra = {}
@@ -1075,7 +1104,7 @@ def compile_map(map_path, vfs, work, steps=STEPS, log=print, procs=None, origin_
         return dict(ok=False, why="there is no ommap build for this system (%s) in bin/ommap" % platform_dir(), steps=[])
     gamedir, copy = prepare(vfs, work, map_path)
     if "bsp" in steps:
-        prepare_ea(vfs, copy, log, origin_bsp, map_path)
+        prepare_ea(vfs, copy, log)
     stem = os.path.splitext(os.path.basename(map_path))[0]
     out_bsp = os.path.join(os.path.dirname(copy), stem + ".bsp")
     out_lin = os.path.join(os.path.dirname(copy), stem + ".lin")
@@ -1135,7 +1164,8 @@ def compile_map(map_path, vfs, work, steps=STEPS, log=print, procs=None, origin_
         log("(%s: %s)" % (step, _duration(times[step])))
         if rc != 0:
             why = ("ommap's %s step was stopped" % step) if rc < 0 else ("ommap's %s step stopped with code %d" % (step, rc))
-            return dict(ok=False, why=why, steps=done)
+            hint = VIS_CRASH_HINT if step == "vis" and rc in CRASH_CODES else None
+            return dict(ok=False, why=why, hint=hint, steps=done)
         done.append(step)
         if step == "bsp" and os.path.isfile(out_lin):
             leak = read_lin(out_lin)
@@ -1175,6 +1205,12 @@ def compile_map(map_path, vfs, work, steps=STEPS, log=print, procs=None, origin_
             if src_f and os.path.isfile(src_f):
                 shutil.copyfile(src_f, side + ext)
                 wrote.append(stem + ext)
+    if "bsp" in done and not onlyents:
+        try:
+            report_terrain_streaks(vfs, data, log)
+        except Exception as e:
+            MC.swallowed()
+            log("(terrain not checked for streaks: %s)" % str(e)[:160])
     vf = vis_file(data)
     if vf is not None:
         try:
@@ -1185,6 +1221,53 @@ def compile_map(map_path, vfs, work, steps=STEPS, log=print, procs=None, origin_
     if wrote:
         log("(also beside the map, as Q3map leaves them: %s)" % ", ".join(wrote))
     return dict(ok=True, bsp=dest, leak=leak, steps=done, times=times, side=wrote)
+
+
+STREAK_SHARE = 0.02                     # of a patch: less than this isn't worth reporting
+STREAK_LIST = 20                        # patches named in the Output pane
+
+
+def terrain_streaks(vfs, bsp_data):
+    """The terrain patches of a compiled .bsp that the game will draw long bars on, worst
+    first: [(share of the patch, x, y, shader name)]."""
+    import mohaa_bsp as MB
+    import mohaa_map_view as MMV
+    bsp = MB.Bsp(bsp_data)
+    if not bsp.terrain:
+        return []
+    shaders = {}
+    for name in sorted(vfs.names()):
+        low = name.lower()
+        if low.startswith("scripts/") and low.endswith(".shader"):
+            data = vfs.read(name)
+            if data is not None:
+                MMV.parse_shaders(data.decode("latin-1", "replace"), shaders)
+    out = []
+    for patch in bsp.terrain:
+        shader = bsp.shader_name(patch["shader"])
+        clamp = (shaders.get(shader.lower()) or {}).get("clamp")
+        if not clamp:
+            continue
+        share = MB.terrain_past_picture(patch, clamp)
+        if share > STREAK_SHARE:
+            out.append((share, patch["x"] * 64, patch["y"] * 64, shader))
+    out.sort(key=lambda r: (-r[0], r[1], r[2]))
+    return out
+
+
+def report_terrain_streaks(vfs, bsp_data, log=print):
+    """Say in the Output pane which terrain will streak in the game. Only a warning: the
+    .bsp is left as the compiler made it."""
+    found = terrain_streaks(vfs, bsp_data)
+    if not found:
+        return
+    log("WARNING: %d terrain patch%s will show long bars in the game: a clampmap texture reaching past its picture."
+        % (len(found), "" if len(found) == 1 else "es"))
+    for share, x, y, shader in found[:STREAK_LIST]:
+        log("  terrain at %d %d  %s  (%d%% of it)" % (x, y, shader.replace("textures/", "", 1), round(share * 100)))
+    if len(found) > STREAK_LIST:
+        log("  ...and %d more" % (len(found) - STREAK_LIST))
+    log("  To fix them: select the terrain in the Map Editor, Texture tool, Fix streaks. The In-game look shows them.")
 
 
 def _duration(sec):

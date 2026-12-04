@@ -729,6 +729,29 @@ def _terrain_vni():
     return vni
 
 
+def terrain_past_picture(patch, clamp):
+    """How much of a terrain patch (0 to 1) the game draws as long bars: its shader is a
+    clampmap (clamp: 1 across, 2 down, 3 both) and, once the game has moved the patch's
+    texture coordinates back by floor() of the lowest ones (R_PreTessellateTerrain), that
+    much of it lies past the picture."""
+    (a, b), (c, d) = patch["texCoord"]              # corners (0,0) (0,1) (1,0) (1,1)
+    corners = (a, b, c, d)
+    base = [math.floor(min(p[k] for p in corners)) for k in (0, 1)]
+    n, past = 40, 0
+    for i in range(n):
+        u = (i + 0.5) / n
+        for j in range(n):
+            v = (j + 0.5) / n
+            for k in (0, 1):
+                if clamp & (k + 1):
+                    x = (a[k] * (1 - u) * (1 - v) + b[k] * (1 - u) * v
+                         + c[k] * u * (1 - v) + d[k] * u * v) - base[k]
+                    if x > 1.002:
+                        past += 1
+                        break
+    return past / float(n * n)
+
+
 def terrain_holes(patch):
     """{(i, j): (hole_on_+x_triangle, hole_on_-x_triangle)} for the patch's cut-away
     triangles, (i, j) being the square's lowest corner. Squares alternate their diagonal

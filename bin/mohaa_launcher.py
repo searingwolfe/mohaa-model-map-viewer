@@ -304,7 +304,7 @@ PAK_ENTRY_MAX=getattr(getattr(MTX,"Vfs",None),"MAX_ENTRY",192*1024*1024)
 # Source mtimes are the usual rebuild trigger, but a zip round-trip can scramble them,
 # so the baked rev is the backstop. Also gates the animation/attachment sidecar caches
 # (see _stamp_anim_cache).
-VIEWER_REV_REQUIRED=83
+VIEWER_REV_REQUIRED=84
 # Sentinel subdir for single-file builds (Browse / drag-drop / Recent / path bar). It
 # routes the output HTML to a "standalone" folder beside "models" instead of the
 # pak-mirroring tree; the null byte means it can't collide with a real folder name.
@@ -528,9 +528,10 @@ def init_runtime(app_name="mohaa_launcher"):
 #  updater reads docs/version.txt on the repo's main branch; if it names a newer
 #  version, it downloads that version's release tag (v<version>) and refreshes bin/,
 #  docs/ and the RUN .bat. On each release, bump VERSION here and in docs/version.txt,
-#  then tag the release commit v<version>.
+#  then tag the release commit v<version>. The last number is the two viewers' page
+#  revisions added together (VIEWER_REV + MAP_VIEWER_REV).
 # ============================================================================
-VERSION="1.0.013"
+VERSION="1.0.223"
 VERSION_LABEL="version "+VERSION
 # GitHub coordinates for the update check. The check compares every program file here
 # with the same file on GitHub's main branch, by its Git fingerprint (the blob SHA-1 the

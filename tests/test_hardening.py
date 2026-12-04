@@ -944,7 +944,7 @@ class MapEditorTerrainCellsAndPicking(unittest.TestCase):
         page = open(P.__file__, encoding="utf-8").read()
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
         self.assertIn("a.blur();e.preventDefault();if(txt)return;}", page)
-        for frag in ("function edShiftPick(x,y,e,terr,down)", "took=ED.terr==='new'?edTerrNewDown(x,y,e):edShiftPick(x,y,e,true,down);", "took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(",
+        for frag in ("function edShiftPick(x,y,e,terr,down)", "else took=edShiftPick(x,y,e,true,down);}", "else if(shiftCell||(ED.terr==='raise'&&ctrl))took=down(x,y,e);", "took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(",
                      "/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName))a.blur();", "function terrSolve(known,unk,z0,budget)",
                      "function terrFillCell(T,ci,cj,reshape,known)", "function edTerrFillHolesSel()", "function edTerrFillGaps()",
                      "function edTerrFillDown(x,y)", "function edTerrAddCells(spots,z0,what)", "function terrTexLine(c,x,y)",
@@ -987,9 +987,9 @@ class MapEditorTerrainNewBlock(unittest.TestCase):
     def test_fragments(self):
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
         for frag in ("function edTerrNewDown(x,y,e)", "function edTerrLatAt(p,cells)", "Z=heights(B,40)", "const Z=heights(B,2500)",
-                     "EDDRAG.kind==='tnew'&&!e.repeat)EDDRAG.key(true)", "T.V[j*W+i].g=[['nodraw'],['nodraw']]",
+                     "EDDRAG.kind==='tnew'&&!e.repeat)EDDRAG.key(true)", "function edTerrCell(org,hs,tl)", "txt+=edTerrCellText(C.T,nb0+n);n++;",
                      "if(ED.tool==='terrain'&&['raise','flatten','smooth'].indexOf(ED.terr)>=0&&e.target===glcv)",
-                     "function terrSolve(known,unk,z0,budget)", "function edTerrFillGaps()", "function edTerrAddCells(spots,z0,what)"):
+                     "function terrSolve(known,unk,z0,budget)", "function edTerrReach(t,C,whole)", "function edTerrReachLines(A,t,reach,lift)", "function edTerrGroup(pi)", "function edDropHtml()", "function edTerrUnstreak(c,pi,pj)", "on('bTxStreak',edTerrFixStreaks);", "function edTerrLayTaken(c,tx,org,base)", "if(!edTerrLayTaken(tl,tex,org,B.org))", "(ED.tool==='terrain'?edDropHtml():'')", "function edTerrShape(group,parts,fn,what)", "if(!many)edSelectHit(h);", "function edTerrTexOp(c,op,pi,pj)", "if(ED.hideTerrNew){", "on('bEdTHideNew',", "function edTerrFaceTex(op)", "if(edTerr())return edTerrFaceTex(op);", "function edTerrFillGaps()", "function edTerrAddCells(spots,z0,what)"):
             self.assertIn(frag, ed)
 
 
@@ -1022,12 +1022,16 @@ class MapEditorMoreShapes(unittest.TestCase):
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
         for frag in ("function edLoc(mn,mx,ax,opt)", "function edHullB(F,pts,tex)", "function edShapeMore(mn,mx,ax,opt,tex)",
                      "function edAddBrushes(ei,list,what)", "const ED_SP={", "function spv(id)", "function edShapeSelHtml()",
-                     "'<optgroup label=\"'", "edShapeParamsBind(el);", "else if(f.brushes)edAddBrushes(ent,f.brushes,",
-                     "e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&ED_TURNS[ED.shape]", "return edShapeMore(mn,mx,ax,opt,tex);"):
+                     "function edShapeOpen()", "edShapeParamsBind(el);", "edAddBrushes(ent,f.brushes,",
+                     "e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&ED_TURNS[ED.shape]", "return edShapeMore(mn,mx,ax,opt,tex);",
+                     "function edShapeAdded(F,tex,net)", "function edShapeRows(q)", "function edStairsRemake()", "['rise','rises along'", "mohaa_recent_shapes", "edShapeUsed(ED.shape)"):
             self.assertIn(frag, ed)
         ids = re.findall(r"^  \['([a-z0-9]+)','", ed[ed.index("const ED_SHAPES=["):ed.index("const ED_SIDED=")], re.M)
         for sh in ("frustum", "bipyramid", "spike", "bevel", "ramp3", "cornerout", "cornerin", "stairs", "spiral", "gable", "hip",
-                   "gambrel", "mansard", "arch", "window", "ring", "lwall", "twall", "xwall", "torus", "vault", "bevelp", "trench", "scurve", "tarp"):
+                   "gambrel", "mansard", "arch", "window", "ring", "lwall", "twall", "xwall", "torus", "vault", "bevelp", "trench", "scurve", "tarp",
+                   "chamfer", "capsule", "twisted", "pipe", "btorus", "star", "curvramp", "sawtooth", "curvstairs", "pyrstairs",
+                   "shed", "spire", "dormer", "sawroof", "uwall", "nroom", "porthole", "garch", "pillar", "ibeam", "buttress",
+                   "crenel", "cornice", "mound", "crater", "tgrid", "funnel", "corner3", "endcap", "spiralpatch"):
             self.assertIn(sh, ids)
             self.assertIn("sh==='" + sh + "'", ed)
 

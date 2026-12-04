@@ -3,12 +3,13 @@
 its check), the editor's code dormant in every map page and switched in place, page
 names, and the page's messages. Needs tkinter (the launcher modules import it).
 Run: python3 tests/test_map_editor.py"""
-import json, os, re, sys, tempfile, unittest
+import json, os, pathlib, re, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BIN = os.path.join(os.path.dirname(HERE), "bin")
 sys.path.insert(0, BIN)
 import mohaa_bsp as MB                  # noqa: E402
+import mohaa_compile as C               # noqa: E402
 import mohaa_map_view as MV             # noqa: E402
 import mohaa_map_edit as E              # noqa: E402
 import mohaa_map_launcher as MM         # noqa: E402
@@ -50,6 +51,63 @@ class StarterMap(unittest.TestCase):
         lines = E.starter_map("room").splitlines()
         i = next(k for k, ln in enumerate(lines) if ln.startswith("( "))
         self.assertFalse(E.check_map_text("\n".join(lines[:i] + lines[i + 1:]))[0])
+
+
+class _PropPaks:
+    """Paks holding one model's collision .map: a 16 unit box."""
+    def read(self, name):
+        return _box_map((-8, -8, 0), (8, 8, 16)).encode("latin-1") if name == "models/static/box.map" else None
+
+
+def _box_map(lo, hi, texture="common/woodclip"):
+    return "{\n{\n%s\n}\n}\n" % _box_faces(lo, hi, texture)
+
+
+def _box_faces(lo, hi, texture):
+    (x, y, z), (X, Y, Z) = lo, hi
+    faces = (((x, y, z), (x, y, Z), (x, Y, z)), ((X, y, z), (X, Y, z), (X, y, Z)),
+             ((x, y, z), (X, y, z), (x, y, Z)), ((x, Y, z), (x, Y, Z), (X, Y, z)),
+             ((x, y, z), (x, Y, z), (X, y, z)), ((x, y, Z), (X, y, Z), (x, Y, Z)))
+    return "\n".join(" ".join("( %s %s %s )" % p for p in reversed(f)) + " %s 0 0 0 1 1 0 0 0" % texture for f in faces)
+
+
+class PropCollision(unittest.TestCase):
+    """A decompiled map holds its props' collision brushes; compiling mustn't add more."""
+    PROP = '{\n"classname" "static_box"\n"model" "static/box.tik"\n"origin" "100 0 0"\n}\n'
+
+    def _map(self, world_brushes, prop=True):
+        body = "".join("// brush %d\n{\n%s\n}\n" % (i, b) for i, b in enumerate(world_brushes))
+        return '{\n"classname" "worldspawn"\n%s}\n%s' % (body, self.PROP if prop else "")
+
+    def _count(self, text):
+        a, b = C._top_blocks(text)[0]
+        return len(C._top_blocks(text[a + 1:b]))
+
+    def _prepare(self, text, **kw):
+        return C.ea_prepare(text, _PropPaks(), log=lambda *_: None, **kw)
+
+    def test_preparing_again_adds_nothing(self):
+        wall = _box_faces((-64, -64, -16), (64, 64, 0), "common/caulk")
+        once = self._prepare(self._map([wall]))
+        self.assertEqual(self._count(once), 2)
+        self.assertEqual(self._count(self._prepare(once)), 2)
+
+    def test_piled_up_copies_become_one(self):
+        copy = _box_faces((92, -8, 0), (108, 8, 16.2), "common/woodclip")   # a little off, as decompiled
+        self.assertEqual(self._count(self._prepare(self._map([copy] * 8))), 1)
+
+    def test_other_brushes_stay(self):
+        other_texture = _box_faces((92, -8, 0), (108, 8, 16), "common/metalclip")
+        other_size = _box_faces((92, -8, 0), (108, 8, 32), "common/woodclip")
+        self.assertEqual(self._count(self._prepare(self._map([other_texture, other_size]))), 3)
+
+    def test_a_scripted_prop_keeps_its_clip(self):
+        clip = _box_faces((92, -8, 0), (108, 8, 16), "common/woodclip")
+        text = (self._map([clip]).replace('"100 0 0"', '"200 0 0"')
+                + self.PROP.replace("static_box", "nonstatic_box"))
+        out = self._prepare(text)
+        self.assertEqual(self._count(out), 2)           # the kept clip and the static prop's
+        self.assertIn(clip, out)
 
 
 class _On:
@@ -402,6 +460,16 @@ class BspStaticProps(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
 
+class EscAsksFirst(unittest.TestCase):
+    """Both viewer pages ask before an Esc closes the file."""
+    def test_both_pages_ask(self):
+        import mohaa_view as MV
+        import mohaa_map_page as MP
+        self.assertIn("window.askClose=function(note,yes)", MV.KEYS_JS)
+        self.assertIn("closeViewer);\n    break;", MV._HTML_TEMPLATE)
+        self.assertIn("askClose('',()=>closeViewer())", MP.HTML_TEMPLATE)
+
+
 class Brushes(unittest.TestCase):
     """The launcher's side of brush editing: the recovery copy, texture names, the close question."""
     def _app(self, d):
@@ -422,6 +490,37 @@ class Brushes(unittest.TestCase):
                 info = dict(good, brush=bad)
                 app._modify_backup(json.dumps(info))
                 self.assertFalse(os.path.isfile(p), bad)     # no entities and no valid brush work
+
+    def test_clear_unsaved_geometry(self):
+        with tempfile.TemporaryDirectory() as d:
+            app = self._app(d)
+            app._modify_backup_dir = lambda: d
+            app._webview = None; app._page_requests = []
+            app._confirm_dialog = lambda *a, **k: True
+            op = {"at": 10, "del": "( 0 0 0 )", "ins": "( 8 0 0 )"}
+            same = {"ei": 3, "kv": [["a", "1"]], "orig": [["a", "1"]]}
+            new = {"ei": None, "kv": [["classname", "info_null"]]}
+            changed = {"ei": 4, "kv": [["a", "2"]], "orig": [["a", "1"]]}
+            def put(name, text):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f: f.write(text)
+            def got(name):
+                with open(os.path.join(d, name), encoding="utf-8") as f: return json.load(f)
+            put("only.json", json.dumps({"map": "only", "ents": [same], "brush": {"ops": [op]}}))
+            put("both.json", json.dumps({"map": "both", "ents": [same, new, changed], "brush": {"ops": [op]}}))
+            keyed = dict(op, ins='"classname" "func_group"')
+            put("keys.json", json.dumps({"map": "keys", "ents": [new, changed], "brush": {"ops": [keyed]}}))
+            kept = {"modify.json": json.dumps({"map": "m", "ents": [changed]}), "bad.json": '{"brush":',
+                    "note.txt": '{"brush":{"ops":[1]}}'}
+            for k, v in kept.items(): put(k, v)
+            self.assertTrue(app._geometry_any())
+            app._clear_unsaved_geometry()
+            self.assertFalse(os.path.exists(os.path.join(d, "only.json")))
+            self.assertEqual(got("both.json")["ents"], [new, changed])
+            self.assertNotIn("brush", got("both.json"))
+            self.assertEqual(got("keys.json")["ents"], [new])     # the map entity's number may have moved
+            for k, v in kept.items():
+                with open(os.path.join(d, k), encoding="utf-8") as f: self.assertEqual(f.read(), v, k)
+            self.assertEqual(app._geometry_scan(), [])
 
     def test_texture_names(self):
         app = self._app("")
@@ -472,7 +571,9 @@ class Brushes(unittest.TestCase):
         # saved / discarded / nothing unsaved: the page's close opens the new map
         app._close_viewer()
         self.assertEqual(len(loaded), 1)
-        self.assertTrue(loaded[0].startswith("file:///o/new_bsp_view.html#embed"))
+        # the address this system gives that path (Windows adds the drive letter)
+        page = pathlib.Path(os.path.abspath("/o/new_bsp_view.html")).as_uri()
+        self.assertTrue(loaded[0].startswith(page + "#embed"))
         self.assertIsNone(app._open_after)
 
 
@@ -1178,9 +1279,20 @@ class AsEaBuildsIt(unittest.TestCase):
         self.assertTrue(ok, why)
 
 
+class _NoPaks:
+    """Paks with nothing in them."""
+    def read(self, name):
+        return None
+
+    def names(self):
+        return []
+
+    index = {}
+
+
 class CompileOptions(unittest.TestCase):
-    """The switches Compile passes on, and a decompiled map's vis groups put back from its
-    original .bsp."""
+    """The switches Compile passes on, and a .bsp's vis groups written into the .map made
+    from it."""
     def setUp(self):
         import mohaa_compile as MCO
         self.MCO = MCO
@@ -1251,7 +1363,6 @@ class CompileOptions(unittest.TestCase):
                               face("%d 0 0" % x0, "%d 0 0" % x1, "%d 64 0" % x0), face("%d 64 64" % x0, "%d 0 64" % x1, "%d 0 64" % x0)])
         text = ('// MOHAA map source rebuilt from t.bsp (.bsp version 19)\n{\n"classname" "worldspawn"\n'
                 "// brush 0\n{\n" + brush(0, 64) + "\n}\n// brush 1\n{\n" + brush(128, 192) + "\n}\n}\n")
-        self.assertEqual(self.MCO.decompiled_from(text), "t.bsp")
         out = self.MCO.restore_leafgroups(text, data, lambda l: None)
         self.assertEqual(out.count('"classname" "vis_leafgroup"'), 2)
         self.assertIn('"targetname" "mv1"\n"target" "mv2"', out)
@@ -1259,6 +1370,40 @@ class CompileOptions(unittest.TestCase):
         ok, why, _c = E.check_map_text(out)
         self.assertTrue(ok, why)
         self.assertEqual(self.MCO.restore_leafgroups(out, data, lambda l: None), out)   # once only
+        self.assertEqual(self.MCO.loose_vis_brushes(text), 2)
+        self.assertEqual(self.MCO.loose_vis_brushes(out), 0)
+        # written beside an opened .bsp, every line the page counts stays where it was
+        kept = self.MCO.restore_leafgroups(text, data, lambda l: None, keep_lines=True)
+        before = kept[:kept.index("// vis_leafgroup")]
+        self.assertEqual(before.rstrip().count(chr(10)), text.rstrip().count(chr(10)))
+        # a group added by hand doesn't cost the .bsp's own, and keeps its name to itself
+        own = text + '{\n"classname" "vis_leafgroup"\n"targetname" "mv1"\n{\n' + brush(256, 320) + "\n}\n}\n"
+        both = self.MCO.restore_leafgroups(own, data, lambda l: None)
+        self.assertEqual(both.count('"classname" "vis_leafgroup"'), 3)
+        self.assertEqual(sorted(re.findall(r'"targetname" "(mv\d+)"', both)), ["mv1", "mv2", "mv3"])
+        self.assertIn('"targetname" "mv2"\n"target" "mv3"', both)
+        # from the .bsp's file; anything else leaves the text as it was
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "t.bsp")
+            with open(p, "wb") as f:
+                f.write(data)
+            self.assertEqual(self.MCO.keep_vis_groups(text, p, lambda l: None), out)
+            self.assertEqual(self.MCO.keep_vis_groups(text, p + ".map", lambda l: None), text)
+            with open(p, "wb") as f:
+                f.write(b"not a bsp")
+            self.assertEqual(self.MCO.keep_vis_groups(text, p, lambda l: None), text)
+            # compiling never looks for a .bsp: with one right beside the map, a vis brush
+            # that is in no group stays that way
+            with open(p, "wb") as f:
+                f.write(data)
+            copy = os.path.join(d, "t.map")
+            with open(copy, "w", encoding="latin-1", newline="") as f:
+                f.write(text)
+            said = []
+            self.MCO.prepare_ea(_NoPaks(), copy, said.append)
+            with open(copy, encoding="latin-1", newline="") as f:
+                self.assertNotIn("vis_leafgroup\"", f.read())
+            self.assertTrue(any("in no vis_leafgroup" in line for line in said), said)
 
     def test_long_leafgroup_target_is_split(self):
         # a group can block hundreds of others; the compiler's map reader takes 1023
@@ -1271,6 +1416,33 @@ class CompileOptions(unittest.TestCase):
         self.assertEqual(" ".join(v for _k, v in vals).split(), names)
         self.assertEqual(self.MCO._target_keys(["mv2"]), '"target" "mv2"\n')
         self.assertEqual(self.MCO._target_keys([]), "")
+
+
+class TerrainStreaks(unittest.TestCase):
+    """Terrain on a clampmap texture that reaches past its picture once the game has moved
+    it back by whole repeats."""
+    @staticmethod
+    def _patch(s0, s1, t0, t1):
+        return {"texCoord": [[(s0, t0), (s0, t1)], [(s1, t0), (s1, t1)]]}
+
+    def test_share_past_the_picture(self):
+        import mohaa_bsp as MB
+        # m3l1b's grass border, shift 504: starts 8 units short of a repeat
+        self.assertGreater(MB.terrain_past_picture(self._patch(-0.015625, 0.984375, 0, 1), 3), 0.9)
+        self.assertEqual(MB.terrain_past_picture(self._patch(0, 1, 0, 1), 3), 0)
+        # whole repeats make no difference, and a picture that repeats that way can't streak
+        self.assertEqual(MB.terrain_past_picture(self._patch(-13, -12, -5, -4), 3), 0)
+        self.assertEqual(MB.terrain_past_picture(self._patch(-0.015625, 0.984375, 0, 1), 2), 0)
+
+    def test_clampmap_is_read_from_the_picture_stage(self):
+        import mohaa_map_view as MMV
+        out = {}
+        def shader(name, *lines):
+            return ["textures/t/" + name, "{", "{"] + list(lines) + ["}", "}"]
+        text = (shader("a", "clampmap textures/t/a.tga", "nextbundle", "map $lightmap")
+                + shader("b", "clampmapx textures/t/b.tga") + shader("c", "map textures/t/c.tga"))
+        MMV.parse_shaders(chr(10).join(text), out)
+        self.assertEqual([out["textures/t/" + n].get("clamp") for n in "abc"], [3, 1, 0])
 
 
 if __name__ == "__main__":

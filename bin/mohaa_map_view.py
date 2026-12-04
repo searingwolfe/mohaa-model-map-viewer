@@ -66,10 +66,10 @@ import mohaa_map_actor as MA              # SIMULATE's actors: skin weights, cli
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAP_VIEWER_REV = 131
+MAP_VIEWER_REV = 139
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
-INDEX_VERSION = 11
+INDEX_VERSION = 12
 
 # Default longest side of the textures embedded in the page. 256 keeps a large map's
 # page around 10-20 MB; the launcher can ask for 128 or 512.
@@ -164,7 +164,9 @@ def _parse_stage(text):
           # each bundle's tcMods, tcGen and animMap ([kind, frequency, frames]) as written,
           # the second bundle's mode ("add" or "modulate") and the depthFunc, for the
           # stages the game's lighting draws one by one (fx_stage)
-          "tms": [[], []], "tcg": [None, None], "anb": [None, None], "menv": None, "dfn": None}
+          "tms": [[], []], "tcg": [None, None], "anb": [None, None], "menv": None, "dfn": None,
+          # which ways a clampmap picture doesn't repeat: 1 across (s), 2 down (t), 3 both
+          "clamp": 0}
     bundle = 0
     for line in text.splitlines():
         tok = line.split()
@@ -177,6 +179,8 @@ def _parse_stage(text):
         elif kw in ("map", "clampmap", "clampmapx", "clampmapy") and len(tok) > 1:
             if tok[1].lower() == "$lightmap":
                 st["lm"] = True
+            else:
+                st["clamp"] |= {"clampmap": 3, "clampmapx": 1, "clampmapy": 2}.get(kw, 0)
             if st["map0"] is None:
                 st["map0"] = tok[1]
             if st["b"][bundle] is None:
@@ -602,6 +606,7 @@ def parse_shaders(txt, out):
             info["ptm"] = _tcmod_scale(ps["tcmod"])
             info["pag"] = _alpha_gen(ps["agen"])
             info["pdw"] = ps["dw"]
+            info["clamp"] = ps["clamp"]
         out[name.lower()] = info
     return out
 
@@ -1012,7 +1017,7 @@ MAP_VIEWER_KEYS = {
             _kx("L", "the legend: what the colours, markers and editor surfaces mean", ("L", "legend")),
             _kx("Ctrl+T", "light / dark theme (the launcher's and the page's)", ("Ctrl+T", "theme")),
             _kx("\\", "collapse / expand the control panel", ("\\", "panel")),
-            _kx("Esc", "close a card / clear the selection (Modify's too) / close the map (one a press)", ("Esc", "back")),
+            _kx("Esc", "close a card / clear the selection (Modify's too) / close the map, after asking (one a press)", ("Esc", "back")),
         ]},
         {"title": "Show / hide and display", "rows": [
             _kx_sub("Show / hide (as in MOHRadiant)", "show"),
@@ -1457,6 +1462,8 @@ class TextureTable:
         if info:
             if info.get("trans") is not None:
                 ent["a"] = max(0.05, min(1.0, info["trans"]))
+            if info.get("clamp"):
+                ent["cm"] = info["clamp"]
             if info.get("alphafunc"):
                 ent["at"] = info["alphafunc"]
             if info.get("parms"):
@@ -3136,6 +3143,62 @@ def vis_payload(bsp, stats, texs, blobs, say=log):
            len(areas), "" if len(areas) == 1 else "s", counts[1], counts[2], counts[3], counts[4]))
     return out
 
+# ---- the same data again, for the map as the Map Editor has it now (Recompute vis) -----------
+# The page's brushes, entities and static props aren't numbered like those of a .bsp freshly
+# compiled from it (the compiler takes some entities out and lays the brushes out its own
+# way), so the data goes with what each number stands for, and the page matches them up.
+class _ShaderNames:
+    """Stands in for the texture table while vis_payload runs for a page that already has
+    its textures: the shaders it would add are listed by name instead."""
+
+    def __init__(self, texs):
+        self.texs = texs
+        self.names = []
+
+    def info(self, name, model=False):
+        return self.texs.info(name, model)
+
+    def add(self, name, model=False):
+        key = self.texs._key(name, model)
+        if key not in self.names:
+            self.names.append(key)
+        return self.names.index(key)
+
+
+def _vis_matches(bsp, stats, sky):
+    """What the entity, terrain, static model and sky numbers of a vis_payload stand for:
+    ents: each brush entity as [number, classname, targetname, mins, maxs]; ter: each
+    terrain patch as [x, y, lowest z]; stat: each static model as [x, y, z, name]; sky:
+    the sky shaders' names."""
+    ents = MB.parse_entity_string(bsp.entity_text)
+    if not ents or MB.ent_get(ents[0], "classname").lower() != "worldspawn":
+        ents.insert(0, [("classname", "worldspawn")])
+    brush_ents = []
+    for mi, (ei, org) in sorted(stats["models"].items()):
+        if ei <= 0 or ei >= len(ents) or not 0 <= mi < len(bsp.models):
+            continue
+        m = bsp.models[mi]
+        brush_ents.append([ei, MB.ent_get(ents[ei], "classname").lower(), MB.ent_get(ents[ei], "targetname").lower(),
+                           [m["mins"][k] + org[k] for k in range(3)], [m["maxs"][k] + org[k] for k in range(3)]])
+    terrain = [[t["x"] * 64, t["y"] * 64, t["base"] + 2 * min(t["height"])] for t in bsp.terrain]
+    statics = [[float(c) for c in s["origin"]]
+               + [os.path.splitext(os.path.basename(s["model"].replace("\\", "/")))[0].lower()]
+               for s in bsp.static_models]
+    return {"ents": brush_ents, "ter": terrain, "stat": statics, "sky": list(sky)}
+
+
+def vis_refresh(data, name, vfs, shaders, say=log):
+    """The page's r_showtris data from the bytes of a .bsp just compiled from the page's
+    map, packed like a page's own data. ValueError when the .bsp has no vis data."""
+    bsp = MB.Bsp(data, name)
+    _text, stats = MB.decompile(bsp)
+    blobs = Blobs()
+    names = _ShaderNames(TextureTable(vfs, shaders, blobs, 32, None))
+    vis = vis_payload(bsp, stats, names, blobs, say)
+    if not vis or vis.get("pvs") is None:
+        raise ValueError("the compiled .bsp has no vis data")
+    return pack_payload({"vis": vis, "match": _vis_matches(bsp, stats, names.names)}, blobs)[0]
+
 
 # AI path files: maps/<map>.pth in the paks (the game's own), else beside the map
 def paths_payload(vfs, vpath, src, blobs, say=log, map_time=None):
@@ -4794,7 +4857,17 @@ def build(src, args):
         map_out = MB.output_map_path(outdir, ostem)
         if os.path.basename(map_out) != ostem + ".map":
             log("(%s.map in that folder isn't one this program wrote, so it's left alone)" % ostem)
-        MC.atomic_write_text(map_out, text, encoding="latin-1", errors="replace", newline="\n")
+        # the .map written out holds the .bsp's vis groups (at its end, every earlier line
+        # where the page counts it); the page keeps the plain decompile, whose brush and
+        # entity numbers match the .bsp it draws
+        import mohaa_compile as MCO
+        try:
+            whole = MCO.restore_leafgroups(text, raw, log, keep_lines=True)
+        except (ValueError, IndexError, struct.error) as e:
+            MC.swallowed()
+            log("(the .bsp's vis groups can't be read (%s))" % str(e)[:120])
+            whole = text
+        MC.atomic_write_text(map_out, whole, encoding="latin-1", errors="replace", newline="\n")
         log("wrote %s" % map_out)
         bspinfo = {"version": bsp.version, "bounds": {str(k): [list(v[0]), list(v[1])] for k, v in stats["bounds"].items()},
                    "firstStatic": stats["first_static"], "aligned": stats["aligned"], "faces": stats["faces"],

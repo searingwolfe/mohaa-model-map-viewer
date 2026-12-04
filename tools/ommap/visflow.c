@@ -1418,7 +1418,18 @@ void CreatePassages(int portalnum)
 			}
 			if (k < numseperators)
 				continue;
-			memcpy(&in, p->winding, sizeof(winding_t));
+			// too many points to cut down here: count the portal as seen, which hides less
+			// but never hides anything that should show
+			if (p->winding->numpoints > MAX_POINTS_ON_FIXED_WINDING)
+			{
+				passage->cansee[j >> 3] |= (1<<(j&7));
+				numsee++;
+				continue;
+			}
+			// a loaded winding is only as big as its own points (NewWinding), so copy
+			// those and not a whole winding_t, which would read past the end of it
+			in.numpoints = p->winding->numpoints;
+			memcpy(in.points, p->winding->points, in.numpoints * sizeof(in.points[0]));
 			for (k = 0; k < numseperators; k++)
 			{
 				res = PassageChopWinding(&in, &out, &seperators[k]);

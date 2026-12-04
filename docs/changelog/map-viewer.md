@@ -61,7 +61,9 @@ run at once.
      `.lin`, `.pth`) are the map's own: `maps/<stem>.*` in the paks, else beside it
      (a `.pth` beside it comes first, as for any map: `ai_showroutes`, below).
 5. **Show.** Same as the Model Viewer: the embedded pane with `#embed&theme=...`, or the
-   default browser. The page sends `mohaa-close` when Esc closes the map.
+   default browser. The page sends `mohaa-close` when Esc closes the map,
+   after the page's own *Are you sure you want to close this file?* (`askClose`) is answered
+   with Yes.
 
 ## The decompiler
 

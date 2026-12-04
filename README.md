@@ -191,6 +191,9 @@ what the game draws.
 
 **Loading & browsing**
 
+* **Esc asks before closing** a model: *Are you sure you want to close this file?* with **No**
+  chosen. Esc, Enter or **N** keeps it open, **Yes** or **Y** closes it. The question says so
+  when the Animation Editor has unsaved changes.
 * Open one or more `.pk3` archives and navigate the `models/` tree, or drag a
   loose `.skd` / `.tik` onto the launcher (or onto the RUN `.bat`).
 * Loaded paks and preferences are remembered between sessions, with a
@@ -291,6 +294,9 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
 
 **Opening maps**
 
+* **Esc asks before closing.** When another Esc would close the map, it asks *Are you sure you
+  want to close this file?* with **No** chosen: Esc, Enter or **N** keeps it open, **Yes** or **Y**
+  closes it. With unsaved changes you get the unsaved changes question instead.
 * **`.bsp` and `.map`.** A compiled `.bsp` is turned back into `.map` source by a
   built-in decompiler: brushes with their texture alignment recovered from what the game
   actually draws, curved patches, terrain (with its cut-away holes), entities and static
@@ -467,6 +473,9 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   labels, X-ray, fog and cubic clipping. **New brushes** and **New entities** show or
   hide what the Map Editor and Modify added or changed and haven't saved yet; each look
   keeps your choice for them (set it while the look is on).
+* **Terrain streaks, as the game shows them**: terrain on a `clampmap` texture that
+  reaches past its picture is drawn with the game's long bars in the **In-game look** (and
+  when a page is first opened); the **Editor look** repeats the texture instead.
 * **Legend** (`L` in the viewer, `F2` / Help → Legend in the launcher): what every
   colour, marker, path-node border and editor brush (clip, trigger, hint, vis,
   areaportal...) means.
@@ -628,8 +637,19 @@ way here.
   Clip, Texture and Terrain buttons (and Trim) are off, as Modify's are while brushes are
   selected: Modify moves and turns them. Select a brush, patch or terrain block (or click an
   empty spot) and they come back.
-* **Level script...** opens the map's `.scr` (beside the map file; a starting script when
-  there is none) in a box over the view. Save writes it (the old one kept as `.bak`) and
+* **Recompute vis** works out `r_showtris` again for the map as you see it, after `hint`,
+  `vis` or `vis_leafgroup` brushes (or walls) were added or removed: it compiles bsp and full
+  vis in the workspace, with the Compile window's switches, and nothing is saved or written
+  beside your map. It works on a `.map` too, which has no vis data until then. It isn't
+  instant (about half a minute for m3l1b on 24 cores; Shift+Esc stops it). The result stays
+  until the next Recompute vis, so after more changes, run it again. On a `.bsp` it compiles the
+  decompiled map, so some spots can differ a little from the `.bsp` even with no changes: run
+  it once before editing to have something to compare with. The view's farplane
+  cull takes the map's `farplane` key or the `r_farplane` cvar, not one the level script sets.
+* **Level script**: the "level script" link at the top, then **Edit script here...** (a map
+  without a script has "level script: none yet, start one" in the Editor section), opens the
+  map's `.scr` (beside the map file; a starting script when there is none) in a box over the
+  view. Save writes it (the old one kept as `.bak`) and
   builds the page again, so what the script spawns is redrawn; the camera and Modify's
   unsaved work come back with it. Maps opened from the paks: save a copy first, then open
   the copy.
@@ -641,9 +661,8 @@ way here.
   made, so you can carry on fixing it:
   * **▭ Draw brush**: drag on a floor, wall or ceiling to draw the outline on it, let go,
     move the mouse to set the height, click to make it (Esc or right-click cancels).
-    **Shape**: brushes (a box, a 3- to 16-sided prism, a pyramid or cone with 3 to 16
-    sides, a wedge / ramp rising toward where the drag ends, a sphere of 3 to 16 sides) or
-    curved patches (a cylinder or pipe, a cone, a sphere, a dome, a pipe bend). The outline
+    **Shape**: single brushes, ready-made groups of brushes or curved patches (listed
+    below). The outline
     you drag is the shape's own (an octagon for an 8-sided prism, a circle for a cylinder). It gets the texture in the Texture box
     (**Browse...** picks one from the map or your paks; the list beside it has the tool
     textures: caulk, hint, vis, skip, clip, playerclip, nodraw, trigger, origin and more).
@@ -651,26 +670,44 @@ way here.
     any axis draws on the surface under the mouse, a slope too (the outline lies on the
     slope and the brush stands square on it); XY always draws flat, XZ and YZ upright
     (facing y or x), through the point clicked, then the mouse sets the depth.
-    The **Shape** list is grouped:
-    - *Solids*: box, n-sided prism, pyramid / cone, **frustum** (flat top, *top %*),
-      **octahedron / diamond**, **spike / tetrahedron** (with a flat top: dragon's teeth),
-      **bevelled box** (upright, upright and top, or every edge cut back by *bevel*), sphere.
-    - *Ramps*: **wedge / ramp** (a *low end %* above 0 makes a truncated wedge, a *flat top %* a
-      landing), **ramp on 3 sides** (half frustum, back straight up), **outer** and **inner corner
-      ramps**, **staircase** (one brush a step, to the floor or as slabs, with a common/clip ramp
-      over the noses), **spiral staircase** (steps, turns, inner hole, a column up the middle).
-    - *Roofs*: **gable**, **hip** (ridge length), **gambrel** (barn: break height and inset),
-      **mansard** (two slopes all round to a flat top).
-    - *Walls and openings*: **archway** (round, pointed or flat, opening width, side height,
-      sill, how many pieces), **window / door frame** (sides, sill and lintel round an
-      opening), **hollow ring / tube** (n pieces, wall thickness), **L**, **T** and **cross
-      walls** (thickness). Each piece is its own convex brush, as the game needs.
-    - *Curved patches*: cylinder, cone, sphere, dome, pipe bend, **torus**, **barrel vault /
-      tunnel** (facing in or out), **bevel / cove**, **trench / ditch** (U or V), **S-curve
-      ramp**, **tarp / cloth** (sag, ripple, 5 to 13 points each way).
+    Clicking the **shape** button pops the list out beside the panel, like the game cvars
+    list, with a **filter box** at its top: type part of a name or a use (*roof*, *stairs*,
+    *crater*), click a shape or use Up / Down and Enter (Esc closes). The list starts with
+    the last 4 shapes you made (**Recently made**), then these groups:
+    - *Basic solids (single brush)*: box, **cylinder / prism**, **chamfered cylinder**,
+      **bevelled box** (upright, upright and top, or every edge cut back by *bevel*),
+      pyramid / cone, **frustum** (flat top, *top %*), **octahedron / diamond**, **spike /
+      tetrahedron** (with a flat top: dragon's teeth), sphere, **capsule / pill**, **twisted /
+      tapered prism**.
+    - *Hollow and compound solids*: **hollow cylinder / pipe** (end caps), **hollow ring /
+      tube**, **torus / donut** made of brushes, **star / gear**.
+    - *Ramps and stairs*: **wedge / ramp** (a *low end %* above 0 makes a truncated wedge, a
+      *flat top %* a landing), **ramp on 3 sides**, **outer** and **inner corner ramps**,
+      **curved ramp**, **sawtooth**, **staircase** (*rises along* the longer side, or the
+      shorter side for wide stairs a few steps up; to the floor or as slabs, with a
+      common/clip ramp over the noses; a staircase just made and still selected is rebuilt
+      when *rises along* changes, until something else is done or saved), **curved staircase**, **spiral staircase**,
+      **pyramid stairs**.
+    - *Roofs*: **gable**, **hip**, **shed**, **gambrel**, **mansard**, **spire** (with an
+      eave), **dormer** (its back cut to a bigger roof's slope, rising toward the drag's
+      end), **sawtooth factory roof**.
+    - *Walls and openings*: **L**, **T**, **cross** and **U walls**, **n-sided room**
+      (floor, ceiling, doorway), **window / door frame**, **porthole wall**, **archway**
+      (round, pointed or flat) and **gothic archway**.
+    - *Structural and trim*: **pillar** with base and capital, **I-beam**, **buttress**,
+      **battlement wall**, **cornice / baseboard**.
+    - *Terrain and battlefield*: **mound**, **crater / foxhole rim**, **trench / ditch** and
+      a flat **terrain grid** (curved patches).
+    - *Curved patches*: cylinder, cone, **funnel**, sphere, dome, pipe bend, **corner
+      bevel** (an eighth of a ball, where three bevels meet), **torus**, **barrel vault /
+      tunnel**, **bevel / cove**, **end cap** (the half disc, or the wall round it),
+      **S-curve ramp**, **spiral strip**, **tarp / cloth / banner**.
+    Each piece of a several-brush shape is its own convex brush, as the game needs.
     A shape's settings show under the list when it is picked and change the outline while
     you set its height. Shapes with a way round rise toward where the drag ends, along the
-    longer side; **Tab** turns them a quarter round while you set the height (Shift+Tab back).
+    longer side (the staircase can be set to the shorter one); **Tab** turns them a quarter
+    round while you set the height (Shift+Tab back), and the turn stays until you Tab again
+    or change the staircase's *rises along*.
     A shape of several brushes is one Undo step, and its brushes are selected after.
   * With brushes selected (Select, Resize, Clip or Move), the **brush** rows: **Split** cuts each
     through the middle of its box, in half across x, y or z, in 4 (x and y, x and z, y and z) or
@@ -700,7 +737,7 @@ way here.
     the key that points along it: its end goes out, the points between follow evenly (a
     sag stays) and the texture keeps its size; Shift+key shortens that end (Shift+A the left
     one, Shift+D the right). While Trim is on, a grey note above the tool's help lists the
-    keys. Holding a key keeps going: the steps its repeats ask for are done together once a frame, so the selection grows as you hold it, however big the map. Esc or T stops, one Undo for it all. As Modify's trim, white arrows stand out of the selection's sides (Resize: each
+    keys. Holding a key or tapping it quickly adds the steps up: an outline in the selection colour shows where they lead, and the brushes are changed once, just after you stop, so a big map doesn't lag behind the keys. Esc or T stops, one Undo for it all. As Modify's trim, white arrows stand out of the selection's sides (Resize: each
     brush's sides that a key pushes) and turn red as a key moves it that way (cyan as
     Shift pulls in); a big side gets a few, tiled from its middle, and they grow with
     distance so a giant brush shows them from far away. The camera keys stay still. **Delete** (the key, or the button beside the selection) deletes the selected
@@ -754,18 +791,40 @@ way here.
     brush face, a patch, a terrain patch or a `.bsp`'s own surface) into the box; with the
     Texture tool it is held, with its tiling, to lay with each click. The surface it will
     take from is outlined in yellow under the mouse. A drag still turns the camera; **Esc**
-    or the button again cancels. Selecting a brush, patch or terrain block puts its texture
+    or the button again cancels. With the Terrain tool the eyedropper is on the
+    **Region** line, and the Texture box has **Browse...** only (no *tool textures* or
+    **Apply**). A texture taken from terrain keeps how it lay (scale, rotate, shift, size):
+    *paint texture*, *draw a new block*, **Fill gaps** (with *texture from the cells beside*
+    off) and Exact values' new terrain lay it the same way, further cells carrying the
+    picture on. Choosing a texture with **Browse...** lays it plain again. Selecting a brush, patch or terrain block puts its texture
     in the box (the face clicked, else the brush's most used texture). A face cut with Clip
     gets the brush's own most used texture.
   * **Angles** (above Exact values, with brushes or patches selected): a turn typed in as
-    pitch, yaw and roll, then **Turn**; or with the mouse: **⟳ Rotate** draws a circle round
+    pitch, yaw and roll, then **Turn** at the end of that line; **Yaw** underneath turns the
+    selection 90 degrees of yaw at once (as `Alt+Q`); or with the mouse: **⟳ Rotate** draws a circle round
     the selection facing you (drag inside it to turn it about the line you look along,
     Shift+drag tumbles it), **⊕ Axes** three rings for the world's X, Y and Z (drag one to
     turn about it). Whole degrees, Ctrl for 15s; the angles show the turn as you drag, and
     letting go makes it (one Undo, Esc cancels). They turn about the selection's middle; an
     entity with all its brushes selected turns its origin key too. Terrain blocks don't turn.
+  * **Terrain textures** (Texture tool): a click on terrain picks the 512-unit patch under
+    it, framed in yellow (Ctrl+click picks without laying a held texture). The **face** and
+    **shift** buttons then work on that patch alone: **⟲** **⟳** turn its texture and the
+    two flip buttons mirror it about the patch's middle, so a border or corner piece stays
+    in its square; **×2** **÷2** change the *size* number; the arrows move it 8 at a time;
+    **Fit** lays it once across the patch; **Natural** is no turn or shift at the texture's
+    own size. Shift+click (no texture held) or **All patches** works on every patch of the
+    block. A flipped patch that also has a shift may lie differently once compiled (the
+    built-in compiler's fault; the Output says so): a shift of 0 0 matches.
+    **Fix streaks** (after **Natural**, with terrain selected) brings a `clampmap` texture
+    back inside its picture on the patch picked, or on every patch of every selected block:
+    by the smallest shift, and only where no shift can do it (a patch turned off a right
+    angle) by making the *size* bigger too. The turn and flips stay; adjust further with the
+    other buttons if it moved too far. **Compile** warns in the Output about any terrain
+    that will still streak.
   * **Tiling** (under Texture, with a brush or terrain block selected): its texture's scale,
-    rotate and shift, on the face clicked (else every face) or every terrain patch; **Set**
+    rotate and shift, on the face clicked (else every face) or the terrain patch picked
+    (else every patch); **Set**
     lays them. The eyedropper takes a surface's tiling with its texture and gives both to
     the selection, to match a neighbour, also when the selection has that texture already.
     With the Texture tool (or terrain paint), what the eyedropper or an Alt+click took is
@@ -777,6 +836,28 @@ way here.
     it turns: Draw one with *in entity* ticked while the door is selected). A brush entity
     selected just gets the new class, as a key change, so **Save as .bsp** keeps it
     without compiling. Point entities' classname is in Modify's Edit parameters.
+  * **Same faces** and **Apply** (Draw brush and Texture tools; Terrain has Same faces only): the **Texture** box
+    shows the texture of the face selected. **Same faces** (beside Region) selects, on each
+    selected brush, every face wearing it; brushes without one leave the selection. Put
+    another texture in the box (type it, **Browse...** or *- tool textures -*) and **Apply**
+    (beside the eyedropper) lays it on everything selected, as one Undo. So `common/nodraw`
+    faces become `common/caulk` on many brushes at once. A face given another texture drops
+    the surface flags its old shader had put on it (such as nodraw), and keeps its contents
+    (see Surface content).
+  * **Surface content** (under Classname, with brushes selected): whether they block vis,
+    which is what `r_showtris` culls by. **solid: blocks vis** makes structural walls;
+    **detail** and **detail translucent** brushes are as solid to walk into and shoot but
+    hide nothing; **as the texture says** clears the setting. It goes on every face of every
+    selected brush (one Undo). The compiler reads a brush's contents from its first face, so
+    when that is a see-through or non-solid tool texture (`common/nodraw`) a textured face is
+    moved to the front, and the brush's face numbers change. Textures that are see-through
+    themselves (fences, glass) and brush entities block no vis whatever is chosen. **Recompute
+    vis** or Compile shows the result; Save as .bsp does not keep it.
+  * **Faces**: click a face's name (*face 0*, *face 1*...) on the brush's info card (**N**)
+    to select that face alone with the Texture tool; Shift+click adds faces of the same
+    brush, or takes one out. With two or more selected (or the whole brush) a **Faces** list
+    under Surface content names them; picking one selects it alone. A texture, Tiling and the
+    face buttons change every face selected.
   * **Entity [list] Move into** (under Classname, with brushes of an entity selected): the
     selected brushes and patches go into the entity picked in the list, out of the ones
     they are in now, as MOHRadiant's move into entity. Select a door's brush, Shift+click an
@@ -812,14 +893,23 @@ way here.
     click fills it back); drag across to do many. Each square of terrain is two triangles and the game
     keeps either one on its own, as the original maps do where terrain meets a trench wall.
     **Raise / lower** (press and drag up or down), **flatten** and **smooth** shape the
-    ground round the spot within the radius chosen. **Paint texture** gives a terrain
+    ground round the spot within the radius chosen; the triangles a press would change are
+    outlined in yellow under the mouse (cut-away ones fainter), and while raising they show
+    where they will end up, with green lines for how far each vertex moves. For the whole
+    512 x 512 cell instead, hold **Ctrl** with raise / lower, or **Shift** with flatten and
+    smooth. Flatten and smooth add a block to the selection with Ctrl+click, raise / lower
+    with Shift+click. With two or more blocks selected, a press on one of them shapes
+    across all of them, shared edges moving together, and Ctrl (raise / lower) or Shift
+    (flatten, smooth) takes the whole of every selected block. Otherwise only the block
+    under the mouse changes (**Join edges** closes a step left against its neighbours). **Paint texture** gives a terrain
     patch (512 x 512) the Texture box's texture. **Draw a new block**: the cursor shows the
     512-unit cell under the mouse (yellow where there is terrain already); drag out whole cells,
     lined up with the terrain nearest, and hold **Shift** while dragging to raise or lower the
     block. The red triangles show the ground it will make: with *meet the terrain round it*
     ticked it takes the heights of the terrain it touches, its other edges stay at the height
     drawn, and the ground between carries on smoothly from them (off: flat). Cells that are
-    terrain already are left out (cut away in the new block). The Terrain tool reaches terrain behind clip and
+    terrain already are left out. Each new cell is a terrain block of its own, picked,
+    textured and deleted by itself; one Undo takes back the whole drag. The Terrain tool reaches terrain behind clip and
     other brushes.
     A terrain texture line's fifth number is the texture's **size**: how many units one width
     of it covers at scale 1 (the game's own blocks use the image's width, often 512). The
@@ -849,7 +939,7 @@ way here.
     the texture of the cell beside them, lined up across the seam (or the Texture box's).
     Each fill is one Undo step, and the new cells are selected.
   * **Shift+click** adds what is under the mouse to the selection or takes it out with
-    **Resize**, **Clip** (before its first point), **Terrain** (Ctrl+click in paint texture) and **Move**, as with Select;
+    **Resize**, **Clip** (before its first point), **Terrain** (Ctrl+click in paint texture, flatten and smooth) and **Move**, as with Select;
     a Shift+drag is still the tool's own. **Esc** lets go of the selection with every tool,
     also straight after using one of the panel's drop-downs or check boxes. What the Editor adds
     or changes counts as a **New brush** until it is saved or compiled: with New brushes off in
@@ -873,6 +963,9 @@ way here.
   and clickable even when a Show button hides its kind (a caulk cube with Caulk off), and
   its More info card says it is new and not in the map's file yet. Once Save as `.map` or
   Compile writes it, it is one of the map's own again (and follows the Show buttons).
+  **Hide changes** (after **Delete**, with the Terrain tool) takes the amber lines off
+  terrain, so its textures can be judged; it holds in every tool until **Show changes** is
+  clicked or the page is closed.
 * **Changed geometry shows without the baked light** (the view draws the map as a `.map`
   until it is compiled again; Undo back to the map as opened, after any kind of change,
   brings the light back), and Save as `.bsp` stays greyed after a brush, patch or
@@ -940,9 +1033,13 @@ way here.
   follow every path each portal might see through, which is why MBuilder can sit at 99% all
   night. Two things keep it short here:
   * **Vis groups**: the game's own maps mark areas that never see each other with
-    `vis_leafgroup` entities. A `.bsp` keeps only their brushes, so a decompiled map has
-    lost them; Compile puts them back on its copy of the map from the original `.bsp`'s
-    vis, and the compiler leaves those areas out of what the game draws, as EA's does.
+    `vis_leafgroup` entities, and the compiler leaves those areas out of what the game
+    draws, as EA's does. A `.bsp` keeps only their brushes, so the `.map` made from one (on
+    opening it, Save as .map or Compile) has the groups worked back out of that `.bsp`'s vis.
+    From then on the `.map` is the whole map: compiling it never looks at another file, and a
+    vis brush or group you delete stays deleted. A group's `target` promises that the groups
+    it names are never seen from it: if your changes open a line of sight between them,
+    things there vanish in the game, so take that name out of the `target`.
   * **Cap the work per portal** (100,000 steps by default): a portal that has used up its
     steps counts everything its paths might still see as seen, so it can only see more than
     it would have, never less: the game draws a little more (on m3l1b, 12% more than a full
@@ -1015,7 +1112,7 @@ copy a numbered folder's contents over the program folder.
 | Scratch space | a `mohaaview_*` folder in your system temp folder | a `mohaamap_*` folder in your system temp folder |
 | Program logs | `output/logs/mohaa_launcher.log` and `mohaa_view.log` (page builds) | `output/logs/mohaa_map_launcher.log` and `mohaa_map_view.log` (page builds) |
 | Settings backups | `mohaa_viewer_config.json.bak` beside the settings | `mohaa_map_viewer_config.json.bak` beside the settings |
-| Unsaved Modify work | | `output/modify_recovery/<map>_<hash>.json`, offered back when the map opens again; cleared by a save or Discard changes |
+| Unsaved Modify work | | `output/modify_recovery/<map>_<hash>.json`, offered back when the map opens again; cleared by a save, Discard changes, or (the geometry part) **File → Clear unsaved geometry** |
 | Previous versions | `output/previous-versions/<n>/` (written by an update, shared) | (same) |
 | Update record | `output/update_manifest.json` (each program file's GitHub fingerprint as installed, and the check-at-startup choice; shared) | (same) |
 | Python packages | `bin/libs` (Windows), `bin/libs-linux` (Linux), `bin/libs-mac` (macOS), shared | (same) |
@@ -1041,7 +1138,10 @@ choice, including the pak list the two viewers share (keeping `.bak` copies), an
 **File → Clear built models** (or **Clear built maps**) and **Clear %temp% files** remove
 the built pages and the scratch space. Clear built maps deletes only the pages and `.map`
 files the Map Viewer wrote: a decompile never replaces a `.map` of your own (it's saved
-as `<name>_decompiled.map` instead).
+as `<name>_decompiled.map` instead). Neither one forgets unsaved work: **File → Clear
+unsaved geometry** (Map Viewer, under Clear %temp% files) throws away the unsaved brush,
+patch and terrain changes kept for every map, so they aren't offered back. Modify's unsaved
+entity changes stay (unless they depend on that geometry), and saved files aren't touched.
 
 # Privacy & Security
 

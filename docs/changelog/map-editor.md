@@ -26,14 +26,14 @@ menu with its own settings, logs and folders; those were folded into the Map Vie
 | Settings, logs | the Map Viewer's (`editor_mode` in its settings) |
 | Built pages | the Map Viewer's own (`<stem>_<kind>_view.html`); one page for both modes |
 | New maps | where the user chooses; the file box starts in `output/my_maps/` |
-| Unsaved Modify work | `output/modify_recovery/`, the same file in both modes, brush changes included |
+| Unsaved Modify work | `output/modify_recovery/`, the same file in both modes, brush changes included; **File → Clear unsaved geometry** removes the brush changes of every map |
 
 ## The page
 
 - Save as `.map` lights up for brush, patch or terrain changes alone, not only for
   entities (`edSaveButtons`, after Modify's own render); Save as `.bsp` stays greyed and
   its tooltip says why.
-- An **Editor** section at the top of the panel (New map..., Level script...), with
+- An **Editor** section at the top of the panel (New map..., Recompute vis, Compile...), with
   **Modify** moved up under it. Its line names the map being edited and says that Save as
   writes a new file, never over it.
 - Everything else is the Map Viewer's page. Modify's adding, moving, trimming, deleting,
@@ -71,7 +71,8 @@ parameters work on it as a whole. Copy takes point entities only.
 
 ## The level script
 
-**Level script...** in the Editor section opens the map's `.scr` in a box over the view
+**Edit script here...** on the Level script card (the "level script" link at the top; a map
+without a script has a "start one" link in the Editor section) opens the map's `.scr` in a box over the view
 (the file beside the map: `maps/dm/mohdm6.bsp` -> `maps/dm/mohdm6.scr`; when there is none,
 a starting script with `main:`, `level waittill prespawn`, `level waittill spawn` and
 `end`). Tab types a tab, Ctrl+S saves, Esc closes (asking first when there are changes).
@@ -396,22 +397,19 @@ Step by step:
   to now (the game rebuilds the AI paths of a map whose `.pth` has another time, so an old
   `.pth` is never used with the new `.bsp`), and each static prop given its model's
   collision brushes from the paks (`models/<model>.map`, turned, scaled and moved with it:
-  the prop is solid in the game; the Output pane counts them);
-- the vis groups are put back (`restore_leafgroups`): a `.bsp` keeps only the brushes of its
-  `vis_leafgroup` entities (the compile consumes the entities), so a decompiled map has
-  loose `common/vis` brushes and no groups. When the map has such brushes and no
-  `vis_leafgroup`, the original `.bsp` (the opened one, the one beside the map, or the paks'
-  `maps/**/<name>.bsp` named by the decompile's first line, `find_origin_bsp`) gives them
-  back: each of its vis brushes whose planes match one of the map's becomes a group
-  (`mv1`...), and a group targets each group no cluster of it sees in that `.bsp`'s vis
-  (`bsp_leafgroups`: on m3l1b, 115 groups and 3,493 blocks). A list too long for one
-  value goes over `target`, `target2`... (`_target_keys`). Only the copy is changed;
-- the terrain's level of detail is put back (`restore_terrain_detail`): when a decompiled
-  map's `terrainDef` vertices name none of `nodetail`, `important`, `trivial` or
-  `invisible`, the original `.bsp` (as above; the first one with any never-split node) gives
-  them back per patch (`terrain_lod_words` in `mohaa_bsp.py`), and its holes that split
-  nothing become `invisible`. Without them far terrain falls to big triangles whose
-  textures stretch into bars on slopes;
+  the prop is solid in the game; the Output pane counts them). Copies already in the map are
+  taken out first (`remove_brush_copies`): a decompiled map holds the ones from its last
+  compile, and they piled up until `MAX_MAP_BRUSHSIDES`. Only the
+  collision of `static_*` props in the map is replaced; other clip brushes (such as a
+  `nonstatic_*` prop's) stay;
+- nothing is taken from any other file: what the `.map` says is what is compiled. Vis
+  brushes in no `vis_leafgroup` are counted in the Output pane (they only split the map, as
+  hints do). A `.bsp` keeps only the brushes of its vis groups, so they are put into the
+  `.map` when one is made from it (`keep_vis_groups`: the `.map` written on opening, Save as
+  .map and Compile on a `.bsp`'s page): each vis brush becomes a group (`mv1`...), and a
+  group targets each group no cluster of it sees in that `.bsp`'s vis (`bsp_leafgroups`: on
+  m3l1b, 115 groups and 3,493 blocks). Groups the map already has stay. A list too long for
+  one value goes over `target`, `target2`... (`_target_keys`);
 - bsp, then vis (skipped when the map leaks), then light, each timed; the compiler's lines go
   to the Output pane (its "entering" and "Unknown surfaceparm" lines left out), its
   `0...1...` progress as `  10%` lines while they come;
@@ -474,6 +472,31 @@ Not yet the same (details in `tools/ommap/README.md`):
   a portal) m3l1b's full vis takes under 3 minutes on two cores and sees about 15% less
   than fast vis and 12% more than vis run to the end (`tools/ommap/README.md`, Full vis on
   an open map).
+
+## Surface content and picking faces
+
+- **Surface content** (`edContApply`) writes one contents number on every face of each
+  selected brush: structural `1`, detail `0x8000001`, detail translucent `0x28000000`, or
+  `0` for the shader's own. The surface flags stay. Taking a brush out of detail also drops
+  the faces' `+surfaceparm detail` words, which the page reads as detail.
+- The compiler's `SetBrushContents` goes by the first side. When that is a `common/` texture
+  that is see-through or non-solid (`edContLead`), a textured face (else caulk) is moved to
+  the front. The brush record in the `.bsp` still ORs every side's contents, as EA's does.
+- The Texture box takes the selected surface's texture whenever the selection or that
+  texture changes (`edTexFollow`), and otherwise keeps what was typed. `edSameFaces` picks
+  faces by that texture; across several brushes they are held in `ED.multi` (selection key
+  to sides), which lapses when the selection changes. `edTexApplyAll` (Apply) writes
+  brushes, patches and terrain in one Undo.
+- Every texture lay on a brush face goes through `edRetex`, which drops the face's surface
+  flags that came from the old shader: they are ORed onto the new one's.
+- `edJoin` lets a `detail` or `func_group` entity be emptied: its block stays in the text with
+  its keys only, so no entity number changes, and ommap drops it.
+- A texture new to the page starts as `texFor`'s stand-in. `edTexMissing`, at the end of
+  `edRebuild`, asks the launcher for every one, whichever edit made it; a name the paks don't
+  have is asked for once. `MOHAA_EDIT_TEX` puts the selection back after its rebuild.
+- A face name on an info card calls `selectCardFace`; `ED.faces` holds the sides picked on
+  one brush, and `selFaceOf` hands `rebuildSelection` that set. Faces are numbered from 0
+  everywhere, as on the card.
 
 ## Planned
 

@@ -68,6 +68,8 @@ bin/libs-mac/
 .DS_Store
 Thumbs.db
 desktop.ini
+CLAUDE.md
+MEMORY.md
 
 # ---------------------------------------------------------------------------
 #  The developer's own notes and tool settings (Claude's output folder, its local

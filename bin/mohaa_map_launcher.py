@@ -55,7 +55,7 @@ MAP_LOG = os.path.join(ML.DATADIR, "output_console_map.log")
 TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 110
+MAP_VIEWER_REV_REQUIRED = 139
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
@@ -312,6 +312,7 @@ class MapApp(ML.App):
     def _menu_items_file(self):
         bempty = not self._built_any()
         tempty = not self._temp_dirs()
+        gempty = not self._geometry_any()
         vopen = self._webview is not None
         return [_mi("Add .pk3 pak(s)...", self._choose_pk3, "Ctrl+O"),
                 _mi("Open File...", self._browse_and_run, "Ctrl+Shift+O"),
@@ -326,6 +327,8 @@ class MapApp(ML.App):
                     "(empty)" if bempty else None, "disabled" if bempty else "normal"),
                 _mi("Clear %temp% files", self._clear_temp_files,
                     "(empty)" if tempty else None, "disabled" if tempty else "normal"),
+                _mi("Clear unsaved geometry", self._clear_unsaved_geometry,
+                    "(empty)" if gempty else None, "disabled" if gempty else "normal"),
                 _MSEP,
                 _mi("Exit", self._on_close)]
 
@@ -1361,6 +1364,9 @@ class MapApp(ML.App):
             else:
                 # the page sends the whole .map when it has it (changed entities written again)
                 text = req.get("mapText") or (data.rstrip() + "\n// added in MOHAA Map Viewer's MODIFY\n" + added.strip("\n") + "\n")
+                if req.get("mapText") and req.get("isBsp"):
+                    import mohaa_compile as MCO
+                    text = MCO.keep_vis_groups(text, req.get("src"), lambda line: self._log_line(line, "dim"))
                 # atomic; overwriting an earlier Save-as copy keeps that copy as .bak
                 MC.atomic_write_text(out, text, encoding="latin-1", errors="replace", newline="\n",
                                      backup=os.path.exists(out))
@@ -1429,11 +1435,122 @@ class MapApp(ML.App):
     # and map_time, so a crash, a reload or a closed window can't lose it
     MODIFY_BACKUP_MAX = 8 * 1024 * 1024
 
+    def _modify_backup_dir(self):
+        return os.path.join(ML.DATADIR, "modify_recovery")
+
     def _modify_backup_path(self, info):
         import hashlib
         name = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(info.get("map") or "map")).lstrip(".")[:60] or "map"
         h = hashlib.sha1(("%s|%s" % (info.get("map") or "", info.get("mt") or "")).encode("utf-8", "replace")).hexdigest()[:10]
-        return os.path.join(ML.DATADIR, "modify_recovery", "%s_%s.json" % (name, h))
+        return os.path.join(self._modify_backup_dir(), "%s_%s.json" % (name, h))
+
+    # ---- File > Clear unsaved geometry --------------------------------------------------
+    def _recovery_files(self):
+        """The kept copies of unsaved work: plain .json files directly in modify_recovery."""
+        d = self._modify_backup_dir(); out = []
+        try: names = sorted(os.listdir(d))
+        except OSError: return out
+        for n in names:
+            p = os.path.join(d, n)
+            try:
+                if (n.lower().endswith(".json") and os.path.isfile(p) and not os.path.islink(p)
+                        and os.path.getsize(p) <= self.MODIFY_BACKUP_MAX):
+                    out.append(p)
+            except OSError:
+                MC.swallowed()
+        return out
+
+    def _geometry_any(self):
+        """Is there anything for Clear unsaved geometry to remove? (greys the menu item;
+        only looks for the key, the files can be large)"""
+        for p in self._recovery_files():
+            try:
+                with open(p, "rb") as f:
+                    if b'"brush":' in f.read(): return True
+            except OSError:
+                MC.swallowed()
+        return False
+
+    def _geometry_scan(self):
+        """[(path, data)] for every kept copy that holds brush, patch or terrain changes."""
+        out = []
+        for p in self._recovery_files():
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+            except (OSError, ValueError, RecursionError):
+                MC.swallowed(); continue
+            br = data.get("brush") if isinstance(data, dict) else None
+            if isinstance(br, dict) and isinstance(br.get("ops"), list) and br["ops"]:
+                out.append((p, data))
+        return out
+
+    @staticmethod
+    def _without_geometry(data):
+        """A kept copy with its geometry changes taken out: (what is left, or None when no
+        Modify work remains; the number of entity changes that had to go too). New entities
+        stand on their own. Changes to the map's entities go by their number in the map, so
+        they are only kept when no geometry change wrote an entity's keys (quoted text),
+        which could have moved those numbers."""
+        ops = data["brush"]["ops"]
+        keys_touched = any(not isinstance(o, dict) or '"' in str(o.get("del", "")) + str(o.get("ins", ""))
+                           for o in ops)
+        keep = []; lost = 0
+        ents = data.get("ents")
+        for e in ents if isinstance(ents, list) else []:
+            if not isinstance(e, dict): continue
+            if e.get("ei") is None:
+                keep.append(e)
+            elif e.get("del") or e.get("kv") != e.get("orig"):
+                if keys_touched: lost += 1
+                else: keep.append(e)
+        if not keep: return None, lost
+        left = {k: v for k, v in data.items() if k != "brush"}
+        new = sum(1 for e in keep if e.get("ei") is None)
+        left.update(ents=keep, nw=new, ch=len(keep) - new)
+        return left, lost
+
+    def _clear_unsaved_geometry(self):
+        """Forget the unsaved brush, patch and terrain changes kept for every map. Modify's
+        unsaved entity work stays, and saved .map and .bsp files aren't touched."""
+        found = self._geometry_scan()
+        if not found:
+            self._log_line("Clear unsaved geometry: nothing to clear.", "dim"); return
+        n = sum(len(d["brush"]["ops"]) for _p, d in found)
+        lines = [("Clear unsaved geometry", "title"),
+                 ("Throw away %d unsaved geometry change(s) (brushes, patches, terrain)" % n, "body"),
+                 ("kept for %d map(s)? This can't be undone." % len(found), "body"),
+                 ("", "dim")]
+        for _p, d in found[:12]:
+            lines.append(("    %s  (%d)" % (str(d.get("map") or "map")[:60], len(d["brush"]["ops"])), "dim"))
+        if len(found) > 12: lines.append(("    and %d more" % (len(found) - 12), "dim"))
+        lines += [("", "dim"), ("    " + self._modify_backup_dir(), "dim"), ("", "dim"),
+                  ("Saved .map and .bsp files aren't touched. Modify's unsaved entity", "dim"),
+                  ("changes are kept, unless they depend on the geometry removed.", "dim")]
+        if self._webview is not None:
+            lines += [("", "dim"), ("The 3D viewer will close and return to the start page.", "dim")]
+        if not self._confirm_dialog("Clear unsaved geometry", lines, ok_text="Delete"): return
+        # the open page goes first, or it would write its copy back after its next change
+        if self._webview is not None:
+            self._open_after = None
+            self._close_viewer()
+        # and anything it had already sent is dealt with before the files are
+        reqs = getattr(self, "_page_requests", None)
+        while reqs:
+            try: reqs.pop(0)()
+            except Exception: MC.swallowed()
+        done = changes = failed = lost = 0
+        for p, d in self._geometry_scan():
+            try:
+                left, gone = self._without_geometry(d)
+                if left is None: os.remove(p)
+                else: MC.atomic_write_text(p, json.dumps(left, separators=(",", ":")))
+            except OSError:
+                MC.swallowed(); failed += 1; continue
+            done += 1; changes += len(d["brush"]["ops"]); lost += gone
+        if failed: self._log_line("  %d kept copies could not be changed (open in another program?)" % failed, "err")
+        if lost: self._log_line("  %d Modify change(s) to map entities depended on that geometry and went with it" % lost, "warn")
+        self._log_line("Cleared unsaved geometry: %d change(s) in %d map(s)." % (changes, done), "ok")
 
     def _modify_backup(self, body):
         """Write (or, with no entities, remove) the kept copy of MODIFY's unsaved work."""
