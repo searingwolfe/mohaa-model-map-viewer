@@ -113,7 +113,7 @@ Model Viewer and what both share; the Map Viewer has its own notes in
 
 ## Current state
 
-- Version 1.0.223 (the last number is `VIEWER_REV` + `MAP_VIEWER_REV`), with both viewers and the Map Editor (Edit map: brushes, patches,
+- Version 1.0.224 (the last number is `VIEWER_REV` + `MAP_VIEWER_REV`), with both viewers and the Map Editor (Edit map: brushes, patches,
   terrain, Modify, the level script, Compile with the built-in compiler ommap) and
   SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 84; the Map Viewer's `MAP_VIEWER_REV` 140 and
   `INDEX_VERSION` 12. 1.0.010 added the Map Editor and the compiler; 1.0.011 adds the
@@ -125,7 +125,8 @@ Model Viewer and what both share; the Map Viewer has its own notes in
   Baked in list; 1.0.223 the Animation Editor's whole-body
   drags, face and movement keys, many more Map Editor brush shapes and terrain tools, AI routes
   worked out on request, and terrain streaks shown (and fixed) as the game draws them, and
-  a question before Esc closes a file (see the
+  a question before Esc closes a file; 1.0.224 closes the thin gaps the compiler left between
+  terrain patches and keeps new terrain within a .bsp cell's height (see the
   changelog). 1.0.001 was the hardening pass (see
   [hardening-notes.md](hardening-notes.md)); 1.0.002 makes Modify's list and undo cheap
   with many entities; 1.0.003 adds Simulate on path nodes (a human with a weapon who

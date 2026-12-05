@@ -4445,3 +4445,12 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   hold new ground within 508 of itself, cell by cell. Vertices shared with existing terrain
   never move; where the existing edges alone differ by more, the cell is still reported.
 - `MAP_VIEWER_REV` 140 (pages rebuild).
+
+## 1.0.224 (December 2026)
+
+- Version 1.0.224: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 140.
+- Compiler: fixed thin gaps between terrain patches in the game (compile a map again).
+- Map Editor: **draw a new block** and **Fill gaps** keep new terrain within the height a
+  `.bsp` cell can hold.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.224;
+  the updater finds it by the tag `v1.0.224`.
