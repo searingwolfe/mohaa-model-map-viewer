@@ -606,7 +606,10 @@ void EmitTerrain( void ) {
 				p->x = (signed char)px;
 				p->y = (signed char)py;
 
-				// heights: 2-unit steps above the patch's lowest point
+				// heights: 2-unit steps above a base at or just under the patch's lowest
+				// point. The base must be even (as in every one of EA's maps), so that all
+				// patches count their steps from the same heights: beside an even base, an
+				// odd one rounds the shared edge 1 unit apart and the game shows thin gaps.
 				for ( j = 0 ; j < 9 ; j++ ) {
 					for ( i = 0 ; i < 9 ; i++ ) {
 						float h = b->heights[( pj * 8 + j ) * b->w + pi * 8 + i];
@@ -614,12 +617,12 @@ void EmitTerrain( void ) {
 						if ( h > hi ) hi = h;
 					}
 				}
-				base = (int)floor( b->origin[2] + lo );
+				base = 2 * (int)floor( ( b->origin[2] + lo ) / 2 );
 				if ( base < -32768 || base > 32767 ) {
 					Error( "terrain patch at %i %i is too high or low for the .bsp", px * 64, py * 64 );
 				}
-				if ( hi - lo > 510 ) {
-					_printf( "WARNING: terrain patch at %i %i spans %.0f units in height; the .bsp holds 510\n", px * 64, py * 64, hi - lo );
+				if ( b->origin[2] + hi - base > 510 ) {
+					_printf( "WARNING: terrain patch at %i %i spans %.0f units in height; the .bsp holds 510\n", px * 64, py * 64, b->origin[2] + hi - base );
 				}
 				p->iBaseHeight = (short)base;
 				for ( j = 0 ; j < 9 ; j++ ) {

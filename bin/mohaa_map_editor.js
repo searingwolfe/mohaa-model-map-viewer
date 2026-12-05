@@ -4425,8 +4425,11 @@ function edTerrNewDown(x,y,e){
     for(const[k,v]of KZ){const p=k.split(',');if(+p[0]>=x0&&+p[0]<=x1&&+p[1]>=y0&&+p[1]<=y1)known.set(k,v);}
     for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=key(i,j);if(known.has(k))continue;
       if(i===0||j===0||i===W-1||j===H-1)known.set(k,z());else unk.add(k);}
-    const S=terrSolve(known,unk,z(),budget);
-    for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=key(i,j);Z[j*W+i]=S.has(k)?S.get(k):known.get(k);}
+    const S=terrSolve(known,unk,z(),budget),A=new Map();
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=key(i,j);A.set(k,S.has(k)?S.get(k):known.get(k));}
+    const spots=[];B.taken.forEach((tk,c)=>{if(!tk)spots.push([B.org[0]+(c%B.nx)*TER_CELL,B.org[1]+Math.floor(c/B.nx)*TER_CELL]);});
+    d.held=terrKeepSpan(spots,A,KZ);
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++)Z[j*W+i]=A.get(key(i,j));
     return Z;};
   const draw=(full)=>{const B=box(),W=B.nx*8+1,c=C_HOT(),Y=[1,0.85,0.2,1],L=[],zz=z();
     const P=(i,j,Z)=>[B.org[0]+i*64,B.org[1]+j*64,(Z?Z[j*W+i]:zz)+1];
@@ -4463,7 +4466,8 @@ function edTerrNewDown(x,y,e){
     const skipped=B.taken.filter(Boolean).length;ED.lastZ=z();
     edDo(end,'',txt,null,'New terrain: '+n+' cell'+(n===1?'':'s, each its own block,')+' at '+B.org.map(fmt).join(' ')+', height '+fmt(z())+(fit?', meeting the terrain round it':'')+
       (skipped?' ('+skipped+' cell'+(skipped===1?'':'s')+' already terrain: left out)':'')+
-      (over?' - '+over+' cell'+(over===1?' spans':'s span')+' more than 510 in height (a .bsp holds 510 above each cell\'s lowest point)':''));
+      (d.held?', '+d.held+' vertices held back so no cell spans more than a .bsp holds':'')+
+      (over?' - '+over+' cell'+(over===1?' spans':'s span')+' more than 510 in height, because the terrain beside '+(over===1?'it':'them')+' differs by more than a .bsp cell holds: lower or raise that first':''));
     // nothing selected afterwards: the new cells show their own outlines, and a click takes one
     SEL.clear();lastHit=null;selectionChanged();lineDirty=true;requestDraw();};
   EDDRAG=d;d.move(x,y,e);return true;}
@@ -4593,7 +4597,8 @@ function edTerrAddCells(spots,z0,what){
   if(!spots.length)throw new Error('no empty cell to fill there');
   const V=terrVerts(null),known=V.Z,unk=new Set(),key=(x,y)=>x+','+y;
   for(const[x,y]of spots)for(let j=0;j<9;j++)for(let i=0;i<9;i++){const k=key(x+i*TER_STEP,y+j*TER_STEP);if(!known.has(k))unk.add(k);}
-  const Z=terrSolve(known,unk,z0),hz=(x,y)=>{const k=key(x,y);return Z.has(k)?Z.get(k):known.get(k);};
+  const Z=terrSolve(known,unk,z0),A=new Map(known);for(const[k,v]of Z)A.set(k,v);
+  const held=terrKeepSpan(spots,A,known),hz=(x,y)=>A.get(key(x,y));
   const cells=terrCells(),fromN=ED.tfTexN!==false,box=edTexBox();
   const nearCell=(x,y)=>{let best=null,bd=Infinity;for(const c of cells){const d=Math.hypot(c.x-x,c.y-y);if(d<bd){bd=d;best=c;}}return bd<=TER_CELL*1.5?best:null;};
   let txt='',span=0;const e=MAP.ents[0],nb0=e.prims.length;
@@ -4603,10 +4608,32 @@ function edTerrAddCells(spots,z0,what){
     if(!tl){tl=[box,'0','0','0.00',String(edTexSize(box)[0]),'1','1','0','0','0'];edTerrLayTaken(tl,box,[x,y],spots[0]);}
     const C=edTerrCell([x,y],hs,tl);span=Math.max(span,C.span);txt+=edTerrCellText(C.T,nb0+k);});
   const end=D.srcText.lastIndexOf('}',e.te-1);if(end<e.ts)throw new Error('the world\'s block can\'t be found in the text');
-  edDo(end,'',txt,null,what+(span>510?' - a cell spans '+fmt(Math.round(span))+' in height: a .bsp holds 510 above each patch\'s lowest point':''));
+  edDo(end,'',txt,null,what+(held?', '+held+' vertices held back so no cell spans more than a .bsp holds':'')+(span>510?' - a cell spans '+fmt(Math.round(span))+' in height: a .bsp holds 510 above each patch\'s lowest point':''));
   SEL.clear();lastHit=null;
   for(let k=0;k<spots.length;k++){const pi=SC.prims.findIndex(p=>p.ent===0&&p.bn===nb0+k);if(pi>=0)SEL.add('p'+pi);}
   selectionChanged();lineDirty=true;requestDraw();}
+// The most a new cell's heights may span. The .bsp holds 510 above each cell's lowest point,
+// counted from an even height up to 2 under it, so 508 always fits.
+const TER_SPAN=508;
+// Pulls new cells (lowest corners in spots) that would span too much back within TER_SPAN.
+// Z holds every vertex's height by "x,y" and is changed in place. Vertices shared with
+// existing terrain (the keys of fixed) never move, so no seam opens: only the new ground
+// gives way. A cell whose existing edges alone differ by more can't be helped and is left.
+// Returns how many vertices moved.
+function terrKeepSpan(spots,Z,fixed){
+  const cells=spots.map(([x,y])=>{const L=[];for(let j=0;j<9;j++)for(let i=0;i<9;i++)L.push((x+i*TER_STEP)+','+(y+j*TER_STEP));return L;});
+  const moved=new Set();
+  for(let pass=0;pass<64;pass++){let again=false;
+    for(const L of cells){let lo=Infinity,hi=-Infinity,flo=Infinity,fhi=-Infinity;
+      for(const k of L){const v=Z.get(k);lo=Math.min(lo,v);hi=Math.max(hi,v);if(fixed.has(k)){flo=Math.min(flo,v);fhi=Math.max(fhi,v);}}
+      if(hi-lo<=TER_SPAN+0.001||fhi-flo>TER_SPAN)continue;
+      // the window the cell keeps to: centred on its heights, moved to take in the fixed ones
+      let base=(lo+hi-TER_SPAN)/2;if(fhi>=flo)base=Math.min(Math.max(base,fhi-TER_SPAN),flo);
+      base=Math.round(base*100)/100;
+      for(const k of L){if(fixed.has(k))continue;const v=Z.get(k),n=Math.min(Math.max(v,base),base+TER_SPAN);
+        if(n!==v){Z.set(k,n);moved.add(k);again=true;}}}
+    if(!again)break;}
+  return moved.size;}
 // the 512 lattice of a cell, and whether a square of it is taken by any terrain cell
 const terrLat=c=>[((c.x%TER_CELL)+TER_CELL)%TER_CELL,((c.y%TER_CELL)+TER_CELL)%TER_CELL];
 const terrTaken=(cells,x,y)=>cells.some(c=>Math.abs(c.x-x)<TER_CELL&&Math.abs(c.y-y)<TER_CELL);

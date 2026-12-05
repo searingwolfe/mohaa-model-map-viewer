@@ -909,7 +909,9 @@ way here.
     ticked it takes the heights of the terrain it touches, its other edges stay at the height
     drawn, and the ground between carries on smoothly from them (off: flat). Cells that are
     terrain already are left out. Each new cell is a terrain block of its own, picked,
-    textured and deleted by itself; one Undo takes back the whole drag. The Terrain tool reaches terrain behind clip and
+    textured and deleted by itself; one Undo takes back the whole drag. A cell holds 510 units of height
+    in a `.bsp`, so new ground (here and with **Fill gaps**) is held within that, without moving
+    any vertex it shares with existing terrain; if those alone differ by more, it says so. The Terrain tool reaches terrain behind clip and
     other brushes.
     A terrain texture line's fifth number is the texture's **size**: how many units one width
     of it covers at scale 1 (the game's own blocks use the image's width, often 512). The

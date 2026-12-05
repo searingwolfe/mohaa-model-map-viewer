@@ -4430,3 +4430,18 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   terrain that will streak is listed in the Output.
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.223;
   the updater finds it by the tag `v1.0.223`.
+
+## Compiler: thin gaps between terrain patches (December 2026)
+
+- Fixed: the game showed thin openings between neighbouring terrain patches that the Map
+  Viewer didn't. A `.bsp` patch stores heights in 2-unit steps above its own base, and the
+  base was the patch's lowest point as it came, odd or even. Beside an even one, an odd
+  base rounded the shared edge 1 unit apart. Bases are now always even, as in EA's maps.
+  ommap's programs are rebuilt for all five systems; compile a map again to fix it.
+
+## Map Editor: new terrain stays within a cell's height limit (December 2026)
+
+- A `.bsp` terrain cell holds 510 units of height. **draw a new block** and **Fill gaps** now
+  hold new ground within 508 of itself, cell by cell. Vertices shared with existing terrain
+  never move; where the existing edges alone differ by more, the cell is still reported.
+- `MAP_VIEWER_REV` 140 (pages rebuild).

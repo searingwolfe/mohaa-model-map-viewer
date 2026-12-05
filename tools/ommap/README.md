@@ -88,6 +88,8 @@ game's headers. These are the changes made here:
 - **Terrain** (`mohterrain.c`): MOHRadiant's `terrainDef` blocks become the terrain lump
   (heights, holes, texture coordinates, neighbours, the level-of-detail variance tree with
   holes marked) and the terrain index lump that lists the patches in each leaf. A
+  patch's heights are 2-unit steps above an even base, so neighbours' shared edges round
+  alike; an odd base beside an even one leaves thin gaps in the game. A
   triangle marked `nodraw` or `invisible` is a hole; `maxdetail` keeps a triangle at full
   detail; a smallest triangle whose vertices are all `nodetail` (and not `nodraw`) never
   splits (0x4000, set on a node whose children both have it and on every node under one

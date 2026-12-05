@@ -159,6 +159,10 @@ gap can't be recovered (its top leaves no trace at the edges).
 - **Join edges / Fit to neighbours** (`edTerrFitSel`) work on every selected block: edge
   vertices take the average of the other blocks' vertices at the same spot; Fit then solves
   the inside from the edges. Each says how many vertices moved, or that the edges already meet.
+- **Height limit** (`terrKeepSpan`): both of the above hold each new cell within `TER_SPAN`
+  (508: a `.bsp` cell has 510 above an even base up to 2 under its lowest point). Only vertices
+  not shared with existing terrain move; a cell whose existing edges differ by more is left
+  and reported. The other terrain tools only report it.
 - **Fill gaps** (in the fill mode's row)
   (`edTerrFillGaps`) floods the empty squares of the selection's box (grown by one) from its
   border, fills those not reached, then any with ground on three sides or two opposite ones
