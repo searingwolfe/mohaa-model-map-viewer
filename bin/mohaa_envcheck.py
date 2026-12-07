@@ -747,7 +747,7 @@ _PS_LNK = (
     "$l = $sh.CreateShortcut($env:MOHAA_LNK); "
     "$l.TargetPath = $env:MOHAA_TARGET; $l.WorkingDirectory = $env:MOHAA_DIR; "
     "$l.IconLocation = $env:MOHAA_ICON; $l.Description = 'MOHAA Map Viewer and Model Viewer'; "
-    "$l.WindowStyle = 7; $l.Save()"
+    "$l.WindowStyle = 1; $l.Save()"
 )
 
 

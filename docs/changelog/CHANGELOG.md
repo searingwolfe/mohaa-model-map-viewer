@@ -4462,3 +4462,8 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Map Viewer: SIMULATE on a path node with no angle (CORNER_LEFT, CORNER_RIGHT, CRATE) now plays facing yaw 0, as the game does, instead of the camera's yaw when he spawned. The NO_ANGLE error and the missing arrow stay.
 - Map Viewer: the Editor look (Shift+G) shows areaportals and keeps hints (with vis brushes) and rain hidden, so the Hints button no longer reads on with nothing drawn (seen on obj_team1).
 - Map Viewer: a map now opens with Hints off (hint and vis brushes, no more dashed half-on button) and Areaportals on. Settings saved earlier are moved to this once.
+
+## Windows shortcut opens in a normal window (December 2026)
+
+- Fixed: the shortcut made by `Create Shortcut (Windows).bat` started the launcher minimized,
+  hiding its menu behind a taskbar button. Run that file again to replace an older shortcut.
