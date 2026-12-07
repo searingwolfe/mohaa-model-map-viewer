@@ -572,6 +572,10 @@ UPDATE_TREE_MAX_BYTES=8*1024*1024
 # folder, Python's caches).
 UPDATE_SKIP_TOP={"output","claude outputs",".claude"}       # compared ignoring case
 UPDATE_SKIP_DIRS={"libs","libs-linux","libs-mac",".git","__pycache__"}
+# Each download is for one system, Windows or Linux / Mac OS, and leaves out the other's
+# launchers and compiler builds: (file ending, folder prefixes) of what only that one uses.
+UPDATE_WINDOWS_ONLY=(".bat",("bin/ommap/windows-",))
+UPDATE_UNIX_ONLY=(".sh",("bin/ommap/linux-","bin/ommap/macos-"))
 # The startup check starts this long after the window opens (just enough for it to be
 # drawn), in the background; it opens the update window as soon as GitHub has answered,
 # and only when GitHub has new or changed files. Offline, rate-limited or any other
@@ -653,6 +657,12 @@ def _update_path_ok(rp):
     if any(p in ("",".","..") or p!=p.strip() for p in parts): return False
     if parts[0].lower() in UPDATE_SKIP_TOP: return False
     return not any(p in UPDATE_SKIP_DIRS for p in parts[:-1])
+
+def _update_other_system(rp):
+    """True for a file only the other system uses (a Linux / Mac OS file on Windows, or the
+    reverse)."""
+    ending,folders=UPDATE_UNIX_ONLY if sys.platform.startswith("win") else UPDATE_WINDOWS_ONLY
+    return rp.endswith(ending) or rp.startswith(folders)
 
 def _update_manifest_path():
     return os.path.join(DATADIR,UPDATE_MANIFEST_NAME)
@@ -802,7 +812,8 @@ def update_check():
 
     Reads the branch's newest commit, its full file list (path, blob SHA-1, size) and its
     docs/version.txt. Every listed file an update may write (_update_path_ok) is then:
-      "new"      missing here;
+      "new"      missing here (the other system's files are left out, except in a Git
+                 checkout, which holds both);
       "changed"  here with different bytes (CRLF/LF-only differences don't count), unless
                  the manifest shows GitHub's copy is the one last installed, so the change
                  was made here (listed in "kept" instead, never overwritten unasked), or,
@@ -854,6 +865,7 @@ def update_check():
         return {"ok":False,"error":"%s: %s"%(type(e).__name__,e),"offline":off}
     man=_update_manifest_load(); mf=dict(man["files"]); dates=dict(man["dates"])
     files=[]; kept=[]; unsure=[]
+    checkout=os.path.isdir(os.path.join(root,".git"))
     for rp,(sha,size) in sorted(remote.items(),key=lambda kv:kv[0].lower()):
         p=os.path.join(root,*rp.split("/"))
         if os.path.isfile(p):
@@ -873,7 +885,7 @@ def update_check():
                 except OSError: MC.swallowed()
         elif os.path.exists(p):
             LOG.warning("update check: %s is a folder here, not a file; left alone",p)
-        else:
+        elif checkout or not _update_other_system(rp):
             files.append({"path":rp,"sha":sha,"size":size,"status":"new"})
     newer=_update_newer_here(unsure,commit,dates)
     if newer:
@@ -889,7 +901,7 @@ def update_check():
         LOG.info("  newer here: %s (saved %s, GitHub's committed %s)",rp,
                  time.strftime("%Y-%m-%d %H:%M",time.localtime(mt)),time.strftime("%Y-%m-%d %H:%M",time.localtime(gt)))
     return {"ok":True,"commit":commit,"version":version,"files":files,"kept":kept,
-            "newer":sorted(newer),"git":os.path.isdir(os.path.join(root,".git"))}
+            "newer":sorted(newer),"git":checkout}
 
 def find_python():
     """Interpreter for child mohaa_view.py builds: sys.executable first.

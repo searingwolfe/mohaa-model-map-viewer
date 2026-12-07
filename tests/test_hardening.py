@@ -567,6 +567,33 @@ class Updater(TempDirCase):
         ML._update_manifest_save(startup=True)
         self.assertTrue(ML.update_check_at_startup())
 
+    def test_other_systems_files_are_not_added(self):
+        """A one-system download isn't offered the other system's missing files. One that
+        is here is still updated, and a Git checkout is offered everything."""
+        windows = {"Start.bat": b"bat", "bin/ommap/windows-x86_64/ommap.exe": b"exe"}
+        unix = {"Start.sh": b"sh", "bin/ommap/linux-x86_64/ommap": b"elf", "bin/ommap/macos-arm64/ommap": b"mac"}
+        files = self.github(dict(windows, **unix))
+        for platform, own, other in (("win32", windows, unix), ("linux", unix, windows), ("darwin", unix, windows)):
+            with self.subTest(platform=platform), mock.patch.object(self.ML.sys, "platform", platform):
+                root = self.make_install()
+                shutil.rmtree(os.path.join(root, ".git"), ignore_errors=True)
+                got = {f["path"] for f in self.check(root, files)["files"]}
+                self.assertTrue(set(own) <= got, got)
+                self.assertFalse(set(other) & got, got)
+                here = sorted(other)[0]
+                full = os.path.join(root, *here.split("/"))
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "wb") as f:
+                    f.write(b"old copy")
+                os.utime(full, (0, 0))
+                status = {f["path"]: f["status"] for f in self.ML.update_check()["files"]}
+                self.assertEqual(status.get(here), "changed")
+                os.remove(full)
+                os.mkdir(os.path.join(root, ".git"))
+                got = {f["path"] for f in self.ML.update_check()["files"]}
+                self.assertTrue(set(other) <= got, got)
+                shutil.rmtree(root)
+
     def test_unsafe_paths(self):
         ok = self.ML._update_path_ok
         for rp in ("bin/mohaa_view.py", "README.md", "docs/changelog/CHANGELOG.md"):

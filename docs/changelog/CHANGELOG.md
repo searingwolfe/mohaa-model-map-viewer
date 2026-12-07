@@ -4467,3 +4467,9 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 
 - Fixed: the shortcut made by `Create Shortcut (Windows).bat` started the launcher minimized,
   hiding its menu behind a taskbar button. Run that file again to replace an older shortcut.
+
+## Updater leaves out the other system's files (December 2026)
+
+- Fixed: a Windows download was offered the Linux / Mac OS launchers and compiler builds as new
+  files, and the reverse. Missing files of the other system are no longer offered (a Git clone
+  still gets everything).

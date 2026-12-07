@@ -1194,7 +1194,9 @@ Output pane just says so; offline, nothing is shown at all. **Help → Check for
 runs the same check at any time (with **Close** when up to date), and **Help → Check for
 updates at startup** turns the startup check off for both programs. The two viewers are
 updated as one program, since they share the folder: whichever one finds the update
-installs every new or changed file, the other viewer's included. Your settings and built pages in `output/` and the packages in
+installs every new or changed file, the other viewer's included. A download made for one
+system (Windows, or Linux / Mac OS) isn't offered the other system's launchers and compiler
+builds. Your settings and built pages in `output/` and the packages in
 `bin/libs*` are left alone.
 
 After an install, the Output pane lists the full path of every file added, updated or
