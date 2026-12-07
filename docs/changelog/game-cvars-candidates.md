@@ -1,6 +1,6 @@
 # Game cvars: candidates for the viewers
 
-Debugging cvars from MOHAA 1.11 (the user's `cvarlist` / `cmdlist`, 859 cvars), EA's own
+Debugging cvars from MOHAA 1.11 (the author's `cvarlist` / `cmdlist`, 859 cvars), EA's own
 developer configs in the game's main folder (`development.cfg`, `jason.cfg`, `nate.cfg`,
 `earl.cfg`, `av.cfg`, `decapitator.cfg`, `powzer.cfg`, `configs/*.cfg`) and OpenMoHAA's
 source, which says what each one really does.
@@ -74,7 +74,7 @@ Findings while implementing:
 ## Finding: patch detail in game differs from the page's
 
 The game's High preset (`high.cfg`) sets `r_subdivisions 4`; safemode sets 20. The engine
-default, which `r_showtris` in the page uses, is 3 (`tr_init.c`). The user's config also had
+default, which `r_showtris` in the page uses, is 3 (`tr_init.c`). The author's config also had
 `r_lodCurveError 225` (default 250). Patches in game can therefore have fewer rows than the
 page's outlines. Fix: `r_subdivisions` and `r_lodCurveError` as number boxes in the list
 (`r_lodCurveError` is applied in the page; `r_subdivisions` needs the patch grids built in

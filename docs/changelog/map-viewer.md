@@ -186,13 +186,15 @@ run at once.
 - **Hints** (`Ctrl+H`) covers hint, skip and vis brushes (`C_HINT|C_VIS`). Vis faces have
   their own group, which only the looks used to show, so Hints left them hidden in the
   In-game look; now one click shows all three whatever the look.
+- **A map opens** with Hints (hint, skip and vis brushes) and Rain hidden and
+  Areaportals shown. Options saved by an older page are moved to this once.
 - **All, None, In-game look, Editor look** (under the Show buttons; `Ctrl+A`,
   `Ctrl+Shift+A`, `G`, `Shift+G`): All shows every group, None hides all but the map's own
   surfaces (World, Patches, Translucent, Liquids, Details, Terrain). In-game look hides what the game never draws (caulk, clips,
   triggers, hints, origin brushes, areaportals, nodraw, rain, foliage clips) and the
   entity markers, with the game's lighting, sky and sun flare (Full Brightness and Simple
-  Sky off, Sun flare on). Editor look is MOHRadiant's view: everything but hints,
-  areaportals and rain, at Full Brightness with Simple Sky and no sun flare. The two looks
+  Sky off, Sun flare on). Editor look is MOHRadiant's view: everything but hints
+  (and vis) and rain, areaportals shown, at Full Brightness with Simple Sky and no sun flare. The two looks
   are a row of two wide buttons at the bottom of Show, like the cameras' Free-look and
   Radiant-look. Each is on while the Show buttons, the light, the sky and the sun flare
   are still as it set them (`GAME_LOOK`, `EDIT_LOOK`; the flare only on a map that has
@@ -1348,13 +1350,14 @@ model plumbing). The state is `ACT`, every function `act...`; the launcher side 
   The choices are remembered in the browser, and changing one with him there builds the new
   one. In a plain browser there is no launcher to build them, and the panel says so.
 - **Placement.** The node's origin dropped to the floor (`pgDrop`), facing the node's yaw
-  (`angle` / `angles`); a node with neither faces its target, else the way the camera faced
-  when he spawned. Moved or edited in Modify, he follows (until he has walked off).
+  (`angle` / `angles`); a node with neither faces its target, else yaw 0, as in the game. Moved or edited in Modify, he follows (until he has walked off).
 - **Roles** (`actRole`, and `flags_role` in Python, kept equal by a test over all flag
   values): CORNER_LEFT `left`, CORNER_RIGHT `right`, CRATE `crate`, LOW_WALL_ARC
   `highwall` (or `lowwall` with DUCK; Spearhead and Breakthrough only, and the panel gives
   the node's `low_wall_arc`), SNIPER `sniper`, DUCK `duck`; none for no flags, COVER,
-  CONCEALMENT, an `info_waypoint` or a combination `nodeFlagsBad` rejects. Clips per role
+  CONCEALMENT or an `info_waypoint`. A combination the game draws black
+  (`nodeFlagsBad`) keeps the role the game would still play, with a note, so DUCK + CRATE
+  plays as CRATE. Clips per role
   are `ROLE_STEPS` in mohaa_map_actor.py, from anim/cornerleft.scr, cornerright.scr,
   overattack.scr, highwall.scr, lowwall.scr and stand.scr. A step the group lacks is
   skipped; a role whose key clip (`_wall_*_shoot`, `_crate_shoot`, `_aim`, `_crouch_alert`)

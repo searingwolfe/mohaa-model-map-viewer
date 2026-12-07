@@ -2119,6 +2119,7 @@ class App(tk.Tk):
         super().__init__()
         init_fonts()          # families() needs a live root; picks a real mono per-OS
         self.title(self.WINDOW_TITLE)
+        MC.apply_window_icon(self)
         self.geometry("1380x820"); self.minsize(1000,600)
         self._config_path=self.CONFIG_PATH
         self._cfg=self._load_config(); self._pyexe=find_python()

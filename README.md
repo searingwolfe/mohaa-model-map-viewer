@@ -1,6 +1,6 @@
 # MOH:AA Model Viewer & Map Viewer
 
-Two view-only tools for *Medal of Honor: Allied Assault (2002)* in one download. Both read
+Two viewers, each with a built-in editor, for *Medal of Honor: Allied Assault (2002)* in one download. Both read
 the game's own `.pk3` files, share one Python setup and launcher style, and build
 self-contained HTML pages that open in the launcher's embedded 3D pane or in any browser.
 
@@ -9,9 +9,9 @@ self-contained HTML pages that open in the launcher's embedded 3D pane or in any
   and Milkshape 3D can't show.
 * **MOHAA Map Viewer**, the `.bsp` viewer, opens any compiled `.bsp`, turns it back into
   `.map` source and shows the whole map textured and lit like the game, or opens a `.map`
-  (or MOHRadiant's `.bak` backup) directly: a modern, view-only stand-in for MOHRadiant.
+  (or MOHRadiant's `.bak` backup) directly: a modern stand-in for MOHRadiant.
 
-<img src="screenshots/src1.png" alt="Model Viewer" width="49%"> <img src="screenshots/map1.jpg" alt="Map Viewer" width="49%">
+<img src="screenshots/model-viewer/model_character.jpg" alt="Model Viewer: a soldier mid-animation with its tags and bones" width="49%"> <img src="screenshots/map-viewer/look-and-lighting/map_ingame.jpg" alt="Map Viewer: Omaha Beach in the In-game look" width="49%">
 
 # Table of Contents
 
@@ -50,8 +50,11 @@ program keeps working when other software updates Python's packages.
 
 ## Windows
 
-* Click the green `<> Code` button and choose `Download ZIP`. <br>
-Extract the `mohaa-model-map-viewer-main` folder anywhere on your PC.
+* Download the Windows zip from the latest
+[release](https://github.com/searingwolfe/mohaa-model-map-viewer/releases/latest) (Linux and macOS have
+their own zip there), or click the green `<> Code` button and choose `Download ZIP` for the newest
+files. <br>
+Extract the folder anywhere on your PC.
 
 * Start any of the programs with **`MOH Model-Map Viewer (Windows x86-x64).bat`**. A menu asks which one:
   press **1** for the **Map Viewer** (`.bsp` / `.map` / `.bak`) or **2** for the **Model
@@ -157,6 +160,20 @@ pane says why and the page opens in your default browser instead. If the pane st
 blank, start the program with `QT_QUICK_BACKEND=software` set, which draws the pane
 without the GPU. On macOS there is no embedded pane: pages open in your default browser,
 with the same viewer and the same output.
+
+## Shortcut with the logo (optional)
+
+The `.bat` and `.sh` files can't carry an icon themselves, so a small helper makes a shortcut
+that does. Run it once after the first start (Python is set up by then):
+
+* **Windows:** `Create Shortcut (Windows).bat` makes `MOH Model-Map Viewer.lnk` in the program
+  folder and on your Desktop. Pin it to the taskbar or Start menu if you like.
+* **Linux:** `Create Shortcut (Linux - Mac OS).sh` makes `MOH Model-Map Viewer.desktop` in the
+  program folder, on your Desktop and in your applications menu.
+* **macOS:** the same `.sh` makes `MOH Model-Map Viewer.app` in the program folder; drag it to
+  the Dock. Don't move the `.app` out of the program folder.
+
+The logos themselves are in `assets/logos`, and both viewers' windows use them.
 
 ## Uninstall
 
@@ -264,19 +281,17 @@ opened in a plain browser shows everything already built into it.
 
 ## Model Viewer screenshots
 
-![Model Viewer: Image 2](screenshots/src2.png)
-![Model Viewer: Image 3](screenshots/src3.png)
-![Model Viewer: Image 4](screenshots/src4.png)
-![Model Viewer: Image 5](screenshots/src5.png)
-![Model Viewer: Image 6](screenshots/src6.png)
-![Model Viewer: Image 7](screenshots/src7.png)
+<img src="screenshots/model-viewer/model_vehicle.jpg" alt="Model Viewer: the Opel truck with its headlight beams" width="49%"> <img src="screenshots/model-viewer/model_emitter.jpg" alt="Model Viewer: a mortar hit in water, a particle effect" width="49%">
+<img src="screenshots/model-viewer/model_bakedin.jpg" alt="Model Viewer: the parts baked into an animation, each adjustable" width="49%"> <img src="screenshots/model-viewer/model_keyboard_shortcuts.jpg" alt="Model Viewer: the program window with its keyboard shortcuts" width="49%">
+
+More in [`screenshots/model-viewer`](screenshots/model-viewer).
 
 # MOHAA .bsp Map Viewer
 
 **MOHAA Map Viewer** opens the game's maps. A compiled `.bsp` is decompiled back into
 `.map` source and shown whole: textured, lit like the game, every entity one click away.
-A `.map` source opens directly. It's a modern, view-only stand-in for MOHRadiant: nothing
-is ever written back to a map.
+A `.map` source opens directly. It's a modern stand-in for MOHRadiant: viewing changes
+nothing, and [Edit map](#edit-map-in-the-map-viewer) never writes over a map without asking.
 
 Start it with **`MOH Model-Map Viewer (Windows x86-x64).bat`** and press **1** (or drag a `.bsp` /
 `.map` / `.bak` onto it), add your `.pk3` paks, and open any map from the `maps/` tree (`dm`, `obj`, the
@@ -370,11 +385,13 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   sets how far behind. Move or edit the nodes in Modify and simulate again to see the change.
   Select an `info_pathnode` (or an `info_waypoint`) instead and the same section stands a
   **Human** (choose any actor model) holding a **Weapon** (any weapon, no grenades) on the
-  node, dropped to the floor and facing its angle, idling (**Spawn**). If the node has
+  node, dropped to the floor and facing its angle (yaw 0 when it has none, as in the game),
+  idling (**Spawn**). If the node has
   spawnflags (CORNER_LEFT, CORNER_RIGHT, CRATE, SNIPER, DUCK, or Spearhead's and
   Breakthrough's LOW_WALL_ARC), **Simulate** plays the animation the game plays there (wall
   left / right with its sideways lean, crate, aiming, crouching), so you can see whether a
-  wall or crate is in the way and move the node. **Move** runs or walks him along the node's
+  wall or crate is in the way and move the node. Flags the game outlines in black, such as
+  DUCK + CRATE, still play what the game would play there. **Move** runs or walks him along the node's
   `target` chain, or to any node, entity or spot you click next, routed over the AI's path
   nodes the way the game routes a soldier (a waypoint is walked to in a straight line), and
   doors open for him as they do for the AI; **Trace path** draws his route. **Pause**, **Fly
@@ -467,7 +484,7 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   worked out a little at a time with a progress line (a big map can take a minute); Esc
   cancels. While they are in use, the Editor's brush changes rework them by themselves.
   `sv_showbboxes`, `g_entinfo`, `r_lightmap` and more; Reset at the top of the list sets them all back.
-* **MOHRadiant-style filters** (`Alt+1` … `Alt+0`, `Ctrl+D / H / M / R / T / P / K`) for
+* **MOHRadiant-style filters** (`Alt+1` … `Alt+0`, `Ctrl+D / H / M / R / U / P / K`) for
   caulk, clips, triggers, hints, AI nodes, lights, details, terrain, sky and more, with
   **In-game look** and **Editor look** presets, plus setsize boxes, target arrows,
   labels, X-ray, fog and cubic clipping. **New brushes** and **New entities** show or
@@ -519,18 +536,18 @@ the map's own entities; it follows their `hide` / `show` at the start of the lev
 
 ## Map Viewer screenshots
 
-![Map Viewer: full launcher view of a map and its right-side panel](screenshots/map5.jpg)
-![Map Viewer: another full launcher view of a map](screenshots/map6.jpg)
-![Map Viewer: a path node's info card in the Editor look](screenshots/map2.jpg)
-![Map Viewer: a landing craft in the In-game look, with entity labels](screenshots/map4.jpg)
-![Map Viewer: the legend of brushes/entities 1](screenshots/legend1.jpg)
-![Map Viewer: the legend of brushes/entities 2](screenshots/legend2.jpg)
-![Map Viewer: the legend of brushes/entities 3](screenshots/legend3.jpg)
+<img src="screenshots/map-viewer/moving-surfaces-and-effects/map_water.jpg" alt="Map Viewer: moving water on Omaha Beach" width="49%"> <img src="screenshots/map-viewer/entities-paths-and-ai/map_pathnodes.jpg" alt="Map Viewer: AI path nodes coloured by their spawnflags" width="49%">
+<img src="screenshots/map-viewer/moving-surfaces-and-effects/map_exploder.jpg" alt="Map Viewer: an exploder going off" width="49%"> <img src="screenshots/map-viewer/entities-paths-and-ai/map_simulate_pathnode.jpg" alt="Map Viewer: Simulate, a soldier firing round a corner" width="49%">
+<img src="screenshots/map-viewer/finding-and-display/map_cvars.jpg" alt="Map Viewer: the game cvars panel" width="49%"> <img src="screenshots/map-viewer/finding-and-display/map_keyboard_shortcuts.jpg" alt="Map Viewer: the program window with its keyboard shortcuts" width="49%">
+
+More in [`screenshots/map-viewer`](screenshots/map-viewer): lighting, effects, info cards, level scripts and the Legend.
 
 # Edit animations (in the Model Viewer)
 
 Make new animations for the game's human characters, or change the ones they have, and
 add them to the game.
+
+<img src="screenshots/model-viewer/model_animedit_pose.jpg" alt="The Animation Editor posing a soldier on its timeline" width="99%">
 
 In the Model Viewer, turn on **View → Edit animations** (or the **✎ Edit animations**
 button beside Help, or `Ctrl+Shift+E`). An Animation Editor panel appears in the open
@@ -609,6 +626,11 @@ turn it back on.
 # Edit map (in the Map Viewer)
 
 Change a map, or start a new one.
+
+<img src="screenshots/map-editor/edit_drawbrush.jpg" alt="Map Editor: drawing a brush" width="49%"> <img src="screenshots/map-editor/edit_clipbrush.jpg" alt="Map Editor: clipping a brush" width="49%">
+<img src="screenshots/map-editor/edit_terrain_newcells.jpg" alt="Map Editor: drawing a new terrain block" width="49%"> <img src="screenshots/map-editor/edit_compile.jpg" alt="Map Editor: the Compile window" width="49%">
+
+More in [`screenshots/map-editor`](screenshots/map-editor).
 
 In the Map Viewer, turn on **View → Edit map** (or the **✎ Edit map** button beside Help,
 or `Ctrl+Shift+E`). The open page shows an **Editor** section at the top of the panel
@@ -1198,7 +1220,8 @@ the [development workflow](docs/changelog/development-workflow.md),
 [emitter command](docs/changelog/emitter-commands.md) the Model Viewer supports, and
 the [Map Viewer notes](docs/changelog/map-viewer.md): the decompiler, the page, the
 game's lighting, the cameras and known limits, with notes on
-[doors](docs/changelog/doors-notes.md) and the
+[doors](docs/changelog/doors-notes.md),
+[visibility and culling](docs/changelog/vis-and-culling.md) and the
 [game cvars](docs/changelog/game-cvars-candidates.md). The source code cites the exact
 OpenMoHAA files and lines it follows. How the code is hardened (logging, atomic writes,
 settings recovery, the vendored packages, the updater) and the decisions behind it are in

@@ -1572,7 +1572,7 @@ const glcv=$('gl'), cv2=$('c'), ctx=cv2.getContext('2d');
 let gl=null;
 let W=1,H=1,DPR=Math.min(2,window.devicePixelRatio||1);
 const view={tex:true,shade:true,wire:false,ss:false,arrows:true,labels:true,links:true,fog:false,xray:true,decals:true,leak:true};
-let hiddenMask=C_HINT|C_PORTAL|C_RAIN;
+let hiddenMask=C_HINT|C_VIS|C_RAIN;   // hints (both kinds) and rain start hidden; areaportals show
 const hidEnt=new Set(), hidPrim=new Set();
 const SEL=new Set();            // 'e<entity>' (whole entity) or 'p<primitive>' (one world brush/patch/terrain)
 let lastHit=null;               // the last thing clicked: {id, face, ent, prim, point}
@@ -9386,7 +9386,7 @@ function showAllGroups(){hiddenMask=0;filtersChanged();}
 const NONE_KEEP=C_WORLD|C_PATCH|C_TRANS|C_LIQUID|C_DETAIL|C_TERRAIN;
 function hideAllGroups(){let m=0;for(const f of FILTERS)m|=f.m;hiddenMask=m&~NONE_KEEP;filtersChanged();}
 const GAME_LOOK=C_CAULK|C_CLIP|C_TRIGGER|C_HINT|C_ORIGIN|C_PORTAL|C_NODRAW|C_POINT|C_LIGHT|C_AINODE|C_PATH|C_VIS|C_RAIN|C_FOLIAGE|C_SCRTRIG,
-  EDIT_LOOK=C_HINT|C_PORTAL|C_RAIN;
+  EDIT_LOOK=C_HINT|C_VIS|C_RAIN;                   // hints (and vis) and rain stay hidden; areaportals show
 // New brushes / New entities: each look keeps its own choice (LOOK_NEW, set by clicking
 // those buttons while the look is on; saved with the options); both shown at first
 const LOOK_NEW={game:0,edit:0};
@@ -9474,7 +9474,7 @@ function setCamMode(m){camMode=m;keys.clear();radFly=null;syncButtons();saveOpts
 function setClipDist(v){clipDist=Math.max(128,Math.min(32768,v));$('clipD').value=clipDist;$('clipV').textContent=clipDist;saveOpts();requestDraw();}
 function toggleClip(){clipOn=!clipOn;$('bClip').classList.toggle('on',clipOn);saveOpts();requestDraw();}
 function saveOpts(){slidersPost();const cv={};for(const k of cvarsSet())if(!CVAR_NOSAVE.has(k))cv[k]=CVARS[k];
-  LS.set('mohaaMapViewerOpts',JSON.stringify({ov:2,view:view,hidden:hiddenMask,lookNew:LOOK_NEW,mode:camMode,speed:moveSpeed,fov:fovX,clip:clipOn,clipD:clipDist,fb:fullBright,ss:simpleSky,sm:simpleModels,sf:sunFlare,tcl:terrClamp,cv:cv}));}
+  LS.set('mohaaMapViewerOpts',JSON.stringify({ov:3,view:view,hidden:hiddenMask,lookNew:LOOK_NEW,mode:camMode,speed:moveSpeed,fov:fovX,clip:clipOn,clipD:clipDist,fb:fullBright,ss:simpleSky,sm:simpleModels,sf:sunFlare,tcl:terrClamp,cv:cv}));}
 function loadOpts(){try{const o=JSON.parse(LS.get('mohaaMapViewerOpts')||'null');if(!o)return;
   for(const k in view)if(k in (o.view||{}))view[k]=!!o.view[k];
   fullBright=!!o.fb;simpleSky=!!o.ss;simpleModels=!!o.sm;
@@ -9483,6 +9483,8 @@ function loadOpts(){try{const o=JSON.parse(LS.get('mohaaMapViewerOpts')||'null')
   if(typeof o.hidden==='number')hiddenMask=o.hidden;if(o.mode==='rad'||o.mode==='free')camMode=o.mode;
   // options saved before Rain had a button of its own: it starts hidden, as on a first visit
   if(!(o.ov>=2))hiddenMask|=C_RAIN;
+  // options saved with the older default (Hints half hidden, areaportals off): the new one, once
+  if(!(o.ov>=3))hiddenMask=(hiddenMask|C_HINT|C_VIS)&~C_PORTAL;
   if(o.lookNew)for(const k of['game','edit'])if(typeof o.lookNew[k]==='number')LOOK_NEW[k]=o.lookNew[k]&C_NEW;
   // static models have no Show button of their own (Models and Entities hide them)
   if((hiddenMask&C_ENTITIES)!==C_ENTITIES)hiddenMask&=~C_STATIC;
@@ -12725,8 +12727,7 @@ function actItem(m,ei){
     key='e'+ei;kvl=ed?simKvl(mm):MAP.ents[ei].kvl;
   }
   const o=parseVec(kvl.origin,3)||(ei>0&&ENTS[ei]&&ENTS[ei].origin)||[0,0,0];
-  // his facing: the node's own angle; else toward its target; else null (the camera's, from
-  // the moment he spawns: actYaw)
+  // his facing: the node's own angle; else toward its target; else null (yaw 0: actYaw)
   let yaw=null;
   if(parseVec(kvl.angles,3)||isFinite(parseFloat(kvl.angle)))yaw=entAngles(kvl)[1];
   else if(kvl.target){const nx=actNamed(kvl.target);
@@ -12768,7 +12769,7 @@ function actFocus(){
 const ACT_CLS=new Set(['info_pathnode','info_waypoint']);
 // What the node's spawnflags make the man do: {role, note}. The special attacks in the order
 // PathNode::GetSpecialAttack tests them (CORNER_LEFT, CORNER_RIGHT, CRATE); a combination the
-// AI refuses (IsValidPathnode: nodeFlagsBad) has no role. Same as flags_role in mohaa_map_actor.py.
+// AI refuses (IsValidPathnode: nodeFlagsBad) keeps its role, with a note. Same as flags_role in mohaa_map_actor.py.
 const ACT_FLAGS=[[2,'DUCK'],[4,'COVER'],[8,'CONCEALMENT'],[16,'CORNER_LEFT'],[32,'CORNER_RIGHT'],[64,'SNIPER'],[128,'CRATE']];
 function actRole(sf,cls){
   if(cls==='info_waypoint')return{role:null,note:'A waypoint has no node animation: he can run or walk from it.'};
@@ -12776,19 +12777,21 @@ function actRole(sf,cls){
   if(!v&&!(sf&256))return{role:null,note:'No spawnflags: he only stands on the node.'};
   const nm=ACT_FLAGS.filter(x=>v&x[0]).map(x=>x[1]);if(sf&256)nm.push('LOW_WALL_ARC');
   const names=nm.join(' + ');
-  if(nodeFlagsBad(sf))return{role:null,note:names+': the AI can\'t combine these flags (the game draws the node black), so there is nothing to play'};
-  if(v&16)return{role:'left',note:'CORNER_LEFT'};
-  if(v&32)return{role:'right',note:'CORNER_RIGHT'};
-  if(v&128)return{role:'crate',note:'CRATE'};
+  // A black node is still used: the game only colours it. The special attack wins, DUCK is ignored.
+  const bad=nodeFlagsBad(sf),why=bad?' (the game draws this node black: flags it can\'t combine; the special attack is still played, DUCK is ignored)':'';
+  if(v&16)return{role:'left',note:'CORNER_LEFT'+why};
+  if(v&32)return{role:'right',note:'CORNER_RIGHT'+why};
+  if(v&128)return{role:'crate',note:'CRATE'+why};
   // LOW_WALL_ARC (Spearhead / Breakthrough): anim/lowwall.scr with DUCK, else highwall.scr
   if(sf&256)return{role:(v&2)?'lowwall':'highwall',note:'LOW_WALL_ARC'+((v&2)?' + DUCK':'')+' (Spearhead / Breakthrough)'};
-  if(v&64)return{role:'sniper',note:'SNIPER'};
-  if(v&2)return{role:'duck',note:'DUCK'};
+  if(v&64)return{role:'sniper',note:'SNIPER'+why};
+  if(v&2)return{role:'duck',note:'DUCK'+why};
+  if(bad)return{role:null,note:names+': the game draws this node black (flags it can\'t combine); there is no special animation to play'};
   return{role:null,note:names+' has no special animation: he only stands on the node'};
 }
 // the node dropped to the floor (droptofloor), where his feet are
 // his yaw on the node: the node's (angle or target), else the camera's yaw when he spawned
-function actYaw(f,c){return f.yaw!=null?f.yaw:(c&&c.camYaw!=null?c.camYaw:0);}
+function actYaw(f,c){return f.yaw!=null?f.yaw:0;}   // no angle and no target: yaw 0, as the game's default
 function actPlace(f){
   let o=f.o;
   try{o=pgDrop(f.o);ACT.dropWarn=false;}
@@ -13443,7 +13446,7 @@ function actPanel(f){
       if(R.fail)s+='\nPath not found: '+R.fail+'. In the game he stays where he is (g_patherror prints it), he does not run through the walls';}
     if(why)s+='\nNo animation: '+why;
     if(r.role==='lowwall'||r.role==='highwall')s+='\nSpearhead / Breakthrough only: the original game has no such node.'+((parseFloat(f.kvl.low_wall_arc)||0)>0?' He fires within '+f.kvl.low_wall_arc+' degrees either side of the node\'s yaw':' No "low_wall_arc" key, so the arc is 0 degrees: he only fires straight ahead of the node\'s yaw');
-    if(r.role&&(f.sf&(16|32|128|256))&&f.kvl.angle==null&&f.kvl.angles==null)s+=f.kvl.target&&f.yaw!=null?'\nThis node has no angle: he faces its target, whatever the wall':'\nThis node has no angle: he turns to face the camera as it was when he spawned, whatever the wall';
+    if(r.role&&(f.sf&(16|32|128|256))&&f.kvl.angle==null&&f.kvl.angles==null)s+=f.kvl.target&&f.yaw!=null?'\nThis node has no angle: he faces its target, whatever the wall':'\nThis node has no angle: he faces yaw 0 as the game does, whatever the wall';
     if(cc&&cc.pauseAt!=null)s='Paused: Resume carries on\n'+s;
     s+='\nHe is removed when this node is deselected (Respawn starts him again).';
   }

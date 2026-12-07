@@ -200,8 +200,8 @@ def check_vpath(vp, folder):
 def flags_role(sf):
     """(role, note) for a path node's spawnflags, as the game prefers them: the special
     attacks are taken in the order PathNode::GetSpecialAttack tests them (CORNER_LEFT,
-    CORNER_RIGHT, CRATE). A flag combination the AI refuses (IsValidPathnode) has no
-    role. `role` is one of ROLES, or None with the reason in `note`. `sf` is an int."""
+    CORNER_RIGHT, CRATE). A combination IsValidPathnode flags (drawn black) keeps the role the
+    game would still play, with a note. `role` is one of ROLES, or None with the reason in `note`. `sf` is an int."""
     sf = int(sf) & 0xFFFF
     return _role_of(sf & 0x1FE)                     # DONT_LINK (1) has no say
 
@@ -222,22 +222,28 @@ def _role_of(v):
            or (v & cr and v & (duck | conc | cl | sniper | crate))
            or (v & sniper and v & (duck | cover | conc | cl | cr | crate))
            or (v & crate and v & (duck | conc | cl | cr | sniper)))
+    # The game only colours such a node black (GetPathnodeColor); it still uses it. A cover
+    # node plays the special attack GetSpecialAttack picks first (the corners, then CRATE) and
+    # only otherwise crouches for DUCK, so DUCK + CRATE plays as CRATE.
+    why = ""
     if bad:
-        return None, "%s: the AI can't combine these flags (the game draws the node black)" % " + ".join(on)
+        why = " (the game draws this node black: flags it can't combine; the special attack is still played, DUCK is ignored)"
     if v & cl:
-        return "left", "CORNER_LEFT"
+        return "left", "CORNER_LEFT" + why
     if v & cr:
-        return "right", "CORNER_RIGHT"
+        return "right", "CORNER_RIGHT" + why
     if v & crate:
-        return "crate", "CRATE"
+        return "crate", "CRATE" + why
     if v & lowwall:                                 # GetSpecialAttack: after the corners and CRATE
         if v & duck:
             return "lowwall", "LOW_WALL_ARC + DUCK (Spearhead / Breakthrough)"
         return "highwall", "LOW_WALL_ARC (Spearhead / Breakthrough)"
     if v & sniper:
-        return "sniper", "SNIPER"
+        return "sniper", "SNIPER" + why
     if v & duck:
-        return "duck", "DUCK"
+        return "duck", "DUCK" + why
+    if bad:
+        return None, "%s: the game draws this node black (flags it can't combine); there is no special animation to play" % " + ".join(on)
     return None, "%s has no special animation: he only stands there" % " + ".join(on)
 
 

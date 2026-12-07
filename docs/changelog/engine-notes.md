@@ -206,6 +206,50 @@ actorpath.cpp, navigate.cpp, g_mmove.cpp):
   `m_vOriginHistory`), at `m_fAngleYawSpeed`, 360 degrees a second.
 - **Doors** (fgame/doors.cpp): see [doors-notes.md](doors-notes.md), *Actors and doors*.
 
+## Path nodes and cover
+
+From fgame/navigate.cpp and actor_cover.cpp.
+
+| Spawnflag | Meaning |
+|---|---|
+| 1 | DONT_LINK: never joined to the path network |
+| 2 | DUCK |
+| 4 | COVER |
+| 8 | CONCEALMENT |
+| 16 | CORNER_LEFT |
+| 32 | CORNER_RIGHT |
+| 64 | SNIPER |
+| 128 | CRATE |
+| 256 | LOW_WALL_ARC (Spearhead and Breakthrough) |
+
+- **A black node is still used.** Some combinations don't go together (`IsValidPathnode`),
+  but that function only picks the node's debug colour. DUCK + CRATE, common in the stock
+  maps, is drawn black and plays as CRATE.
+- **Special attacks come first.** An actor taking cover asks `GetSpecialAttack`, which tries
+  CORNER_LEFT, CORNER_RIGHT, CRATE and LOW_WALL_ARC in that order. DUCK makes him crouch only
+  when none of those applies (and chooses between the low and high wall attack).
+- **Arcs**, measured from the node's yaw: corners 150 to 210 degrees at 64 to 2048 units,
+  crate 320 to 40 degrees at 96 to 2048 units. An enemy outside them ends the attack.
+- **A node with no angle faces yaw 0**, so give corner and crate nodes one.
+- **The network is built once, at load.** The game reads `maps/<name>.pth`, or works the links
+  out and writes that file. A node spawned by a script afterwards has no links and can crash
+  the game the next time paths are searched. `info_waypoint` is only a marker and is safe to
+  spawn.
+- `ai_showroutes` draws those stored links near the player, not where actors are heading.
+
+## Reading visibility from a .bsp
+
+MOHAA 1.11 maps have the ident `2015`, version 19: ident, version and checksum, then 28 lumps
+of (offset, length). Planes are lump 1, leafs 8, nodes 9, entities 14 and visibility 15.
+
+- To find a point's cluster, walk the nodes from 0, taking the first child when
+  `dot(point, normal) - dist >= 0`; a negative child `n` is leaf `-(n + 1)`. Cluster -1 is
+  solid.
+- The visibility lump is the cluster count, the bytes per row, then one uncompressed bit row
+  per cluster: A sees B if bit B of row A is set.
+- An entity is only sent to the player, with its sounds and effects, while its cluster is
+  visible from the cluster the player's eye is in.
+
 ## The sun and its flare
 
 - The game draws no sun disc: `RB_DrawSun` (tr_backend.c) is inside `#if 0`. The sun

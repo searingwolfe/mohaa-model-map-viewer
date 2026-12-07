@@ -65,11 +65,20 @@ class FlagRoles(unittest.TestCase):
             self.assertIsNone(role)
             self.assertIn("only stands", note)
 
-    def test_combinations_the_ai_refuses_have_no_role(self):
-        for sf in (16 | 32, 16 | 128, 32 | 128, 64 | 16, 2 | 16, 8 | 16, 2 | 128, 64 | 4):
-            role, note = MA.flags_role(sf)
-            self.assertIsNone(role, sf)
-            self.assertIn("can't combine", note)
+    def test_black_nodes_keep_the_role_the_game_still_plays(self):
+        """IsValidPathnode only colours the node: GetSpecialAttack still picks the corners, then CRATE."""
+        self.assertEqual(self.role(2 | 128), "crate")      # DUCK + CRATE: DUCK is ignored
+        self.assertEqual(self.role(16 | 32), "left")
+        self.assertEqual(self.role(16 | 128), "left")
+        self.assertEqual(self.role(32 | 128), "right")
+        self.assertEqual(self.role(2 | 16), "left")
+        self.assertIn("can't combine", MA.flags_role(2 | 128)[1])
+
+    def test_black_node_still_plays_duck(self):
+        self.assertEqual(self.role(2 | 4 | 8), "duck")     # duck + concealment is black
+
+    def test_cover_with_concealment_has_nothing_to_play(self):
+        self.assertIsNone(self.role(4 | 8))
 
     def test_combinations_the_ai_allows(self):
         self.assertEqual(self.role(16 | 4), "left")        # corner + cover

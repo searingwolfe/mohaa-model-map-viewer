@@ -195,6 +195,7 @@ class MapApp(ML.App):
         tk.Tk.__init__(self)
         ML.init_fonts()
         self.title(self.WINDOW_TITLE)
+        MC.apply_window_icon(self)
         self.geometry("1380x820"); self.minsize(1000, 600)
         self._config_path = self.CONFIG_PATH
         self._cfg = self._load_config(); self._pyexe = ML.find_python()

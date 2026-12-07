@@ -623,6 +623,43 @@ def same_path(a, b):
 _pil_state = {}
 
 
+def logo_dir():
+    """Return the folder holding the program's logo files (assets/logos).
+
+    Expects nothing. Returns an absolute path; it may not exist in a trimmed copy."""
+    return os.path.join(install_root(), "assets", "logos")
+
+
+def apply_window_icon(win):
+    """Give a Tk window (and every window opened from it) the program's logo.
+
+    win: a tkinter.Tk root. Windows uses the .ico; Linux and macOS use the PNG sizes
+    (Tk scales them). A missing or unreadable logo is not an error: the window simply
+    keeps Tk's default icon. Returns True if an icon was set, else False."""
+    folder = logo_dir()
+    try:
+        if sys.platform.startswith("win"):
+            ico = os.path.join(folder, "mohaa_windows11.ico")
+            if not os.path.isfile(ico):
+                return False
+            win.iconbitmap(default=ico)
+            return True
+        import tkinter
+        images = []
+        for size in (256, 64, 32):
+            png = os.path.join(folder, "linux", "mohaa_%dx%d.png" % (size, size))
+            if os.path.isfile(png):
+                images.append(tkinter.PhotoImage(master=win, file=png))
+        if not images:
+            return False
+        win.iconphoto(True, *images)
+        win._mohaa_icon_images = images        # Tk drops images that Python no longer holds
+        return True
+    except Exception:
+        swallowed("window icon")
+        return False
+
+
 def _version_tuple(text):
     """'10.3.0' -> (10, 3, 0); non-numeric parts end the tuple."""
     out = []

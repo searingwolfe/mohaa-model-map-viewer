@@ -891,7 +891,7 @@ Changes to `python_installer_updater.bat` unless noted.
     later (`listSoon`). A class row is green while every one of its shown entities is
     selected.
   - The Results and Textures hints are split into lines, and Free-look's `U level camera`
-    line sits under `Shift fast camera` (the user's own edits to rev 27).
+    line sits under `Shift fast camera` (the author's own edits to rev 27).
   - Defaults are pixel for pixel as rev 27.
 - Map Viewer page rev 29 (`MAP_VIEWER_REV` 29, `MAP_VIEWER_REV_REQUIRED` 29): keys written
   with `$` or `#` in front, read as the game reads them.
@@ -3522,7 +3522,7 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   entities, and Copy adds the new one at the end of the map, after them; its row was
   written as a point entity's. Now any entity with brushes counts, and a row that isn't a
   brush entity's keeps whatever brushes its block has (`edKeysKeepBrushes`), so a save never
-  drops them. Checked headless on the user's m3l1b.bsp: $door_floor_hatch1 copied, put
+  drops them. Checked headless on a copy of m3l1b.bsp: $door_floor_hatch1 copied, put
   down and named keeps both its brushes (the hatch and its origin brush) in the text
   Compile writes.
 - The updater keeps a Git clone in step (`_update_git_sync`): after installing a commit in a
@@ -3546,7 +3546,7 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   `shader_t` that `R_FindShader` made from the shader script, so such a face is drawn;
   only `ParseMesh` tests the lump's flags, for patches. Now the builder does the same
   (`_surface_nodraw`): faces and triangle soups are nodraw only when their shader says
-  `surfaceparm nodraw`, patches by the lump. The user's `m3l1b.bsp`: 6773 lit polygons
+  `surfaceparm nodraw`, patches by the lump. A copy of `m3l1b.bsp`: 6773 lit polygons
   before, 6822 after, which is every planar surface in it (49 faces were missing, such as
   the bunker wall `blasted/dday_bunker_wall1crkdsml` at x -1472).
 - Edit map: an edit dropped the `.bsp`'s baked light for good (`LIT=null`), so undoing
@@ -3555,7 +3555,7 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   and `edRebuild` puts it back when the text is that text again: the same faces in the
   same order, so the polygons, tied to them by number, fit. Full Brightness's button
   follows (`syncButtons`). The note says so: "Undo back to the .bsp brings it back".
-  Tested headless on the user's `m3l1b.bsp`: a retexture drops the light, Undo brings it
+  Tested headless on a copy of `m3l1b.bsp`: a retexture drops the light, Undo brings it
   back (101 lit draw runs), Redo drops it, Undo restores it again.
 - The launcher's check for a stale cached page now includes `mohaa_map_editor.js`: a change
   to Edit map's page code alone didn't rebuild a page built before it.
@@ -4454,3 +4454,11 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   `.bsp` cell can hold.
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.224;
   the updater finds it by the tag `v1.0.224`.
+- First official release: the program's logo is in `assets/logos` (Windows `.ico`, macOS
+  `.icns`, Linux `.png` sizes) and both viewers' windows use it.
+- `Create Shortcut (Windows).bat` / `Create Shortcut (Linux - Mac OS).sh` make a shortcut with
+  the logo (`.lnk`, `.desktop` or `.app`), through `mohaa_envcheck.py shortcut`.
+- Map Viewer: SIMULATE works on path nodes the game draws black (for example DUCK + CRATE). The game only colours them; the AI still plays the special attack first (corners, then CRATE), so DUCK + CRATE plays as CRATE.
+- Map Viewer: SIMULATE on a path node with no angle (CORNER_LEFT, CORNER_RIGHT, CRATE) now plays facing yaw 0, as the game does, instead of the camera's yaw when he spawned. The NO_ANGLE error and the missing arrow stay.
+- Map Viewer: the Editor look (Shift+G) shows areaportals and keeps hints (with vis brushes) and rain hidden, so the Hints button no longer reads on with nothing drawn (seen on obj_team1).
+- Map Viewer: a map now opens with Hints off (hint and vis brushes, no more dashed half-on button) and Areaportals on. Settings saved earlier are moved to this once.

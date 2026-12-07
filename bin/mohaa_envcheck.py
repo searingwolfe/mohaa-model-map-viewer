@@ -32,6 +32,12 @@
 #        or 1 / 2 at once; Q, Esc or Ctrl+C quits. Exit 11 = Map Viewer, 12 = Model
 #        Viewer, 10 = quit (codes clear of Python's own 1 and 2 for an error).
 #
+#    python mohaa_envcheck.py shortcut [--desktop]
+#        Make a clickable shortcut with the program's logo, next to the RUN launcher:
+#        a .lnk on Windows, a .desktop file on Linux, an .app on macOS. --desktop also
+#        puts a copy on the Desktop (Windows, Linux) and in the applications menu (Linux).
+#        Exit 0 = made; 1 = could not be made.
+#
 #  Runs on Python 3.8+. Standard library only.
 # ==============================================================================
 import sys
@@ -729,17 +735,174 @@ def cmd_menu(argv):
     return choice
 
 
+# ==============================================================================
+#  Shortcuts (the "shortcut" command)
+# ==============================================================================
+SHORTCUT_NAME = "MOH Model-Map Viewer"
+LAUNCHER_WIN = "MOH Model-Map Viewer (Windows x86-x64).bat"
+LAUNCHER_UNIX = "MOH Model-Map Viewer (Linux - Mac OS).sh"
+
+_PS_LNK = (
+    "$sh = New-Object -ComObject WScript.Shell; "
+    "$l = $sh.CreateShortcut($env:MOHAA_LNK); "
+    "$l.TargetPath = $env:MOHAA_TARGET; $l.WorkingDirectory = $env:MOHAA_DIR; "
+    "$l.IconLocation = $env:MOHAA_ICON; $l.Description = 'MOHAA Map Viewer and Model Viewer'; "
+    "$l.WindowStyle = 7; $l.Save()"
+)
+
+
+def _write_text_atomic(path, text, mode=None):
+    """Write a small text file next to its final place, then rename it into position.
+
+    path: destination; text: UTF-8 content; mode: optional chmod bits. Raises OSError."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    if mode is not None:
+        os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def _windows_desktop():
+    """Return the user's Desktop folder (OneDrive-aware) or "" if it can't be found."""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                            "[Environment]::GetFolderPath('Desktop')"],
+                           capture_output=True, text=True, timeout=30)
+        d = r.stdout.strip()
+        return d if r.returncode == 0 and os.path.isdir(d) else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _make_windows_lnk(root, lnk_path):
+    """Create one .lnk that runs the .bat and shows the logo. Returns True on success."""
+    target = os.path.join(root, LAUNCHER_WIN)
+    icon = os.path.join(root, "assets", "logos", "mohaa_windows11.ico")
+    if not os.path.isfile(target):
+        warn("[ERROR] %s was not found" % target)
+        return False
+    env = dict(os.environ, MOHAA_LNK=lnk_path, MOHAA_TARGET=target, MOHAA_DIR=root,
+               MOHAA_ICON=icon)
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _PS_LNK],
+                           env=env, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        warn("[ERROR] could not run PowerShell: %s" % e)
+        return False
+    if r.returncode != 0 or not os.path.isfile(lnk_path):
+        warn("[ERROR] the shortcut was not created: %s" % (r.stderr.strip() or r.stdout.strip()))
+        return False
+    say("[OK] Shortcut: %s" % lnk_path)
+    return True
+
+
+def _make_linux_desktop(root, folders):
+    """Write a .desktop file into each folder in folders. Returns True if any was written."""
+    icon = os.path.join(root, "assets", "logos", "linux", "mohaa_256x256.png")
+    launcher = os.path.join(root, LAUNCHER_UNIX)
+    if not os.path.isfile(launcher):
+        warn("[ERROR] %s was not found" % launcher)
+        return False
+    # Exec values are quoted; a double quote or backslash in the path is escaped
+    q = launcher.replace("\\", "\\\\").replace('"', '\\"')
+    text = ("[Desktop Entry]\nType=Application\nName=%s\nComment=MOHAA Map Viewer and Model Viewer\n"
+            "Exec=\"%s\"\nPath=%s\nIcon=%s\nTerminal=true\nCategories=Game;Graphics;\n"
+            % (SHORTCUT_NAME, q, root, icon))
+    done = False
+    for folder in folders:
+        try:
+            os.makedirs(folder, exist_ok=True)
+            dest = os.path.join(folder, SHORTCUT_NAME + ".desktop")
+            _write_text_atomic(dest, text, 0o755)
+            say("[OK] Shortcut: %s" % dest)
+            done = True
+        except OSError as e:
+            warn("[WARN] could not write in %s: %s" % (folder, e))
+    return done
+
+
+def _make_mac_app(root):
+    """Build a small .app next to the launcher that opens the .sh in Terminal."""
+    import shutil
+    icns = os.path.join(root, "assets", "logos", "mohaa_macos.icns")
+    app = os.path.join(root, SHORTCUT_NAME + ".app")
+    macos_dir = os.path.join(app, "Contents", "MacOS")
+    res_dir = os.path.join(app, "Contents", "Resources")
+    try:
+        os.makedirs(macos_dir, exist_ok=True)
+        os.makedirs(res_dir, exist_ok=True)
+        plist = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+                 '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+                 '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n'
+                 '<key>CFBundleName</key><string>%s</string>\n'
+                 '<key>CFBundleExecutable</key><string>launcher</string>\n'
+                 '<key>CFBundleIconFile</key><string>mohaa_macos</string>\n'
+                 '<key>CFBundleIdentifier</key><string>io.github.searingwolfe.mohaa-model-map-viewer</string>\n'
+                 '<key>CFBundlePackageType</key><string>APPL</string>\n'
+                 '</dict></plist>\n' % SHORTCUT_NAME)
+        _write_text_atomic(os.path.join(app, "Contents", "Info.plist"), plist)
+        # the .app sits in the project folder, so the .sh is three folders up from the script
+        script = ('#!/bin/bash\nHERE="$(cd "$(dirname "$0")/../../.." && pwd)"\n'
+                  'exec open -a Terminal "$HERE/%s"\n' % LAUNCHER_UNIX)
+        _write_text_atomic(os.path.join(macos_dir, "launcher"), script, 0o755)
+        if os.path.isfile(icns):
+            shutil.copyfile(icns, os.path.join(res_dir, "mohaa_macos.icns"))
+        os.chmod(os.path.join(root, LAUNCHER_UNIX), 0o755)
+    except OSError as e:
+        warn("[ERROR] could not build the app: %s" % e)
+        return False
+    say("[OK] App: %s" % app)
+    return True
+
+
+def cmd_shortcut(argv):
+    """The "shortcut" command (see the module header). Returns the exit code."""
+    extra = [a.strip().lower() for a in argv if a.strip()]
+    if any(a != "--desktop" for a in extra):
+        warn("usage: mohaa_envcheck.py shortcut [--desktop]")
+        return 2
+    desktop = "--desktop" in extra
+    root = os.path.dirname(_bin_dir) if os.path.basename(_bin_dir).lower() == "bin" else _bin_dir
+    root = os.path.abspath(root)
+    say("Making a shortcut with the program's logo ...")
+    if sys.platform.startswith("win"):
+        ok = _make_windows_lnk(root, os.path.join(root, SHORTCUT_NAME + ".lnk"))
+        if ok and desktop:
+            d = _windows_desktop()
+            if d:
+                _make_windows_lnk(root, os.path.join(d, SHORTCUT_NAME + ".lnk"))
+            else:
+                warn("[WARN] the Desktop folder was not found; only the shortcut in the program folder was made")
+        return 0 if ok else 1
+    if sys.platform == "darwin":
+        return 0 if _make_mac_app(root) else 1
+    folders = [root]
+    if desktop:
+        home = os.path.expanduser("~")
+        data = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
+        folders += [os.path.join(data, "applications")]
+        if os.path.isdir(os.path.join(home, "Desktop")):
+            folders.append(os.path.join(home, "Desktop"))
+    return 0 if _make_linux_desktop(root, folders) else 1
+
+
 def main(argv):
     """Dispatch the command line. Returns the exit code."""
-    if len(argv) < 2 or argv[1] not in ("deps", "start", "menu"):
+    if len(argv) < 2 or argv[1] not in ("deps", "start", "menu", "shortcut"):
         warn(__doc__ or "usage: mohaa_envcheck.py deps <libs folder> [--embed] [--upgrade] [--log NAME]\n"
                         "       mohaa_envcheck.py start NAME <launcher.py> [file]\n"
-                        "       mohaa_envcheck.py menu")
+                        "       mohaa_envcheck.py menu\n"
+                        "       mohaa_envcheck.py shortcut [--desktop]")
         return 2
     if argv[1] == "menu":
         return cmd_menu(argv[2:])
     if argv[1] == "start":
         return cmd_start(argv[2:])
+    if argv[1] == "shortcut":
+        return cmd_shortcut(argv[2:])
     return cmd_deps(argv[2:])
 
 

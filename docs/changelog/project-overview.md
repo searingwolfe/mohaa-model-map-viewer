@@ -32,7 +32,7 @@ Model Viewer and what both share; the Map Viewer has its own notes in
 | `bin/mohaa_map_edit.py`, `bin/mohaa_map_editor.js` | Edit map, the Map Viewer's editor mode (View → Edit map, `Ctrl+Shift+E`; the Map Viewer runs `EditApp`): `EditApp` subclasses `MapApp`, writes New map's starter room and reads / saves the level script; the `.js` is the editor's page code (brush entities in Modify, the level script box, brush, patch and terrain editing and the texture browser), inlined by `mohaa_map_view.py --editor`. See [map-editor.md](map-editor.md). |
 | `bin/python_installer_updater.bat` | Windows setup for both viewers: installs a per-user Python suited to the Windows version and CPU, then the packages into `bin\libs`. Run by the RUN .bat on request (`/fromrun` skips its closing pause and only fills in missing packages), or on its own (refreshes them). |
 | `docs/` | Privacy, security and licensing notices, `requirements.txt`, `version.txt` (read by the updater) and these notes. |
-| `screenshots/` | The pictures in the README. |
+| `screenshots/` | Pictures of both viewers and their editors, in folders with their own notes; the README shows a selection. |
 | `output/` | Created at runtime beside `bin/`: both programs' configs (with `.bak`) and console logs, `logs/` (rotating program logs), built pages, `previous-versions/` (files replaced by updates), and the embedded pane's WebView2 folder (`webview2/`). Git-ignored. |
 
 ## How a model gets built
@@ -126,7 +126,8 @@ Model Viewer and what both share; the Map Viewer has its own notes in
   drags, face and movement keys, many more Map Editor brush shapes and terrain tools, AI routes
   worked out on request, and terrain streaks shown (and fixed) as the game draws them, and
   a question before Esc closes a file; 1.0.224 closes the thin gaps the compiler left between
-  terrain patches and keeps new terrain within a .bsp cell's height (see the
+  terrain patches and keeps new terrain within a .bsp cell's height; 1.0.224 also adds the
+  program's logo (window icons and the shortcut helpers) for the first official release (see the
   changelog). 1.0.001 was the hardening pass (see
   [hardening-notes.md](hardening-notes.md)); 1.0.002 makes Modify's list and undo cheap
   with many entities; 1.0.003 adds Simulate on path nodes (a human with a weapon who
