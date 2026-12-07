@@ -55,6 +55,9 @@ things that can are structural brushes and `vis_leafgroup`s.
 
 - The compiler keeps areaportal brushes only in the world. One inside any entity (a door, or
   a `detail` group) is dropped with "areaportals only allowed in world".
+- A brush copied from a door stays part of the door. Move it out with **Entity: the world**,
+  **Move into**. Don't use **Classname** for this: on a brush entity it changes the class of
+  the whole entity (a door becomes `detail`), not just the selected brush.
 - The two sides must be fully sealed from each other apart from the portal, with structural
   brushes. If they aren't, the portal "doesn't touch two areas" and does nothing. Walls made
   of `detail` brushes can't seal anything: add a shell of structural caulk.

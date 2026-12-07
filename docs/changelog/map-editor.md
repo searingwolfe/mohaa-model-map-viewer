@@ -284,8 +284,9 @@ quarter circles), or an arch along x or y (5 x 3), sized by x y z. With a patch 
   m4l0 and mohdm6). The game draws a patch from that side only unless its shader has
   `cull none`; the view here draws both sides.
 - The view shows the selected patch's control net and points, the chosen point larger.
-- A patch keeps 3 to 129 points each way, an odd number (rows and columns can't be added
-  or taken away here).
+- A patch has an odd number of points each way. **+rows**, **+cols** and their opposites
+  add or remove two at a time. The editor accepts up to 129, but the compiler takes no more
+  than 32 (`MAX_PATCH_SIZE` in `tools/ommap/qbsp.h`), so 31 is the most that compiles.
 
 **Terrain.** *New terrain* makes a flat block of 1 to 32 512-unit patches each way, on the
 64-unit grid where you look. A terrainDef is W x H vertices 64 units apart (8 per patch, so
@@ -305,8 +306,22 @@ in EA's own sources. With a block selected:
 - Refused: x or y off the 64-unit grid, a block past -8192 to 8192 on x or y (a `.bsp`
   stores each patch's place in one signed byte of 64-unit steps), a height past 32000.
   Said, not refused: a 512-unit patch whose heights span more than 510, since a `.bsp`
-  holds each patch's heights as bytes times 2 above its lowest point (EA's m4l0 source has
-  such patches; the compiler's handling of them will be checked in the compiler phase).
+  holds each patch's heights as bytes times 2 above a base (EA's m4l0 source has such
+  patches). The compiler warns about each one and cuts it off at that height. **draw a new
+  block** and **Fill gaps** keep new ground within 508 (`terrKeepSpan`).
+- The compiler's base is the even number at or just under the patch's lowest point. With an
+  odd base beside an even one, shared edge points round 1 unit apart and the game shows thin
+  gaps, which the viewer (drawing from the `.map`) never does.
+
+**Streaks on clamped textures.** The game moves each 512-unit patch's texture coordinates
+back by whole repeats until the lowest s and t are between 0 and 1
+(`R_PreTessellateTerrain` in `tr_terrain.c`). On a `clampmap` shader, whatever then lies past
+1 repeats the picture's edge pixels as long bars. A corner a hair under a whole number moves
+the patch almost a whole repeat past the picture, so right angles are turned exactly. A patch
+turned off a right angle spans more than one repeat, so it needs a bigger size or a shader
+that uses `map`. The **In-game look** draws the bars, the compile reports them
+(`report_terrain_streaks`) and **Fix streaks** changes the texture lines (`edTerrUnstreak`).
+Brush faces are not drawn clamped.
 
 Checked in headless Chrome on the starter room (every operation above, the refusals, which
 way new patches face, Undo of 21 changes back to the exact text, the saved `.map` built
@@ -471,6 +486,10 @@ Not yet the same (details in `tools/ommap/README.md`):
   only): the same brushes and sides, props' collision included; still different are some
   sides' surface and content flags, the BSP's splits, the light grid's size on disk and the
   header's checksum (`tools/ommap/README.md`, Compared with EA's compiler).
+- Compiling a decompiled `.bsp` again gives a slightly different file, which flips back on
+  the next round. ommap adds each brush at the front of its list (`map.c`), so long runs of
+  brushes come out in reverse order and the BSP splits differently. The brush, side and
+  surface counts stay the same; this is not the map growing.
 - Full vis on a large outdoor map is slow without the work cap (m4l0: over an hour; m3l1b in
   MBuilder: over 9 hours without finishing). With the cap Compile gives it (100,000 steps
   a portal) m3l1b's full vis takes under 3 minutes on two cores and sees about 15% less
@@ -519,6 +538,16 @@ height, origins and angles, with the grid down to 1 unit.
   stay on the world). It can be moved, not turned: angles on a brush entity without an
   origin brush would turn it round the world's 0 0 0.
 - A static prop in a `.bsp` (its own lump, not the entity lump) can't be changed here.
+- A terrain texture line with a scale other than 1 **and** a shift compiles differently from
+  how the editor draws it. The compiler (`mohterrain.c`) works out
+  `(u + shift) / (size * scale)`; the page, and the shipped mohdm7, use
+  `(u / scale + shift) / size`. Not fixed. Some scaled, shifted and turned patches in
+  obj_team1 and obj_team4 match neither.
+- Some 6-sided frustums drawn on a wall fail the closed-solid check. Shapes built from
+  corners rounded to whole units (`edHullB`) can do that where two faces are nearly level;
+  the round shapes use exact faces instead (`edLathe`).
+- A static prop moved or deleted in a decompiled map leaves its old collision brushes
+  behind. Delete them by hand.
 - Brushes: drawn, resized by faces, corners and edges, moved, clipped and textured in
   the view, or typed. A corner drag keeps the brush convex (the hull of its corners), so a
   corner pushed inward drops out rather than making a dent. A `brushDef` face keeps its
@@ -584,4 +613,11 @@ their faces past the Show buttons' categories (Hide, `hidPrim` / `hidEnt`, still
 they are drawn and in the pick pass; `edNewLines` outlines their polygon edges in amber (from
 `SC.edge`, with the editor's other marks, also with the editor off); and the editor's
 `infoPrim` puts a "New: ... not saved yet" note at the top of their More info card.
+
+When a map with unsaved geometry is opened again, **Discard** in the "Unsaved geometry work"
+window only closes it (unless there are Modify changes too), so it is offered again next
+time. That is on purpose, so one click can't lose the work: **File → Clear unsaved
+geometry** is what removes it for good, as does **Discard changes** when closing the map.
+Pages opened in an outside browser keep their copy in that browser's storage, which the
+launcher can't clear.
 
