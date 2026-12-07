@@ -123,7 +123,7 @@ modCopySel=function(){
   let c=null;try{c=edCopySet();}catch(err){console.error(err);}
   if(c&&(c.prims.length||c.ents.length)){
     if(c.pts){flash('Copy takes brushes or entities, not both: Shift+click to leave one kind out of the selection');return;}
-    if(!EON()){flash('Brushes are copied with Edit map on');return;}
+    if(!EON()){flash('To copy a brush, patch or terrain block, turn on "Edit map" at the top, then press Alt+C again');return;}
     try{edCarryStart(c);}catch(err){flash(err.message);}
     return;}
   _modCopySel();
@@ -2707,7 +2707,7 @@ function edCopyBtn(){const b=$('bEdCopy');if(!b||typeof MAP==='undefined'||!MAP)
 function edEditRow(){
   if(typeof MAP==='undefined'||!MAP)return'';
   return'<div class="row" style="gap:4px;margin-top:6px;flex-wrap:wrap">'+
-    edBtn('bEdCopy','Copy','Copy: the selected brushes, patches, terrain blocks and brush entities follow the mouse until a click puts them down (Turn, Alt+Q, turns them first; Esc takes them away). One Undo.&#10;&#10;Hotkey: Alt+C')+
+    edBtn('bEdCopy','Copy','Copy: the selected brushes, patches, terrain blocks and brush entities follow the mouse until a click puts them down (hold Ctrl to keep them at the same height, Ctrl+Alt to move them only up and down; Turn, Alt+Q, turns them first; Esc takes them away). One Undo.&#10;&#10;Hotkey: Alt+C')+
     edBtn('bEdUndo','Undo','Undo the last change (brushes and Modify\'s entities are one history, in the order made: this and Modify\'s Undo are the same)&#10;&#10;Hotkey: Alt+Z, or Ctrl+Z')+
     edBtn('bEdRedo','Redo','Redo the last change undone&#10;&#10;Hotkey: Alt+Y, or Ctrl+Y')+
     edBtn('bEdDel','Delete','Delete the selected brushes, patches and terrain blocks (a brush entity with all its brushes selected: the entity, flagged DEL). One Undo.&#10;&#10;Hotkey: Alt+Delete (Delete too, when brushes are selected)')+
@@ -2740,7 +2740,7 @@ function edCarryStart(c){
   edCopyBtn();
   const n=ED.carry.n,what=n===1?'it':'them',nm=(c.prims.length===1&&!c.ents.length)?'the '+edCarryItem(MAP.ents[SC.prims[c.prims[0]].ent].prims[SC.prims[c.prims[0]].bn]).label:
     (c.ents.length===1&&!c.prims.length)?entName(c.ents[0]):(c.prims.length+c.ents.length)+' (as they are spaced)';
-  flash('Copied '+nm+': click on the map to put '+what+' down (Esc or Alt+C takes '+what+' away)'+(c.ents.some(ei=>MAP.ents[ei].kv.some(kv=>/^(targetname|target)$/i.test(kv[0])))?'. Their targetname and target are left out':''));
+  flash('Copied '+nm+': click on the map to put '+what+' down (hold Ctrl for the same height, Ctrl+Alt to stack; Esc or Alt+C takes '+what+' away)'+(c.ents.some(ei=>MAP.ents[ei].kv.some(kv=>/^(targetname|target)$/i.test(kv[0])))?'. Their targetname and target are left out':''));
 }
 // what a copy or a move takes: brushes by the entity they are in, whole entities, the bounds
 function edCarryBuild(c){
@@ -2751,7 +2751,7 @@ function edCarryBuild(c){
   for(const ei of c.ents){const e=MAP.ents[ei],its=e.prims.filter(Boolean).map(edCarryItem);its.forEach(grow);ents.push({ei:ei,items:its});}
   if(!n)throw new Error('Nothing to copy: select a brush, patch or terrain block');
   if(!isFinite(mn[0]))throw new Error('the selection has no size to place');
-  return{groups:groups,ents:ents,base:[(mn[0]+mx[0])/2,(mn[1]+mx[1])/2,mn[2]],terr:terr,off:null,n:n,ed:ED.n};
+  return{groups:groups,ents:ents,base:[(mn[0]+mx[0])/2,(mn[1]+mx[1])/2,mn[2]],tall:mx[2]-mn[2],terr:terr,off:null,n:n,ed:ED.n};
 }
 // A copy following the mouse (Alt+C), before it is put down:
 //  Turn (Alt+Q, Alt+Shift+Q back; Modify's Turn button): its brushes and patches turned 90
@@ -2812,14 +2812,35 @@ const _modYaw=modYaw;
 modYaw=function(){if(ED.carry){edCarryYaw(90);return;}_modYaw();};
 
 function edCarryEnd(){if(!ED.carry)return;ED.carry=null;ED.cx=null;edCarryAt=null;edShow();try{edCopyBtn();modRender();}catch(_e){}}
-// the offset that puts the copies' middle under the mouse and their bottom on what it is over
+// the offset that puts the copies' middle under the mouse and their bottom on what it is over.
+// With Ctrl held (C.mode 'level') they stay at the original's height and ignore every
+// surface; with Ctrl+Alt (C.mode 'stack') they stay over the original and only go up and down.
 function edCarryOff(x,y){
   const C=ED.carry;let p=null;
+  const xy=C.terr?(v=>Math.round(v/64)*64):snapV;
+  if(C.mode==='stack')return[0,0,edCarryRise(C,y)];
+  if(C.mode==='level'){p=rayPlane(x,y,[0,0,1],C.base[2]);
+    // looking along that height or away from it would throw the copy off into the distance
+    if(!p||Math.hypot(p[0]-cam.pos[0],p[1]-cam.pos[1])>32768)return null;
+    return[xy(p[0]-C.base[0]),xy(p[1]-C.base[1]),0];}
   if(ED.cx)p=extPoint(ED.cx,x,y);                 // Shift: out from the face along its normal
   else try{const h=edHit(x,y);if(h&&h.face>=0&&h.point)p=h.point;}catch(_e){}
   if(!p)p=rayPlane(x,y,[0,0,1],C.base[2]);if(!p)return null;
-  const xy=C.terr?(v=>Math.round(v/64)*64):snapV;
   return[xy(p[0]-C.base[0]),xy(p[1]-C.base[1]),snapV(p[2]-C.base[2])];}
+// how far up or down a stacked copy is: as far as the mouse has gone up or down the screen
+// since Ctrl+Alt went down. Near a whole number of the selection's own height it snaps there,
+// so a copy sits flush on the original even when that height is off the grid.
+function edCarryRise(C,y){
+  if(!C.from){const b=C.base,far=Math.hypot(b[0]-cam.pos[0],b[1]-cam.pos[1],b[2]+C.tall/2-cam.pos[2]);
+    C.from={y:y,k:Math.max(far,256)*2*Math.tan(fovX*Math.PI/360)/W};}      // units per pixel there
+  const up=(C.from.y-y)*C.from.k;
+  if(C.tall>0){const n=Math.round(up/C.tall);
+    if(Math.abs(up-n*C.tall)<=Math.min(10*C.from.k,C.tall/4))return n*C.tall;}
+  return snapV(up);}
+// which keys are held decides how the copy follows the mouse (Cmd counts as Ctrl on a Mac)
+function edCarryMode(C,e){
+  const ctrl=e.ctrlKey||e.metaKey,mode=ctrl?(e.altKey?'stack':'level'):'';
+  if(mode!==C.mode){C.mode=mode;C.from=null;if(mode)ED.cx=null;}}
 function edCarryShow(o,C0){
   const C=C0||ED.carry,H=[],c=C_HOT();
   for(const g of C.groups.values())for(const it of g)it.lines(H,o,c);
@@ -2890,7 +2911,7 @@ scriptEnts=function(){
 let edCarryAt=null,edCarryRaf=0,edCarryXY=null;
 window.addEventListener('mousedown',e=>{if(ED.carry&&e.button===0&&e.target===glcv)edCarryAt=[e.clientX,e.clientY];},true);
 window.addEventListener('mousemove',e=>{
-  if(!ED.carry||!MAP)return;edCarryXY=edXY(e);
+  if(!ED.carry||!MAP)return;edCarryXY=edXY(e);edCarryMode(ED.carry,e);
   if(edCarryRaf)return;
   edCarryRaf=requestAnimationFrame(()=>{edCarryRaf=0;const C=ED.carry;if(!C||!edCarryXY)return;
     try{const o=edCarryOff(edCarryXY[0],edCarryXY[1]);if(o){C.off=o;edCarryShow(o);}}catch(err){console.error(err);}});},true);
@@ -2899,18 +2920,31 @@ window.addEventListener('mouseup',e=>{
   const a=edCarryAt;edCarryAt=null;
   if(Math.abs(e.clientX-a[0])+Math.abs(e.clientY-a[1])>4)return;
   e.stopPropagation();try{drag=null;}catch(_e){}
-  const[x,y]=edXY(e);
-  try{const o=edCarryOff(x,y);if(!o){flash('Point at the map to put the copy down');return;}edCarryPlace(o);}catch(err){flash(err.message);}},true);
+  const[x,y]=edXY(e);edCarryMode(ED.carry,e);
+  try{const o=edCarryOff(x,y);if(!o){flash(ED.carry.mode==='level'?'Look down (or up) toward the height of the original to put the copy down':'Point at the map to put the copy down');return;}edCarryPlace(o);}catch(err){flash(err.message);}},true);
 // Shift while carrying a copy: out from the face under the cursor along its normal (as
 // Modify's placing: MODX), a yellow line back to the spot; let go: back on the surfaces
 function edCarryRedo(){const C=ED.carry;if(!C||!edCarryXY)return;try{const o=edCarryOff(edCarryXY[0],edCarryXY[1]);if(o){C.off=o;edCarryShow(o);}}catch(err){console.error(err);}}
 window.addEventListener('keydown',e=>{
-  if(e.key!=='Shift'||e.repeat||!ED.carry||ED.cx||!edCarryXY||!MAP)return;
+  if(e.key!=='Shift'||e.repeat||!ED.carry||ED.carry.mode||ED.cx||!edCarryXY||!MAP)return;
   let h=null;try{h=edHit(edCarryXY[0],edCarryXY[1]);}catch(_e){}
   if(!h||h.face<0||!h.point)return;
   ED.cx={p:h.point.slice(),n:hitNormal(h),t:0,x0:edCarryXY[0],y0:edCarryXY[1]};ED.cx.q=ED.cx.p.slice();
   flash('Shift: the mouse moves the copy out from the face, along its normal (let go of Shift: back on the surfaces)');edCarryRedo();},true);
 window.addEventListener('keyup',e=>{if(e.key!=='Shift'||!ED.cx)return;ED.cx=null;edCarryRedo();},true);
+// Ctrl or Alt pressed or let go while carrying a copy: show it the new way at once
+function edCarryKey(e){
+  if((e.key!=='Control'&&e.key!=='Alt'&&e.key!=='Meta')||!ED.carry||!MAP)return;
+  if(e.key==='Alt')e.preventDefault();             // or the window's menu takes the keyboard
+  if(e.repeat)return;
+  const was=ED.carry.mode||'';edCarryMode(ED.carry,e);if(ED.carry.mode===was)return;
+  if(ED.carry.mode==='level')flash('Ctrl: the copy stays at the height of the original (let go of Ctrl: back on the surfaces)');
+  else if(ED.carry.mode==='stack'){flash('Ctrl+Alt: the copy stays over the original; move the mouse up or down, then click');
+    // before the mouse has moved there is no spot to measure from: show it on the original
+    if(!edCarryXY){ED.carry.off=[0,0,0];edCarryShow(ED.carry.off);return;}}
+  edCarryRedo();}
+window.addEventListener('keydown',edCarryKey,true);
+window.addEventListener('keyup',edCarryKey,true);
 window.addEventListener('keydown',e=>{
   if(!ED.carry||e.key!=='Escape')return;
   e.stopPropagation();e.preventDefault();edCarryEnd();flash('Copy: taken away');},true);

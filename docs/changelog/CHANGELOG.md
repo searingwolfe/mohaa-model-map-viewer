@@ -4473,3 +4473,17 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Fixed: a Windows download was offered the Linux / Mac OS launchers and compiler builds as new
   files, and the reverse. Missing files of the other system are no longer offered (a Git clone
   still gets everything).
+
+## 1.0.227 (December 2026)
+
+- Version 1.0.227: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 143 (pages rebuild).
+- Map Editor: hold **Ctrl** while a copy of brushes follows the mouse to keep it at the
+  original's height, or **Ctrl+Alt** to keep it over the original and move it only up and
+  down, snapping flush on top.
+- Map Viewer: Copy on a brush with Edit map off words its message like Delete's.
+- Map Viewer: Delete on a brush with Edit map off now says to turn Edit map on, instead of asking
+  for a Modify row. On a brush entity it says why it can't be deleted.
+- The Windows shortcut opens the launcher in a normal window, and the updater no longer offers
+  the other system's files (both above).
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.227;
+  the updater finds it by the tag `v1.0.227`.

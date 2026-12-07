@@ -113,9 +113,9 @@ Model Viewer and what both share; the Map Viewer has its own notes in
 
 ## Current state
 
-- Version 1.0.224 (the last number is `VIEWER_REV` + `MAP_VIEWER_REV`), with both viewers and the Map Editor (Edit map: brushes, patches,
+- Version 1.0.227 (the last number is `VIEWER_REV` + `MAP_VIEWER_REV`), with both viewers and the Map Editor (Edit map: brushes, patches,
   terrain, Modify, the level script, Compile with the built-in compiler ommap) and
-  SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 84; the Map Viewer's `MAP_VIEWER_REV` 140 and
+  SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 84; the Map Viewer's `MAP_VIEWER_REV` 143 and
   `INDEX_VERSION` 12. 1.0.010 added the Map Editor and the compiler; 1.0.011 adds the
   ladder climb and the editor's trim, draw-plane and angle tools; 1.0.012 the editor's
   Align, Clip and Texture rework, static props in Save as .bsp, the model viewer's padded
@@ -128,7 +128,9 @@ Model Viewer and what both share; the Map Viewer has its own notes in
   a question before Esc closes a file; 1.0.224 closes the thin gaps the compiler left between
   terrain patches and keeps new terrain within a .bsp cell's height; 1.0.224 also adds the
   program's logo (window icons and the shortcut helpers) for the first official release (see the
-  changelog). 1.0.001 was the hardening pass (see
+  changelog).
+  1.0.227 keeps a copy of brushes level with Ctrl or stacks it with Ctrl+Alt, says to turn Edit map on when Delete is pressed on a brush, opens the Windows
+  shortcut in a normal window and stops the updater offering the other system's files. 1.0.001 was the hardening pass (see
   [hardening-notes.md](hardening-notes.md)); 1.0.002 makes Modify's list and undo cheap
   with many entities; 1.0.003 adds Simulate on path nodes (a human with a weapon who
   plays a node's animation and runs or walks the AI's routes, opening doors), deleting the

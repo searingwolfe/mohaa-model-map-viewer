@@ -66,7 +66,7 @@ import mohaa_map_actor as MA              # SIMULATE's actors: skin weights, cli
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAP_VIEWER_REV = 140
+MAP_VIEWER_REV = 143
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 INDEX_VERSION = 12
@@ -981,6 +981,10 @@ MAP_VIEWER_KEYS = {
                 ("Alt+A", "Add", "Modify's Add: the next click on the map places one")),
             _kx("Alt+C", "Modify: Copy the selected entities; they follow the mouse together until a click puts them down",
                 ("Alt+C", "Copy", "copy the selection, then click to put it down")),
+            _kx("Ctrl (hold)", "Edit map: while a copy of brushes follows the mouse, keep it at the original's height",
+                ("Ctrl", "same height", "hold while a copy of brushes follows the mouse")),
+            _kx("Ctrl+Alt (hold)", "Edit map: while a copy of brushes follows the mouse, keep it over the original and move it only up and down (to stack)",
+                ("Ctrl+Alt", "stack", "hold while a copy of brushes follows the mouse")),
             _kx("Alt+Z|Y", "Modify: Undo / Redo its changes (Alt+Shift+Z redoes too)",
                 ("Alt+Z", "Undo", "undo the last change to Modify's entities"),
                 ("Alt+Y", "Redo", "redo the last change undone")),

@@ -833,6 +833,12 @@ way here.
     on the surface it is over, on the grid, until a click puts them down (hold **Shift** to lift
     them off that face along its normal, a yellow line back to the spot); a drag still turns the
     camera.
+    * Hold **Ctrl** (Cmd on a Mac) to keep the copy at the original's height: it slides level
+      under the mouse and ignores whatever is in front. Click while holding it to put the copy
+      down there.
+    * Hold **Ctrl+Alt** to stack: the copy jumps back over the original and the mouse moves it
+      only up and down. It snaps when it is close to a whole number of the original's height,
+      so it sits flush on top (or underneath). Click while holding both.
     * **Turn** (Alt+Q) turns the copy 90 degrees about its middle so it lies the other way
       (Alt+Shift+Q back; the entities' origins go round with it, their arrows stay; not with a
       terrain block).

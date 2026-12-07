@@ -9204,7 +9204,9 @@ window.addEventListener('keydown',e=>{
     case 'delete':{const Ln=modSelEnts(false).filter(x=>!x.del);
       if(Ln.length){const nm=Ln.length===1?modName(Ln[0]):Ln.length+' entities';modRemoveSel();MOD.sel=-1;MOD.multi.clear();modRender();requestDraw();
         flash('Deleted: '+nm+' (not saved yet; Undo, Alt+Z, puts it back)');}
-      else if(SEL.size)flash('Select the map entity in Modify first (it needs a MODIFY row): Delete flags it DEL');
+      // brushes only go with Edit map on; a selected entity Modify can't take says why itself
+      else if(!window.__EDITON__&&selectedPrims().length)flash('To delete a brush, patch or terrain block, turn on "Edit map" at the top, then press Delete again');
+      else if(SEL.size&&!modSelRefuse('Delete'))flash('Select the map entity in Modify first (it needs a MODIFY row): Delete flags it DEL');
       e.preventDefault();break;}
     case '/':$('findIn').focus();e.preventDefault();break;
     case '\\':case '|':$('sideTab').click();e.preventDefault();break;
