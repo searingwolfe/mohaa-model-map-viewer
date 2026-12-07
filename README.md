@@ -331,14 +331,16 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
 * **The whole map, textured:** brushes, curved patches, LOD terrain, placed and static
   models, and every entity, with point entities drawn the way MOHRadiant draws them
   (path nodes coloured by their targetname and spawnflags, facing arrows, stand-in cubes).
-* **Lit like the game:** a `.bsp` opens with its own lightmaps, vertex light, baked
-  static-prop light, light-grid model colours and sky box (with its moving cloud
-  layers), and its moving surfaces play as in game: water ripples, rolls (`deformVertexes
-  flap`, each vertex in its own phase) and flows, shorelines fade up the beach (`alphaGen tCoord`),
-  and scrolling, pulsing and animated textures move, so you see what a player sees. **Full Brightness** (`B`) switches to
-  MOHRadiant's flat, fully bright look. The sky is drawn behind everything, as in game;
-  **Simple Sky** (`K`) shows MOHRadiant's solid, tiled sky brushes instead, and the
-  **Sun flare** (`J`) is drawn the way the game draws it.
+* **Lit like the game:**
+  * A `.bsp` opens with its own lightmaps, vertex light, baked static-prop light, light-grid
+    model colours and sky box (with its moving cloud layers).
+  * Its moving surfaces play as in game: water ripples, rolls (`deformVertexes flap`, each
+    vertex in its own phase) and flows, shorelines fade up the beach (`alphaGen tCoord`), and
+    scrolling, pulsing and animated textures move, so you see what a player sees.
+  * **Full Brightness** (`B`) switches to MOHRadiant's flat, fully bright look.
+  * The sky is drawn behind everything, as in game; **Simple Sky** (`K`) shows MOHRadiant's
+    solid, tiled sky brushes instead, and the **Sun flare** (`J`) is drawn the way the game
+    draws it.
 * **Lights off** (`0`) turns every light off, or just the selected ones, and **Sun
   light** (`-`) takes the sun and sky out of the baked light, so you can see what each
   light gives the map.
@@ -360,130 +362,161 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
 * **Leak trail** (`P`): when a map leaks, the compiler's `.lin` trail is drawn through
   walls from the void to the entity it reaches; the place it gets in is worked out and
   marked (the gap's size and the brushes either side), and its card says how to fix it.
-* **Level script entities** (Show → Script ents, `Ctrl+E`): what the map's `.scr` (and
-  the map scripts it runs) spawns: waypoints and their `target` paths (set in loops
-  too), script models and origins, actors, placed where its lines say, with the threads it
-  runs read for the entity they run on (a bipod spawned under each gun). The map's stats line opens the list, with
-  its `setcvar` and `$world` lines. Scripts are found as the game finds them: a loose
-  `main/maps/<map>.scr` before the paks. A trigger the script spawns with a `setsize`
-  (also one given through fields of the script's own, `local.t.setsize1 = ( ... )` then
-  `local.t setsize local.t.setsize1 local.t.setsize2`) is a small marker under Script
-  ents, and **Show → Script trigs** draws its volume, see-through like a trigger brush
-  (hidden by the In-game look). What the script does as the level starts is shown too: the
-  map's entities it hides then are hidden (m3l1a's `$ocean_wavy`; Shift+H shows them), and
-  a map with no farplane of its own takes the fog the script sets (`$world farplane`).
+* **Level script entities** (Show → Script ents, `Ctrl+E`): what the map's `.scr` (and the map
+  scripts it runs) spawns: waypoints and their `target` paths (set in loops too), script models
+  and origins, actors, placed where its lines say, with the threads it runs read for the entity
+  they run on (a bipod spawned under each gun).
+  * The map's stats line opens the list, with its `setcvar` and `$world` lines.
+  * Scripts are found as the game finds them: a loose `main/maps/<map>.scr` before the paks.
+  * A trigger the script spawns with a `setsize` (also one given through fields of the script's
+    own, `local.t.setsize1 = ( ... )` then `local.t setsize local.t.setsize1 local.t.setsize2`)
+    is a small marker under Script ents, and **Show → Script trigs** draws its volume,
+    see-through like a trigger brush (hidden by the In-game look).
+  * What the script does as the level starts is shown too: the map's entities it hides then are
+    hidden (m3l1a's `$ocean_wavy`; Shift+H shows them), and a map with no farplane of its own
+    takes the fog the script sets (`$world farplane`).
 * **Open door** (`O`) opens and closes doors as the game does.
 * **Run exploder** sets off an exploder's `#set` as `global/exploder.scr` does: the
   building goes and its chunks fly toward their targets, land and sink away. **Reset
   exploder** puts it back.
-* **Simulate**: select an `info_splinepath` and press **Simulate** to fly a model along
-  its path the way a script's `followpath` does: from the path's first node, through each
-  node's origin, angles (it banks) and `speed`, at the game's own pace. **Choose...** picks
-  the model (any `.tik` in the loaded paks, with a search box; a box with a nose until
-  one is picked), **Reset** stops it, **Follow** rides along behind it (with **Eye view**
-  too, at its own angles, banking with it), and **camera zoom** (or the mouse wheel)
-  sets how far behind. Move or edit the nodes in Modify and simulate again to see the change.
-  Select an `info_pathnode` (or an `info_waypoint`) instead and the same section stands a
-  **Human** (choose any actor model) holding a **Weapon** (any weapon, no grenades) on the
-  node, dropped to the floor and facing its angle (yaw 0 when it has none, as in the game),
-  idling (**Spawn**). If the node has
-  spawnflags (CORNER_LEFT, CORNER_RIGHT, CRATE, SNIPER, DUCK, or Spearhead's and
-  Breakthrough's LOW_WALL_ARC), **Simulate** plays the animation the game plays there (wall
-  left / right with its sideways lean, crate, aiming, crouching), so you can see whether a
-  wall or crate is in the way and move the node. Flags the game outlines in black, such as
-  DUCK + CRATE, still play what the game would play there. **Move** runs or walks him along the node's
-  `target` chain, or to any node, entity or spot you click next, routed over the AI's path
-  nodes the way the game routes a soldier (a waypoint is walked to in a straight line), and
-  doors open for him as they do for the AI; **Trace path** draws his route. **Pause**, **Fly
-  to** and **Follow** (the game's third-person camera) help watch him, and **Respawn** puts
-  him back on the node. The human and weapon are built from the paks only when chosen, each
-  animation the first time it's needed. Needs the Map Viewer (not a bare browser).
-  Select an `ai_` entity (an actor whose model is a `models/human` .tik: the map's own, one
-  a level script spawns, or one added, copied or changed in Modify) and the section is the
-  Model Viewer's animation player: the drill-down list of every animation his .tik reaches (its `$include`
-  chain and `includes` groups, with a search box), **Play**, **Loop**, **Reset**, the frame
-  slider and the speed in frames per second. Picking an animation builds him unarmed and
-  poses him in it at the entity's own origin (no drop to the floor), facing its angle,
-  with the entity's own model hidden meanwhile, so you can see him sitting in a chair or lying in a bunk (`sleep_lowerbunk`) without running the game. An entity with
-  an `anim` key starts in that animation. The clip plays in place, frame by frame, and he
-  goes when the entity is deselected. He has no weapon in hand, and only a .tik straight
-  under models/human can be posed.
-  Select a `func_ladder` and the section climbs it with an unarmed **Human** as the
-  player's ladder states do (global/mike_torso.st, with OpenMoHAA's FuncLadder code):
-  **Spawn Bottom** stands him where `ladder_down_getoff` leaves a climber at its foot,
-  **Spawn Top** where `ladder_up_getoff` leaves him at the top (facing the ladder), **Spawn
-  Middle** puts him on it halfway up (for a ladder whose ends go into the floor or
-  ceiling). **Simulate Up** walks him at the ladder looking up by the **pitch** box (50
-  degrees by default, kept for next time; the game needs more than 35) until he can use it,
-  gets him on (`ladder_up_geton`), climbs a hand at a time (`ladder_up_righthand`,
-  `_lefthand`...) and gets him off the top; **Simulate Down** the same downwards, looking
-  down by the pitch. His body shows the pitch as a player's does (head, spine and pelvis
-  share it; on the ladder only the head turns, by half), and a new pitch shows at once on a
-  man standing at Spawn Top or Spawn Bottom; after getting off he looks level. He starts up
-  to 64 units behind the spawn, as a player walks up to it: at some ladders' tops only a
-  steeper pitch gets him on (mohdm7's trench ladder needs 50, not 45). The clips' own
-  movement carries him, with the player's box against walls, playerclip and the floor, the
-  game's tests for climbing on, getting off the top (98 units of room over him) and the
-  bottom (the floor within 40 under him), and its snaps to the ladder. As in the game, each
-  clip's last frame holds for one server frame (0.05 s) before the next state starts, and
-  each new clip crossblends in over 0.2 s; after getting off he blends into his standing
-  idle the same way. Each starts again from the last spawn. When he can't finish (the
-  ladder too short or too long, too close to a wall, something in the way, its origin far
-  from it) the climb stops and the yellow note says why, with what to change.
-  **Pause**, **Fly to** and **Follow** work as for path nodes (Follow's camera pitches with
-  him, as the game's third-person camera does: up behind him when he looks down, down when
-  he looks up), and **Hide select** (green while on) hides the ladder's red selection
-  highlight and its facing arrow so the climb is easier to watch; the ladder stays
-  selected, and deselecting it turns Hide select off.
-* **Modify** (above Find): add entities, most of all AI path nodes: Add, then click on the
-  map where it goes. A new node is drawn
-  see-through until saved, its parameters edit as entity-lump text (applied as you type),
-  **Move** picks it up again with the mouse (Add, Move and Copy alike: hold **Shift** to lift
-  it off the face it is on along that face's normal, a yellow line back to the spot, as far
-  as the mouse or the camera takes it; let go of Shift and it follows the surfaces again), **Trim origin** nudges it with W A S D / the arrows by a trim step of 1 to 50 units
-  while the camera stays put (white arrows out of its sides, red the way it just went; a
-  door or other brush entity's from round its brushes, faint where a wall is in front),
-  **angles** (under trim step) shows the selected entity's pitch, yaw and roll to type over
-  (Enter sets them on every selected entity), with **⟳ Rotate** (a circle facing you: drag
-  inside it, Shift tumbles) and **⊕ Axes** (X, Y and Z rings: drag one) to turn them with the
-  mouse, each about its own origin, in whole degrees (Ctrl: 15s), one Undo per drag; a path
-  node or other info_ entity (not info_splinepath) turns on its yaw only (pitch and roll
-  off, one flat ring), its box staying as it is while its arrow turns; and **AI routes** show its links as soon as it is placed,
-  worked out the way the game builds its `.pth`. **Save as .bsp** writes a copy of the
-  map with the new entities and a new `map_time`, so the game rebuilds its paths; it
-  never writes over the original. Both saves are quick saves, not compiles: Save as .bsp
-  changes only entities and path nodes (it is off once Edit map has changed a brush, patch
-  or terrain), and Save as .map writes the text, which Compile... (Edit map) builds into a
-  .bsp. **Save as .map** and **Copy** are there too. Closing the
-  viewer with Esc (or File > Close file), or opening another map, while changes aren't
-  saved asks first: Save as .bsp, Save as .map, Discard changes or Cancel (Cancel keeps
-  this map open; the other one opens after a save or a discard). Selecting one of the map's own point entities (a broken
-  path node, say) lists it in Modify too (every one selected, when several are), to edit, move or trim it the same way, or to
-  **Delete** it from the saved copy (marked DEL until you save; click its DEL tag, Restore
-  or Undo puts it back: a deleted entity isn't hidden, so Show all and its square don't). A `.bsp`'s static props (static_* models) aren't in its entity lump, so Modify
-  takes them only with Edit map on (below); without it, Copy, Move, Trim origin or Delete
-  with one in the selection says so and does nothing. **Align** (by trim step; click for
-  the next, Shift+click for off) draws white lines out of the selected entity's origin to
-  line other things up with: **Straight** along X, Y and Z, **Diagonal** at 45 degrees (flat
-  and upright), **By angle** along its own forward, left and up. Lines going up are cyan and
-  down yellow (By angle: its own up and down, so a pitch or roll shows). They stay after it
-  is deselected (its row stays in the list, tagged ┼ ╳ or ∠) until Align is set back to off
-  or the entity is deleted, and are kept for the map in the browser's storage. Off for
-  brushes and brush entities. **Spawnflags** ticks the selected entity's spawnflags from its class's list (for
-  a path node DUCK, COVER, CORNER_LEFT, CRATE ...). **Make path**
-  sets the selected entity's `target` by clicking the next one (waypoints, spline paths,
-  script origins), drawn as a target link. **Grid** (+) draws a see-through 3D grid of MOHRadiant's sizes (1 to 512)
-  that Add and Move snap to.
-* **Game cvars** (`` ` ``): the game's debugging cvars, working in the page:
-  `r_showtris`, `r_farplane`, `ai_showroutes` (from the map's `.pth`, or worked out when it has none: only once AI routes or another `ai_show...` cvar is turned on, or a Simulate run needs them, never just for selecting a node or editing an entity), `sv_showentnums`,
-  `Alt+I` switches the AI routes between the game's `.pth` and the viewer's own paths, worked
-  out here as the game does for a map with no `.pth` (from the map as it is now, the Map Editor's
-  new brushes too) and kept in the output folder (`ai_paths/<map>_<key>_viewer.pth.json`, the
-  viewer's own format: the game never reads it, and still makes its own `.pth`), so switching
-  is instant the next time the map opens. `Alt+Shift+I` works the viewer's out again. They are
-  worked out a little at a time with a progress line (a big map can take a minute); Esc
-  cancels. While they are in use, the Editor's brush changes rework them by themselves.
-  `sv_showbboxes`, `g_entinfo`, `r_lightmap` and more; Reset at the top of the list sets them all back.
+* **Simulate**: what it does depends on what you select.
+  * **Spline paths** (`info_splinepath`)
+    - Select an `info_splinepath` and press **Simulate** to fly a model along its path the way a
+      script's `followpath` does: from the path's first node, through each node's origin, angles
+      (it banks) and `speed`, at the game's own pace.
+    - **Choose...** picks the model (any `.tik` in the loaded paks, with a search box; a box
+      with a nose until one is picked).
+    - **Reset** stops it, **Follow** rides along behind it (with **Eye view** too, at its own
+      angles, banking with it), and **camera zoom** (or the mouse wheel) sets how far behind.
+    - Move or edit the nodes in Modify and simulate again to see the change.
+  * **Path nodes** (`info_pathnode` / `info_waypoint`)
+    - Select an `info_pathnode` (or an `info_waypoint`) instead and the same section stands a
+      **Human** (choose any actor model) holding a **Weapon** (any weapon, no grenades) on the
+      node, dropped to the floor and facing its angle (yaw 0 when it has none, as in the game),
+      idling (**Spawn**).
+    - If the node has spawnflags (CORNER_LEFT, CORNER_RIGHT, CRATE, SNIPER, DUCK, or Spearhead's
+      and Breakthrough's LOW_WALL_ARC), **Simulate** plays the animation the game plays there
+      (wall left / right with its sideways lean, crate, aiming, crouching), so you can see
+      whether a wall or crate is in the way and move the node. Flags the game outlines in black,
+      such as DUCK + CRATE, still play what the game would play there.
+    - **Move** runs or walks him along the node's `target` chain, or to any node, entity or spot
+      you click next, routed over the AI's path nodes the way the game routes a soldier (a
+      waypoint is walked to in a straight line), and doors open for him as they do for the AI;
+      **Trace path** draws his route.
+    - **Pause**, **Fly to** and **Follow** (the game's third-person camera) help watch him, and
+      **Respawn** puts him back on the node.
+    - The human and weapon are built from the paks only when chosen, each animation the first
+      time it's needed. Needs the Map Viewer (not a bare browser).
+  * **Actors** (`ai_` entities)
+    - Select an `ai_` entity (an actor whose model is a `models/human` .tik: the map's own, one
+      a level script spawns, or one added, copied or changed in Modify) and the section is the
+      Model Viewer's animation player: the drill-down list of every animation his .tik reaches
+      (its `$include` chain and `includes` groups, with a search box), **Play**, **Loop**,
+      **Reset**, the frame slider and the speed in frames per second.
+    - Picking an animation builds him unarmed and poses him in it at the entity's own origin (no
+      drop to the floor), facing its angle, with the entity's own model hidden meanwhile, so you
+      can see him sitting in a chair or lying in a bunk (`sleep_lowerbunk`) without running the
+      game.
+    - An entity with an `anim` key starts in that animation. The clip plays in place, frame by
+      frame, and he goes when the entity is deselected.
+    - He has no weapon in hand, and only a .tik straight under models/human can be posed.
+  * **Ladders** (`func_ladder`)
+    - Select a `func_ladder` and the section climbs it with an unarmed **Human** as the player's
+      ladder states do (global/mike_torso.st, with OpenMoHAA's FuncLadder code):
+    - **Spawn Bottom** stands him where `ladder_down_getoff` leaves a climber at its foot,
+      **Spawn Top** where `ladder_up_getoff` leaves him at the top (facing the ladder), **Spawn
+      Middle** puts him on it halfway up (for a ladder whose ends go into the floor or ceiling).
+    - **Simulate Up** walks him at the ladder looking up by the **pitch** box (50 degrees by
+      default, kept for next time; the game needs more than 35) until he can use it, gets him on
+      (`ladder_up_geton`), climbs a hand at a time (`ladder_up_righthand`, `_lefthand`...) and
+      gets him off the top; **Simulate Down** the same downwards, looking down by the pitch.
+    - His body shows the pitch as a player's does (head, spine and pelvis share it; on the
+      ladder only the head turns, by half), and a new pitch shows at once on a man standing at
+      Spawn Top or Spawn Bottom; after getting off he looks level.
+    - He starts up to 64 units behind the spawn, as a player walks up to it: at some ladders'
+      tops only a steeper pitch gets him on (mohdm7's trench ladder needs 50, not 45).
+    - The clips' own movement carries him, with the player's box against walls, playerclip and
+      the floor, the game's tests for climbing on, getting off the top (98 units of room over
+      him) and the bottom (the floor within 40 under him), and its snaps to the ladder.
+    - As in the game, each clip's last frame holds for one server frame (0.05 s) before the next
+      state starts, and each new clip crossblends in over 0.2 s; after getting off he blends
+      into his standing idle the same way.
+    - Each starts again from the last spawn.
+    - When he can't finish (the ladder too short or too long, too close to a wall, something in
+      the way, its origin far from it) the climb stops and the yellow note says why, with what
+      to change.
+    - **Pause**, **Fly to** and **Follow** work as for path nodes (Follow's camera pitches with
+      him, as the game's third-person camera does: up behind him when he looks down, down when
+      he looks up).
+    - **Hide select** (green while on) hides the ladder's red selection highlight and its facing
+      arrow so the climb is easier to watch; the ladder stays selected, and deselecting it turns
+      Hide select off.
+* **Modify** (above Find): add, change, move and delete entities.
+  * **Adding and placing**
+    - Most of all for AI path nodes: Add, then click on the map where it goes. A new node is
+      drawn see-through until saved, its parameters edit as entity-lump text (applied as you
+      type).
+    - **Move** picks it up again with the mouse (Add, Move and Copy alike: hold **Shift** to
+      lift it off the face it is on along that face's normal, a yellow line back to the spot, as
+      far as the mouse or the camera takes it; let go of Shift and it follows the surfaces
+      again).
+    - **Trim origin** nudges it with W A S D / the arrows by a trim step of 1 to 50 units while
+      the camera stays put (white arrows out of its sides, red the way it just went; a door or
+      other brush entity's from round its brushes, faint where a wall is in front).
+  * **Turning**
+    - **angles** (under trim step) shows the selected entity's pitch, yaw and roll to type over
+      (Enter sets them on every selected entity), with **⟳ Rotate** (a circle facing you: drag
+      inside it, Shift tumbles) and **⊕ Axes** (X, Y and Z rings: drag one) to turn them with
+      the mouse, each about its own origin, in whole degrees (Ctrl: 15s), one Undo per drag.
+    - A path node or other info_ entity (not info_splinepath) turns on its yaw only (pitch and
+      roll off, one flat ring), its box staying as it is while its arrow turns.
+  * **Routes and saving**
+    - **AI routes** show its links as soon as it is placed, worked out the way the game builds
+      its `.pth`.
+    - **Save as .bsp** writes a copy of the map with the new entities and a new `map_time`, so
+      the game rebuilds its paths; it never writes over the original.
+    - Both saves are quick saves, not compiles: Save as .bsp changes only entities and path
+      nodes (it is off once Edit map has changed a brush, patch or terrain), and Save as .map
+      writes the text, which Compile... (Edit map) builds into a .bsp. **Save as .map** and
+      **Copy** are there too.
+    - Closing the viewer with Esc (or File > Close file), or opening another map, while changes
+      aren't saved asks first: Save as .bsp, Save as .map, Discard changes or Cancel (Cancel
+      keeps this map open; the other one opens after a save or a discard).
+  * **The map's own entities**
+    - Selecting one of the map's own point entities (a broken path node, say) lists it in Modify
+      too (every one selected, when several are), to edit, move or trim it the same way, or to
+      **Delete** it from the saved copy (marked DEL until you save; click its DEL tag, Restore
+      or Undo puts it back: a deleted entity isn't hidden, so Show all and its square don't).
+    - A `.bsp`'s static props (static_* models) aren't in its entity lump, so Modify takes them
+      only with Edit map on (below); without it, Copy, Move, Trim origin or Delete with one in
+      the selection says so and does nothing.
+  * **Helpers**
+    - **Align** (by trim step; click for the next, Shift+click for off) draws white lines out of
+      the selected entity's origin to line other things up with: **Straight** along X, Y and Z,
+      **Diagonal** at 45 degrees (flat and upright), **By angle** along its own forward, left
+      and up. Lines going up are cyan and down yellow (By angle: its own up and down, so a pitch
+      or roll shows). They stay after it is deselected (its row stays in the list, tagged ┼ ╳ or
+      ∠) until Align is set back to off or the entity is deleted, and are kept for the map in
+      the browser's storage. Off for brushes and brush entities.
+    - **Spawnflags** ticks the selected entity's spawnflags from its class's list (for a path
+      node DUCK, COVER, CORNER_LEFT, CRATE ...).
+    - **Make path** sets the selected entity's `target` by clicking the next one (waypoints,
+      spline paths, script origins), drawn as a target link.
+    - **Grid** (+) draws a see-through 3D grid of MOHRadiant's sizes (1 to 512) that Add and
+      Move snap to.
+* **Game cvars** (`` ` ``): the game's debugging cvars, working in the page: `r_showtris`,
+  `r_farplane`, `ai_showroutes` (from the map's `.pth`, or worked out when it has none: only
+  once AI routes or another `ai_show...` cvar is turned on, or a Simulate run needs them, never
+  just for selecting a node or editing an entity), `sv_showentnums`, `sv_showbboxes`,
+  `g_entinfo`, `r_lightmap` and more. Reset at the top of the list sets them all back.
+  * `Alt+I` switches the AI routes between the game's `.pth` and the viewer's own paths, worked
+    out here as the game does for a map with no `.pth` (from the map as it is now, the Map
+    Editor's new brushes too) and kept in the output folder
+    (`ai_paths/<map>_<key>_viewer.pth.json`, the viewer's own format: the game never reads it,
+    and still makes its own `.pth`), so switching is instant the next time the map opens.
+  * `Alt+Shift+I` works the viewer's out again. They are worked out a little at a time with a
+    progress line (a big map can take a minute); Esc cancels.
+  * While they are in use, the Editor's brush changes rework them by themselves.
 * **MOHRadiant-style filters** (`Alt+1` … `Alt+0`, `Ctrl+D / H / M / R / U / P / K`) for
   caulk, clips, triggers, hints, AI nodes, lights, details, terrain, sky and more, with
   **In-game look** and **Editor look** presets, plus setsize boxes, target arrows,
@@ -502,16 +535,17 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
 * **Two cameras:** Free-look (the Model Viewer's WASD fly, with `Q` / `E` tilt) and
   **Radiant-look**, which flies with MOHRadiant's own keys and right-drag. `V` switches
   between them.
-* **Click anything:** a face, brush, patch, model or entity. `N` or `Ctrl+click` opens
-  its card: every key, origin, angles, targets and targetnames, spawnflags, the
-  `setsize` (taken from its brushes for triggers and doors) and ready-to-paste script
-  lines. `Alt+click` selects everything of the same kind, `Ctrl+Alt+click` a whole path
-  (a node's `target` chain, before and after it), and `Ctrl+Shift+click` shows a face's
-  texture. The Selection panel's **Same spawnflags** selects every entity of that class
-  with the same spawnflags (every CRATE node, say), and **Same error** every path node
-  with the same AI path problem (no paths, one-way, no angle, 48 paths full ...). Same
-  spawnflags shows only when the selected entity has some set (a `light` with LINEAR, a
-  CRATE node), and Same error only with path nodes selected.
+* **Click anything:** a face, brush, patch, model or entity.
+  * `N` or `Ctrl+click` opens its card: every key, origin, angles, targets and targetnames,
+    spawnflags, the `setsize` (taken from its brushes for triggers and doors) and ready-to-paste
+    script lines.
+  * `Alt+click` selects everything of the same kind, `Ctrl+Alt+click` a whole path (a node's
+    `target` chain, before and after it), and `Ctrl+Shift+click` shows a face's texture.
+  * The Selection panel's **Same spawnflags** selects every entity of that class with the same
+    spawnflags (every CRATE node, say), and **Same error** every path node with the same AI path
+    problem (no paths, one-way, no angle, 48 paths full ...). Same spawnflags shows only when
+    the selected entity has some set (a `light` with LINEAR, a CRATE node), and Same error only
+    with path nodes selected.
 * **Find** any class, targetname, key or texture (`Ctrl+F`), with `"exact"`, `$targetname`,
   `key: value`, `entity 25`, `( x y z )` and `-term` searches, or browse every class and
   texture the map uses; Shift+click a green (selected) row to deselect just that row.
@@ -519,14 +553,16 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   targetname set in Class specs, say) by its keys as they are now, tagged **edited**
   (**deleted** for one deleted there), and Modify's new entities, tagged **new** (a click
   selects one in Modify and flies to it).
-* **The world's keys** (`$world`, the worldspawn: entity 0 in the `.map`, entity number 1022
-  in the game): hold the mouse over the stats line under the map's name ("decompiled from
-  the .bsp", or "$world: N keys" for a `.map`) to see them all, and click it, its row in
-  the class list, or Find `world`, `$world` or `entnum: 1022`, for its card: what each key
-  does (`suncolor`, `sundiffuse`, `ambientlight`, `farplane`...) and a box to change, add
-  or remove them. Nothing is selected for it. The changes go with Save as `.bsp` / `.map`
-  and with Compile (only the key lines of its block: its brushes and terrain stay); the
-  lighting keys change the game's look once the map is compiled with light.
+* **The world's keys** (`$world`, the worldspawn: entity 0 in the `.map`, entity number 1022 in
+  the game).
+  * Hold the mouse over the stats line under the map's name ("decompiled from the .bsp", or
+    "$world: N keys" for a `.map`) to see them all, and click it, its row in the class list, or
+    Find `world`, `$world` or `entnum: 1022`, for its card: what each key does (`suncolor`,
+    `sundiffuse`, `ambientlight`, `farplane`...) and a box to change, add or remove them.
+    Nothing is selected for it.
+  * The changes go with Save as `.bsp` / `.map` and with Compile (only the key lines of its
+    block: its brushes and terrain stay); the lighting keys change the game's look once the map
+    is compiled with light.
 
 It uses the same Python and packages as the Model Viewer, and both can be open at once.
 Press `H` in the viewer or `F1` in the launcher for every shortcut.
@@ -659,15 +695,17 @@ way here.
   Clip, Texture and Terrain buttons (and Trim) are off, as Modify's are while brushes are
   selected: Modify moves and turns them. Select a brush, patch or terrain block (or click an
   empty spot) and they come back.
-* **Recompute vis** works out `r_showtris` again for the map as you see it, after `hint`,
-  `vis` or `vis_leafgroup` brushes (or walls) were added or removed: it compiles bsp and full
-  vis in the workspace, with the Compile window's switches, and nothing is saved or written
-  beside your map. It works on a `.map` too, which has no vis data until then. It isn't
-  instant (about half a minute for m3l1b on 24 cores; Shift+Esc stops it). The result stays
-  until the next Recompute vis, so after more changes, run it again. On a `.bsp` it compiles the
-  decompiled map, so some spots can differ a little from the `.bsp` even with no changes: run
-  it once before editing to have something to compare with. The view's farplane
-  cull takes the map's `farplane` key or the `r_farplane` cvar, not one the level script sets.
+* **Recompute vis** works out `r_showtris` again for the map as you see it, after `hint`, `vis`
+  or `vis_leafgroup` brushes (or walls) were added or removed: it compiles bsp and full vis in
+  the workspace, with the Compile window's switches, and nothing is saved or written beside your
+  map.
+  * It works on a `.map` too, which has no vis data until then.
+  * It isn't instant (about half a minute for m3l1b on 24 cores; Shift+Esc stops it). The result
+    stays until the next Recompute vis, so after more changes, run it again.
+  * On a `.bsp` it compiles the decompiled map, so some spots can differ a little from the
+    `.bsp` even with no changes: run it once before editing to have something to compare with.
+  * The view's farplane cull takes the map's `farplane` key or the `r_farplane` cvar, not one
+    the level script sets.
 * **Level script**: the "level script" link at the top, then **Edit script here...** (a map
   without a script has "level script: none yet, start one" in the Editor section), opens the
   map's `.scr` (beside the map file; a starting script when there is none) in a box over the
@@ -681,21 +719,22 @@ way here.
   Undo step (Modify's Undo, Alt+Z; Ctrl+Z undoes it too when it is the latest step, hides
   included). Undo and Redo of a brush change select again what was selected when it was
   made, so you can carry on fixing it:
-  * **▭ Draw brush**: drag on a floor, wall or ceiling to draw the outline on it, let go,
-    move the mouse to set the height, click to make it (Esc or right-click cancels).
-    **Shape**: single brushes, ready-made groups of brushes or curved patches (listed
-    below). The outline
-    you drag is the shape's own (an octagon for an 8-sided prism, a circle for a cylinder). It gets the texture in the Texture box
-    (**Browse...** picks one from the map or your paks; the list beside it has the tool
-    textures: caulk, hint, vis, skip, clip, playerclip, nodraw, trigger, origin and more).
-    **▭ Draw any axis** (beside *in entity*; click for **Draw XY**, **Draw XZ**, **Draw YZ**):
-    any axis draws on the surface under the mouse, a slope too (the outline lies on the
-    slope and the brush stands square on it); XY always draws flat, XZ and YZ upright
-    (facing y or x), through the point clicked, then the mouse sets the depth.
-    Clicking the **shape** button pops the list out beside the panel, like the game cvars
-    list, with a **filter box** at its top: type part of a name or a use (*roof*, *stairs*,
-    *crater*), click a shape or use Up / Down and Enter (Esc closes). The list starts with
-    the last 4 shapes you made (**Recently made**), then these groups:
+  * **▭ Draw brush**: drag on a floor, wall or ceiling to draw the outline on it, let go, move
+    the mouse to set the height, click to make it (Esc or right-click cancels).
+    * **Shape**: single brushes, ready-made groups of brushes or curved patches (listed below).
+      The outline you drag is the shape's own (an octagon for an 8-sided prism, a circle for a
+      cylinder).
+    * It gets the texture in the Texture box (**Browse...** picks one from the map or your paks;
+      the list beside it has the tool textures: caulk, hint, vis, skip, clip, playerclip,
+      nodraw, trigger, origin and more).
+    * **▭ Draw any axis** (beside *in entity*; click for **Draw XY**, **Draw XZ**, **Draw YZ**):
+      any axis draws on the surface under the mouse, a slope too (the outline lies on the slope
+      and the brush stands square on it); XY always draws flat, XZ and YZ upright (facing y or
+      x), through the point clicked, then the mouse sets the depth.
+    * Clicking the **shape** button pops the list out beside the panel, like the game cvars
+      list, with a **filter box** at its top: type part of a name or a use (*roof*, *stairs*,
+      *crater*), click a shape or use Up / Down and Enter (Esc closes). The list starts with the
+      last 4 shapes you made (**Recently made**), then these groups:
     - *Basic solids (single brush)*: box, **cylinder / prism**, **chamfered cylinder**,
       **bevelled box** (upright, upright and top, or every edge cut back by *bevel*),
       pyramid / cone, **frustum** (flat top, *top %*), **octahedron / diamond**, **spike /
@@ -720,53 +759,67 @@ way here.
       **battlement wall**, **cornice / baseboard**.
     - *Terrain and battlefield*: **mound**, **crater / foxhole rim**, **trench / ditch** and
       a flat **terrain grid** (curved patches).
-    - *Curved patches*: cylinder, cone, **funnel**, sphere, dome, pipe bend, **corner
-      bevel** (an eighth of a ball, where three bevels meet), **torus**, **barrel vault /
-      tunnel**, **bevel / cove**, **end cap** (the half disc, or the wall round it),
-      **S-curve ramp**, **spiral strip**, **tarp / cloth / banner**.
+    - *Curved patches*: cylinder, cone, **funnel**, sphere, dome, pipe bend, **corner bevel**
+      (an eighth of a ball, where three bevels meet), **torus**, **barrel vault / tunnel**,
+      **bevel / cove**, **end cap** (the half disc, or the wall round it), **S-curve ramp**,
+      **spiral strip**, **tarp / cloth / banner**.
+
     Each piece of a several-brush shape is its own convex brush, as the game needs.
-    A shape's settings show under the list when it is picked and change the outline while
-    you set its height. Shapes with a way round rise toward where the drag ends, along the
-    longer side (the staircase can be set to the shorter one); **Tab** turns them a quarter
-    round while you set the height (Shift+Tab back), and the turn stays until you Tab again
-    or change the staircase's *rises along*.
-    A shape of several brushes is one Undo step, and its brushes are selected after.
-  * With brushes selected (Select, Resize, Clip or Move), the **brush** rows: **Split** cuts each
-    through the middle of its box, in half across x, y or z, in 4 (x and y, x and z, y and z) or
-    in 8, each piece its own brush (a frustum split in half is a three-sided ramp, in 4 across x
-    and y four outer corner ramps); **top − / +** and **base − / +** narrow or widen the top or
-    base by the grid step each side (a point opens into a square, and narrowing past nothing
-    leaves a point); **mirror x / y / z** flips it across the middle of its box (z: upside
-    down). A brush entity's common/origin brush is left alone. One Undo step each, the pieces
+
+    A shape's settings show under the list when it is picked and change the outline while you
+    set its height. Shapes with a way round rise toward where the drag ends, along the longer
+    side (the staircase can be set to the shorter one); **Tab** turns them a quarter round while
+    you set the height (Shift+Tab back), and the turn stays until you Tab again or change the
+    staircase's *rises along*. A shape of several brushes is one Undo step, and its brushes are
     selected after.
+  * With brushes selected (Select, Resize, Clip or Move), the **brush** rows appear.
+    * **Split** cuts each through the middle of its box, in half across x, y or z, in 4 (x and
+      y, x and z, y and z) or in 8, each piece its own brush (a frustum split in half is a
+      three-sided ramp, in 4 across x and y four outer corner ramps).
+    * **top − / +** and **base − / +** narrow or widen the top or base by the grid step each
+      side (a point opens into a square, and narrowing past nothing leaves a point).
+    * **mirror x / y / z** flips it across the middle of its box (z: upside down).
+    * A brush entity's common/origin brush is left alone. One Undo step each, the pieces
+      selected after.
   * **⇕ Resize**: drag a face of a brush to pull it out or push it in, along its own
     direction. The brush's corners show as white crosses: drag a **corner** or an
     **edge** to reshape the brush freely (it stays a closed, convex brush; the faces keep
     their textures). On a patch, drag any **control point**. These drag across the floor;
     hold Shift to drag them up and down. The face under the mouse (the one a drag pulls),
     or the corner or edge a drag would take, is outlined in green.
-  * **✥ Move**: drag a brush, patch or terrain block across the floor; Shift+drag moves it
-    up and down, Alt+drag makes a moved copy, and Shift+click (no drag) adds a brush to the
-    selection or takes it out, without going back to Select. Move and Resize go in single
-    units, or in the grid's size with Grid on. Under Region, Move and Resize have
-    copies of Modify's **trim step** and Display's **grid** (Grid XY / XZ / YZ / all, its size and
-    **Grid +** on / off), Draw brush and Clip the grid ones: the same settings, moved either
-    place. **✥ Trim / ⇕ Trim** (beside Region, with Move
-    or Resize): W A S D / arrows and Space / C nudge the selected brushes by Modify's trim
-    step (Resize: push out the face that faces that way, Shift+key pulls it in), the way to
-    stretch a brush too thin to grab, like a ceiling wire. A selected patch (a pipe or wire,
-    such as `general_industrial/ge_wires_para`) is made longer or shorter along itself by
-    the key that points along it: its end goes out, the points between follow evenly (a
-    sag stays) and the texture keeps its size; Shift+key shortens that end (Shift+A the left
-    one, Shift+D the right). While Trim is on, a grey note above the tool's help lists the
-    keys. Holding a key or tapping it quickly adds the steps up: an outline in the selection colour shows where they lead, and the brushes are changed once, just after you stop, so a big map doesn't lag behind the keys. Esc or T stops, one Undo for it all. As Modify's trim, white arrows stand out of the selection's sides (Resize: each
-    brush's sides that a key pushes) and turn red as a key moves it that way (cyan as
-    Shift pulls in); a big side gets a few, tiled from its middle, and they grow with
-    distance so a giant brush shows them from far away. The camera keys stay still. **Delete** (the key, or the button beside the selection) deletes the selected
-    brushes, patches and terrain blocks; a brush entity whose every brush is selected is
-    deleted as Modify deletes it. Press on a brush that is part of a bigger
-    selection and the whole selection moves (or is copied) together; an entity whose every
-    brush is selected takes its `origin` key along. Texture lock keeps the textures in place.
+  * **✥ Move**: move, trim and delete brushes.
+    * **Dragging**
+      - Drag a brush, patch or terrain block across the floor; Shift+drag moves it up and down,
+        Alt+drag makes a moved copy, and Shift+click (no drag) adds a brush to the selection or
+        takes it out, without going back to Select.
+      - Move and Resize go in single units, or in the grid's size with Grid on. Under Region,
+        Move and Resize have copies of Modify's **trim step** and Display's **grid** (Grid XY /
+        XZ / YZ / all, its size and **Grid +** on / off), Draw brush and Clip the grid ones: the
+        same settings, moved either place.
+      - Press on a brush that is part of a bigger selection and the whole selection moves (or is
+        copied) together; an entity whose every brush is selected takes its `origin` key along.
+      - Texture lock keeps the textures in place.
+      - **Delete** (the key, or the button beside the selection) deletes the selected brushes,
+        patches and terrain blocks; a brush entity whose every brush is selected is deleted as
+        Modify deletes it.
+    * **Trim** (nudging with the keys)
+      - **✥ Trim / ⇕ Trim** (beside Region, with Move or Resize): W A S D / arrows and Space / C
+        nudge the selected brushes by Modify's trim step (Resize: push out the face that faces
+        that way, Shift+key pulls it in), the way to stretch a brush too thin to grab, like a
+        ceiling wire.
+      - A selected patch (a pipe or wire, such as `general_industrial/ge_wires_para`) is made
+        longer or shorter along itself by the key that points along it: its end goes out, the
+        points between follow evenly (a sag stays) and the texture keeps its size; Shift+key
+        shortens that end (Shift+A the left one, Shift+D the right).
+      - While Trim is on, a grey note above the tool's help lists the keys.
+      - Holding a key or tapping it quickly adds the steps up: an outline in the selection
+        colour shows where they lead, and the brushes are changed once, just after you stop, so
+        a big map doesn't lag behind the keys. Esc or T stops, one Undo for it all.
+      - As Modify's trim, white arrows stand out of the selection's sides (Resize: each brush's
+        sides that a key pushes) and turn red as a key moves it that way (cyan as Shift pulls
+        in); a big side gets a few, tiled from its middle, and they grow with distance so a
+        giant brush shows them from far away.
+      - The camera keys stay still.
   * **Selecting brushes of a brush entity**: with the editor on, a click picks the one brush
     under the mouse (a door apart from its `common/origin` brush) and Shift+click adds or
     takes away single brushes. Modify still shows the entity's row (its keys, its Move as a
@@ -775,75 +828,87 @@ way here.
     patches, terrain blocks and brush entities; Modify's row works on its entities.
     Undo / Redo are one history for both (every change in the order made). **Alt+Delete**
     deletes only the selected brushes.
-  * **Copy (Alt+C)**, with any tool: the selected brushes, patches, terrain blocks and
-    brush entities (Shift+click selects more) follow the mouse, their middle under it and
-    their bottom on the surface it is over, on the grid, until a click puts them down (hold
-    **Shift** to lift them off that face along its normal, a yellow line back to the spot); a
-    drag still turns the camera, **Turn** (Alt+Q) turns the copy 90 degrees about its
-    middle so it lies the other way (Alt+Shift+Q back; the entities' origins go round with
-    it, their arrows stay; not with a terrain block), **Yaw** (Alt+R) turns only the copied
-    entities' arrows (angle / angles), **Esc** or Alt+C again takes them away. Brushes go into
-    the entity they came from; a brush entity becomes a new entity, without its
-    `targetname` or `target`. One Undo (Alt+Z) takes the whole copy away. Brushes and
-    entities (path nodes, spawns ...) aren't copied at once: with only entities selected,
-    Alt+C is Modify's Copy.
-  * **✂ Clip**: click the brush, then two points: the cut runs through them straight
-    through the brush from the face the first point is on (two points across a cube's top cut
-    it straight down). The **2 points** button switches to *through the eye*: along the line
-    as you see it on screen, so from an angle it slants. A third point overrides both: the cut
-    passes through all three (one on another face tilts it, e.g. low on the far side for a
-    slope). With Grid on, the points snap to the grid on the face clicked; a dim green cross
-    shows where the next one will land. The half that stays is tinted red like the selection,
-    the cutting face is cyan and the half cut away a faint outline; **Tab** moves the red to
-    the other half. **Enter** cuts, **Shift+Enter** splits it into two brushes. Cuts make any
-    shape: bevels, wedges, stairs, roofs. Ctrl+click picks another brush.
+  * **Copy (Alt+C)**, with any tool: the selected brushes, patches, terrain blocks and brush
+    entities (Shift+click selects more) follow the mouse, their middle under it and their bottom
+    on the surface it is over, on the grid, until a click puts them down (hold **Shift** to lift
+    them off that face along its normal, a yellow line back to the spot); a drag still turns the
+    camera.
+    * **Turn** (Alt+Q) turns the copy 90 degrees about its middle so it lies the other way
+      (Alt+Shift+Q back; the entities' origins go round with it, their arrows stay; not with a
+      terrain block).
+    * **Yaw** (Alt+R) turns only the copied entities' arrows (angle / angles).
+    * **Esc** or Alt+C again takes them away.
+    * Brushes go into the entity they came from; a brush entity becomes a new entity, without
+      its `targetname` or `target`. One Undo (Alt+Z) takes the whole copy away.
+    * Brushes and entities (path nodes, spawns ...) aren't copied at once: with only entities
+      selected, Alt+C is Modify's Copy.
+  * **✂ Clip**: click the brush, then two points: the cut runs through them straight through the
+    brush from the face the first point is on (two points across a cube's top cut it straight
+    down).
+    * The **2 points** button switches to *through the eye*: along the line as you see it on
+      screen, so from an angle it slants.
+    * A third point overrides both: the cut passes through all three (one on another face tilts
+      it, e.g. low on the far side for a slope).
+    * With Grid on, the points snap to the grid on the face clicked; a dim green cross shows
+      where the next one will land.
+    * The half that stays is tinted red like the selection, the cutting face is cyan and the
+      half cut away a faint outline; **Tab** moves the red to the other half.
+    * **Enter** cuts, **Shift+Enter** splits it into two brushes. Cuts make any shape: bevels,
+      wedges, stairs, roofs. Ctrl+click picks another brush.
   * **▦ Texture**: a click selects the face it lands on (Shift+click: the whole brush), for
     **Fit** (once across the face), turn ⟲ ⟳, flip, shift, scale up or down, or **Natural**
-    (reset). To lay a texture, take one with the eyedropper or **Alt+click** (or choose one
-    with **Browse...** or *- tool textures -*, which also puts it on the face selected): the
-    panel then shows **Holding** *texture* with its scale, rotate and shift, and each click
-    lays it on the face clicked (Shift+click: every face of the brush; patches and terrain
-    patches too) until **Let go** or **Esc**. **Ctrl+click** selects without laying. What a
-    click will select or lay is outlined in yellow under the mouse: the face, the whole brush
-    while Shift is held, the whole patch, or the terrain patch (512 x 512 units).
-  * **Texture box and eyedropper** (with Draw brush, Texture and Terrain, the tools that
-    use a texture): the box is the texture new brushes get, the one the Texture tool holds,
-    and terrain *paint texture*'s paint. The **eyedropper** (the pipette beside *- tool
-    textures -*, green while it picks) takes the texture of the next surface clicked (a
-    brush face, a patch, a terrain patch or a `.bsp`'s own surface) into the box; with the
-    Texture tool it is held, with its tiling, to lay with each click. The surface it will
-    take from is outlined in yellow under the mouse. A drag still turns the camera; **Esc**
-    or the button again cancels. With the Terrain tool the eyedropper is on the
-    **Region** line, and the Texture box has **Browse...** only (no *tool textures* or
-    **Apply**). A texture taken from terrain keeps how it lay (scale, rotate, shift, size):
-    *paint texture*, *draw a new block*, **Fill gaps** (with *texture from the cells beside*
-    off) and Exact values' new terrain lay it the same way, further cells carrying the
-    picture on. Choosing a texture with **Browse...** lays it plain again. Selecting a brush, patch or terrain block puts its texture
-    in the box (the face clicked, else the brush's most used texture). A face cut with Clip
-    gets the brush's own most used texture.
-  * **Angles** (above Exact values, with brushes or patches selected): a turn typed in as
-    pitch, yaw and roll, then **Turn** at the end of that line; **Yaw** underneath turns the
-    selection 90 degrees of yaw at once (as `Alt+Q`); or with the mouse: **⟳ Rotate** draws a circle round
-    the selection facing you (drag inside it to turn it about the line you look along,
-    Shift+drag tumbles it), **⊕ Axes** three rings for the world's X, Y and Z (drag one to
-    turn about it). Whole degrees, Ctrl for 15s; the angles show the turn as you drag, and
-    letting go makes it (one Undo, Esc cancels). They turn about the selection's middle; an
-    entity with all its brushes selected turns its origin key too. Terrain blocks don't turn.
-  * **Terrain textures** (Texture tool): a click on terrain picks the 512-unit patch under
-    it, framed in yellow (Ctrl+click picks without laying a held texture). The **face** and
-    **shift** buttons then work on that patch alone: **⟲** **⟳** turn its texture and the
-    two flip buttons mirror it about the patch's middle, so a border or corner piece stays
-    in its square; **×2** **÷2** change the *size* number; the arrows move it 8 at a time;
-    **Fit** lays it once across the patch; **Natural** is no turn or shift at the texture's
-    own size. Shift+click (no texture held) or **All patches** works on every patch of the
-    block. A flipped patch that also has a shift may lie differently once compiled (the
-    built-in compiler's fault; the Output says so): a shift of 0 0 matches.
-    **Fix streaks** (after **Natural**, with terrain selected) brings a `clampmap` texture
-    back inside its picture on the patch picked, or on every patch of every selected block:
-    by the smallest shift, and only where no shift can do it (a patch turned off a right
-    angle) by making the *size* bigger too. The turn and flips stay; adjust further with the
-    other buttons if it moved too far. **Compile** warns in the Output about any terrain
-    that will still streak.
+    (reset).
+    * To lay a texture, take one with the eyedropper or **Alt+click** (or choose one with
+      **Browse...** or *- tool textures -*, which also puts it on the face selected): the panel
+      then shows **Holding** *texture* with its scale, rotate and shift, and each click lays it
+      on the face clicked (Shift+click: every face of the brush; patches and terrain patches
+      too) until **Let go** or **Esc**.
+    * **Ctrl+click** selects without laying.
+    * What a click will select or lay is outlined in yellow under the mouse: the face, the whole
+      brush while Shift is held, the whole patch, or the terrain patch (512 x 512 units).
+  * **Texture box and eyedropper** (with Draw brush, Texture and Terrain, the tools that use a
+    texture): the box is the texture new brushes get, the one the Texture tool holds, and
+    terrain *paint texture*'s paint.
+    * The **eyedropper** (the pipette beside *- tool textures -*, green while it picks) takes
+      the texture of the next surface clicked (a brush face, a patch, a terrain patch or a
+      `.bsp`'s own surface) into the box; with the Texture tool it is held, with its tiling, to
+      lay with each click. The surface it will take from is outlined in yellow under the mouse.
+      A drag still turns the camera; **Esc** or the button again cancels.
+    * With the Terrain tool the eyedropper is on the **Region** line, and the Texture box has
+      **Browse...** only (no *tool textures* or **Apply**).
+    * A texture taken from terrain keeps how it lay (scale, rotate, shift, size): *paint
+      texture*, *draw a new block*, **Fill gaps** (with *texture from the cells beside* off) and
+      Exact values' new terrain lay it the same way, further cells carrying the picture on.
+      Choosing a texture with **Browse...** lays it plain again.
+    * Selecting a brush, patch or terrain block puts its texture in the box (the face clicked,
+      else the brush's most used texture). A face cut with Clip gets the brush's own most used
+      texture.
+  * **Angles** (above Exact values, with brushes or patches selected): a turn typed in as pitch,
+    yaw and roll, then **Turn** at the end of that line.
+    * **Yaw** underneath turns the selection 90 degrees of yaw at once (as `Alt+Q`).
+    * With the mouse: **⟳ Rotate** draws a circle round the selection facing you (drag inside it
+      to turn it about the line you look along, Shift+drag tumbles it), **⊕ Axes** three rings
+      for the world's X, Y and Z (drag one to turn about it).
+    * Whole degrees, Ctrl for 15s; the angles show the turn as you drag, and letting go makes it
+      (one Undo, Esc cancels).
+    * They turn about the selection's middle; an entity with all its brushes selected turns its
+      origin key too. Terrain blocks don't turn.
+  * **Terrain textures** (Texture tool): a click on terrain picks the 512-unit patch under it,
+    framed in yellow (Ctrl+click picks without laying a held texture).
+    * The **face** and **shift** buttons then work on that patch alone: **⟲** **⟳** turn its
+      texture and the two flip buttons mirror it about the patch's middle, so a border or corner
+      piece stays in its square; **×2** **÷2** change the *size* number; the arrows move it 8 at
+      a time; **Fit** lays it once across the patch; **Natural** is no turn or shift at the
+      texture's own size.
+    * Shift+click (no texture held) or **All patches** works on every patch of the block.
+    * A flipped patch that also has a shift may lie differently once compiled (the built-in
+      compiler's fault; the Output says so): a shift of 0 0 matches.
+    * **Fix streaks** (after **Natural**, with terrain selected) brings a `clampmap` texture
+      back inside its picture on the patch picked, or on every patch of every selected block: by
+      the smallest shift, and only where no shift can do it (a patch turned off a right angle)
+      by making the *size* bigger too. The turn and flips stay; adjust further with the other
+      buttons if it moved too far.
+    * **Compile** warns in the Output about any terrain that will still streak.
   * **Tiling** (under Texture, with a brush or terrain block selected): its texture's scale,
     rotate and shift, on the face clicked (else every face) or the terrain patch picked
     (else every patch); **Set**
@@ -858,23 +923,27 @@ way here.
     it turns: Draw one with *in entity* ticked while the door is selected). A brush entity
     selected just gets the new class, as a key change, so **Save as .bsp** keeps it
     without compiling. Point entities' classname is in Modify's Edit parameters.
-  * **Same faces** and **Apply** (Draw brush and Texture tools; Terrain has Same faces only): the **Texture** box
-    shows the texture of the face selected. **Same faces** (beside Region) selects, on each
-    selected brush, every face wearing it; brushes without one leave the selection. Put
-    another texture in the box (type it, **Browse...** or *- tool textures -*) and **Apply**
-    (beside the eyedropper) lays it on everything selected, as one Undo. So `common/nodraw`
-    faces become `common/caulk` on many brushes at once. A face given another texture drops
-    the surface flags its old shader had put on it (such as nodraw), and keeps its contents
-    (see Surface content).
-  * **Surface content** (under Classname, with brushes selected): whether they block vis,
-    which is what `r_showtris` culls by. **solid: blocks vis** makes structural walls;
-    **detail** and **detail translucent** brushes are as solid to walk into and shoot but
-    hide nothing; **as the texture says** clears the setting. It goes on every face of every
-    selected brush (one Undo). The compiler reads a brush's contents from its first face, so
-    when that is a see-through or non-solid tool texture (`common/nodraw`) a textured face is
-    moved to the front, and the brush's face numbers change. Textures that are see-through
-    themselves (fences, glass) and brush entities block no vis whatever is chosen. **Recompute
-    vis** or Compile shows the result; Save as .bsp does not keep it.
+  * **Same faces** and **Apply** (Draw brush and Texture tools; Terrain has Same faces only):
+    the **Texture** box shows the texture of the face selected.
+    * **Same faces** (beside Region) selects, on each selected brush, every face wearing it;
+      brushes without one leave the selection.
+    * Put another texture in the box (type it, **Browse...** or *- tool textures -*) and
+      **Apply** (beside the eyedropper) lays it on everything selected, as one Undo. So
+      `common/nodraw` faces become `common/caulk` on many brushes at once.
+    * A face given another texture drops the surface flags its old shader had put on it (such as
+      nodraw), and keeps its contents (see Surface content).
+  * **Surface content** (under Classname, with brushes selected): whether they block vis, which
+    is what `r_showtris` culls by.
+    * **solid: blocks vis** makes structural walls; **detail** and **detail translucent**
+      brushes are as solid to walk into and shoot but hide nothing; **as the texture says**
+      clears the setting.
+    * It goes on every face of every selected brush (one Undo).
+    * The compiler reads a brush's contents from its first face, so when that is a see-through
+      or non-solid tool texture (`common/nodraw`) a textured face is moved to the front, and the
+      brush's face numbers change.
+    * Textures that are see-through themselves (fences, glass) and brush entities block no vis
+      whatever is chosen.
+    * **Recompute vis** or Compile shows the result; Save as .bsp does not keep it.
   * **Faces**: click a face's name (*face 0*, *face 1*...) on the brush's info card (**N**)
     to select that face alone with the Texture tool; Shift+click adds faces of the same
     brush, or takes one out. With two or more selected (or the whole brush) a **Faces** list
@@ -887,22 +956,24 @@ way here.
     then turns about that origin brush. Picking *the world* takes brushes back out of an
     entity. No entity is left with no brushes, and terrain stays in the world; one Undo.
   * **Class specs** (below Exact values, with one brush entity's brush selected): its
-    **targetname** first (the `$name` the level script and other entities' `target` call it
-    by; no spaces, a leading `$` is dropped), then every key its class takes from the map, by class (a `func_rotatingdoor`: RotatingDoor's
-    `openangle`, then Door's `doortype`, `time`, `wait`, `angle`, `alwaysaway`, the
-    sounds...), and under *more* the general ones from ScriptSlave, Trigger and Entity.
-    Bold keys are set on the entity; type a value and Enter sets it, empty takes it away
-    (a key change, so Save as .bsp keeps it; Undo puts it back), and Open door uses it at
-    once. **SH** / **BT** mark keys only Spearhead / Breakthrough have. Under it,
-    **Edit parameters** opens Modify's editor on all of the entity's keys as text, and
-    **Delete** deletes the whole entity. Delete is always last in the section, under Class
-    specs or, for a world brush, a patch or a terrain block (nothing to edit but its
-    shape), under Exact values on its own. A door that opens
-    to one side only usually needs the `angle` its neighbours have (Door::SetDir turns its
-    direction from it), and `doortype metal` makes it take 1.5 s instead of 1. The same
-    list, with the values set, is in the entity's (and its brushes') More info. Every
-    brush class gets it: a trigger's own list is Trigger's (`setthread`, `wait`, `delay`,
-    `message`...), a `func_ladder`'s is its `angle`.
+    **targetname** first (the `$name` the level script and other entities' `target` call it by;
+    no spaces, a leading `$` is dropped), then every key its class takes from the map, by class
+    (a `func_rotatingdoor`: RotatingDoor's `openangle`, then Door's `doortype`, `time`, `wait`,
+    `angle`, `alwaysaway`, the sounds...), and under *more* the general ones from ScriptSlave,
+    Trigger and Entity.
+    * Bold keys are set on the entity; type a value and Enter sets it, empty takes it away (a
+      key change, so Save as .bsp keeps it; Undo puts it back), and Open door uses it at once.
+      **SH** / **BT** mark keys only Spearhead / Breakthrough have.
+    * Under it, **Edit parameters** opens Modify's editor on all of the entity's keys as text,
+      and **Delete** deletes the whole entity. Delete is always last in the section, under Class
+      specs or, for a world brush, a patch or a terrain block (nothing to edit but its shape),
+      under Exact values on its own.
+    * A door that opens to one side only usually needs the `angle` its neighbours have
+      (Door::SetDir turns its direction from it), and `doortype metal` makes it take 1.5 s
+      instead of 1.
+    * The same list, with the values set, is in the entity's (and its brushes') More info. Every
+      brush class gets it: a trigger's own list is Trigger's (`setthread`, `wait`, `delay`,
+      `message`...), a `func_ladder`'s is its `angle`.
   * **func_ladder**: its `angle` is the way a climber looks at it (FuncLadder's
     SetLadderFacing). More info has a Ladder part (which way it faces, its 52-unit reach,
     that its brushes become ladder contents, never drawn), and with Arrows on, while it
@@ -910,58 +981,75 @@ way here.
     stands to the ladder); the arrow follows a new `angle` at once.
     Giving brushes a class with Classname says what that class still needs (a rotating
     door's origin brush, a ladder's or sliding door's `angle`...).
-  * **▲ Terrain**: **cut / fill triangles**: the block under the mouse shows its cut-away
-    triangles outlined in yellow, the one under the mouse red (a click cuts it) or green (a
-    click fills it back); drag across to do many. Each square of terrain is two triangles and the game
-    keeps either one on its own, as the original maps do where terrain meets a trench wall.
-    **Raise / lower** (press and drag up or down), **flatten** and **smooth** shape the
-    ground round the spot within the radius chosen; the triangles a press would change are
-    outlined in yellow under the mouse (cut-away ones fainter), and while raising they show
-    where they will end up, with green lines for how far each vertex moves. For the whole
-    512 x 512 cell instead, hold **Ctrl** with raise / lower, or **Shift** with flatten and
-    smooth. Flatten and smooth add a block to the selection with Ctrl+click, raise / lower
-    with Shift+click. With two or more blocks selected, a press on one of them shapes
-    across all of them, shared edges moving together, and Ctrl (raise / lower) or Shift
-    (flatten, smooth) takes the whole of every selected block. Otherwise only the block
-    under the mouse changes (**Join edges** closes a step left against its neighbours). **Paint texture** gives a terrain
-    patch (512 x 512) the Texture box's texture. **Draw a new block**: the cursor shows the
-    512-unit cell under the mouse (yellow where there is terrain already); drag out whole cells,
-    lined up with the terrain nearest, and hold **Shift** while dragging to raise or lower the
-    block. The red triangles show the ground it will make: with *meet the terrain round it*
-    ticked it takes the heights of the terrain it touches, its other edges stay at the height
-    drawn, and the ground between carries on smoothly from them (off: flat). Cells that are
-    terrain already are left out. Each new cell is a terrain block of its own, picked,
-    textured and deleted by itself; one Undo takes back the whole drag. A cell holds 510 units of height
-    in a `.bsp`, so new ground (here and with **Fill gaps**) is held within that, without moving
-    any vertex it shares with existing terrain; if those alone differ by more, it says so. The Terrain tool reaches terrain behind clip and
-    other brushes.
-    A terrain texture line's fifth number is the texture's **size**: how many units one width
-    of it covers at scale 1 (the game's own blocks use the image's width, often 512). The
-    Tiling row shows it as *size*; new blocks take the image's width, and the eyedropper copies
-    it with the scale, rotation and shift, the shift moved on to suit the other block's origin
-    (terrain texture coordinates start at each block's own corner), so the picture runs on
-    across them. (Blocks made with earlier versions have 256, half the size: Alt+click an
-    original block's texture, then click the new cells.)
-    In **paint texture**, holding Shift shows every triangle of the 512-unit cell under the
-    mouse, the cut-away ones too, and **Shift+click** textures the whole cell and draws all of
-    it again (as the Texture tool's Shift+click takes the whole brush); Ctrl+click adds a block
-    to the selection there. **Fill holes** does it for every cell of the selected blocks;
-    *reshape them* gives the
-    vertices only cut-away triangles touched new heights that carry on the ground round them
-    (off, they keep the heights the map already has, which the outline shows).
-    **Fill holes in cells**: the cell under the mouse is outlined with its holes in green; a
-    click fills every hole in it at once, a drag fills every cell with holes whose middle is in
-    the area, and **Fill holes** fills the selected blocks. With *reshape to meet the ground
-    round it* (on at first) the ground that was cut away gets heights worked out from the drawn
-    ground round it, all the cells together, so they meet it and each other without steps; a
-    neighbouring block's edge takes the same heights. One Undo step each. **Fill gaps** (beside
-    it) makes new cells in empty squares: select the cells round
-    some gaps and press it, which fills every empty square they close in and every
-    notch one cell deep (squares open to the outside stay empty). New cells meet the ground
-    round them exactly at their edges and carry its slopes and curves on across (a slope or
-    bowl comes out true; a hill hidden wholly inside a big gap can't be guessed), and take
-    the texture of the cell beside them, lined up across the seam (or the Texture box's).
-    Each fill is one Undo step, and the new cells are selected.
+  * **▲ Terrain**: shape, paint, add and fill terrain.
+    * **Cut / fill triangles**
+      - The block under the mouse shows its cut-away triangles outlined in yellow, the one under
+        the mouse red (a click cuts it) or green (a click fills it back); drag across to do
+        many.
+      - Each square of terrain is two triangles and the game keeps either one on its own, as the
+        original maps do where terrain meets a trench wall.
+    * **Raise / lower, flatten, smooth**
+      - **Raise / lower** (press and drag up or down), **flatten** and **smooth** shape the
+        ground round the spot within the radius chosen; the triangles a press would change are
+        outlined in yellow under the mouse (cut-away ones fainter), and while raising they show
+        where they will end up, with green lines for how far each vertex moves.
+      - For the whole 512 x 512 cell instead, hold **Ctrl** with raise / lower, or **Shift**
+        with flatten and smooth.
+      - Flatten and smooth add a block to the selection with Ctrl+click, raise / lower with
+        Shift+click.
+      - With two or more blocks selected, a press on one of them shapes across all of them,
+        shared edges moving together, and Ctrl (raise / lower) or Shift (flatten, smooth) takes
+        the whole of every selected block.
+      - Otherwise only the block under the mouse changes (**Join edges** closes a step left
+        against its neighbours).
+    * **Paint texture**
+      - It gives a terrain patch (512 x 512) the Texture box's texture.
+      - In **paint texture**, holding Shift shows every triangle of the 512-unit cell under the
+        mouse, the cut-away ones too, and **Shift+click** textures the whole cell and draws all
+        of it again (as the Texture tool's Shift+click takes the whole brush); Ctrl+click adds a
+        block to the selection there.
+      - **Fill holes** does it for every cell of the selected blocks; *reshape them* gives the
+        vertices only cut-away triangles touched new heights that carry on the ground round them
+        (off, they keep the heights the map already has, which the outline shows).
+    * **Draw a new block**
+      - The cursor shows the 512-unit cell under the mouse (yellow where there is terrain
+        already); drag out whole cells, lined up with the terrain nearest, and hold **Shift**
+        while dragging to raise or lower the block.
+      - The red triangles show the ground it will make: with *meet the terrain round it* ticked
+        it takes the heights of the terrain it touches, its other edges stay at the height
+        drawn, and the ground between carries on smoothly from them (off: flat).
+      - Cells that are terrain already are left out. Each new cell is a terrain block of its
+        own, picked, textured and deleted by itself; one Undo takes back the whole drag.
+      - A cell holds 510 units of height in a `.bsp`, so new ground (here and with **Fill
+        gaps**) is held within that, without moving any vertex it shares with existing terrain;
+        if those alone differ by more, it says so.
+      - The Terrain tool reaches terrain behind clip and other brushes.
+    * **Texture size**
+      - A terrain texture line's fifth number is the texture's **size**: how many units one
+        width of it covers at scale 1 (the game's own blocks use the image's width, often 512).
+      - The Tiling row shows it as *size*; new blocks take the image's width, and the eyedropper
+        copies it with the scale, rotation and shift, the shift moved on to suit the other
+        block's origin (terrain texture coordinates start at each block's own corner), so the
+        picture runs on across them. (Blocks made with earlier versions have 256, half the size:
+        Alt+click an original block's texture, then click the new cells.)
+    * **Fill holes in cells**
+      - The cell under the mouse is outlined with its holes in green; a click fills every hole
+        in it at once, a drag fills every cell with holes whose middle is in the area, and
+        **Fill holes** fills the selected blocks.
+      - With *reshape to meet the ground round it* (on at first) the ground that was cut away
+        gets heights worked out from the drawn ground round it, all the cells together, so they
+        meet it and each other without steps; a neighbouring block's edge takes the same
+        heights.
+      - One Undo step each.
+    * **Fill gaps**
+      - Beside **Fill holes**, it makes new cells in empty squares: select the cells round some
+        gaps and press it, which fills every empty square they close in and every notch one cell
+        deep (squares open to the outside stay empty).
+      - New cells meet the ground round them exactly at their edges and carry its slopes and
+        curves on across (a slope or bowl comes out true; a hill hidden wholly inside a big gap
+        can't be guessed), and take the texture of the cell beside them, lined up across the
+        seam (or the Texture box's).
+      - Each fill is one Undo step, and the new cells are selected.
   * **Shift+click** adds what is under the mouse to the selection or takes it out with
     **Resize**, **Clip** (before its first point), **Terrain** (Ctrl+click in paint texture, flatten and smooth) and **Move**, as with Select;
     a Shift+drag is still the tool's own. **Esc** lets go of the selection with every tool,
@@ -982,14 +1070,15 @@ way here.
     map is quick to work in. Click it again to see the whole map.
   * **Exact values** (folded under the tools) still types every number: sizes, corners,
     face planes and textures, patch control points, terrain heights, holes over a range.
-* **New and changed geometry stays in sight until it is saved**, as Modify's new entities
-  do: a brush, patch or terrain block you add, move or resize is outlined in amber, drawn
-  and clickable even when a Show button hides its kind (a caulk cube with Caulk off), and
-  its More info card says it is new and not in the map's file yet. Once Save as `.map` or
-  Compile writes it, it is one of the map's own again (and follows the Show buttons).
-  **Hide changes** (after **Delete**, with the Terrain tool) takes the amber lines off
-  terrain, so its textures can be judged; it holds in every tool until **Show changes** is
-  clicked or the page is closed.
+* **New and changed geometry stays in sight until it is saved**, as Modify's new entities do: a
+  brush, patch or terrain block you add, move or resize is outlined in amber, drawn and
+  clickable even when a Show button hides its kind (a caulk cube with Caulk off), and its More
+  info card says it is new and not in the map's file yet.
+  * Once Save as `.map` or Compile writes it, it is one of the map's own again (and follows the
+    Show buttons).
+  * **Hide changes** (after **Delete**, with the Terrain tool) takes the amber lines off
+    terrain, so its textures can be judged; it holds in every tool until **Show changes** is
+    clicked or the page is closed.
 * **Changed geometry shows without the baked light** (the view draws the map as a `.map`
   until it is compiled again; Undo back to the map as opened, after any kind of change,
   brings the light back), and Save as `.bsp` stays greyed after a brush, patch or
@@ -1004,47 +1093,53 @@ way here.
      how long it took last time. What a choice doesn't use is greyed out (Quick test: the
      vis switches fast vis ignores), and a box with nothing left that applies is hidden:
      bsp only shows BSP (and MAP), map file only MAP alone.
-  2. Each step's switches (hold the mouse over one for what it does). **BSP**: verbose, no
-     curves, no detail brushes, no hint brushes, entities only (the entities written into
-     the `.bsp` compiled before: seconds, for lights, spawns or triggers changed), detail as
-     structural. **VIS**: verbose, passage vis only, merge leafs, vis groups skip the work,
-     ignore the farplane, **Vis groups** (on) and **Cap the work per portal** (on).
-     **LIGHT**: verbose, extra detail, no shadows, and **Sun scale** (ticked, 0.82: the game's own
-     maps were lit darker than MOHTools' light step lights them, and 0.82 comes closest to
-     them; unticked or 1 lights as MOHTools does). Each step also has a box for more
-     switches (hold the mouse over it for the compiler's others: `-threads`, `-samplesize`,
-     `-point`, `-nogrid`...). **MAP** (scroll right, or on its own with map file only): the
-     world's keys as `"key" "value"` lines to change, delete or add (its list adds a key),
-     written into the `.map` the `.bsp` is built from; `"sundiffuse" "1"`, say.
+  2. Each step's switches (hold the mouse over one for what it does).
+     * **BSP**: verbose, no curves, no detail brushes, no hint brushes, entities only (the
+       entities written into the `.bsp` compiled before: seconds, for lights, spawns or triggers
+       changed), detail as structural.
+     * **VIS**: verbose, passage vis only, merge leafs, vis groups skip the work, ignore the
+       farplane, **Vis groups** (on) and **Cap the work per portal** (on).
+     * **LIGHT**: verbose, extra detail, no shadows, and **Sun scale** (ticked, 0.82: the game's
+       own maps were lit darker than MOHTools' light step lights them, and 0.82 comes closest to
+       them; unticked or 1 lights as MOHTools does).
+     * Each step also has a box for more switches (hold the mouse over it for the compiler's
+       others: `-threads`, `-samplesize`, `-point`, `-nogrid`...).
+     * **MAP** (scroll right, or on its own with map file only): the world's keys as `"key"
+       "value"` lines to change, delete or add (its list adds a key), written into the `.map`
+       the `.bsp` is built from; `"sundiffuse" "1"`, say.
   3. Where the `.bsp` goes: a folder you choose (one you will pack into a `.pk3`, say), or
-     straight into the game's maps folder for its gametype: `maps` (single player),
-     `maps/dm` (deathmatch, team, round based) or `maps/obj` (objective). The `.map` it is
-     built from is written beside it with the same name, so you can open it later and carry
-     on. Nothing is written over the map you opened, over a `.map` or a `.bsp` that Compile
-     didn't write, without asking (the old one is kept as `.bak`).
-     Compiling to the same folder and name as the `.map` you have open (with changes it
-     doesn't have yet) asks what to do: **Yes, and close the map** or **Yes, and re-open
-     the map** write your changes over it (the old one kept as `.bak`) and close it or open
-     it again once the compile is done; **No, write as .map.bak** keeps the
-     open `.map` as it is, puts your changes in `<name>.map.bak` and builds the `.bsp` from
-     them; **Cancel** does nothing. **Map file only** asks the same over the open `.map` (nothing
-     compiled: the `.bak` choice just writes your changes there), and **Replace it?** over
-     another `.map` already there.
-     Beside the `.bsp` go the files EA's Q3map leaves there too: the `.prt` (portal file,
-     sealed maps; the game reads it for `r_showportal`), or the `.lin` leak trail when the
-     map leaks (the old one of either is removed first, so a fixed leak's trail doesn't
-     stay), and the `.vis` (the visibility on its own). The `.dcl`, `.pth` and `.min` are
-     the game's own: its decal editor writes the `.dcl` (after a compile the game ignores
-     its decals until you re-save them in the game, since the map's `map_time` changed),
-     it rebuilds the `.pth` (AI paths) itself, and the `.min` is its loading-screen info.
-  4. **Start the game with the map when it's done**, as MBuilder does: the game in the
-     folder the paks were loaded from (asked for once, if it isn't found there) starts with
-     the command line given (developer, cheats, the console and `logfile 2` by default:
-     `qconsole.log` written line by line, so a crash doesn't lose its end), the gametype
-     and `+devmap` with the map, exactly as a shortcut's target or a command prompt would
-     pass them (`"quotes"` for a value with spaces), in the game's own folder. The window
-     shows the program it will start; **Browse...** picks another (or the one it couldn't
-     find), kept for next time. Off Windows, `MOHAA.exe` is started through Wine.
+     straight into the game's maps folder for its gametype: `maps` (single player), `maps/dm`
+     (deathmatch, team, round based) or `maps/obj` (objective).
+     * The `.map` it is built from is written beside it with the same name, so you can open it
+       later and carry on.
+     * Nothing is written over the map you opened, over a `.map` or a `.bsp` that Compile didn't
+       write, without asking (the old one is kept as `.bak`).
+     * Compiling to the same folder and name as the `.map` you have open (with changes it
+       doesn't have yet) asks what to do.
+       - **Yes, and close the map** or **Yes, and re-open the map** write your changes over it
+         (the old one kept as `.bak`) and close it or open it again once the compile is done.
+       - **No, write as .map.bak** keeps the open `.map` as it is, puts your changes in
+         `<name>.map.bak` and builds the `.bsp` from them.
+       - **Cancel** does nothing.
+     * **Map file only** asks the same over the open `.map` (nothing compiled: the `.bak` choice
+       just writes your changes there), and **Replace it?** over another `.map` already there.
+     * Beside the `.bsp` go the files EA's Q3map leaves there too: the `.prt` (portal file,
+       sealed maps; the game reads it for `r_showportal`), or the `.lin` leak trail when the map
+       leaks (the old one of either is removed first, so a fixed leak's trail doesn't stay), and
+       the `.vis` (the visibility on its own).
+     * The `.dcl`, `.pth` and `.min` are the game's own: its decal editor writes the `.dcl`
+       (after a compile the game ignores its decals until you re-save them in the game, since
+       the map's `map_time` changed), it rebuilds the `.pth` (AI paths) itself, and the `.min`
+       is its loading-screen info.
+  4. **Start the game with the map when it's done**, as MBuilder does: the game in the folder
+     the paks were loaded from (asked for once, if it isn't found there) starts with the command
+     line given (developer, cheats, the console and `logfile 2` by default: `qconsole.log`
+     written line by line, so a crash doesn't lose its end), the gametype and `+devmap` with the
+     map, exactly as a shortcut's target or a command prompt would pass them (`"quotes"` for a
+     value with spaces), in the game's own folder.
+     * The window shows the program it will start; **Browse...** picks another (or the one it
+       couldn't find), kept for next time.
+     * Off Windows, `MOHAA.exe` is started through Wine.
 
   The compile runs in the background (its lines and each step's time in the Output pane),
   then offers to open the new `.bsp`, with its baked light. **Shift+Esc** (in the launcher or
@@ -1057,13 +1152,15 @@ way here.
   follow every path each portal might see through, which is why MBuilder can sit at 99% all
   night. Two things keep it short here:
   * **Vis groups**: the game's own maps mark areas that never see each other with
-    `vis_leafgroup` entities, and the compiler leaves those areas out of what the game
-    draws, as EA's does. A `.bsp` keeps only their brushes, so the `.map` made from one (on
-    opening it, Save as .map or Compile) has the groups worked back out of that `.bsp`'s vis.
-    From then on the `.map` is the whole map: compiling it never looks at another file, and a
-    vis brush or group you delete stays deleted. A group's `target` promises that the groups
-    it names are never seen from it: if your changes open a line of sight between them,
-    things there vanish in the game, so take that name out of the `target`.
+    `vis_leafgroup` entities, and the compiler leaves those areas out of what the game draws, as
+    EA's does.
+    * A `.bsp` keeps only their brushes, so the `.map` made from one (on opening it, Save as
+      .map or Compile) has the groups worked back out of that `.bsp`'s vis.
+    * From then on the `.map` is the whole map: compiling it never looks at another file, and a
+      vis brush or group you delete stays deleted.
+    * A group's `target` promises that the groups it names are never seen from it: if your
+      changes open a line of sight between them, things there vanish in the game, so take that
+      name out of the `target`.
   * **Cap the work per portal** (100,000 steps by default): a portal that has used up its
     steps counts everything its paths might still see as seen, so it can only see more than
     it would have, never less: the game draws a little more (on m3l1b, 12% more than a full
