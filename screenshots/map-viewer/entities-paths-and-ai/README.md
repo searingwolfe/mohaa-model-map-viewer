@@ -8,4 +8,5 @@
 * `map_levelscript.jpg`: the **Level script** panel on `obj_team1`: what the `.scr` spawns and the cvars it sets.
 * `map_simulate_pathnode.jpg`: **Simulate** on a `CORNER_LEFT` node: a soldier leaning out to fire.
 * `map_simulate_runpath.jpg`: a Ranger running a chain of waypoints on `m3l1a`.
+* `map_simulate_ladder.jpg`: **Simulate** on a `func_ladder` on `mohdm7`: a German soldier climbing up, with the ladder's volume and facing arrow and the climb's timings.
 * `map_simulate_splinepath.jpg`: a P-47 flying an `info_splinepath` on `obj_team2`.
