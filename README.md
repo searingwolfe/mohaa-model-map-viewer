@@ -1,8 +1,16 @@
 # MOH:AA Model Viewer & Map Viewer
 
-Two viewers, each with a built-in editor, for *Medal of Honor: Allied Assault (2002)* in one download. Both read
-the game's own `.pk3` files, share one Python setup and launcher style, and build
-self-contained HTML pages that open in the launcher's embedded 3D pane or in any browser.
+A free, open-source toolkit for modding, mapping or simply exploring
+*Medal of Honor: Allied Assault* (2002).
+
+The game keeps its maps, models and textures packed inside `.pk3` files. These tools open
+them and show them the way the game does, so you can walk through a level, watch a soldier
+play his animations, look up the names and values your scripts need, and make changes of
+your own.
+
+It's one download holding two viewers, each with a built-in editor. Both read the game's own
+`.pk3` files, share one Python setup and launcher style, and build self-contained HTML pages
+that open in the launcher's embedded 3D pane or in any browser.
 
 * **MOHAA Model Viewer** opens any `.skd` / `.tik` with its animations, tags, shaders and
   live particle effects, aiming at exact in-game parity: the running asset that LightRay3D
@@ -13,9 +21,14 @@ self-contained HTML pages that open in the launcher's embedded 3D pane or in any
 
 <img src="screenshots/model-viewer/model_character.jpg" alt="Model Viewer: a soldier mid-animation with its tags and bones" width="49%"> <img src="screenshots/map-viewer/look-and-lighting/map_ingame.jpg" alt="Map Viewer: Omaha Beach in the In-game look" width="49%">
 
+New here? [Install it](#how-to-install--uninstall-1), then follow
+[Getting Started](#getting-started-1). No game files are included, so you need your own copy
+of the game.
+
 # Table of Contents
 
 ### [How To Install / Uninstall](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#how-to-install--uninstall-1)<br>
+### [Getting Started](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#getting-started-1)<br>
 ## [MOHAA .tik Model Viewer](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#mohaa-tik-model-viewer)<br><br>[MOHAA .bsp Map Viewer](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#mohaa-bsp-map-viewer)<br><br>[Edit animations (in the Model Viewer)](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#edit-animations-in-the-model-viewer)<br><br>[Edit map (in the Map Viewer)](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#edit-map-in-the-map-viewer)<br><br>
 ### [Updating](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#updating-1)<br>
 ### [Where Your Files Go](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#where-your-files-go-1)<br>
@@ -30,7 +43,7 @@ self-contained HTML pages that open in the launcher's embedded 3D pane or in any
 
 * **Python 3.8 or newer** (3.11+ recommended), with the `tkinter` GUI module.
 * **Pillow 10.3 or newer**: required. MOHAA textures are `.tga` files, and nothing else decodes
-  them. (Pillow 10.3 is also why Python 3.8 is the minimum.)
+  them. Pillow 10.3 is also why Python 3.8 is the minimum.
 * A full copy of the game (and/or SH and BT expansions), for its `.pk3` files.
 * Optional, Windows 8.1 and newer: allows for an embedded 3D pane instead of a browser tab
   (`pythonnet`, `pywebview==4.4.1`, `tkwebview2` and the Microsoft Edge WebView2 Runtime,
@@ -75,12 +88,15 @@ Extract the folder anywhere on your PC.
   5. tells you if the Microsoft Edge WebView2 Runtime is missing, in which case pages
      open in your browser.
 
-  The `.bat` window then starts the program and closes by itself as soon as its window is
-  open. Everything it printed (the Python it found, the package checks, pip's output) is
-  saved in `output\logs\run_map.log` / `run_model.log` and shown at the top of the
-  program's Output pane. If the program can't start, the `.bat` window stays open, shows
-  what went wrong and waits for a key press. (The full record is in `output\logs\`.) The
-  Output pane also says each time the program saves a file ("saved <path>").
+  The `.bat` window then starts the program:
+
+  * It closes by itself as soon as the program's window is open.
+  * Everything it printed (the Python it found, the package checks, pip's output) is saved in
+    `output\logs\run_map.log` / `run_model.log` and shown at the top of the program's Output
+    pane.
+  * If the program can't start, the window stays open, shows what went wrong and waits for a key
+    press. The full record is in `output\logs\`.
+  * The Output pane also says each time the program saves a file ("saved <path>").
 
 * **`bin\python_installer_updater.bat`** installs a Python that suits your Windows
 version and CPU (Windows 7 → 3.8, Windows 8/8.1 → 3.11, Windows 10/11 → latest) for
@@ -93,12 +109,6 @@ and hand-editing the registry `PATH` is how environments often get broken.
 
 * If Windows blocks a `.bat` (SmartScreen or Smart App Control): <br>
 Right-click the `.bat` file → Properties → General tab → Security: [✓] Unblock → OK.
-
-* Once a launcher is open, use File → `Add .pk3 pak(s)...` and select all the game's
-`.pk3` files (Pak0.pk3 and up, plus any expansion or mod paks; later paks override
-earlier ones). <br>
-Models, maps, scripts and textures are spread across them, so load them all together.
-Each viewer remembers its own list.
 
 ## macOS and Linux
 
@@ -132,16 +142,17 @@ chmod +x "MOH Model-Map Viewer (Linux - Mac OS).sh"
 ```
 
 Then start either program with **`MOH Model-Map Viewer (Linux - Mac OS).sh`**, from a terminal
-(Konsole, GNOME Terminal, macOS Terminal ...) or a Linux file manager (it opens a terminal
-for itself if it has none). The same menu asks which one: **1** Map Viewer, **2** Model
-Viewer, or Up / Down and Enter (or Space). Give it a
-file to skip the menu:
+(Konsole, GNOME Terminal, macOS Terminal ...) or a Linux file manager. It opens a terminal for
+itself if it has none. The same menu asks which one: **1** Map Viewer, **2** Model Viewer, or Up /
+Down and Enter (or Space). Give it a file to skip the menu:
 
 ```sh
 ./"MOH Model-Map Viewer (Linux - Mac OS).sh"                     # the menu
 ./"MOH Model-Map Viewer (Linux - Mac OS).sh" maps/obj_team2.bsp  # straight into the Map Viewer
 ./"MOH Model-Map Viewer (Linux - Mac OS).sh" models/dog.tik      # straight into the Model Viewer
 ```
+
+Once a viewer is open, carry on with [Getting Started](#getting-started-1).
 
 Like the `.bat`, it finds Python 3.8+ with tkinter and installs Pillow into
 `bin/libs-linux` (`bin/libs-mac` on macOS) with `python -m pip install --target`. That
@@ -177,12 +188,57 @@ The logos themselves are in `assets/logos`, and both viewers' windows use them.
 
 ## Uninstall
 
-Close both programs (each deletes its temporary workspace when it closes; File →
-`Clear %temp% files` removes any left behind by a crash), then delete the folder.
-Everything the programs keep is inside it: settings, logs and pages in `output/`
-(see [Where Your Files Go](#where-your-files-go-1)) and the Python packages in `bin/libs*`.
-Python itself stays installed; remove it from Windows Settings → Apps if nothing else
-needs it.
+1. Close both programs. Each deletes its temporary workspace as it closes.
+   * If a crash left any behind, **File → Clear %temp% files** removes them.
+2. Delete the program folder. Everything the programs keep is inside it:
+   * settings, logs and pages in `output/` (see [Where Your Files Go](#where-your-files-go-1));
+   * the Python packages in `bin/libs*`.
+
+Python itself stays installed. Remove it from Windows Settings → Apps if nothing else needs it.
+
+# Getting Started
+
+## 1. Start a viewer
+
+Run the file for your system and pick **1** (Map Viewer) or **2** (Model Viewer):
+
+* **Windows:** `MOH Model-Map Viewer (Windows x86-x64).bat`
+* **Linux / macOS:** `MOH Model-Map Viewer (Linux - Mac OS).sh`
+
+The first start takes longer, while missing packages are installed.
+
+## 2. Add the game's `.pk3` files
+
+* Choose **File → Add .pk3 pak(s)...** (`Ctrl+O`).
+* Go to your game's `main` folder and select **all** the `.pk3` files, `Pak0.pk3` and up.
+  Models, maps, scripts and textures are spread across them.
+* For the expansions, add the paks in `mainta` (Spearhead) or `maintt` (Breakthrough) too.
+  Mod paks work the same way, and later paks override earlier ones.
+
+You only do this once. The list is remembered and shared by both viewers.
+
+## 3. Open your first map
+
+* In the Map Viewer, open `maps` → `dm` in the file tree and double-click `mohdm1.bsp`.
+* Drag to look around and fly with `W` `A` `S` `D`, `Space` (up) and `C` (down). `Shift`
+  moves faster.
+* Click a wall, door or model to see what it is, and double-click to fly to it.
+* `R` takes you back to the player start.
+
+## 4. Open your first model
+
+* In the Model Viewer, open `models` → `human` in the file tree and double-click
+  `allied_pilot.tik`.
+* Pick an animation from the list to watch it play. `P` plays and pauses.
+* Drag to circle the model and use the mouse wheel to zoom. `V` switches to the Free-look
+  camera, to fly around it, and back.
+
+## 5. Next steps
+
+* Press `H` in a viewer, or `F1` in the launcher, for every keyboard shortcut.
+* **File → Open File...** opens a loose `.bsp`, `.map`, `.skd` or `.tik` from your disk.
+* To change things, see [Edit map](#edit-map-in-the-map-viewer) and
+  [Edit animations](#edit-animations-in-the-model-viewer).
 
 # MOHAA .tik Model Viewer
 
@@ -246,9 +302,9 @@ what the game draws.
 * Hang other models off any bone or tag with **attach-to-bone**, each with its
   own editable scale, offset (in `.tik` units) and angles. Its bone button moves
   it to another bone or tag and keeps those settings.
-* WebGL rendering with a real depth buffer, or the 2D-canvas renderer (switch with
-  View → Viewer renderer in the launcher, or Display → WebGL in the viewer; 2D is used
-  automatically when WebGL isn't available).
+* WebGL rendering with a real depth buffer, or the 2D-canvas renderer. Switch with View → Viewer
+  renderer in the launcher, or Display → WebGL in the viewer. 2D is used automatically when WebGL
+  isn't available.
 
 On-demand animations and attach-to-bone need the launcher's embedded pane; a page
 opened in a plain browser shows everything already built into it.
@@ -337,6 +393,10 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   * Its moving surfaces play as in game: water ripples, rolls (`deformVertexes flap`, each
     vertex in its own phase) and flows, shorelines fade up the beach (`alphaGen tCoord`), and
     scrolling, pulsing and animated textures move, so you see what a player sees.
+  * Trees and plants move in the wind as in game. The game cvars
+    `r_static_shadermultiplier0` to `3` change it: `0` the base, `1` how far they sway, `2`
+    the phase and `3` how fast. On maps running the game's weather script they start out
+    swaying harder, as in its storm.
   * **Full Brightness** (`B`) switches to MOHRadiant's flat, fully bright look.
   * The sky is drawn behind everything, as in game; **Simple Sky** (`K`) shows MOHRadiant's
     solid, tiled sky brushes instead, and the **Sun flare** (`J`) is drawn the way the game
@@ -351,12 +411,10 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   out on the graphics card in a moment (up to 32 lights at a time, the nearest). Change a
   light in Modify and the preview follows, so you can try a light without compiling.
 * **Weather** (`Y`): the map's rain and snow, made the way the game makes it in its Rain
-  (`func_rain`) brushes, beam limit and all (a map without any falls from its sky instead,
-  never indoors), with every setting in the game cvars (speed,
-  size, slant, density, shader, the client's frame rate, Allied Assault 1.11 or OpenMoHAA
-  behaviour) and presets (`cg_weather snow`, `rain`, `blizzard` ...). `cg_thunder` adds the
-  lightning flashes of the game's weather script, and the trees' leaves sway as in game
-  (`r_static_shadermultiplier1` for how far).
+  (`func_rain`) brushes, beam limit and all. In a map without any, it falls from the sky instead,
+  never indoors. There's every setting in the game cvars (speed, size, slant, density, shader, the
+  client's frame rate, Allied Assault 1.11 or OpenMoHAA behaviour) and presets (`cg_weather snow`,
+  `rain`, `blizzard` ...). `cg_thunder` adds the lightning flashes of the game's weather script.
 * **Decals** (`=`): the map's permanent `.dcl` decals (signs, cracks, numbers), lit as
   the game draws them.
 * **Leak trail** (`P`): when a map leaks, the compiler's `.lin` trail is drawn through
@@ -368,13 +426,13 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   they run on (a bipod spawned under each gun).
   * The map's stats line opens the list, with its `setcvar` and `$world` lines.
   * Scripts are found as the game finds them: a loose `main/maps/<map>.scr` before the paks.
-  * A trigger the script spawns with a `setsize` (also one given through fields of the script's
-    own, `local.t.setsize1 = ( ... )` then `local.t setsize local.t.setsize1 local.t.setsize2`)
-    is a small marker under Script ents, and **Show → Script trigs** draws its volume,
-    see-through like a trigger brush (hidden by the In-game look).
+  * A trigger the script spawns with a `setsize` is a small marker under Script ents, and **Show →
+    Script trigs** draws its volume, see-through like a trigger brush (hidden by the In-game look).
+    This also works when the `setsize` comes from fields of the script's own, such as
+    `local.t.setsize1 = ( ... )` followed by `local.t setsize local.t.setsize1 local.t.setsize2`.
   * What the script does as the level starts is shown too: the map's entities it hides then are
-    hidden (m3l1a's `$ocean_wavy`; Shift+H shows them), and a map with no farplane of its own
-    takes the fog the script sets (`$world farplane`).
+    hidden, such as m3l1a's `$ocean_wavy` (Shift+H shows them), and a map with no farplane of its
+    own takes the fog the script sets (`$world farplane`).
 * **Open door** (`O`) opens and closes doors as the game does.
 * **Run exploder** sets off an exploder's `#set` as `global/exploder.scr` does: the
   building goes and its chunks fly toward their targets, land and sink away. **Reset
@@ -408,11 +466,12 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
     - The human and weapon are built from the paks only when chosen, each animation the first
       time it's needed. Needs the Map Viewer (not a bare browser).
   * **Actors** (`ai_` entities)
-    - Select an `ai_` entity (an actor whose model is a `models/human` .tik: the map's own, one
-      a level script spawns, or one added, copied or changed in Modify) and the section is the
-      Model Viewer's animation player: the drill-down list of every animation his .tik reaches
-      (its `$include` chain and `includes` groups, with a search box), **Play**, **Loop**,
-      **Reset**, the frame slider and the speed in frames per second.
+    - Select an `ai_` entity and the section is the Model Viewer's animation player: the drill-down
+      list of every animation his .tik reaches (its `$include` chain and `includes` groups, with a
+      search box), **Play**, **Loop**, **Reset**, the frame slider and the speed in frames per
+      second.
+    - An actor here means one whose model is a `models/human` .tik: the map's own, one a level
+      script spawns, or one added, copied or changed in Modify.
     - Picking an animation builds him unarmed and poses him in it at the entity's own origin (no
       drop to the floor), facing its angle, with the entity's own model hidden meanwhile, so you
       can see him sitting in a chair or lying in a bunk (`sleep_lowerbunk`) without running the
@@ -427,11 +486,12 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
       **Spawn Top** where `ladder_up_getoff` leaves him at the top (facing the ladder), **Spawn
       Middle** puts him on it halfway up (for a ladder whose ends go into the floor or ceiling).
     - **Simulate Up** walks him at the ladder looking up by the **pitch** box (50 degrees by
-      default, kept for next time; the game needs more than 35) until he can use it, gets him on
-      (`ladder_up_geton`), climbs a hand at a time (`ladder_up_righthand`, `_lefthand`...) and
-      gets him off the top; **Simulate Down** the same downwards, looking down by the pitch.
-    - His body shows the pitch as a player's does (head, spine and pelvis share it; on the
-      ladder only the head turns, by half), and a new pitch shows at once on a man standing at
+      default) until he can use it, gets him on (`ladder_up_geton`), climbs a hand at a time
+      (`ladder_up_righthand`, `_lefthand`...) and gets him off the top; **Simulate Down** the same
+      downwards, looking down by the pitch. The pitch is kept for next time, and the game needs more
+      than 35.
+    - His body shows the pitch as a player's does: head, spine and pelvis share it, and on the
+      ladder only the head turns, by half. Also, a new pitch shows at once on a man standing at
       Spawn Top or Spawn Bottom; after getting off he looks level.
     - He starts up to 64 units behind the spawn, as a player walks up to it: at some ladders'
       tops only a steeper pitch gets him on (mohdm7's trench ladder needs 50, not 45).
@@ -445,9 +505,9 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
     - When he can't finish (the ladder too short or too long, too close to a wall, something in
       the way, its origin far from it) the climb stops and the yellow note says why, with what
       to change.
-    - **Pause**, **Fly to** and **Follow** work as for path nodes (Follow's camera pitches with
-      him, as the game's third-person camera does: up behind him when he looks down, down when
-      he looks up).
+    - **Pause**, **Fly to** and **Follow** work as for path nodes. Follow's camera pitches with him,
+      as the game's third-person camera does: up behind him when he looks down, down when he looks
+      up.
     - **Hide select** (green while on) hides the ladder's red selection highlight and its facing
       arrow so the climb is easier to watch; the ladder stays selected, and deselecting it turns
       Hide select off.
@@ -456,13 +516,12 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
     - Most of all for AI path nodes: Add, then click on the map where it goes. A new node is
       drawn see-through until saved, its parameters edit as entity-lump text (applied as you
       type).
-    - **Move** picks it up again with the mouse (Add, Move and Copy alike: hold **Shift** to
-      lift it off the face it is on along that face's normal, a yellow line back to the spot, as
-      far as the mouse or the camera takes it; let go of Shift and it follows the surfaces
-      again).
-    - **Trim origin** nudges it with W A S D / the arrows by a trim step of 1 to 50 units while
-      the camera stays put (white arrows out of its sides, red the way it just went; a door or
-      other brush entity's from round its brushes, faint where a wall is in front).
+    - **Move** picks it up again with the mouse. With Add, Move and Copy alike, hold **Shift** to
+      lift it off the face it is on along that face's normal, with a yellow line back to the spot,
+      as far as the mouse or the camera takes it. Let go of Shift and it follows the surfaces again.
+    - **Trim origin** nudges it with W A S D / the arrows by a trim step of 1 to 50 units while the
+      camera stays put. White arrows come out of its sides, red the way it just went. A door or
+      other brush entity's arrows come from round its brushes, faint where a wall is in front.
   * **Turning**
     - **angles** (under trim step) shows the selected entity's pitch, yaw and roll to type over
       (Enter sets them on every selected entity), with **⟳ Rotate** (a circle facing you: drag
@@ -475,18 +534,18 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
       its `.pth`.
     - **Save as .bsp** writes a copy of the map with the new entities and a new `map_time`, so
       the game rebuilds its paths; it never writes over the original.
-    - Both saves are quick saves, not compiles: Save as .bsp changes only entities and path
-      nodes (it is off once Edit map has changed a brush, patch or terrain), and Save as .map
-      writes the text, which Compile... (Edit map) builds into a .bsp. **Save as .map** and
-      **Copy** are there too.
+    - Both saves are quick saves, not compiles: Save as .bsp changes only entities and path nodes,
+      and is off once Edit map has changed a brush, patch or terrain. Save as .map writes the text,
+      which Compile... (Edit map) builds into a .bsp. **Save as .map** and **Copy** are there too.
     - Closing the viewer with Esc (or File > Close file), or opening another map, while changes
-      aren't saved asks first: Save as .bsp, Save as .map, Discard changes or Cancel (Cancel
-      keeps this map open; the other one opens after a save or a discard).
+      aren't saved asks first: Save as .bsp, Save as .map, Discard changes or Cancel. Cancel keeps
+      this map open, and the other one opens after a save or a discard.
   * **The map's own entities**
-    - Selecting one of the map's own point entities (a broken path node, say) lists it in Modify
-      too (every one selected, when several are), to edit, move or trim it the same way, or to
-      **Delete** it from the saved copy (marked DEL until you save; click its DEL tag, Restore
-      or Undo puts it back: a deleted entity isn't hidden, so Show all and its square don't).
+    - Selecting one of the map's own point entities (a broken path node, say) lists it in Modify too
+      (every one selected, when several are), to edit, move or trim it the same way, or to
+      **Delete** it from the saved copy. It's marked DEL until you save: click its DEL tag, Restore
+      or Undo to put it back. A deleted entity isn't hidden, so Show all and its square don't bring
+      it back.
     - A `.bsp`'s static props (static_* models) aren't in its entity lump, so Modify takes them
       only with Edit map on (below); without it, Copy, Move, Trim origin or Delete with one in
       the selection says so and does nothing.
@@ -509,11 +568,11 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   once AI routes or another `ai_show...` cvar is turned on, or a Simulate run needs them, never
   just for selecting a node or editing an entity), `sv_showentnums`, `sv_showbboxes`,
   `g_entinfo`, `r_lightmap` and more. Reset at the top of the list sets them all back.
-  * `Alt+I` switches the AI routes between the game's `.pth` and the viewer's own paths, worked
-    out here as the game does for a map with no `.pth` (from the map as it is now, the Map
-    Editor's new brushes too) and kept in the output folder
-    (`ai_paths/<map>_<key>_viewer.pth.json`, the viewer's own format: the game never reads it,
-    and still makes its own `.pth`), so switching is instant the next time the map opens.
+  * `Alt+I` switches the AI routes between the game's `.pth` and the viewer's own paths, worked out
+    here as the game does for a map with no `.pth` (from the map as it is now, the Map Editor's new
+    brushes too) and kept in the output folder as `ai_paths/<map>_<key>_viewer.pth.json`, so
+    switching is instant the next time the map opens. This is the viewer's own format: the game
+    never reads it, and still makes its own `.pth`.
   * `Alt+Shift+I` works the viewer's out again. They are worked out a little at a time with a
     progress line (a big map can take a minute); Esc cancels.
   * While they are in use, the Editor's brush changes rework them by themselves.
@@ -560,15 +619,15 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
     Find `world`, `$world` or `entnum: 1022`, for its card: what each key does (`suncolor`,
     `sundiffuse`, `ambientlight`, `farplane`...) and a box to change, add or remove them.
     Nothing is selected for it.
-  * The changes go with Save as `.bsp` / `.map` and with Compile (only the key lines of its
-    block: its brushes and terrain stay); the lighting keys change the game's look once the map
+  * The changes go with Save as `.bsp` / `.map` and with Compile. Only the key lines of its block
+    change, so its brushes and terrain stay. The lighting keys change the game's look once the map
     is compiled with light.
 
 It uses the same Python and packages as the Model Viewer, and both can be open at once.
 Press `H` in the viewer or `F1` in the launcher for every shortcut.
 
-**Planned:** following more of what a level script does as it runs (moving and removing
-the map's own entities; it follows their `hide` / `show` at the start of the level).
+**Planned:** following more of what a level script does as it runs, such as moving and removing the
+map's own entities. So far it follows their `hide` / `show` at the start of the level.
 
 ## Map Viewer screenshots
 
@@ -592,12 +651,12 @@ you turn it off (the choice is kept with your settings). Load your `.pk3` archiv
 or `.skd`, and start an edit from the selected animation, the neutral A-pose or the pose
 the model opened in.
 
-Pose the frame shown with one of three tools (the hint under them says what a drag will do,
-and pointing at a joint shows it too):
+Pose the frame shown with one of three tools. The hint under them says what a drag will do, and so
+does pointing at a joint.
 
-* **✋ Drag** (the default): drag any joint and it follows the mouse across the screen,
-  whichever way the camera faces (looking from the front it goes left / right and up /
-  down; from above, left / right and forward / back). What moves depends on the joint:
+* **✋ Drag** (the default): drag any joint and it follows the mouse across the screen, whichever way
+  the camera faces. Looking from the front it goes left / right and up / down, and from above, left
+  / right and forward / back. What moves depends on the joint:
   * the **hips, pelvis or lower spine** move the **whole body**. With **feet: stay
     planted** the feet keep their place and the knees bend: crouch, kneel, lean, sit;
   * a **foot** (or the knee or thigh) moves the foot, and the leg bends to reach it. The
@@ -675,8 +734,10 @@ opens that way until you turn it off (the choice is kept with your settings): ev
 path nodes and their AI routes, unlimited Undo, Save as `.bsp` / `.map`) works the same
 way here.
 
-* **New map...** (File menu, Ctrl+N, which turns Edit map on, or the button in the Editor section) writes a starter
-  `.map` where you choose (at first `output/my_maps/`): a sealed 512 x 512 x 256 room with
+* **New map...** writes a starter
+  `.map` where you choose (at first `output/my_maps/`). Use the button in the Editor section,
+  or **File → New map...** (`Ctrl+N`), which turns Edit map on. You get a sealed
+  512 x 512 x 256 room with
   a concrete floor, stone walls, a plank ceiling, a player start, a deathmatch start and a
   light. The file is read back and every brush is rebuilt from its planes to check it
   closes, then it opens in the editor.
@@ -685,12 +746,12 @@ way here.
   Edit parameters), delete it, and undo. Saved as a `.bsp` it moves the way the game moves
   it (its origin); saved as a `.map` its brushes themselves move, with their textures kept
   in place.
-* **Static props** (a `.bsp`'s static_* models: furniture, lamps, crates ...) get a row in
-  Modify too, so Move, Trim origin, Yaw / angles and Edit parameters move, turn and scale
-  them. **Save as .bsp** writes their new origin, angles and scale into the `.bsp`'s static
-  model lump (each keeps its baked light and the leafs that list it, so a big move can
-  leave it drawn only where it was seen from before); deleting one, a copy of one, another
-  model or other keys need **Save as .map** or **Compile...**, and Save as .bsp says so.
+* **Static props** (a `.bsp`'s static_* models: furniture, lamps, crates ...) get a row in Modify
+  too, so Move, Trim origin, Yaw / angles and Edit parameters move, turn and scale them. **Save as
+  .bsp** writes their new origin, angles and scale into the `.bsp`'s static model lump. Each keeps
+  its baked light and the leafs that list it, so a big move can leave it drawn only where it was
+  seen from before. Deleting one, a copy of one, another model or other keys need **Save as .map**
+  or **Compile...**, and Save as .bsp says so.
 * **With only entities, path nodes or static props selected**, the Editor's Resize, Move,
   Clip, Texture and Terrain buttons (and Trim) are off, as Modify's are while brushes are
   selected: Modify moves and turns them. Select a brush, patch or terrain block (or click an
@@ -713,12 +774,11 @@ way here.
   builds the page again, so what the script spawns is redrawn; the camera and Modify's
   unsaved work come back with it. Maps opened from the paks: save a copy first, then open
   the copy.
-* **Building in the view.** The Editor section's tools work with the mouse in the 3D view,
-  much as MOHRadiant's do in its 2D views. Everything snaps to the grid (the Grid slider,
-  8 at first), is shown as outlines while you drag, and is written on release as one
-  Undo step (Modify's Undo, Alt+Z; Ctrl+Z undoes it too when it is the latest step, hides
-  included). Undo and Redo of a brush change select again what was selected when it was
-  made, so you can carry on fixing it:
+* **Building in the view.** The Editor section's tools work with the mouse in the 3D view, much as
+  MOHRadiant's do in its 2D views. Everything snaps to the grid (the Grid slider, 8 at first), is
+  shown as outlines while you drag, and is written on release as one Undo step. Use Modify's Undo
+  (Alt+Z), or Ctrl+Z when it is the latest step, hides included. Undo and Redo of a brush change
+  select again what was selected when it was made, so you can carry on fixing it:
   * **▭ Draw brush**: drag on a floor, wall or ceiling to draw the outline on it, let go, move
     the mouse to set the height, click to make it (Esc or right-click cancels).
     * **Shape**: single brushes, ready-made groups of brushes or curved patches (listed below).
@@ -742,13 +802,11 @@ way here.
       tapered prism**.
     - *Hollow and compound solids*: **hollow cylinder / pipe** (end caps), **hollow ring /
       tube**, **torus / donut** made of brushes, **star / gear**.
-    - *Ramps and stairs*: **wedge / ramp** (a *low end %* above 0 makes a truncated wedge, a
-      *flat top %* a landing), **ramp on 3 sides**, **outer** and **inner corner ramps**,
-      **curved ramp**, **sawtooth**, **staircase** (*rises along* the longer side, or the
-      shorter side for wide stairs a few steps up; to the floor or as slabs, with a
-      common/clip ramp over the noses; a staircase just made and still selected is rebuilt
-      when *rises along* changes, until something else is done or saved), **curved staircase**, **spiral staircase**,
-      **pyramid stairs**.
+    - *Ramps and stairs*: **wedge / ramp** (a *low end %* above 0 makes a truncated wedge, a *flat
+      top %* a landing), **ramp on 3 sides**, **outer** and **inner corner ramps**, **curved ramp**,
+      **sawtooth**, **staircase** (to the floor or as slabs, with a common/clip ramp over the noses;
+      *rises along* picks the longer or shorter side and rebuilds a staircase you just made, while it is still selected),
+      **curved staircase**, **spiral staircase**, **pyramid stairs**.
     - *Roofs*: **gable**, **hip**, **shed**, **gambrel**, **mansard**, **spire** (with an
       eave), **dormer** (its back cut to a bigger roof's slope, rising toward the drag's
       end), **sawtooth factory roof**.
@@ -773,20 +831,20 @@ way here.
     staircase's *rises along*. A shape of several brushes is one Undo step, and its brushes are
     selected after.
   * With brushes selected (Select, Resize, Clip or Move), the **brush** rows appear.
-    * **Split** cuts each through the middle of its box, in half across x, y or z, in 4 (x and
-      y, x and z, y and z) or in 8, each piece its own brush (a frustum split in half is a
-      three-sided ramp, in 4 across x and y four outer corner ramps).
-    * **top − / +** and **base − / +** narrow or widen the top or base by the grid step each
-      side (a point opens into a square, and narrowing past nothing leaves a point).
+    * **Split** cuts each through the middle of its box, in half across x, y or z, in 4 (x and y, x
+      and z, y and z) or in 8, each piece its own brush. A frustum split in half is a three-sided
+      ramp, and split in 4 across x and y it's four outer corner ramps.
+    * **top − / +** and **base − / +** narrow or widen the top or base by the grid step each side. A
+      point opens into a square, and narrowing past nothing leaves a point.
     * **mirror x / y / z** flips it across the middle of its box (z: upside down).
     * A brush entity's common/origin brush is left alone. One Undo step each, the pieces
       selected after.
-  * **⇕ Resize**: drag a face of a brush to pull it out or push it in, along its own
-    direction. The brush's corners show as white crosses: drag a **corner** or an
-    **edge** to reshape the brush freely (it stays a closed, convex brush; the faces keep
-    their textures). On a patch, drag any **control point**. These drag across the floor;
-    hold Shift to drag them up and down. The face under the mouse (the one a drag pulls),
-    or the corner or edge a drag would take, is outlined in green.
+  * **⇕ Resize**: drag a face of a brush to pull it out or push it in, along its own direction. The
+    brush's corners show as white crosses: drag a **corner** or an **edge** to reshape the brush
+    freely. It stays a closed, convex brush, and the faces keep their textures. On a patch, drag any
+    **control point**. These drag across the floor; hold Shift to drag them up and down. The face
+    under the mouse (the one a drag pulls), or the corner or edge a drag would take, is outlined in
+    green.
   * **✥ Move**: move, trim and delete brushes.
     * **Dragging**
       - Drag a brush, patch or terrain block across the floor; Shift+drag moves it up and down,
@@ -839,9 +897,9 @@ way here.
     * Hold **Ctrl+Alt** to stack: the copy jumps back over the original and the mouse moves it
       only up and down. It snaps when it is close to a whole number of the original's height,
       so it sits flush on top (or underneath). Click while holding both.
-    * **Turn** (Alt+Q) turns the copy 90 degrees about its middle so it lies the other way
-      (Alt+Shift+Q back; the entities' origins go round with it, their arrows stay; not with a
-      terrain block).
+    * **Turn** (Alt+Q) turns the copy 90 degrees about its middle so it lies the other way.
+      Alt+Shift+Q turns it back. The entities' origins go round with it and their arrows stay. This
+      doesn't work with a terrain block.
     * **Yaw** (Alt+R) turns only the copied entities' arrows (angle / angles).
     * **Esc** or Alt+C again takes them away.
     * Brushes go into the entity they came from; a brush entity becomes a new entity, without
@@ -853,8 +911,8 @@ way here.
     down).
     * The **2 points** button switches to *through the eye*: along the line as you see it on
       screen, so from an angle it slants.
-    * A third point overrides both: the cut passes through all three (one on another face tilts
-      it, e.g. low on the far side for a slope).
+    * A third point overrides both: the cut passes through all three. A point on another face tilts
+      it, e.g. low on the far side for a slope.
     * With Grid on, the points snap to the grid on the face clicked; a dim green cross shows
       where the next one will land.
     * The half that stays is tinted red like the selection, the cutting face is cyan and the
@@ -922,13 +980,13 @@ way here.
     the selection, to match a neighbour, also when the selection has that texture already.
     With the Texture tool (or terrain paint), what the eyedropper or an Alt+click took is
     laid with its tiling by each click.
-  * **Classname** (under Texture): what the selected brushes are. **Browse...** lists the
-    brush entity classes (`func_rotatingdoor`, `script_object`, `trigger_multiple` ...);
-    typing one and Enter does the same. Brushes or patches of the world become one new
-    entity of that class, moved into it (a door also needs a `common/origin` brush where
-    it turns: Draw one with *in entity* ticked while the door is selected). A brush entity
-    selected just gets the new class, as a key change, so **Save as .bsp** keeps it
-    without compiling. Point entities' classname is in Modify's Edit parameters.
+  * **Classname** (under Texture): what the selected brushes are. **Browse...** lists the brush
+    entity classes (`func_rotatingdoor`, `script_object`, `trigger_multiple` ...); typing one and
+    Enter does the same. Brushes or patches of the world become one new entity of that class, moved
+    into it. A door also needs a `common/origin` brush where it turns: draw one with *in entity*
+    ticked while the door is selected. A brush entity selected just gets the new class, as a key
+    change, so **Save as .bsp** keeps it without compiling. Point entities' classname is in Modify's
+    Edit parameters.
   * **Same faces** and **Apply** (Draw brush and Texture tools; Terrain has Same faces only):
     the **Texture** box shows the texture of the face selected.
     * **Same faces** (beside Region) selects, on each selected brush, every face wearing it;
@@ -1036,8 +1094,8 @@ way here.
       - The Tiling row shows it as *size*; new blocks take the image's width, and the eyedropper
         copies it with the scale, rotation and shift, the shift moved on to suit the other
         block's origin (terrain texture coordinates start at each block's own corner), so the
-        picture runs on across them. (Blocks made with earlier versions have 256, half the size:
-        Alt+click an original block's texture, then click the new cells.)
+        picture runs on across them. Blocks made with earlier versions have 256, half the size.
+        To fix one, Alt+click an original block's texture, then click the new cells.
     * **Fill holes in cells**
       - The cell under the mouse is outlined with its holes in green; a click fills every hole
         in it at once, a drag fills every cell with holes whose middle is in the area, and
@@ -1051,10 +1109,10 @@ way here.
       - Beside **Fill holes**, it makes new cells in empty squares: select the cells round some
         gaps and press it, which fills every empty square they close in and every notch one cell
         deep (squares open to the outside stay empty).
-      - New cells meet the ground round them exactly at their edges and carry its slopes and
-        curves on across (a slope or bowl comes out true; a hill hidden wholly inside a big gap
-        can't be guessed), and take the texture of the cell beside them, lined up across the
-        seam (or the Texture box's).
+      - New cells meet the ground round them exactly at their edges and carry its slopes and curves
+        on across, so a slope or bowl comes out true (a hill hidden wholly inside a big gap can't be
+        guessed). They take the texture of the cell beside them, lined up across the seam (or the
+        Texture box's).
       - Each fill is one Undo step, and the new cells are selected.
   * **Shift+click** adds what is under the mouse to the selection or takes it out with
     **Resize**, **Clip** (before its first point), **Terrain** (Ctrl+click in paint texture, flatten and smooth) and **Move**, as with Select;
@@ -1089,11 +1147,10 @@ way here.
   * **Hide changes** (after **Delete**, with the Terrain tool) takes the amber lines off
     terrain, so its textures can be judged; it holds in every tool until **Show changes** is
     clicked or the page is closed.
-* **Changed geometry shows without the baked light** (the view draws the map as a `.map`
-  until it is compiled again; Undo back to the map as opened, after any kind of change,
-  brings the light back), and Save as `.bsp` stays greyed after a brush, patch or
-  terrain change (a `.bsp` holds its brushes compiled). The changes are kept by Modify's
-  recovery file, and Save as `.map` keeps them to carry on later.
+* **Changed geometry shows without the baked light.** The view draws the map as a `.map` until it is
+  compiled again, and Undo back to the map as opened brings the light back. Save as `.bsp` stays
+  greyed after a brush, patch or terrain change (a `.bsp` holds its brushes compiled). The changes
+  are kept by Modify's recovery file, and Save as `.map` keeps them to carry on later.
 * **Compile...** (on the page, File > Compile map..., or F9) builds a `.bsp` from the map
   **as you see it, changes included**, whether you opened a `.bsp` or a `.map`. Its window
   has what MBuilder offers:
@@ -1109,9 +1166,9 @@ way here.
        changed), detail as structural.
      * **VIS**: verbose, passage vis only, merge leafs, vis groups skip the work, ignore the
        farplane, **Vis groups** (on) and **Cap the work per portal** (on).
-     * **LIGHT**: verbose, extra detail, no shadows, and **Sun scale** (ticked, 0.82: the game's
-       own maps were lit darker than MOHTools' light step lights them, and 0.82 comes closest to
-       them; unticked or 1 lights as MOHTools does).
+     * **LIGHT**: verbose, extra detail, no shadows, and **Sun scale**. Ticked, it's 0.82, which
+       comes closest to the game's own maps (they were lit darker than MOHTools' light step lights
+       them). Unticked or 1 lights as MOHTools does.
      * Each step also has a box for more switches (hold the mouse over it for the compiler's
        others: `-threads`, `-samplesize`, `-point`, `-nogrid`...).
      * **MAP** (scroll right, or on its own with map file only): the world's keys as `"key"
@@ -1131,16 +1188,17 @@ way here.
        - **No, write as .map.bak** keeps the open `.map` as it is, puts your changes in
          `<name>.map.bak` and builds the `.bsp` from them.
        - **Cancel** does nothing.
-     * **Map file only** asks the same over the open `.map` (nothing compiled: the `.bak` choice
-       just writes your changes there), and **Replace it?** over another `.map` already there.
-     * Beside the `.bsp` go the files EA's Q3map leaves there too: the `.prt` (portal file,
-       sealed maps; the game reads it for `r_showportal`), or the `.lin` leak trail when the map
-       leaks (the old one of either is removed first, so a fixed leak's trail doesn't stay), and
-       the `.vis` (the visibility on its own).
-     * The `.dcl`, `.pth` and `.min` are the game's own: its decal editor writes the `.dcl`
-       (after a compile the game ignores its decals until you re-save them in the game, since
-       the map's `map_time` changed), it rebuilds the `.pth` (AI paths) itself, and the `.min`
-       is its loading-screen info.
+     * **Map file only** asks the same over the open `.map`, where nothing is compiled and the
+       `.bak` choice just writes your changes there, and **Replace it?** over another `.map` already
+       there.
+     * Beside the `.bsp` go the files EA's Q3map leaves there too: the `.prt` (portal file, sealed
+       maps; the game reads it for `r_showportal`), or the `.lin` leak trail when the map leaks, and
+       the `.vis` (the visibility on its own). An old `.prt` or `.lin` is removed first, so a fixed
+       leak's trail doesn't stay.
+     * The `.dcl`, `.pth` and `.min` are the game's own: its decal editor writes the `.dcl`, it
+       rebuilds the `.pth` (AI paths) itself, and the `.min` is its loading-screen info. After a
+       compile the game ignores a map's decals until you re-save them in the game, since the map's
+       `map_time` changed.
   4. **Start the game with the map when it's done**, as MBuilder does: the game in the folder
      the paks were loaded from (asked for once, if it isn't found there) starts with the command
      line given (developer, cheats, the console and `logfile 2` by default: `qconsole.log`
@@ -1194,46 +1252,60 @@ the RUN file opens with Edit map as you last left it.
 
 # Updating
 
-As soon as either launcher starts, it compares every program file in its folder
-with the same file in this repository (by the fingerprint GitHub lists for it, not just the
-version number), so new files on GitHub and changed ones are both found. If anything
-differs, an update window opens with the list in a scrolling box: each file marked **new**,
-**changed** or **removed**, ticked (click one to untick it and keep your copy). **Download**
-installs the ticked files, **Cancel** leaves everything as it is. When nothing differs, the
-Output pane just says so; offline, nothing is shown at all. **Help → Check for updates...**
-runs the same check at any time (with **Close** when up to date), and **Help → Check for
-updates at startup** turns the startup check off for both programs. The two viewers are
-updated as one program, since they share the folder: whichever one finds the update
-installs every new or changed file, the other viewer's included. A download made for one
-system (Windows, or Linux / Mac OS) isn't offered the other system's launchers and compiler
-builds. Your settings and built pages in `output/` and the packages in
-`bin/libs*` are left alone.
+Each time a launcher starts, it compares the program's files with the ones in this repository.
+It compares their contents (the fingerprint GitHub lists for each file), not just the version
+number, so both new and changed files are found.
 
-After an install, the Output pane lists the full path of every file added, updated or
-removed, and the folder holding the previous copies; **Restart now** loads them (a file in
-use when it was written finishes installing on a restart, which happens by itself). A file
-you changed yourself after an update is told apart from one changed on GitHub
-(`output/update_manifest.json` keeps each file's fingerprint as installed) and is kept.
-When that record can't tell (the file was changed here before any check saw it, as with
-work not pushed to GitHub yet), the file's time here is compared with when GitHub last
-committed it: a file saved here after that is yours and newer, so it isn't offered (the
-update window and the Output pane say how many, and the log names them).
+**Checking**
 
-In a Git clone (the folder has `.git`), the update also moves the branch to the commit it
-installed (`git fetch origin`, then `git reset --mixed` to it: the files on disk are left
-as they are), so `git status` shows only your own changes and a later `git push` needs no
-pull first. It does this only when the clone has no commits of its own that GitHub lacks;
-otherwise, or without Git on PATH, the Output pane says what to run instead.
+* If something differs, a window lists each file as **new**, **changed** or **removed**.
+  * Every file starts ticked. Click one to untick it and keep your copy.
+  * **Download** installs the ticked files. **Cancel** leaves everything as it is.
+* If nothing differs, the Output pane says so. Offline, nothing is shown at all.
+* **Help → Check for updates...** runs the same check at any time, with a **Close** button when
+  you're up to date.
+* **Help → Check for updates at startup** turns the startup check off for both programs.
 
-The update is checked before anything changes: the download (a zip of exactly the commit
-that was checked) must be undamaged, and every file must match GitHub's fingerprint for it.
-Every file it replaces is copied first to
-`output/previous-versions/<n>/` (one numbered folder per update, listed in
-`output/previous-versions/changelog.txt`), and if any file can't be written, the files
-already replaced are put back and the update reports what failed. Files the new version
-no longer has (such as the old per-program RUN launchers, now one `MOH Model-Map Viewer`
-file per system) are copied there too, then removed. To go back a version,
-copy a numbered folder's contents over the program folder.
+**What gets updated**
+
+* Both viewers together, since they share the folder.
+* Only your system's files: a Windows download isn't offered the Linux / macOS launchers and
+  compiler builds, and the reverse.
+* Your settings and built pages in `output/` and the packages in `bin/libs*` are left alone.
+
+**After installing**
+
+* The Output pane lists every file added, updated or removed, and where the old copies are.
+* **Restart now** loads the new files. A file that was in use finishes installing on a restart,
+  which happens by itself.
+
+**Your own changes are kept**
+
+* A file you changed after an update isn't overwritten. `output/update_manifest.json` records
+  each file as it was installed, which tells your change apart from one on GitHub.
+* If that record can't tell, the dates are compared: a file saved after GitHub's last change to
+  it counts as yours and isn't offered. The update window and the Output pane say how many,
+  and the log names them.
+
+**Safety and going back**
+
+* Nothing changes until the download is checked: it must be undamaged, and every file must
+  match GitHub's fingerprint.
+* Every file about to be replaced or removed is first copied to
+  `output/previous-versions/<n>/`, one numbered folder per update, listed in
+  `output/previous-versions/changelog.txt`.
+* Files the new version no longer has, such as the old separate launchers for each viewer, are
+  removed (after that copy).
+* If a file can't be written, the files already replaced are put back and you're told what failed.
+* To go back a version, copy a numbered folder's contents over the program folder.
+
+**In a Git clone**
+
+* The update also moves your branch to the commit it installed (`git fetch origin`, then
+  `git reset --mixed`), leaving the files on disk as they are. `git status` then shows only
+  your own changes, and a later `git push` needs no pull first.
+* It does this only when your clone has no commits that GitHub lacks. Otherwise, or without
+  Git on `PATH`, the Output pane says what to run instead.
 
 # Where Your Files Go
 
@@ -1250,55 +1322,79 @@ copy a numbered folder's contents over the program folder.
 | Update record | `output/update_manifest.json` (each program file's GitHub fingerprint as installed, and the check-at-startup choice; shared) | (same) |
 | Python packages | `bin/libs` (Windows), `bin/libs-linux` (Linux), `bin/libs-mac` (macOS), shared | (same) |
 
-Edit animations and Edit map use their viewer's settings, logs and folders; what they add
-(saved `.skc` files, the mod pak, New map's `output/my_maps/`) is in their sections above.
+**Folders**
 
-`output/` is the folder next to `bin/` (in a flat / portable install, the scripts' own
-folder). The built-pages folder can be changed under Options. On Windows, the embedded
-pane also keeps its browser files in `output/webview2/`.
+* `output/` is the folder next to `bin/`. In a flat / portable install, it's in the scripts'
+  own folder.
+* The built-pages folder can be changed under **Options**.
+* On Windows, the embedded pane also keeps its browser files in `output/webview2/`.
+* Edit animations and Edit map use their viewer's settings, logs and folders. What they add
+  (saved `.skc` files, the mod pak, New map's `output/my_maps/`) is covered in their sections
+  above.
 
-The logs are a timestamped record of what each part did, including every error with its
-technical details (each file is capped at 2 MB, with five older copies kept). **Options →
-Open log folder** shows them; please attach the relevant one when you report a bug. The
-console log keeps the previous launch's copy with `.prev` in its name.
+**Logs**
 
-Settings are saved safely: each save keeps the previous file as `.bak`. If a settings file
-is ever damaged (or hand-edited with `C:\...` paths, which JSON can't hold), the program
-repairs it, or restores the `.bak`, or sets the damaged file aside as `.corrupt-<date>`,
-and says which in the Output pane. **Options → Reset settings...** forgets every saved
-choice, including the pak list the two viewers share (keeping `.bak` copies), and restarts the program.
+* They record what each part did, with times, including every error and its technical details.
+* Each is capped at 2 MB, with five older copies kept.
+* The console log keeps the previous launch's copy, with `.prev` in its name.
+* **Options → Open log folder** shows them. Please attach the relevant one when you report a
+  bug.
 
-**File → Clear built models** (or **Clear built maps**) and **Clear %temp% files** remove
-the built pages and the scratch space. Clear built maps deletes only the pages and `.map`
-files the Map Viewer wrote: a decompile never replaces a `.map` of your own (it's saved
-as `<name>_decompiled.map` instead). Neither one forgets unsaved work: **File → Clear
-unsaved geometry** (Map Viewer, under Clear %temp% files) throws away the unsaved brush,
-patch and terrain changes kept for every map, so they aren't offered back. Modify's unsaved
-entity changes stay (unless they depend on that geometry), and saved files aren't touched.
+**Settings**
+
+* Each save keeps the previous file as `.bak`.
+* A damaged settings file (or one hand-edited with `C:\...` paths, which JSON can't hold) is
+  repaired, restored from the `.bak`, or set aside as `.corrupt-<date>`. The Output pane says
+  which.
+* **Options → Reset settings...** forgets every saved choice, including the shared pak list,
+  keeps `.bak` copies and restarts the program.
+
+**Clearing things out**
+
+* **File → Clear built models** / **Clear built maps** removes the built pages. Neither one forgets
+  unsaved work.
+  * Clear built maps deletes only the pages and `.map` files the Map Viewer wrote.
+  * A decompile never replaces a `.map` of your own: it's saved as `<name>_decompiled.map`.
+* **File → Clear %temp% files** removes the scratch space.
+* **File → Clear unsaved geometry** (Map Viewer, under Clear %temp% files) throws away the unsaved
+  brush, patch and terrain changes kept for every map, so they aren't offered back.
+  * Modify's unsaved entity changes stay, unless they depend on that geometry.
+  * Saved files aren't touched.
 
 # Privacy & Security
 
 **Neither program collects or sends anything.** No telemetry, no analytics, no crash
 reporting. Everything happens on your machine.
 
-They use the network only for updates: at startup (unless you turn it off under **Help →
-Check for updates at startup**) and from **Help → Check for updates...**, they read this
-repository's file list and version file from GitHub, sending nothing but the program's
-name and version, and download newer files only when you click Download. (The
-RUN files also install missing Python packages from pypi.org into `bin/libs*`, and on
-Windows the Python installer they offer downloads Python from python.org if you say yes.) Full
-notice: [`PRIVACY.md`](docs/PRIVACY.md), or **Help → Privacy & Legal** inside either
-program.
+**When the network is used**
 
-`.pk3` files are ordinary ZIP archives, and downloaded ones, like downloaded maps, should
-be treated as untrusted input. Both programs are hardened accordingly: archive paths are
-confined to their workspace, model and `.bsp` headers are bounds-checked, parsers are
-protected against decompression and expansion bombs (oversized images included), Pillow
-older than the 10.3 security floor is refused, and generated pages escape game-file text
-and carry a restrictive Content-Security-Policy.
+* **Checking for updates:** at startup and from **Help → Check for updates...**, the programs
+  read this repository's file list and version file from GitHub. They send nothing but the
+  program's name and version.
+  * **Help → Check for updates at startup** turns the startup check off.
+  * Newer files are downloaded only when you click **Download**.
+* **Setting up:** the RUN files install missing Python packages from pypi.org into `bin/libs*`.
+* **Installing Python (Windows):** if you say yes to the offer, it's downloaded from
+  python.org.
+
+The full notice is in [`PRIVACY.md`](docs/PRIVACY.md), or under **Help → Privacy & Legal** in
+either program.
+
+**Opening other people's files**
+
+`.pk3` files are ordinary ZIP archives. Treat downloaded ones, like downloaded maps, as
+untrusted. Both programs are hardened for this:
+
+* archive paths are confined to their workspace;
+* model and `.bsp` headers are bounds-checked;
+* parsers are protected against decompression and expansion bombs, oversized images included;
+* Pillow older than the 10.3 security floor is refused;
+* generated pages escape text from game files and carry a restrictive Content-Security-Policy.
+
+**Reporting a problem**
 
 Found a hole? See [`SECURITY.md`](docs/SECURITY.md). **Please report privately, not in a
-public issue**, and please don't attach copyrighted game assets to reports.
+public issue**, and don't attach copyrighted game files.
 
 # Licence & Legal
 
