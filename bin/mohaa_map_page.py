@@ -1005,6 +1005,18 @@ function anglesAxis(a){
 const WORLDLIKE={worldspawn:1,detail:1,func_group:1,func_detail:1};
 
 // ---- scene -------------------------------------------------------------------------
+// A .bsp holds each 512 patch of terrain as heights of at most 510 above a base at or just
+// under its lowest point, and the compiler flattens whatever is higher (ommap, mohterrain.c).
+// Returns null when the whole block fits, else the highest z each of its patches keeps.
+function terrainCuts(Td){
+  const nbx=Math.max(1,(Td.W-1)>>3),nby=Math.max(1,(Td.H-1)>>3);let cuts=null;
+  for(let pj=0;pj<nby;pj++)for(let pi=0;pi<nbx;pi++){let lo=Infinity,hi=-Infinity;
+    for(let j=pj*8;j<=pj*8+8&&j<Td.H;j++)for(let i=pi*8;i<=pi*8+8&&i<Td.W;i++){const h=Td.heights[j*Td.W+i];if(h<lo)lo=h;if(h>hi)hi=h;}
+    const base=2*Math.floor((Td.org[2]+lo)/2);
+    if(Td.org[2]+hi-base<511)continue;                 // (under 511 still rounds to 510)
+    if(!cuts)cuts=new Array(nbx*nby).fill(Infinity);
+    cuts[pj*nbx+pi]=base+510;}
+  return cuts;}
 // buildScene() turns the parsed map into flat arrays ready for WebGL:
 //   vertices (position, texture coordinate, pick id),
 //   "faces" - the pickable units: one per brush face, patch or terrain block - with
@@ -1122,6 +1134,7 @@ function buildScene(map,texFor,progress){
         // one texture per 8x8 block, from the corner line at the block's lowest corner
         const corner=(bx,by)=>Td.corners[by*(nbx+1)+bx]||Td.corners[0]||{tex:'common/caulk',sh:[0,0],rot:0,tw:0,sc:[1,1],cont:0,miss:0};
         const byTex=new Map();
+        const cuts=terrainCuts(Td);                     // drawn as the compiled map will be
         for(let j=0;j+1<H;j++)for(let i=0;i+1<W;i++){
           const bx=Math.min(nbx-1,i>>3), by=Math.min(nby-1,j>>3), c=corner(bx,by);
           if(c.miss)continue;
@@ -1135,9 +1148,9 @@ function buildScene(map,texFor,progress){
           // each patch's coordinates are moved back by whole repeats as the game moves them
           // (unseen while the picture repeats), so patches of a clamped texture can't
           // share corners
-          const vert=(i,j,c,bx,by,T)=>{const key=j*W+i, vk=te.cm?key+(by*nbx+bx)*W*H:key; let id=vmap.get(vk);
+          const vert=(i,j,c,bx,by,T)=>{const key=j*W+i, vk=te.cm||cuts?key+(by*nbx+bx)*W*H:key; let id=vmap.get(vk);
             if(id===undefined){id=P.length/3;vmap.set(vk,id);
-              const x=ox+i*64,y=oy+j*64,z=oz+Td.heights[key];
+              const x=ox+i*64,y=oy+j*64,z=cuts?Math.min(oz+Td.heights[key],cuts[by*nbx+bx]):oz+Td.heights[key];
               P.push(x,y,z);grow(x,y,z);K.push(fi+1);
               const vs=texVecs([0,0,1],c.sh,c.rot,c.sc), tw=c.tw||te.w||64, th=c.tw?c.tw*((te.h||64)/(te.w||64)):(te.h||64);
               const rx=x-ox, ry=y-oy;
@@ -1241,6 +1254,16 @@ function flash(msg){const h=$('hintHover');h.textContent=msg;h.style.color='var(
   const s=String(msg==null?'':msg),now=performance.now();
   if(s&&(s!==_flashLog||now-_flashLogT>2000))hostLog('ok',s);
   _flashLog=s;_flashLogT=now;}
+
+// Warns about terrain too tall for a .bsp: when the map opens, and when the editor's changes
+// make the number of such blocks different
+let _terrTall=0;
+function terrTallNote(){
+  const at=[];
+  for(const e of MAP.ents)for(const pr of e.prims||[])if(pr&&pr.kind===2&&terrainCuts(pr.d))at.push('( '+pr.d.org[0]+' '+pr.d.org[1]+' )');
+  if(at.length&&at.length!==_terrTall)flashWarn(at.length+' terrain block'+(at.length===1?' is':'s are')+' taller than a .bsp holds (510), at '+at.slice(0,6).join(', ')+(at.length>6?' and '+(at.length-6)+' more':'')+
+    ': drawn cut off, as the compiled map will be. With Edit map on, select '+(at.length===1?'it':'them')+' and press Join edges (Terrain tool)');
+  _terrTall=at.length;}
 
 // Side-panel collapse tab (wired first so it works even if the map fails to load).
 {const tab=$('sideTab'),side=$('side');
@@ -14455,6 +14478,7 @@ async function main(){
     setTab('cls');
     $('loading').style.display='none';
     reportMapErrors();
+    terrTallNote();
     updateSelPanel();
     requestAnimationFrame(loop);
     draw();

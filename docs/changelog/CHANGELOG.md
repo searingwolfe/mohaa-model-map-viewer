@@ -4487,3 +4487,16 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   the other system's files (both above).
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.227;
   the updater finds it by the tag `v1.0.227`.
+
+## 1.0.229 (December 2026)
+
+- Version 1.0.229: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 145 (pages rebuild).
+- Map Editor, fixed: **Join edges** / **Fit to neighbours** with both sides of a step selected
+  swapped the two heights instead of joining them.
+- Map Editor, fixed: neither button looked at the 510 units of height a `.bsp` block can hold, so
+  edges that met in the editor opened into steps when compiled. Both now lower such ground, on
+  the neighbouring blocks too.
+- Map Viewer: terrain too tall for a `.bsp` is drawn cut off, as it compiles, and Output says
+  where, so the steps can be seen and fixed before compiling.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.229;
+  the updater finds it by the tag `v1.0.229`.

@@ -538,6 +538,7 @@ function edRebuild(sel){
   scriptEnts();spawnKeys();
   try{for(const ei of[...hidEnt])if(ei>=MAP.ents.length)hidEnt.delete(ei);}catch(_e){}
   SC=buildScene(MAP,texFor,null);NF=SC.nf;
+  setTimeout(terrTallNote,0);             // after the line saying what the change was
   // the same text as the .bsp's: the same faces in the same order, so its polygons, tied
   // to them by number, fit again (LIT.rep, each polygon's face)
   if(back){LIT=ED.litSave;ED.lit=false;try{CULL.uk=CULL.ub=null;}catch(_e){}
@@ -2328,8 +2329,8 @@ function edToolHtml(){
     if(ED.terr==='fill')h+=edRow('<label title="'+esc('Give the ground that was cut away new heights, worked out from the drawn ground round it, so the filled cells meet it (and each other) without steps. Off: it keeps the heights the map has for it')+'"><input type="checkbox" id="edTfShape"'+(ED.tfShape!==false?' checked':'')+'>reshape to meet the ground round it</label>')+
       edRow(edBtn('bEdTHoles','Fill holes','Fill every hole in the selected terrain blocks, worked out together (Shift+click adds a block)')+edBtn('bEdTGaps','Fill gaps','New 512-unit cells in every empty square the selected terrain cells close in on all sides, and in every notch one cell deep, shaped to carry on the ground round them (Shift+click adds a cell to the selection)')+
       '<label title="'+esc('New cells take the texture of the cell beside them, lined up across the seam. Off: the Texture box\'s')+'"><input type="checkbox" id="edTfTexN"'+(ED.tfTexN!==false?' checked':'')+'>texture from the cells beside</label>');}
-  if(edTerrSelPis().length)h+=edRow('terrain block'+(edTerrSelPis().length>1?'s':'')+' '+edBtn('bEdTJoin','Join edges','Give the selected blocks\' edge vertices the heights of the neighbouring blocks\' vertices at the same spots, so no gaps or steps show between them (it says when they already meet)')+
-      edBtn('bEdTFit','Fit to neighbours','Join the edges, then work the whole inside out again as smooth ground between them (this replaces the inside\'s shape)'));
+  if(edTerrSelPis().length)h+=edRow('terrain block'+(edTerrSelPis().length>1?'s':'')+' '+edBtn('bEdTJoin','Join edges','Make the selected blocks meet their neighbours with no gaps or steps, keeping their shape. Ground too tall for a .bsp (over 510 in one block) is lowered, on the neighbours too')+
+      edBtn('bEdTFit','Fit to neighbours','The same as Join edges, then the whole inside is smoothed out again between the edges (this replaces the inside\'s shape)'));
   if(ED.tool==='texture')h+=edRow('face '+edBtn('bTxFit','Fit','Stretch the texture once across the face')+edBtn('bTxRl','⟲','Turn it 90 degrees')+edBtn('bTxRr','⟳','Turn it -90 degrees')+
     edBtn('bTxFh','↔','Flip it left-right')+edBtn('bTxFv','↕','Flip it up-down')+edBtn('bTxUp','×2','Twice as big')+edBtn('bTxDn','÷2','Half as big'))+
     edRow('shift '+edBtn('bTxSl','←')+edBtn('bTxSr','→')+edBtn('bTxSu','↑')+edBtn('bTxSd','↓')+edBtn('bTxNat','Natural','No shift or turn; scale 0.5 on a brush face (the editor\'s default), the texture\'s own size on terrain')+
@@ -4402,31 +4403,79 @@ function terrFit(T,skipPi,inside){
     for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){const u=i/(W-1),v=j/(H-1);
       hv(i,j).h=Math.round(((1-v)*h(i,0)+v*h(i,H-1)+(1-u)*h(0,j)+u*h(W-1,j)-((1-u)*(1-v)*c00+u*(1-v)*c10+(1-u)*v*c01+u*v*c11))*100)/100;}}
   return n;}
-// Join edges: each selected block's edge vertices take the heights of the other blocks'
-// vertices at the same spot (their average where several meet), so no gaps or steps show.
-// Fit to neighbours: that, then its inside worked out again as smooth ground between its
-// edges (terrSolve; this replaces the inside's shape). Says what moved, or that nothing needed to.
+// Joining terrain works on plain copies of every block, {x, y, W, H, z: world heights}.
+// "owners" lists, for each x,y on a block's edge, which blocks have a vertex there.
+const TER_MAX=510;                    // the tallest a 512 patch of a .bsp can be
+function terrOwners(B){
+  const M=new Map();
+  B.forEach((t,b)=>{for(let j=0;j<t.H;j++)for(let i=0;i<t.W;i++){if(i&&j&&i<t.W-1&&j<t.H-1)continue;
+    const k=(t.x+i*TER_STEP)+','+(t.y+j*TER_STEP);let L=M.get(k);if(!L){L=[];M.set(k,L);}L.push([b,j*t.W+i]);}});
+  return M;}
+// Gives every spot on the selected blocks' edges one height for all the blocks that meet
+// there: the unselected blocks' (they stay put), or the average when all are selected.
+function terrJoinEdges(B,sel,owners){
+  let moved=0,worst=0,shared=0;
+  for(const L of owners.values()){
+    if(L.length<2||!L.some(([b])=>sel.has(b)))continue;shared++;
+    const rest=L.filter(([b])=>!sel.has(b)),from=rest.length?rest:L;
+    const z=from.reduce((s,[b,v])=>s+B[b].z[v],0)/from.length;
+    for(const[b,v]of L){const d=Math.abs(B[b].z[v]-z);if(d<0.01)continue;B[b].z[v]=z;moved++;worst=Math.max(worst,d);}}
+  return{moved:moved,worst:worst,shared:shared};}
+// A .bsp patch taller than TER_MAX is cut off when compiled, which opens a step beside it.
+// This lowers the tops of such patches, in the selected blocks and the ones touching them.
+// A vertex other blocks share is lowered in all of them, so no new step opens.
+function terrLowerTall(B,sel,owners){
+  const watch=new Map(),lowered=new Set();
+  const patchesAt=(b,v)=>{const t=B[b],i=v%t.W,j=Math.floor(v/t.W);
+    for(const pj of[Math.floor((j-1)/8),Math.floor(j/8)])for(const pi of[Math.floor((i-1)/8),Math.floor(i/8)])
+      if(pi>=0&&pj>=0&&pi*8<t.W-1&&pj*8<t.H-1)watch.set(b+':'+pi+':'+pj,[b,pi,pj]);};
+  for(const b of sel)for(let v=0;v<B[b].z.length;v++)patchesAt(b,v);
+  for(const L of owners.values())if(L.some(([b])=>sel.has(b)))for(const[b,v]of L)patchesAt(b,v);
+  const verts=(b,pi,pj)=>{const L=[];for(let j=0;j<9;j++)for(let i=0;i<9;i++)L.push((pj*8+j)*B[b].W+pi*8+i);return L;};
+  const span=(b,V)=>{let lo=Infinity,hi=-Infinity;for(const v of V){lo=Math.min(lo,B[b].z[v]);hi=Math.max(hi,B[b].z[v]);}return[lo,hi];};
+  for(let pass=0;pass<64;pass++){let again=false;
+    for(const[b,pi,pj]of[...watch.values()]){const t=B[b],V=verts(b,pi,pj),[lo,hi]=span(b,V);
+      if(hi-lo<=TER_MAX+0.001)continue;
+      for(const v of V){if(t.z[v]<=lo+TER_SPAN)continue;
+        const k=(t.x+(v%t.W)*TER_STEP)+','+(t.y+Math.floor(v/t.W)*TER_STEP),i=v%t.W,j=Math.floor(v/t.W);
+        const edge=!(i&&j&&i<t.W-1&&j<t.H-1);
+        for(const[c,w]of edge?owners.get(k):[[b,v]]){if(B[c].z[w]<=lo+TER_SPAN)continue;
+          B[c].z[w]=lo+TER_SPAN;lowered.add(c+':'+w);patchesAt(c,w);again=true;}}}
+    if(!again)break;}
+  let over=0;for(const[b,pi,pj]of watch.values()){const[lo,hi]=span(b,verts(b,pi,pj));if(hi-lo>TER_MAX+0.001)over++;}
+  return{lowered:lowered.size,over:over};}
+// Join edges: the selected blocks and their neighbours are given the same heights where they
+// meet, and any patch too tall for a .bsp is brought down. Fit to neighbours: that, then each
+// selected block's inside worked out again as smooth ground between its edges (terrSolve;
+// this replaces the inside's shape). Says what moved, or that nothing needed to.
 function edTerrFitSel(inside){
   const pis=edTerrSelPis();if(!pis.length)throw new Error('select a terrain block first (Shift+click adds more)');
-  const M=new Map(),key=(t,i,j)=>(t.org[0]+i*TER_STEP)+','+(t.org[1]+j*TER_STEP);
-  SC.prims.forEach((p,pi)=>{if(p.kind!==2)return;const t=edPrOfPi(pi).d;
-    for(let j=0;j<t.H;j++)for(let i=0;i<t.W;i++){if(i&&j&&i<t.W-1&&j<t.H-1)continue;const k=key(t,i,j);let L=M.get(k);if(!L){L=[];M.set(k,L);}L.push([pi,t.org[2]+t.heights[j*t.W+i]]);}});
-  const ops=[];let shared=0,moved=0,worst=0,inn=0;
-  for(const pi of pis){const pr=edPrOfPi(pi),T=edTerrData(pr),W=T.W,H=T.H;let ch=false;
-    for(let j=0;j<H;j++)for(let i=0;i<W;i++){if(i&&j&&i<W-1&&j<H-1)continue;
-      const o=(M.get(key(T,i,j))||[]).filter(x=>x[0]!==pi);if(!o.length)continue;shared++;
-      const z=o.reduce((s,x)=>s+x[1],0)/o.length,h=Math.round((z-T.org[2])*100)/100,v=T.V[j*W+i];
-      if(Math.abs(h-v.h)>=0.01){worst=Math.max(worst,Math.abs(h-v.h));v.h=h;moved++;ch=true;}}
-    if(inside){const known=new Map(),unk=new Set();
-      for(let j=0;j<H;j++)for(let i=0;i<W;i++){const k=key(T,i,j);if(i&&j&&i<W-1&&j<H-1)unk.add(k);else known.set(k,T.org[2]+T.V[j*W+i].h);}
-      const S=terrSolve(known,unk,T.org[2]);
-      for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){const h=Math.round((S.get(key(T,i,j))-T.org[2])*100)/100,v=T.V[j*W+i];if(h!==v.h){v.h=h;inn++;ch=true;}}}
-    if(!ch)continue;edTerrCheck(T);ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:edTerrText(T),sel:null});}
-  if(!shared)throw new Error('no other terrain block shares an edge with '+(pis.length===1?'this one':'these'));
-  if(!ops.length){flash((pis.length===1?'Its':'Their')+' edges already meet the neighbouring blocks\' ('+shared+' shared vertices): nothing to move');return;}
+  const all=[],B=[],sel=new Set();
+  SC.prims.forEach((p,pi)=>{if(p.kind!==2)return;const t=edPrOfPi(pi).d;if(pis.includes(pi))sel.add(B.length);
+    all.push(pi);B.push({x:t.org[0],y:t.org[1],W:t.W,H:t.H,z:Array.from(t.heights,h=>t.org[2]+h)});});
+  const was=B.map(t=>t.z.slice()),owners=terrOwners(B);
+  const joined=terrJoinEdges(B,sel,owners);
+  if(!joined.shared)throw new Error('no other terrain block shares an edge with '+(pis.length===1?'this one':'these'));
+  let tall=terrLowerTall(B,sel,owners),inn=0;
+  if(inside){for(const b of sel){const t=B[b],known=new Map(),unk=new Set(),key=v=>(t.x+(v%t.W)*TER_STEP)+','+(t.y+Math.floor(v/t.W)*TER_STEP);
+      const isIn=v=>{const i=v%t.W,j=Math.floor(v/t.W);return i>0&&j>0&&i<t.W-1&&j<t.H-1;};
+      t.z.forEach((z,v)=>{if(isIn(v))unk.add(key(v));else known.set(key(v),z);});
+      const S=terrSolve(known,unk,was[b][0]);
+      t.z.forEach((z,v)=>{if(isIn(v)){t.z[v]=S.get(key(v));inn++;}});}
+    const after=terrLowerTall(B,sel,owners);tall={lowered:tall.lowered+after.lowered,over:after.over};}
+  const ops=[];let beside=0;
+  B.forEach((t,b)=>{if(!t.z.some((z,v)=>Math.abs(z-was[b][v])>=0.01))return;
+    const pr=edPrOfPi(all[b]),T=edTerrData(pr);
+    t.z.forEach((z,v)=>{if(Math.abs(z-was[b][v])>=0.01)T.V[v].h=Math.round((z-T.org[2])*100)/100;});
+    edTerrCheck(T);if(!sel.has(b))beside++;
+    ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:edTerrText(T),sel:null});});
+  const stuck=tall.over?' - '+tall.over+' patch'+(tall.over===1?' is':'es are')+' still taller than a .bsp holds ('+TER_MAX+'): lower the ground there':'';
+  if(!ops.length){flash((pis.length===1?'Its':'Their')+' edges already meet the neighbouring blocks\' ('+joined.shared+' shared spots): nothing to move'+stuck);return;}
   const keep=[...SEL];
-  edDoMany(ops,(inside?'Fitted to its neighbours: ':'Edges joined: ')+moved+' edge vertices moved'+(moved?' (the largest step '+fmt(Math.round(worst*100)/100)+')':'')+
-    (inside?', '+inn+' inside vertices worked out again':'')+' on '+ops.length+' block'+(ops.length===1?'':'s'));
+  edDoMany(ops,(inside?'Fitted to its neighbours: ':'Edges joined: ')+joined.moved+' edge vertices moved'+(joined.moved?' (the largest step '+fmt(Math.round(joined.worst*100)/100)+')':'')+
+    (tall.lowered?', '+tall.lowered+' lowered so no patch is taller than a .bsp holds ('+TER_MAX+')':'')+
+    (inside?', '+inn+' inside vertices worked out again':'')+' on '+ops.length+' block'+(ops.length===1?'':'s')+
+    (beside?' ('+beside+' beside the selection)':'')+stuck);
   SEL.clear();for(const k of keep){const n=+k.slice(1);if(k[0]==='p'&&SC.prims[n])SEL.add(k);}selectionChanged();lineDirty=true;requestDraw();}
 // Draw a new block: drag out whole 512-unit cells, on the 512 lattice of the terrain nearest
 // (or the 64 grid where there is none); Shift+drag raises or lowers it. With "meet the terrain
@@ -4501,7 +4550,7 @@ function edTerrNewDown(x,y,e){
     edDo(end,'',txt,null,'New terrain: '+n+' cell'+(n===1?'':'s, each its own block,')+' at '+B.org.map(fmt).join(' ')+', height '+fmt(z())+(fit?', meeting the terrain round it':'')+
       (skipped?' ('+skipped+' cell'+(skipped===1?'':'s')+' already terrain: left out)':'')+
       (d.held?', '+d.held+' vertices held back so no cell spans more than a .bsp holds':'')+
-      (over?' - '+over+' cell'+(over===1?' spans':'s span')+' more than 510 in height, because the terrain beside '+(over===1?'it':'them')+' differs by more than a .bsp cell holds: lower or raise that first':''));
+      (over?' - '+over+' cell'+(over===1?' spans':'s span')+' more than 510 in height, because the terrain beside '+(over===1?'it':'them')+' differs by more than a .bsp cell holds: select '+(over===1?'it':'them')+' and press Join edges':''));
     // nothing selected afterwards: the new cells show their own outlines, and a click takes one
     SEL.clear();lastHit=null;selectionChanged();lineDirty=true;requestDraw();};
   EDDRAG=d;d.move(x,y,e);return true;}
@@ -4642,7 +4691,7 @@ function edTerrAddCells(spots,z0,what){
     if(!tl){tl=[box,'0','0','0.00',String(edTexSize(box)[0]),'1','1','0','0','0'];edTerrLayTaken(tl,box,[x,y],spots[0]);}
     const C=edTerrCell([x,y],hs,tl);span=Math.max(span,C.span);txt+=edTerrCellText(C.T,nb0+k);});
   const end=D.srcText.lastIndexOf('}',e.te-1);if(end<e.ts)throw new Error('the world\'s block can\'t be found in the text');
-  edDo(end,'',txt,null,what+(held?', '+held+' vertices held back so no cell spans more than a .bsp holds':'')+(span>510?' - a cell spans '+fmt(Math.round(span))+' in height: a .bsp holds 510 above each patch\'s lowest point':''));
+  edDo(end,'',txt,null,what+(held?', '+held+' vertices held back so no cell spans more than a .bsp holds':'')+(span>510?' - a cell spans '+fmt(Math.round(span))+' in height, more than the 510 a .bsp holds: select it and press Join edges':''));
   SEL.clear();lastHit=null;
   for(let k=0;k<spots.length;k++){const pi=SC.prims.findIndex(p=>p.ent===0&&p.bn===nb0+k);if(pi>=0)SEL.add('p'+pi);}
   selectionChanged();lineDirty=true;requestDraw();}
@@ -4840,7 +4889,7 @@ function edTerrHtml(pr){
   h+=edLine('Move by',edXYZ('edTMv',ED.tmv||[64,0,0])+edBtn('bEdTMv','Move','x and y in 64-unit steps')+edBtn('bEdTCp','Copy'),'How far to move the block (or a copy): x and y in 64-unit steps');
   h+=edLine('',edBtn('bEdTDel','Delete'));
   const sp=edTerrSpan({W:d.W,H:d.H,V:Array.from(d.heights,x=>({h:x}))});
-  if(sp.n)h+='<div class="co" style="color:var(--warn)">'+sp.n+' of its patches span more than 510 in height (up to '+fmt(sp.worst)+'): a .bsp holds each patch\'s heights in 2-unit steps, 510 above its lowest point at most.</div>';
+  if(sp.n)h+='<div class="co" style="color:var(--warn)">'+sp.n+' of its patches span more than 510 in height (up to '+fmt(sp.worst)+'): a .bsp holds each patch\'s heights in 2-unit steps, 510 above its lowest point at most. The rest is drawn cut off, as it will compile: Join edges lowers it to fit.</div>';
   return h;
 }
 function edPTBind(on){

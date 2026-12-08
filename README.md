@@ -1062,11 +1062,15 @@ way here.
     also straight after using one of the panel's drop-downs or check boxes. What the Editor adds
     or changes counts as a **New brush** until it is saved or compiled: with New brushes off in
     Show it is hidden, and Output says so after each change.
-  * With **terrain blocks** selected: **Join edges** gives their edge vertices the heights of
-    the neighbouring blocks' vertices at the same spots (no gaps or steps), and says how many
-    moved, or that they already meet (blocks from a compiled map usually do); **Fit to
-    neighbours** also works the whole inside out again as smooth ground between the edges
-    (this replaces the inside's shape).
+  * With **terrain blocks** selected: **Join edges** makes them meet their neighbours with no
+    gaps or steps and keeps their shape; **Fit to neighbours** does the same, then smooths the
+    whole inside out again between the edges (this replaces the inside's shape). A `.bsp` can
+    hold only 510 units of height in one 512 block, and cuts off anything taller when
+    compiled, which opens a step. Both buttons lower such ground, on the neighbouring blocks
+    too, and Output says how much moved.
+  * Terrain too tall for a `.bsp` is **drawn cut off**, as the compiled map will be, so the
+    steps show before you compile. Opening the map, or a change that makes such a block, says
+    in Output where they are. The heights in the `.map` are kept until you change them.
   * With a **patch** selected (Select or Resize): **+rows / −rows / +cols / −cols** add or
     remove control points without changing the shape, **Cap ends** closes the open ends
     of a pipe, cylinder or cone, and **Thicken** adds a copy pushed back by the amount
