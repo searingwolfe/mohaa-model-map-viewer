@@ -66,7 +66,7 @@ import mohaa_map_actor as MA              # SIMULATE's actors: skin weights, cli
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAP_VIEWER_REV = 145
+MAP_VIEWER_REV = 150
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 INDEX_VERSION = 12
@@ -981,6 +981,9 @@ MAP_VIEWER_KEYS = {
                 ("Alt+A", "Add", "Modify's Add: the next click on the map places one")),
             _kx("Alt+C", "Modify: Copy the selected entities; they follow the mouse together until a click puts them down",
                 ("Alt+C", "Copy", "copy the selection, then click to put it down")),
+            _kx("Ctrl+click", "Edit map: Texture tool, the whole brush; Terrain tool, the whole cell"),
+            _kx("Shift+click", "Edit map: Texture tool, add a face to the selection or take it out (Ctrl+Shift+click: "
+                "a whole brush); Terrain tool, add or take out a terrain block"),
             _kx("Ctrl (hold)", "Edit map: while a copy of brushes follows the mouse, keep it at the original's height",
                 ("Ctrl", "same height", "hold while a copy of brushes follows the mouse")),
             _kx("Ctrl+Alt (hold)", "Edit map: while a copy of brushes follows the mouse, keep it over the original and move it only up and down (to stack)",
@@ -1130,6 +1133,43 @@ def _legend_thumb(data, size):
     return "image/png", buf.getvalue(), avg, False
 
 
+def _editor_picture(vfs, shaders, name, cache, size):
+    """A shader's picture as the editor shows it, size x size, from the cache or made from
+    its qer_editorimage, else the image named after it, else its first map. None when
+    there is no picture or it can't be read."""
+    info = (shaders or {}).get(name) or {}
+    img = None
+    for ref in (info.get("editor"), name, info.get("map")):
+        img = vfs.find_texture(ref) if ref else None
+        if img:
+            break
+    if not img:
+        return None
+    ckey = "legend2|%s|%s|%d" % (vfs.pak_of(img), img, size)
+    val = cache.get(ckey) if cache else None
+    if val is None:
+        data = vfs.read(img)
+        try:
+            val = _legend_thumb(data, size) if data else None
+        except Exception:
+            MC.swallowed()
+            val = None
+        if val and cache:
+            cache.put(ckey, val)
+    return val
+
+
+def texture_thumbs(vfs, shaders, names, cache=None, size=96):
+    """{texture name: picture as a data: URL, or "" without one} for the Map Editor's
+    texture browser, which asks for the tiles it is showing."""
+    out = {}
+    have = vfs is not None and _have_pil()
+    for name in names:
+        val = _editor_picture(vfs, shaders, name, cache, size) if have else None
+        out[name] = ("data:%s;base64,%s" % (val[0], base64.b64encode(val[1]).decode("ascii"))) if val else ""
+    return out
+
+
 def legend_thumbs(vfs, shaders, cache=None, size=48):
     """{shader: (mime, bytes, average colour, False)}: the editor picture of every
     texture in LEGEND, found the way the page finds a utility texture's picture (its
@@ -1142,25 +1182,7 @@ def legend_thumbs(vfs, shaders, cache=None, size=48):
             name = row.get("tex")
             if not name or name in out:
                 continue
-            info = (shaders or {}).get(name) or {}
-            img = None
-            for ref in (info.get("editor"), name, info.get("map")):
-                img = vfs.find_texture(ref) if ref else None
-                if img:
-                    break
-            if not img:
-                continue
-            ckey = "legend2|%s|%s|%d" % (vfs.pak_of(img), img, size)
-            val = cache.get(ckey) if cache else None
-            if val is None:
-                data = vfs.read(img)
-                try:
-                    val = _legend_thumb(data, size) if data else None
-                except Exception:
-                    MC.swallowed()
-                    val = None
-                if val and cache:
-                    cache.put(ckey, val)
+            val = _editor_picture(vfs, shaders, name, cache, size)
             if val:
                 out[name] = val
     return out
@@ -1704,6 +1726,44 @@ def brush_classes(entdefs):
         first = next((l.strip() for l in (d.get("desc") or "").splitlines() if l.strip()), "")
         out.append([d["name"], first[:160]])
     return sorted(out, key=lambda x: x[0].lower())
+
+
+_TIK_COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+_TIK_SKEL = re.compile(r"^\s*skelmodel\b", re.M | re.I)
+_TIK_SETUP = re.compile(r"^\s*setup\b", re.M | re.I)
+_TIK_SPAWNS = re.compile(r'^\s*classname\s+"?([A-Za-z_]\w*)', re.M | re.I)
+
+
+def pak_catalog(vfs, entdefs):
+    """What Modify's Add list offers from the loaded paks:
+      "defs"    every entity definition, keyed by lower-case class name, in the form the
+                page keeps its own (colour, box, brush or point, spawnflag names, .tik);
+      "models"  [path under models/, its /*QUAKED*/ class or "", the game class its .tik
+                spawns as or ""] for every .tik with a mesh (animation include files,
+                which have none, are left out)."""
+    defs = {}
+    for key, d in (getattr(entdefs, "defs", None) or {}).items():
+        box = d.get("box")
+        defs[key] = {"n": d.get("name") or key, "c": list(d.get("color") or (0.5, 0.5, 0.5)),
+                     "b": [list(box[0]), list(box[1])] if box else None,
+                     "br": bool(d.get("brush")), "f": list(d.get("flags") or ()),
+                     "d": (d.get("desc") or "")[:2000], "s": d.get("source", ""),
+                     "t": d.get("tik", "")}
+    class_for_tik = getattr(entdefs, "class_for_tik", None) or {}
+    models = []
+    for name in sorted(vfs.names()):
+        if not (name.startswith("models/") and name.endswith(".tik")):
+            continue
+        data = vfs.read(name)
+        if not data:
+            continue
+        body = _TIK_COMMENTS.sub("", data.decode("latin-1", "replace"))
+        if not (_TIK_SKEL.search(body) or ("$include" in body and _TIK_SETUP.search(body))):
+            continue
+        spawns = _TIK_SPAWNS.search(body)
+        rel = name[7:]
+        models.append([rel, class_for_tik.get(rel, ""), spawns.group(1) if spawns else ""])
+    return {"defs": defs, "models": models}
 
 
 def entity_model_path(kvd, entdefs):

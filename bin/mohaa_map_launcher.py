@@ -55,7 +55,7 @@ MAP_LOG = os.path.join(ML.DATADIR, "output_console_map.log")
 TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 145
+MAP_VIEWER_REV_REQUIRED = 150
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
@@ -1779,6 +1779,31 @@ class MapApp(ML.App):
             self._launch_with("text_editor", "text editor", "Text Editor", mp)
 
     # ------------------------------------------------ SIMULATE: a model for the page ---
+    def _catalog_send(self):
+        """Modify's Add list asked what the loaded paks offer (mohaa_map_view.pak_catalog).
+        Reading every .tik takes a moment, so it is done once per set of paks, on a worker."""
+        vfs, defs = self._vfs, self._ED
+        if vfs is None or not self._tex_ready:
+            self._page_js("try{MOHAA_CATALOG(null,%s)}catch(e){}"
+                          % json.dumps("The paks are still loading: open the list again in a moment"))
+            return
+        kept = getattr(self, "_catalog_kept", None)
+        if kept and kept[0] is vfs:
+            self._page_js(kept[1]); return
+        if not hasattr(self, "_sim_lock"): self._sim_lock = threading.Lock()
+        def work():
+            with self._sim_lock:
+                try:
+                    import mohaa_map_view as MMV
+                    data = MMV.pak_catalog(vfs, defs)
+                    js = "try{MOHAA_CATALOG(%s)}catch(e){}" % json.dumps(data, separators=(",", ":"))
+                    self._catalog_kept = (vfs, js)
+                except Exception as e:
+                    MC.swallowed()
+                    js = "try{MOHAA_CATALOG(null,%s)}catch(e){}" % json.dumps("No list from the paks: %s" % str(e)[:200])
+            self._page_requests.append(lambda j=js: self._page_js(j))
+        threading.Thread(target=work, daemon=True).start()
+
     def _sim_models(self):
         """The page's model picker asked for the paks' models: every models/**.tik."""
         if self._vfs is None or not self._tex_ready:
@@ -2165,6 +2190,9 @@ class MapApp(ML.App):
                     elif m.startswith("mohaa-sliders\n"):
                         body = m.split("\n", 1)[1][:1000]
                         self._page_requests.append(lambda b=body: self._sliders_save(b))
+                    elif m == "mohaa-catalog":
+                        # MODIFY's Add list: every entity class and model in the loaded paks
+                        self._page_requests.append(self._catalog_send)
                     elif m == "mohaa-sim-models":
                         # SIMULATE's model picker: every model in the loaded paks
                         self._page_requests.append(self._sim_models)

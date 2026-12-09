@@ -1410,12 +1410,46 @@ class EditApp(MM.MapApp):
             return
         self._page_js("try{MOHAA_EDIT_TEXLIST(%s)}catch(e){}" % json.dumps(sorted(names), separators=(",", ":")))
 
+    THUMBS_PER_REQUEST = 48
+
+    @staticmethod
+    def _tex_name(name):
+        """A texture name the page sent, tidied, or "" unless it is textures/... with no
+        '..', no control characters and nothing a .map line couldn't hold."""
+        n = str(name or "").strip().replace("\\", "/").lower()
+        if not n.startswith("textures/") or ".." in n or len(n) > 200 or any(ord(c) < 32 or c in '"(){}' for c in n):
+            return ""
+        return n
+
+    def _edit_thumbs(self, body):
+        """The texture browser's tiles: small pictures for a list of texture names (JSON),
+        made on a worker thread."""
+        try: asked = json.loads(body)
+        except ValueError: MC.swallowed(); return
+        if not isinstance(asked, list) or self._vfs is None or not self._tex_ready:
+            return
+        names = [n for n in (self._tex_name(x) for x in asked[:self.THUMBS_PER_REQUEST]) if n]
+        if not names:
+            return
+        vfs, shaders, cache = self._vfs, self._SH, self._index_cache
+        def work():
+            try:
+                import mohaa_map_view as MMV
+                tcache = MMV.TextureCache(os.path.join(cache, "tex")) if cache else None
+                pics = MMV.texture_thumbs(vfs, shaders, names, tcache)
+            except Exception:
+                MC.swallowed()
+                pics = {n: "" for n in names}
+            js = "try{MOHAA_EDIT_THUMBS(%s)}catch(e){}" % json.dumps(pics, separators=(",", ":"))
+            self._page_requests.append(lambda j=js: self._page_js(j))
+        threading.Thread(target=work, daemon=True).start()
+
     def _edit_tex(self, name):
         """One texture's picture for the page (as a map build packs it), on a worker thread.
-        The name comes from the page: textures/..., no '..', no control characters."""
-        n = (name or "").strip().replace("\\", "/").lower()
-        fail = lambda why: self._page_js("try{MOHAA_EDIT_TEX_FAIL(%s,%s)}catch(e){}" % (json.dumps(n), json.dumps(why)))
-        if not n.startswith("textures/") or ".." in n or len(n) > 200 or any(ord(c) < 32 or c in '"(){}' for c in n):
+        The name comes from the page, so it is checked first (_tex_name)."""
+        n = self._tex_name(name)
+        fail = lambda why: self._page_js("try{MOHAA_EDIT_TEX_FAIL(%s,%s)}catch(e){}" % (json.dumps(str(name or "").lower()), json.dumps(why)))
+        if not n:
             fail("not a texture name"); return
         if self._vfs is None or not self._tex_ready:
             fail("the paks are still loading"); return
@@ -1511,6 +1545,10 @@ class EditApp(MM.MapApp):
             return True
         if m == "mohaa-edit-texlist":
             self._page_requests.append(self._edit_texlist)
+            return True
+        if m.startswith("mohaa-edit-thumbs\n"):
+            body = m.split("\n", 1)[1][:20000]
+            self._page_requests.append(lambda b=body: self._edit_thumbs(b))
             return True
         if m.startswith("mohaa-edit-tex\n"):
             name = m.split("\n", 1)[1][:300]

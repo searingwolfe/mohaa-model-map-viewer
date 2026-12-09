@@ -101,11 +101,14 @@ on release as one text change (one Undo step).
 | ⇕ Resize | a face along its normal; a corner or edge anywhere (convex hull of the corners, textures from the nearest-facing old face); a patch control point | `edResizeDown`, `edGrabAt`, `edGrabDown`, `pointDrag`, `hull3`, `facesFromCorners`, `edCornerMarks` |
 | ✥ Move | a brush, patch or terrain block; Shift up and down; Alt a copy | `edMoveDown` |
 | ✂ Clip | two points and the eye make the plane (a third tilts it); Enter, Shift+Enter split, Tab flips | `edClipDown`, `edClipFace`, `edClipDo` |
-| ▦ Texture | click paints, Shift the brush, Alt picks, Ctrl selects a face for Fit / turn / flip / shift / scale / Natural | `edPaintDown`, `edFaceTex`, `TEXPRESETS` |
+| ▦ Texture | click selects a face (and lays a held texture), Ctrl the whole brush, Shift adds or takes out a face (Ctrl+Shift a brush), Alt picks; Fit / turn / flip / shift / scale / Natural | `edPaintDown`, `edTexToggle`, `edFaceTex`, `edMultiFaces`, `TEXPRESETS` |
 | ▲ Terrain | triangles cut / filled, raise, flatten, smooth, paint a patch's texture (and fill its holes), draw a new block, fill empty cells | `edTerrHit`, `edTerrDown`, `edPaintDown(..., true)`, `edTerrNewDown`, `edTerrNewText`, `terrFillCell`, `edTerrFillHolesSel`, `edTerrFillDown`, `edTerrFillGaps`, `edTerrAddCells` |
 
 Shift+click (no drag) adds to the selection or takes out with Resize, Clip (before its
-first point) and Terrain (Ctrl+click in paint texture, where Shift fills the cell) as with Move (`edShiftPick`, the tool's own press on a Shift+drag).
+first point) as with Move (`edShiftPick`, the tool's own press on a Shift+drag). In Terrain
+Shift only picks blocks (`edTerrPick`), in every mode but Draw a new block, and Ctrl takes the
+whole cell. A terrain preview leaves out the selection's outline where it runs along it
+(`edTerrOutlines`), or the red lines, drawn last, would cover it.
 A click a tool takes calls `preventDefault`, which kept the focus on a panel drop-down or
 check box, so Esc only left it. A change while New brushes is off in Show hides what was
 changed (it is a new brush until saved or compiled): `edNewHidNote` says so after `edDo` /
@@ -123,9 +126,9 @@ stencil is in the field; the average elsewhere), at most about 2.5 seconds; a be
 past the known heights falls back to the soap film. Checked on synthetic fields: a slope is
 exact, a bowl through a 2 x 2 gap within 0.01, a hill within 2; a hill wholly inside a 7 x 7
 gap can't be recovered (its top leaves no trace at the edges).
-- Shift+click in paint texture clears `nodraw` / `invisible` from the clicked cell's
-  triangles as well as painting it (Shift while hovering draws every triangle of the cell,
-  `edTexHover`); Ctrl+click picks there instead. **Fill holes** does every cell of the selected blocks
+- Ctrl+click in paint texture clears `nodraw` / `invisible` from the clicked cell's
+  triangles as well as painting it (Ctrl while hovering draws every triangle of the cell,
+  `edTexHover`). **Fill holes** does every cell of the selected blocks
   in one `edDoMany`. *reshape them* (`ED.tpShape`) solves the vertices that only hole
   triangles touched and no other block shares.
 - **Draw a new block** (`edTerrNewDown`): the cells under the drag on the 512 lattice of the
@@ -231,9 +234,12 @@ its bounds.
   (**Set face**), its texture chosen, and for a Quake-style face its shift, rotation and
   scale; **Push out** moves it along its normal (below 0: in). **Texture on all faces**
   puts the texture above on the whole brush.
-- **Browse...** opens the texture browser: the map's own textures first, then every
-  texture in the loaded paks (images under `textures/` and the shaders named there), with
-  a filter. A texture the page doesn't hold yet is asked of the launcher
+- **Browse...** opens the texture browser on two folders, **Textures in this map** and
+  **All textures** (images under `textures/` in the loaded paks and the shaders named
+  there), then folder by folder. Search covers the folder you are in. Tiles in view ask the
+  launcher for their pictures in batches (`mohaa-edit-thumbs`, at most 48 names, each
+  checked by `EditApp._tex_name`); `mohaa_map_view.texture_thumbs` makes them through the
+  texture cache. A texture the page doesn't hold yet is asked of the launcher
   (`mohaa-edit-tex`), which loads it from the paks as a build would and sends it back;
   the faces using it are drawn with it.
 

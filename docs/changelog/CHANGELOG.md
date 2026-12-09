@@ -4500,3 +4500,43 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   where, so the steps can be seen and fixed before compiling.
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.229;
   the updater finds it by the tag `v1.0.229`.
+
+## 1.0.234 (December 2026)
+
+- Version 1.0.234: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 150 (pages rebuild).
+- Map Editor, Texture tool: **Ctrl+click** now takes the whole brush (was Shift+click).
+  **Shift+click** adds or takes out a face, on any brush, and **Ctrl+Shift+click** a whole brush.
+  Ctrl+click no longer means "select without laying"; Shift+click does that.
+- Map Editor, Terrain tool: **Shift** only selects blocks in every mode but *draw a new block*,
+  and **Ctrl** takes the whole cell (flatten, smooth and paint texture used Shift for it).
+- The face buttons and Tiling now work on faces selected across several brushes, and change every
+  face of a brush taken whole (they changed only the face clicked).
+- Terrain previews replace the red selection outline where they overlap, so the triangle under
+  the mouse shows on a selected block. Cut / fill triangles and fill holes preview in yellow.
+- Map Viewer, Modify: the class button beside **Add** now offers every class and model in the
+  paks, in folders with a search: **All classnames** (this map's, and the game's classes with the
+  models that spawn as each) and **All models**. The launcher sends the list when it is first
+  opened (`mohaa-catalog`, `mohaa_map_view.pak_catalog`).
+- Map Viewer, Modify: a new entity of a class that comes with a model (a `static_` prop, say) now
+  gets its `model` key. Before, the compiler left such a prop as an entity without a model.
+- Map Viewer, Modify, fixed: sprite surfaces of an added entity (the flames of a fire, a corona)
+  were not drawn.
+- Copying an entity in Modify puts its classname (and model) on the Add button, so another of the
+  same is one click away.
+- Modify's **Turn** is greyed out until two or more entities are selected (or brushes with Edit map
+  on, or a copy is following the mouse), says so in its tooltip, and now turns the arrows
+  (`angle` / `angles`) of the entities it swings round their middle.
+- Documentation: the README now lists the features in short, and `docs/DETAILED_FEATURES.md` holds
+  the full descriptions that were in it.
+- Map Editor, **Browse...** textures: two folders (this map's, all of the paks'), then folder by
+  folder, with pictures for the paks' textures too. Loose weather textures (rain, snow, drip,
+  notexture) are listed in a weather folder and window ones (and central_europe_winter, a
+  window) in a window folder.
+- Map Viewer, Modify: an added model that is only a speck (an explosion's 0.2-unit dummy mesh)
+  now shows its class's box and can be clicked, instead of being invisible.
+- Modify's Add list has four choices (All classnames, All models, and this map's classnames and
+  models), listing this map's first, and the button says *Search for a classname / model* until
+  one is chosen (Add then asks for a choice). The Texture box says *Search for a texture* while
+  empty.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.234;
+  the updater finds it by the tag `v1.0.234`.

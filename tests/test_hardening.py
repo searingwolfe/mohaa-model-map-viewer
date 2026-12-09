@@ -971,12 +971,12 @@ class MapEditorTerrainCellsAndPicking(unittest.TestCase):
         page = open(P.__file__, encoding="utf-8").read()
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
         self.assertIn("a.blur();e.preventDefault();if(txt)return;}", page)
-        for frag in ("function edShiftPick(x,y,e,terr,down)", "else took=edShiftPick(x,y,e,true,down);}", "else if(shiftCell||(ED.terr==='raise'&&ctrl))took=down(x,y,e);", "took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(",
+        for frag in ("function edShiftPick(x,y,e,terr,down)", "else if(e.shiftKey)took=edTerrPick(x,y);", "function edTexToggle(q,whole)", "const edTerrWhole=e=>edCtrl(e);", "took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(",
                      "/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName))a.blur();", "function terrSolve(known,unk,z0,budget)",
                      "function terrFillCell(T,ci,cj,reshape,known)", "function edTerrFillHolesSel()", "function edTerrFillGaps()",
                      "function edTerrFillDown(x,y)", "function edTerrAddCells(spots,z0,what)", "function terrTexLine(c,x,y)",
-                     "['fill','fill holes in cells']", "ED.terr==='fill'?edTerrFillDown(a,b)", "on('bEdTHoles',edTerrFillHolesSel);on('bEdTGaps',edTerrFillGaps);",
-                     "if(e.shiftKey){T.pi=q.pi;nf=terrFillCell(", "if(shift&&!ED.drop)for(let j=j0;j<j1;j++)",
+                     "['fill','fill holes in cells']", "ED.terr==='fill'?edTerrFillDown(x,y)", "on('bEdTHoles',edTerrFillHolesSel);on('bEdTGaps',edTerrFillGaps);",
+                     "if(whole){T.pi=q.pi;nf=terrFillCell(", "if(whole&&!ED.drop)for(let j=j0;j<j1;j++)",
                      "function edNewHidNote()", "flash(what);edNewHidNote();}"):
             self.assertIn(frag, ed)
 
@@ -1015,8 +1015,8 @@ class MapEditorTerrainNewBlock(unittest.TestCase):
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
         for frag in ("function edTerrNewDown(x,y,e)", "function edTerrLatAt(p,cells)", "Z=heights(B,40)", "const Z=heights(B,2500)",
                      "EDDRAG.kind==='tnew'&&!e.repeat)EDDRAG.key(true)", "function edTerrCell(org,hs,tl)", "txt+=edTerrCellText(C.T,nb0+n);n++;",
-                     "if(ED.tool==='terrain'&&['raise','flatten','smooth'].indexOf(ED.terr)>=0&&e.target===glcv)",
-                     "function terrSolve(known,unk,z0,budget)", "function edTerrReach(t,C,whole)", "function edTerrReachLines(A,t,reach,lift)", "function edTerrGroup(pi)", "function edDropHtml()", "function edTerrUnstreak(c,pi,pj)", "on('bTxStreak',edTerrFixStreaks);", "function edTerrLayTaken(c,tx,org,base)", "if(!edTerrLayTaken(tl,tex,org,B.org))", "(ED.tool==='terrain'?edDropHtml():'')", "function edTerrShape(group,parts,fn,what)", "if(!many)edSelectHit(h);", "function edTerrTexOp(c,op,pi,pj)", "if(ED.hideTerrNew){", "on('bEdTHideNew',", "function edTerrFaceTex(op)", "if(edTerr())return edTerrFaceTex(op);", "function edTerrFillGaps()", "function edTerrAddCells(spots,z0,what)"):
+                     "if(ED.tool==='terrain'&&ED.terr!=='new'&&ED.terr!=='paint'&&e.target===glcv)",
+                     "function terrSolve(known,unk,z0,budget)", "function edTerrReach(t,C,whole)", "function edTerrReachLines(A,t,reach,lift,sides)", "function edTerrGroup(pi)", "function edDropHtml()", "function edTerrUnstreak(c,pi,pj)", "on('bTxStreak',edTerrFixStreaks);", "function edTerrLayTaken(c,tx,org,base)", "if(!edTerrLayTaken(tl,tex,org,B.org))", "(ED.tool==='terrain'?edDropHtml():'')", "function edTerrShape(group,parts,fn,what)", "if(!many)edSelectHit(h);", "function edTerrTexOp(c,op,pi,pj)", "if(ED.hideTerrNew){", "on('bEdTHideNew',", "function edTerrFaceTex(op)", "if(edTerr())return edTerrFaceTex(op);", "function edTerrFillGaps()", "function edTerrAddCells(spots,z0,what)"):
             self.assertIn(frag, ed)
 
 

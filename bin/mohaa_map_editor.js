@@ -657,7 +657,7 @@ function edTexApplySel(tx,tile){
     for(const k of ks){const f=fs[k];edRetex(f,tx);if(tile&&tile.kind==='face'&&!f.tm){f.sc=tile.sc.slice();f.rot=tile.rot;f.sh=tile.sh.slice();}}
     if(edBrushText(fs)===D.srcText.slice(pr.ts,pr.te))return false;
     edSetFaces(fs,edFaceNames(ks).replace(/^f/,'F')+': '+tx+(tile&&tile.kind==='face'?', its tiling too':''));ED.face=keep;edSelFaceShow();edPanel();return true;}
-  // the Texture tool takes only what a click in it picked: a face, or the brush Shift+click took
+  // the Texture tool takes only what a click in it picked: a face, or the brush Ctrl+click took
   if(ED.tool==='texture'&&!(pr&&ED.txBrush))return false;
   if(pr&&tile&&tile.kind==='face'){const fs=edFaces(pr);for(const f of fs){edRetex(f,tx);if(!f.tm){f.sc=tile.sc.slice();f.rot=tile.rot;f.sh=tile.sh.slice();}}
     edSetFaces(fs,'Every face of the brush: '+tx+', its tiling too');return true;}
@@ -825,9 +825,13 @@ function edTerrTileApply(c,tile,org,tx){
     if(dx||dy)sh=[edWrap(tile.sh[0]+dx*vs[0]+dy*vs[1],tw),edWrap(tile.sh[1]+dx*vs[4]+dy*vs[5],th)];}
   c[1]=edN6(sh[0]);c[2]=edN6(sh[1]);c[3]=edN6(tile.rot);if(tile.tw)c[4]=String(Math.round(tile.tw));c[5]=edN6(tile.sc[0]);c[6]=edN6(tile.sc[1]);}
 function edTileHtml(){
-  if(!ED.sel)return'';const pr=edPrim(),tp=edTerr();if(!pr&&!tp)return'';
-  const kind=pr?'face':'terrain',t=(ED.tileV&&ED.tileV.kind===kind)?ED.tileV:edSelTile();if(!t)return'';
-  const who=pr?(edFaceSet()?edFaceNames(edFacesPicked()):ED.face>=0?'face '+ED.face+' (the one clicked)':'every face'):edTerrPicked()?'terrain patch '+edTerrPicked().join(' ')+' (the one clicked)':'every patch of the block';
+  const M=edMulti();
+  if(!ED.sel&&!M)return'';const pr=M?null:edPrim(),tp=M?null:edTerr();if(!pr&&!tp&&!M)return'';
+  const kind=pr||M?'face':'terrain';let t=(ED.tileV&&ED.tileV.kind===kind)?ED.tileV:M?null:edSelTile();
+  if(!t&&M){const[key,set]=[...M][0],r=SC.prims[+key.slice(1)],f=MAP.ents[r.ent].prims[r.bn].d.faces[[...set][0]];
+    if(!f.tm)t={kind:'face',sc:f.sc,rot:f.rot,sh:f.sh};}
+  if(!t)return'';
+  const who=M?'the faces selected':pr?(edWholeBrush()?'every face':edFaceSet()?edFaceNames(edFacesPicked()):ED.face>=0?'face '+ED.face+' (the one clicked)':'every face'):edTerrPicked()?'terrain patch '+edTerrPicked().join(' ')+' (the one clicked)':'every patch of the block';
   return edLine('Tiling',edCap('scale')+edField('edTlK0',fmt(t.sc[0]),38)+edField('edTlK1',fmt(t.sc[1]),38)+edCap('rotate')+edField('edTlR',fmt(t.rot),34)+
     // an empty full-width item starts the second line, so shift sits with its boxes and Set;
     // both lines stay in one row, so Enter in any box still presses Set
@@ -836,17 +840,19 @@ function edTileHtml(){
     (kind==='terrain'?edCap('size')+edField('edTlW',fmt(t.tw||edTexSize((edTerrCorner(tp.d)||{}).tex||'')[0]),40):'')+edBtn('bEdTile','Set','This scale, rotate and shift on '+who+'. The eyedropper takes them with a texture'),
     'How the texture lies on '+who+': scale x y (on a brush 0.5 is the editor\'s default, 1 twice as big; below 0 flips), rotate in degrees, shift x y in texels'+(kind==='terrain'?', and size: how many units one width of the texture covers at scale 1 (the game\'s own blocks use the image\'s width, often 512; 256 tiles it twice as small)':'')+'. The eyedropper copies them from the surface it takes a texture from.');}
 function edTileRead(){
-  const v=id=>num($(id).value,-1e6,1e6),kind=edPrim()?'face':'terrain';
+  const v=id=>num($(id).value,-1e6,1e6),kind=edMulti()||edPrim()?'face':'terrain';
   const t={kind:kind,sc:[v('edTlK0'),v('edTlK1')],rot:v('edTlR'),sh:[v('edTlS0'),v('edTlS1')]};
   if(kind==='terrain'&&$('edTlW')){t.tw=num($('edTlW').value,1,65536)|0;if(t.tw<1)throw new Error('the size must be at least 1');}
   if(!t.sc[0]||!t.sc[1])throw new Error('a scale can\'t be 0');return t;}
 function edTileSet(){
-  const t=edTileRead();ED.tileV=t;const pr=edPrim(),tp=edTerr();
-  if(pr){const fs=edFaces(pr),ks=edFaceSet()?edFacesPicked():ED.face>=0?[ED.face]:fs.map((_f,i)=>i);let n=0;
+  const t=edTileRead();ED.tileV=t;const M=edMulti();
+  if(M)return edMultiFaces(M,(fs,k)=>{const f=fs[k];f.sc=t.sc.slice();f.rot=t.rot;f.sh=t.sh.slice();},'tiling: scale '+t.sc.map(fmt).join(' ')+', rotate '+fmt(t.rot)+', shift '+t.sh.map(fmt).join(' '));
+  const pr=edPrim(),tp=edTerr();
+  if(pr){const fs=edFaces(pr),entire=edWholeBrush(),ks=entire?fs.map((_f,i)=>i):edFaceSet()?edFacesPicked():ED.face>=0?[ED.face]:fs.map((_f,i)=>i);let n=0;
     for(const k of ks){const f=fs[k];if(!f||f.tm)continue;f.sc=t.sc.slice();f.rot=t.rot;f.sh=t.sh.slice();n++;}
     if(!n)throw new Error('that face uses brush-primitive texturing: its matrix is kept');
     const keep=ED.face;
-    edSetFaces(fs,'Tiling on '+(ks.length===fs.length?'every face':edFaceNames(ks))+': scale '+t.sc.map(fmt).join(' ')+', rotate '+fmt(t.rot)+', shift '+t.sh.map(fmt).join(' '));ED.face=keep;edSelFaceShow();edPanel();return;}
+    edSetFaces(fs,'Tiling on '+(ks.length===fs.length?'every face':edFaceNames(ks))+': scale '+t.sc.map(fmt).join(' ')+', rotate '+fmt(t.rot)+', shift '+t.sh.map(fmt).join(' '));ED.face=keep;if(entire){ED.faceOnly=false;ED.txBrush=true;}edSelFaceShow();edPanel();return;}
   if(tp){const T=edTerrData(tp),one=edTerrPicked(),L=one?[T.cl[one[1]*((T.W-1)/8+1)+one[0]]].filter(Boolean):T.cl;
     for(const c of L)edTerrTileApply(c,{sc:t.sc,rot:t.rot,sh:t.sh,tw:t.tw},null,c[0]);
     edSetTerr(T,'Tiling on '+(one?'terrain patch '+one.join(' '):'every patch')+': scale '+t.sc.map(fmt).join(' ')+', rotate '+fmt(t.rot)+', shift '+t.sh.map(fmt).join(' ')+(t.tw?', size '+t.tw:''));return;}
@@ -1249,7 +1255,7 @@ function edFacePickHtml(){
   if(typeof MAP==='undefined'||!MAP)return'';
   const M=edMulti();
   if(M){const n=[...M.values()].reduce((a,s)=>a+s.size,0);
-    return'<div class="row co" style="margin-top:4px">Faces: '+n+' selected on '+M.size+' brushes</div>';}
+    return'<div class="row co" style="margin-top:4px">Faces: '+n+' selected on '+M.size+(M.size===1?' brush':' brushes')+'</div>';}
   if(SEL.size!==1)return'';
   const pr=edPrim();if(!pr)return'';
   const ks=edFacesPicked();if(ks.length<2)return'';
@@ -1414,9 +1420,9 @@ function edClsKey(ev){
   ev.stopPropagation();}
 function edTexApplyRun(tx,tile){if(!tile)ED.terrTake=null;try{edDropBtn();}catch(_e){}if(ED.tool==='texture'&&tx){ED.hold={tx:tx,tile:tile||null};try{edPanel();}catch(_e){}}try{return edTexApplySel(tx,tile);}catch(err){flash(err.message);const st=$('edBrSt');if(st)st.textContent=err.message;return false;}}
 const _selectionChanged=selectionChanged;
-selectionChanged=function(){_selectionChanged.apply(this,arguments);try{edPickSync();}catch(err){console.error(err);}try{edCopyBtn();}catch(_e){}try{edDropBtn();}catch(_e){}
+selectionChanged=function(){_selectionChanged.apply(this,arguments);try{edPickSync();}catch(err){console.error(err);}try{edCopyBtn();}catch(_e){}try{edDropBtn();}catch(_e){}try{modTurnSync();}catch(_e){}
   if(ED.faceOnly&&ED.tool==='texture')edSelFaceShow();};
-// the Texture tool's selection: one face of the brush (ED.face) unless Shift+click took the
+// the Texture tool's selection: one face of the brush (ED.face) unless Ctrl+click took the
 // whole brush. The page's rebuildSelection asks selFaceOf which face of a brush to show.
 ED.faceOnly=false;
 // several faces of one brush picked at once (Shift+click on the face names of its card):
@@ -1427,12 +1433,16 @@ function edFaceSet(){
   if(!F||ED.tool!=='texture'||!ED.faceOnly||!ED.sel||F.id!==ED.sel.ei+':'+ED.sel.bn||!F.set.has(ED.face))return null;
   const pr=edPrim();if(!pr||[...F.set].some(k=>k>=pr.d.faces.length))return null;
   return F.set.size>1?F.set:null;}
-// faces picked on several brushes at once (Same faces): selection key -> Set of sides. It
-// holds only while exactly those brushes stay selected
+// faces picked on several brushes at once (Same faces, or Shift+click): selection key -> Set
+// of sides. Patches and terrain blocks selected with them count as whole. It holds only while
+// exactly those brushes stay selected
 ED.multi=null;
 function edMulti(){
   const M=ED.multi;
-  if(!M||ED.tool!=='texture'||!ED.faceOnly||M.size<2||SEL.size!==M.size)return null;
+  if(!M||ED.tool!=='texture'||!ED.faceOnly||!M.size||SEL.size<2)return null;
+  for(const k of SEL){if(M.has(k))continue;
+    const r=k[0]==='p'&&SC.prims[+k.slice(1)],pr=r&&MAP.ents[r.ent].prims[r.bn];
+    if(!pr||pr.kind===0)return null;}
   for(const[key,set]of M){
     if(!SEL.has(key))return null;
     const r=SC.prims[+key.slice(1)],pr=r&&MAP.ents[r.ent].prims[r.bn];
@@ -1711,40 +1721,147 @@ function edOpTexAll(){
 }
 function edRun(fn){return()=>{try{fn();}catch(err){flash(err.message);const s=$('edBrSt');if(s)s.textContent=err.message;}};}
 
-// ---- textures: the map's, and any in the paks (the launcher sends its picture) --------
-const TXL={list:null,asked:false,want:new Set(),no:new Set()};
+// ---- textures: the map's, and any in the paks (the launcher sends their pictures) ------
+// Browse... opens on two folders, Textures in this map and All textures. Inside, the folders
+// are those under textures/, then that folder's own textures as pictures. A folder with
+// textures of its own wears the first one's picture; one holding only folders is a plain
+// folder. Typing searches the folder you are in and everything under it.
+const TXL={list:null,asked:false,want:new Set(),no:new Set(),stack:[],tree:null,
+  thumb:new Map(),thWant:new Set(),thQueue:[],thTimer:0};
+const TX_ROOTS=['Textures in this map','All textures'],TX_MAXR=600,TX_BATCH=48;
 function edTexName(n){return String(n||'').replace(/^textures\//i,'');}
+function edTexOwn(){return TEX.filter(t=>!t.standin&&!t.sim&&/^textures\//.test(t.n)).map(t=>t.n);}
+// A few textures sit straight under textures/ with no folder: the weather ones (rain, snow,
+// drips, water, the missing-texture picture) go in a weather folder, the window ones in a
+// window folder. Only the browser groups them; their names stay as they are.
+function edTexLoose(n){
+  if(/^(rain|snow\d*|drip|aldiewater|notexture)/.test(n))return['weather'];
+  if(/window|^central_europe_winter$/.test(n))return['window'];
+  return[];
+}
+// names as folders: {n, dirs: Map, tex: [full names], c: how many under it}
+function edTexTree(names){
+  const mk=n=>({n:n,dirs:new Map(),tex:[],c:0}),root=mk('');
+  for(const full of names){
+    const parts=edTexName(full).split('/');parts.pop();let at=root;at.c++;
+    if(!parts.length)parts.push(...edTexLoose(edTexName(full)));
+    for(const p of parts){let d=at.dirs.get(p);if(!d){d=mk(p);at.dirs.set(p,d);}at=d;at.c++;}
+    at.tex.push(full);}
+  return root;
+}
+function edTexTrees(){
+  if(TXL.tree)return TXL.tree;
+  const own=edTexOwn().sort(),all=[...new Set(own.concat(TXL.list||[]))].sort();
+  return TXL.tree={[TX_ROOTS[0]]:edTexTree(own),[TX_ROOTS[1]]:edTexTree(all)};
+}
+// the folder TXL.stack leads to (null at the top)
+function edTexDir(){
+  const T=edTexTrees();if(!TXL.stack.length)return null;
+  let at=T[TXL.stack[0]];const kept=[TXL.stack[0]];
+  for(const n of TXL.stack.slice(1)){const d=at&&at.dirs.get(n);if(!d)break;at=d;kept.push(n);}
+  TXL.stack=kept;return at||null;
+}
+function edTexNames(d,out){for(const n of d.tex)out.push(n);for(const k of d.dirs.values())edTexNames(k,out);return out;}
+function edTexClose(){const ov=$('edTxOv');if(ov)ov.style.display='none';
+  const a=document.activeElement;if(a&&a.id==='edTxQ')a.blur();}
+function edTexUp(){
+  if($('edTxQ').value)$('edTxQ').value='';else if(TXL.stack.length)TXL.stack.pop();else return;
+  edTexRender();$('edTxL').scrollTop=0;
+}
+function edTexInto(n){TXL.stack.push(n);$('edTxQ').value='';edTexRender();$('edTxL').scrollTop=0;}
 function edTexOpen(target){
   TXL.target=target;
   let ov=$('edTxOv');
   if(!ov){ov=document.createElement('div');ov.className='ov';ov.id='edTxOv';
     ov.innerHTML='<div class="card" style="width:min(900px,94vw);height:min(720px,90vh);display:flex;flex-direction:column">'+
-      '<h3 style="margin:0 0 6px">Textures</h3><div class="row" style="gap:6px"><input id="edTxQ" placeholder="search: words in the name" style="flex:1">'+
+      '<h3 style="margin:0 0 6px">Textures</h3><div class="row" style="gap:6px"><button id="edTxUp" title="Go back to the previous folder (Backspace in an empty search box)">← Back</button>'+
+      '<input id="edTxQ" spellcheck="false" autocomplete="off" style="flex:1">'+
       '<button id="edTxX">Close</button></div><div class="co" id="edTxN" style="margin:4px 0"></div>'+
       '<div id="edTxL" style="flex:1;overflow:auto;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start"></div></div>';
     $('stage').appendChild(ov);
-    $('edTxQ').addEventListener('input',edTexRender);$('edTxX').onclick=()=>{ov.style.display='none';};
-    $('edTxQ').addEventListener('keydown',e=>{if(e.key==='Escape'){ov.style.display='none';}e.stopPropagation();});
-    $('edTxL').addEventListener('click',e=>{const it=e.target.closest('[data-t]');if(!it)return;edTexChoose(it.getAttribute('data-t'));ov.style.display='none';});}
-  ov.style.display='flex';stopCamera();
+    $('edTxL').addEventListener('scroll',edTexWatch,{passive:true});
+    $('edTxQ').addEventListener('input',edTexRender);$('edTxX').onclick=edTexClose;$('edTxUp').onclick=edTexUp;
+    $('edTxQ').addEventListener('keydown',e=>{e.stopPropagation();
+      if(e.key==='Escape')edTexClose();
+      else if(e.key==='Backspace'&&!$('edTxQ').value){e.preventDefault();edTexUp();}});
+    // a click on a tile leaves the search box its focus, so keys don't reach the page
+    $('edTxL').addEventListener('mousedown',e=>{if(e.target!==$('edTxL'))e.preventDefault();});
+    $('edTxL').addEventListener('click',e=>{
+      const dir=e.target.closest('[data-d]');if(dir){edTexInto(dir.getAttribute('data-d'));return;}
+      const it=e.target.closest('[data-t]');if(!it)return;edTexChoose(it.getAttribute('data-t'));edTexClose();});}
+  ov.style.display='flex';stopCamera();TXL.tree=null;
   if(!TXL.list&&!TXL.asked&&post('mohaa-edit-texlist'))TXL.asked=true;
   $('edTxQ').value='';edTexRender();setTimeout(()=>$('edTxQ').focus(),0);
 }
-function edTexRender(){
-  const q=$('edTxQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean),ok=n=>q.every(w=>n.includes(w));
-  const own=TEX.filter(t=>!t.standin&&!t.sim&&/^textures\//.test(t.n)).map(t=>t.n);const ownS=new Set(own);
-  const pak=(TXL.list||[]).filter(n=>!ownS.has(n));
-  let h='',c=0;const MAXR=600;
-  const card=(n,i)=>{c++;const url=i!=null?TEXURL[i]:null;
-    return '<div data-t="'+esc(n)+'" title="'+esc(n)+'" style="width:96px;cursor:pointer;font-size:11px;overflow:hidden">'+
-      (url?'<img src="'+url+'" style="width:96px;height:96px;object-fit:cover;display:block">':'<div style="width:96px;height:96px;background:var(--panel2,#333);display:flex;align-items:center;justify-content:center;opacity:.7">in the paks</div>')+
-      '<div style="white-space:nowrap;text-overflow:ellipsis;overflow:hidden">'+esc(edTexName(n))+'</div></div>';};
-  const om=own.filter(ok).sort();for(const n of om){if(c>=MAXR)break;h+=card(n,TEXI.get(n).i);}
-  const pm=pak.filter(ok);for(const n of pm){if(c>=MAXR)break;h+=card(n,null);}
-  $('edTxL').innerHTML=h;
-  $('edTxN').textContent=om.length+' in this map'+(TXL.list?', '+pm.length+' more in the paks':(TXL.asked?', the paks\' list is coming...':' (the paks\' list comes from the launcher)'))+(om.length+pm.length>MAXR?' - the first '+MAXR+' shown: type to narrow':'');
+// the picture a texture already has: the page's own, or one the launcher sent
+function edTexUrl(n){const t=TEXI.get(n);return (t&&!t.standin&&TEXURL[t.i])||TXL.thumb.get(n)||'';}
+function edTexPic(n){
+  const url=edTexUrl(n);
+  if(url)return '<img src="'+url+'" style="width:96px;height:96px;object-fit:cover;display:block">';
+  const none=TXL.thumb.get(n)==='';
+  return '<div data-th="'+esc(n)+'" style="width:96px;height:96px;background:var(--panel2,#333);display:flex;align-items:center;justify-content:center;opacity:.7">'+(none?'no picture':'')+'</div>';
 }
-window.MOHAA_EDIT_TEXLIST=function(list,why){TXL.list=Array.isArray(list)?list.map(x=>String(x).toLowerCase()):null;TXL.asked=false;
+const TX_FOLDER='<svg viewBox="0 0 48 40" width="64" height="54" aria-hidden="true"><path d="M2 6a3 3 0 0 1 3-3h12l5 5h21a3 3 0 0 1 3 3v24a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z" fill="currentColor" opacity=".75"/></svg>';
+function edTexCard(attr,pic,label,title,colour){
+  return '<div '+attr+' title="'+esc(title)+'" style="width:96px;cursor:pointer;font-size:11px;overflow:hidden">'+pic+
+    '<div style="white-space:nowrap;text-overflow:ellipsis;overflow:hidden'+(colour?';color:'+colour:'')+'">'+esc(label)+'</div></div>';
+}
+function edTexFolderCard(d){
+  const first=d.tex.length?d.tex[0]:'';
+  const pic=first?'<div style="position:relative">'+edTexPic(first)+'<span style="position:absolute;left:2px;bottom:2px;color:var(--accent);line-height:0">'+
+      TX_FOLDER.replace('width="64" height="54"','width="28" height="24"')+'</span></div>'
+    :'<div style="width:96px;height:96px;display:flex;align-items:center;justify-content:center;color:var(--accent)">'+TX_FOLDER+'</div>';
+  return edTexCard('data-d="'+esc(d.n)+'"',pic,d.n+' ('+d.c+')',d.n+': '+d.c+' texture'+(d.c===1?'':'s'),'var(--accent)');
+}
+function edTexRender(){
+  const at=edTexDir(),T=edTexTrees(),q=$('edTxQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const own=new Set(edTexOwn());
+  let h='',status='';
+  $('edTxUp').disabled=!at&&!q.length;
+  $('edTxQ').placeholder=at?'search in '+(TXL.stack.length>1?TXL.stack.slice(1).join('/'):TXL.stack[0])+': words in the name':'search all textures: words in the name';
+  if(!at&&!q.length){
+    for(const r of TX_ROOTS)h+='<div data-d="'+r+'" style="width:100%;cursor:pointer;padding:6px 8px;display:flex;gap:8px;color:var(--accent);border:1px solid var(--line);border-radius:4px">'+
+      '<span style="flex:1">'+r+'</span><span style="opacity:.7">'+T[r].c+'</span><span>▸</span></div>';
+  }else if(q.length){
+    const hits=edTexNames(at||T[TX_ROOTS[1]],[]).filter(n=>q.every(w=>edTexName(n).includes(w))).sort();
+    for(const n of hits.slice(0,TX_MAXR))h+=edTexCard('data-t="'+esc(n)+'"',edTexPic(n),edTexName(n),n);
+    status=hits.length+' found'+(hits.length>TX_MAXR?' - the first '+TX_MAXR+' shown: type to narrow':'');
+  }else{
+    const dirs=[...at.dirs.values()].sort((a,b)=>a.n<b.n?-1:a.n>b.n?1:0);
+    for(const d of dirs)h+=edTexFolderCard(d);
+    for(const n of at.tex.slice(0,TX_MAXR))h+=edTexCard('data-t="'+esc(n)+'"',edTexPic(n),n.slice(n.lastIndexOf('/')+1),n+(own.has(n)?' (in this map)':''));
+    status=TXL.stack.join(' › ')+': '+at.c+(at.tex.length>TX_MAXR?' - the first '+TX_MAXR+' of this folder shown: type to narrow':'');
+  }
+  if(!TXL.list)status+=(status?' · ':'')+(TXL.asked?'the paks\' list is coming...':'the paks\' textures are listed when the page is open in the Map Viewer window');
+  $('edTxL').innerHTML=h;
+  $('edTxN').textContent=status;
+  edTexWatch();
+}
+// pictures are asked for only as their tiles come into view (after a render and a scroll)
+function edTexWatch(){
+  const L=$('edTxL');if(!L)return;
+  const box=L.getBoundingClientRect(),top=box.top-200,bottom=box.bottom+200;
+  for(const t of L.querySelectorAll('[data-th]')){
+    const r=t.getBoundingClientRect();if(r.bottom<top)continue;if(r.top>bottom)break;
+    const n=t.getAttribute('data-th');
+    if(!TXL.thumb.has(n)&&!TXL.thWant.has(n)){TXL.thWant.add(n);TXL.thQueue.push(n);}}
+  if(TXL.thQueue.length&&!TXL.thTimer)TXL.thTimer=setTimeout(edTexAskThumbs,60);
+}
+function edTexAskThumbs(){
+  TXL.thTimer=0;
+  while(TXL.thQueue.length){const some=TXL.thQueue.splice(0,TX_BATCH);
+    if(!post('mohaa-edit-thumbs\n'+JSON.stringify(some)))for(const n of some)TXL.thWant.delete(n);}
+}
+window.MOHAA_EDIT_THUMBS=function(pics){
+  for(const n in pics||{}){const url=String(pics[n]||'');
+    if(url&&!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(url))continue;
+    TXL.thumb.set(n,url);TXL.thWant.delete(n);}
+  const L=$('edTxL');if(!L)return;
+  for(const el of L.querySelectorAll('[data-th]')){const n=el.getAttribute('data-th');if(!TXL.thumb.has(n))continue;
+    const url=TXL.thumb.get(n);
+    if(url)el.outerHTML=edTexPic(n);else el.textContent='no picture';}
+};
+window.MOHAA_EDIT_TEXLIST=function(list,why){TXL.list=Array.isArray(list)?list.map(x=>String(x).toLowerCase()):null;TXL.asked=false;TXL.tree=null;
   if(why)flash(why);if($('edTxOv')&&$('edTxOv').style.display!=='none')edTexRender();};
 function edTexChoose(n){
   const name=edTexName(n),el=$(TXL.target||'edTex');if(el)el.value=name;
@@ -2298,7 +2415,7 @@ const EDTOOLS=[['select','Select','↖','Click to select; the view and Modify wo
   ['resize','Resize','⇕','Drag a face of a brush to pull it out or push it in; drag a corner or an edge (the white crosses) to reshape it; drag a patch\'s control point. Shift+drag: up and down.'],
   ['move','Move','✥','Drag a brush, patch or terrain block to slide it across the floor (a brush in a selection of more: all of them); Shift+click: add to the selection; Shift+drag: up and down; Alt: drag a copy.'],
   ['clip','Clip','✂','Click the brush to cut, then two points: the cut runs through them straight through the brush from the face clicked (or, set below, along the line as you see it). A third point tilts it: the cut then passes through all three. With Grid on, the points snap to the grid on the face clicked. The part that stays is tinted red, the cut face cyan, the part cut away a faint outline. Enter cuts, Shift+Enter splits it in two, Tab swaps the side kept. Ctrl+click picks another brush.'],
-  ['texture','Texture','▦','Click a face to select it (Shift+click: the whole brush), to fit, turn, flip, shift or scale its texture. Take a texture with the eyedropper or Alt+click (or choose one with Browse or tool textures) and each click lays it, until Let go or Esc. Ctrl+click selects without laying.'],
+  ['texture','Texture','▦','Click a face to select it (Ctrl+click: the whole brush), to fit, turn, flip, shift or scale its texture. Take a texture with the eyedropper or Alt+click (or choose one with Browse or tool textures) and each click lays it, until Let go or Esc. Shift+click adds a face to the selection or takes it out, Ctrl+Shift+click a whole brush; neither lays the texture.'],
   ['terrain','Terrain','▲','Click or drag on terrain: cut or fill single triangles, raise or lower ground, flatten or smooth it.']];
 // The selection is only what Modify changes (point entities, path nodes, a .bsp's static
 // props, Modify's new entities): the tools that work on brushes, patches and terrain are off,
@@ -2324,10 +2441,10 @@ function edToolHtml(){
   if(ED.tool==='terrain'){h+=edRow(edSel('edTerrMode',[['holes','cut / fill triangles'],['raise','raise / lower'],['flatten','flatten'],['smooth','smooth'],['paint','paint texture'],['new','draw a new block'],['fill','fill holes in cells']],ED.terr)+
     (['raise','flatten','smooth'].indexOf(ED.terr)>=0?' radius '+edSel('edTrad',[64,128,192,256,384,512,768,1024].map(n=>[String(n),String(n)]),String(ED.trad)):'')+
     (ED.terr==='new'?'<label title="Where the new block touches other terrain it takes its heights, its other edges stay at the height drawn, and the ground between carries on smoothly from them. Off: flat at the height drawn"><input type="checkbox" id="edTFit" checked>meet the terrain round it</label>':''));
-    if(ED.terr==='paint')h+=edRow('<label title="'+esc('Filling holes (Shift+click, Fill holes): give the vertices only cut-away triangles touched new heights that carry on the ground round them. Off: they keep the heights the map has for them (the yellow outline shows those)')+'"><input type="checkbox" id="edTpShape"'+(ED.tpShape?' checked':'')+'>reshape them</label>'+
+    if(ED.terr==='paint')h+=edRow('<label title="'+esc('Filling holes (Ctrl+click, Fill holes): give the vertices only cut-away triangles touched new heights that carry on the ground round them. Off: they keep the heights the map has for them (the yellow outline shows those)')+'"><input type="checkbox" id="edTpShape"'+(ED.tpShape?' checked':'')+'>reshape them</label>'+
       edBtn('bEdTHoles','Fill holes','Every cell of the selected terrain blocks drawn whole again (Shift+click adds a block to the selection); Undo puts the holes back'));
     if(ED.terr==='fill')h+=edRow('<label title="'+esc('Give the ground that was cut away new heights, worked out from the drawn ground round it, so the filled cells meet it (and each other) without steps. Off: it keeps the heights the map has for it')+'"><input type="checkbox" id="edTfShape"'+(ED.tfShape!==false?' checked':'')+'>reshape to meet the ground round it</label>')+
-      edRow(edBtn('bEdTHoles','Fill holes','Fill every hole in the selected terrain blocks, worked out together (Shift+click adds a block)')+edBtn('bEdTGaps','Fill gaps','New 512-unit cells in every empty square the selected terrain cells close in on all sides, and in every notch one cell deep, shaped to carry on the ground round them (Shift+click adds a cell to the selection)')+
+      edRow(edBtn('bEdTHoles','Fill holes','Fill every hole in all the selected terrain blocks at once, worked out together (Shift+click selects several). A click in the view fills only the cell clicked, and a drag the cells in its area')+edBtn('bEdTGaps','Fill gaps','Not the same as filling holes: this adds new terrain where there is none. It makes new 512-unit cells in every empty square the selected cells close in on all sides, and in every notch one cell deep, shaped to carry on the ground round them (Shift+click selects several)')+
       '<label title="'+esc('New cells take the texture of the cell beside them, lined up across the seam. Off: the Texture box\'s')+'"><input type="checkbox" id="edTfTexN"'+(ED.tfTexN!==false?' checked':'')+'>texture from the cells beside</label>');}
   if(edTerrSelPis().length)h+=edRow('terrain block'+(edTerrSelPis().length>1?'s':'')+' '+edBtn('bEdTJoin','Join edges','Make the selected blocks meet their neighbours with no gaps or steps, keeping their shape. Ground too tall for a .bsp (over 510 in one block) is lowered, on the neighbours too')+
       edBtn('bEdTFit','Fit to neighbours','The same as Join edges, then the whole inside is smoothed out again between the edges (this replaces the inside\'s shape)'));
@@ -2381,26 +2498,26 @@ function edTrimHelp(){
 function edHelp(){
   const t=ED.tool,g=snapG();
   if(ED._entOnly)return'An entity, path node or static prop is selected: Modify (below) moves it (Move, Trim origin), turns it (Yaw, angles) and edits its keys. The tools here work on brushes, patches and terrain: select one (or click an empty spot) to use them.';
-  if(t==='select')return'Pick a tool above to build in the view. Grid '+g+'.';
+  if(t==='select')return'Pick a tool above to build in the view. Shift+click: add to the selection or take out. Grid '+g+'.';
   if(t==='draw')return EDDRAG&&EDDRAG.phase==='height'?'Move the mouse to set the height, then click to make it'+(ED_TURNS[ED.shape]?'; Tab turns it a quarter round (Shift+Tab back)':'')+'. Esc cancels.':
     'Drag on '+({any:'a floor, wall, ceiling or slope',xy:'any surface (the outline lies flat, XY)',xz:'any surface (the outline stands upright facing y, XZ)',yz:'any surface (the outline stands upright facing x, YZ)'}[ED.dplane||'any'])+' to draw the '+edShapeName()+'\'s outline (grid '+g+'), then set its height'+(ED_TURNS[ED.shape]?' (it rises toward where the drag ends, along its longer side; Tab turns it a quarter round, Shift+Tab back)':'')+'. It gets the texture below.'+((ED_SHAPES.find(x=>x[0]===ED.shape)||[])[4]?' '+ED_SHAPES.find(x=>x[0]===ED.shape)[4]+'.':'');
   if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it; with a patch selected, drag its control points. Shift: up and down. Grid '+g+'.';
-  if(t==='texture')return ED.hold?'Click: lay '+ED.hold.tx+' on that face (Shift+click: the whole brush; patches and terrain too). Ctrl+click: select without laying. Esc or Let go: stop laying it.':
-    'Click: select that face (Shift+click: the whole brush), then fit, turn, flip, shift or scale its texture below (on terrain a click picks one 512 patch). To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures).';
-  if(t==='move')return'Drag a brush, patch or terrain block across the floor (grid '+g+'; terrain moves in 64s); press on one that is in a selection of more and they all move. Shift+click: add a brush to the selection or take it out; Shift+drag: up and down. Alt+drag: a copy.';
+  if(t==='texture')return ED.hold?'Click: lay '+ED.hold.tx+' on that face (Ctrl+click: the whole brush; patches and terrain too). Esc or Let go: stop laying it.':
+    'Click: select that face (Ctrl+click: the whole brush), then fit, turn, flip, shift or scale its texture below (on terrain a click picks one 512 patch). To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures).';
+  if(t==='move')return'Drag a brush, patch or terrain block across the floor (grid '+g+'; terrain moves in 64s); press on one that is in a selection of more and they all move. Shift+drag: up and down. Alt+drag: a copy.';
   if(t==='clip'){const n=ED.clip?ED.clip.pts.length:0;
     if(!edPrim())return'Click the brush to cut (it is selected), then click two points for the cut.';
-    return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+' (Ctrl+click: another brush).':
+    return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+' (Ctrl+click: select a different brush).':
       n===1?'Click the second point: the cut runs through both points, '+(ED.clipMode==='eye'?'along the line as you see it (from an angle it slants through the brush).':'straight through the brush from the face the first point is on.'):
       n===2?'Enter: cut (the red part stays, the cyan face is the cut). Shift+Enter: split in two. Tab: keep the other side. Or click a third point: the cut then passes through all three (one on another face tilts it).':
       'Three points: the cut passes through all of them. Enter: cut. Shift+Enter: split in two. Tab: the other side. A fourth click starts over.';}
   if(t==='terrain'){const m=ED.terr;
-    if(m==='paint')return'Click a terrain cell (512 x 512) to give it the Texture box\'s texture; Alt+click takes the texture under the mouse. Hold Shift to see every triangle of the cell, cut-away ones too: Shift+click textures the whole cell and fills its holes. Ctrl+click: add a block to the selection or take it out.';
-    if(m==='fill')return'Click a terrain cell to fill all its holes at once (the green outlines show them), or drag across many: each cell whose middle is in the area. With "reshape", the filled ground is worked out to meet the ground round it, all the cells together. Fill holes does the selected blocks; Fill gaps makes new cells in empty squares the selection closes in.';
+    if(m==='paint')return'Click a terrain cell (512 x 512) to give it the Texture box\'s texture; Alt+click takes the texture under the mouse. Hold Ctrl to see every triangle of the cell, cut-away ones too: Ctrl+click textures the whole cell and fills its holes.';
+    if(m==='fill')return'Click a terrain cell to fill all its holes at once (the green outlines show them), or drag across many: each cell whose middle is in the area. With "reshape", the filled ground is worked out to meet the ground round it, all the cells together. The Fill holes button does every selected block at once; Fill gaps adds new cells where there is no terrain.';
     if(m==='new')return'Drag out the cells for a new terrain block (whole 512-unit cells, lined up with the terrain nearest, at the height clicked); hold Shift while dragging to raise or lower it. The red triangles show the ground it will make: with "meet the terrain round it", it takes the heights of the terrain it touches and carries on smoothly from them. Cells that are terrain already are left out (yellow). Each new cell is a block of its own.';
     return m==='holes'?'Click a terrain triangle to cut it away, or a cut-away one (outlined in yellow) to fill it back; drag across to do many. The game draws and collides with what is left.':
-      m==='raise'?'Press on the terrain and drag up or down to raise or lower it round that spot (within '+ED.trad+' units, smooth at the edges); the yellow triangles are the ones it changes. Hold Ctrl for the whole cell (512 x 512). Shift+click: add a block to the selection or take it out; with two or more selected, pressing on one shapes across them all (Ctrl: all of each).':
-      (m==='flatten'?'Click on the terrain: the ground within '+ED.trad+' units takes that spot\'s height':'Click on the terrain to smooth bumps within '+ED.trad+' units')+' (the yellow triangles). Hold Shift for the whole cell (512 x 512). Ctrl+click: add a block to the selection or take it out; with two or more selected, clicking on one works across them all (Shift: all of each).';}
+      m==='raise'?'Press on the terrain and drag up or down to raise or lower it round that spot (within '+ED.trad+' units, smooth at the edges); the yellow triangles are the ones it changes. Hold Ctrl for the whole cell (512 x 512). With two or more blocks selected, pressing on one shapes across them all (Ctrl: all of each).':
+      (m==='flatten'?'Click on the terrain: the ground within '+ED.trad+' units takes that spot\'s height':'Click on the terrain to smooth bumps within '+ED.trad+' units')+' (the yellow triangles). Hold Ctrl for the whole cell (512 x 512). With two or more blocks selected, clicking on one works across them all (Ctrl: all of each).';}
   return'';}
 function edSetTool(t){
   edShapeClose();
@@ -2504,17 +2621,17 @@ function edHoldSet(tx,tile){
     flash(say);edPanel();return;}
   ED.hold={tx:tx,tile:tile||null};if(tile)ED.tileV=tile;
   flash('Holding '+tx+(tile&&tile.kind==='face'?' (scale '+tile.sc.map(fmt).join(' ')+', rotate '+fmt(tile.rot)+', shift '+tile.sh.map(fmt).join(' ')+')':'')+
-    (ED.tool==='texture'?': click a face to lay it (Shift+click: the whole brush); Esc lets it go':': click a terrain patch to lay it'));
+    (ED.tool==='texture'?': click a face to lay it (Ctrl+click: the whole brush); Esc lets it go':': click a terrain patch to lay it'));
   edPanel();}
 function edHoldDrop(quiet){if(!ED.hold)return false;ED.hold=null;if(!quiet)flash('Let go of the texture: a click selects');edPanel();return true;}
 function edHoldHtml(){
   if(ED.tool!=='texture')return'';
   const H=ED.hold;
-  if(!H)return'<div class="co" style="margin-top:4px">No texture held: a click selects a face (Shift+click: the brush). Take one to lay with the eyedropper or Alt+click, or choose one with Browse... or tool textures.</div>';
+  if(!H)return'<div class="co" style="margin-top:4px">No texture held: a click selects a face (Ctrl+click: the whole brush). Take one to lay with the eyedropper or Alt+click, or choose one with Browse... or tool textures.</div>';
   const t=H.tile&&H.tile.kind==='face'?H.tile:null;
   return'<div class="row" style="gap:6px;align-items:center;margin-top:4px;padding:3px 5px;border:1px solid var(--accent);border-radius:4px"><span>Holding <b>'+esc(H.tx)+'</b>'+
     (t?' <span class="co">scale '+t.sc.map(fmt).join(' ')+' · rotate '+fmt(t.rot)+' · shift '+t.sh.map(fmt).join(' ')+'</span>':'')+
-    '<br><span class="co">Each click lays it on that face (Shift+click: the whole brush).</span></span>'+
+    '<br><span class="co">Each click lays it on that face (Ctrl+click: the whole brush).</span></span>'+
     '<button class="sm" id="bEdHoldX" title="Stop laying this texture: clicks only select again (Esc)">Let go</button></div>';}
 // the texture of what a click hit: a brush face, a patch, a terrain patch, or any other
 // surface the page draws (a .bsp's own draw surfaces); null for a model or an entity
@@ -2593,9 +2710,10 @@ let _edRzT=0,_edRzOn=false,_edRzKey='';
 // the green are left out of them while it shows (edRzOutlines), and put back after.
 function edRzOutlines(pi,skip){
   if(!gl)return;
+  const mine=q=>typeof pi==='number'?q===pi:pi.has(q);      // one brush or block, or a Set of them
   const of=(pis,cut)=>{const edg=[];for(const q of pis){const p=SC.prims[q];if(!p)continue;const fo=selFaceOf?selFaceOf(q):-1;if(fo===-2)continue;
-    for(let f=p.f0;f<p.f1;f++){if(faceVis&&!faceVis[f])continue;if(fo>=0&&SC.faceSide[f]!==fo)continue;const ea=SC.faceE0[f],ec=SC.faceEN[f];
-      for(let k=ea;k+1<ea+ec;k+=2){const a=SC.edge[k],b=SC.edge[k+1];if(cut&&q===pi&&skip(a,b))continue;edg.push(a,b);}}}return edg;};
+    for(let f=p.f0;f<p.f1;f++){if(faceVis&&!faceVis[f])continue;if(typeof fo==='object'?!fo.has(SC.faceSide[f]):fo>=0&&SC.faceSide[f]!==fo)continue;const ea=SC.faceE0[f],ec=SC.faceEN[f];
+      for(let k=ea;k+1<ea+ec;k+=2){const a=SC.edge[k],b=SC.edge[k+1];if(cut&&mine(q)&&skip(a,b))continue;edg.push(a,b);}}}return edg;};
   const sel=[...selectedPrims()];for(const ei of selectedEnts())sel.push(...primsOfEnt(ei));
   const se=of(sel,true);
   gl.bindVertexArray(null);
@@ -2628,20 +2746,21 @@ window.addEventListener('mousemove',e=>{
   const now=performance.now();if(now-_edRzT<50)return;_edRzT=now;
   const[x,y]=edXY(e);edResizeHover(x,y);},true);
 // ---- the Dropper and the Texture tool: what the next click takes or paints, in yellow ------
-// a brush face (every face of the brush with Shift on the Texture tool), a whole patch, the
+// a brush face (every face of the brush with Ctrl on the Texture tool), a whole patch, the
 // terrain patch (512 units) under the mouse, or a .bsp surface; where the selection's red
 // outline runs along it, the yellow takes its place
 const C_TXH=[1,0.9,0.15,1];
-let _edTxT=0,_edTxOn=false,_edTxKey='',_edTxXY=null,_edTxSC=null,_edTxShift=false,_edTxTo=0;
-function edTxActive(){return EON()&&!!MAP&&!!SC&&!EDDRAG&&!ED.carry&&(ED.drop||edTexPainting());}
+let _edTxT=0,_edTxOn=false,_edTxKey='',_edTxXY=null,_edTxSC=null,_edTxWhole=false,_edTxPick=false,_edTxTo=0;
+const edCtrl=e=>!!e&&!!(e.ctrlKey||e.metaKey);
+function edTxActive(){return EON()&&!!MAP&&!!SC&&!EDDRAG&&!ED.carry&&(ED.drop||edTexPainting())&&!(_edTxPick&&ED.tool==='terrain'&&!ED.drop);}
 function edTxOff(){if(_edTxOn){_edTxOn=false;_edTxKey='';edShow();edRzRestore();}}
-function edTexHover(x,y,shift){
+function edTexHover(x,y,whole){
   const H=[],Y=C_TXH,P=SC.pos;let key='',pi=-1,skip=null;
   const pt=v=>[P[v*3],P[v*3+1],P[v*3+2]];
   try{const terr=!ED.drop&&ED.tool==='terrain',h=terr?edTerrHit(x,y):edHitT(x,y);
     if(h&&h.face>=0){const q=edPrimOfHit(h);
       if(q&&q.kind===0&&!terr){const fs=edFaces(q.pr),c=edCheck(fs);pi=q.pi;
-        if(shift&&!ED.drop&&ED.tool==='texture'){for(const w of c.ws)if(w)wEdges(H,w,Y);key='b:'+pi;skip=()=>true;}
+        if(whole&&!ED.drop&&ED.tool==='texture'){for(const w of c.ws)if(w)wEdges(H,w,Y);key='b:'+pi;skip=()=>true;}
         else{const w=c.ws[q.side],pl=planeOf(fs[q.side]);
           if(w){wEdges(H,w,Y);key='f:'+pi+':'+q.side;
             if(pl){const on=v=>Math.abs(P[v*3]*pl[0]+P[v*3+1]*pl[1]+P[v*3+2]*pl[2]-pl[3])<0.05;skip=(a,b)=>on(a)&&on(b);}}}}
@@ -2655,10 +2774,10 @@ function edTexHover(x,y,shift){
         const V=(i,j)=>[t.org[0]+i*64,t.org[1]+j*64,t.org[2]+(ht?ht[j*W+i]||0:0)];
         for(let i=i0;i<i1;i++){segPush(H,V(i,j0),V(i+1,j0),Y);segPush(H,V(i,j1),V(i+1,j1),Y);}
         for(let j=j0;j<j1;j++){segPush(H,V(i0,j),V(i0,j+1),Y);segPush(H,V(i1,j),V(i1,j+1),Y);}
-        // Shift: every triangle of the cell, the cut-away ones too (Shift+click fills them)
-        if(shift&&!ED.drop)for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const tr=terrainTris(i,j);
+        // Ctrl: every triangle of the cell, the cut-away ones too (Ctrl+click fills them)
+        if(whole&&!ED.drop)for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const tr=terrainTris(i,j);
           for(let g=0;g<2;g++){const a=V(...tr[g*3]),b=V(...tr[g*3+1]),c=V(...tr[g*3+2]);segPush(H,a,b,Y);segPush(H,b,c,Y);segPush(H,c,a,Y);}}
-        pi=q.pi;key='t:'+pi+':'+bx+':'+by+(shift?':s':'');
+        pi=q.pi;key='t:'+pi+':'+bx+':'+by+(whole?':w':'');
         const x0=t.org[0]+i0*64-0.05,x1=t.org[0]+i1*64+0.05,y0=t.org[1]+j0*64-0.05,y1=t.org[1]+j1*64+0.05;
         const inn=v=>P[v*3]>=x0&&P[v*3]<=x1&&P[v*3+1]>=y0&&P[v*3+1]<=y1;skip=(a,b)=>inn(a)&&inn(b);}
       else if(!q&&ED.drop){const f=h.face,ea=SC.faceE0[f],ec=SC.faceEN[f],vs=new Set();   // a surface of the page's own (a .bsp's)
@@ -2670,16 +2789,17 @@ function edTexHover(x,y,shift){
   else if(_edTxOn){_edTxOn=false;_edTxKey='';edShow();edRzRestore();}}
 // once more where the mouse is: after a click (the map is built again), Shift, or a tool change
 function edTxKick(){clearTimeout(_edTxTo);_edTxTo=setTimeout(()=>{
-  if(!edTxActive()||!_edTxXY){if(!EDDRAG)edTxOff();return;}_edTxKey='';edTexHover(_edTxXY[0],_edTxXY[1],_edTxShift);},0);}
+  if(!edTxActive()||!_edTxXY){if(!EDDRAG)edTxOff();return;}_edTxKey='';edTexHover(_edTxXY[0],_edTxXY[1],_edTxWhole);},0);}
 window.addEventListener('mousemove',e=>{
+  _edTxWhole=edCtrl(e);_edTxPick=e.shiftKey;
   if(!edTxActive()){if(!EDDRAG)edTxOff();return;}
   if(e.target!==glcv){_edTxXY=null;edTxOff();return;}
-  const[x,y]=edXY(e);_edTxXY=[x,y];_edTxShift=e.shiftKey;
+  const[x,y]=edXY(e);_edTxXY=[x,y];
   const now=performance.now();clearTimeout(_edTxTo);
-  if(now-_edTxT<50){_edTxTo=setTimeout(()=>{if(edTxActive()&&_edTxXY){_edTxT=performance.now();edTexHover(_edTxXY[0],_edTxXY[1],_edTxShift);}},50);return;}
-  _edTxT=now;edTexHover(x,y,e.shiftKey);},true);
+  if(now-_edTxT<50){_edTxTo=setTimeout(()=>{if(edTxActive()&&_edTxXY){_edTxT=performance.now();edTexHover(_edTxXY[0],_edTxXY[1],_edTxWhole);}},50);return;}
+  _edTxT=now;edTexHover(x,y,_edTxWhole);},true);
 window.addEventListener('mouseup',()=>{if(_edTxOn||edTxActive())edTxKick();},true);
-for(const ev of['keydown','keyup'])window.addEventListener(ev,e=>{if(e.key==='Shift')_edTxShift=ev==='keydown';if(_edTxOn||edTxActive())edTxKick();},true);
+for(const ev of['keydown','keyup'])window.addEventListener(ev,e=>{_edTxWhole=edCtrl(e);_edTxPick=e.shiftKey;if(_edTxOn||edTxActive())edTxKick();},true);
 // ---- Copy (Alt+C): the selected brushes, patches, terrain blocks and brush entities again ----
 // They follow the mouse (their middle under it, their bottom on the surface it is over, on
 // the grid; terrain on its 64-unit steps) until a click puts them down: brushes, patches and
@@ -2795,7 +2915,8 @@ window.addEventListener('keydown',e=>{
 // Modify's Turn and Yaw buttons: a copy following the mouse first; Turn then turns the selected
 // brushes and patches (as Edit map's Turn by yaw 90, their brush entities' origins too) with
 // the point entities selected with them, round the same middle (one Undo)
-const _modTurn=modTurn;
+const _modTurn=modTurn,_modTurnOk=modTurnOk;
+modTurnOk=function(){return !!ED.carry||(EON()&&edRotPrims().length>0)||_modTurnOk();};
 modTurn=function(dy){
   if(ED.carry){edCarryTurn(dy);return;}
   if(MOD.placing){_modTurn(dy);return;}
@@ -2805,14 +2926,14 @@ modTurn=function(dy){
     // (the rebuild after a brush change can let an untouched map entity's row go: take it again)
     if(pts.length){const at=pts.map(m=>[m,m.ei,modOrigin(m)]);
       for(const[m0,ei,o]of at){const m=MOD.ents.includes(m0)?m0:(ei!=null&&MAP.ents[ei]?modRowFor(ei):null);if(!m)continue;
-        const w=m3v(G,vsub(o,C));modSetKv(m,'origin',[0,1,2].map(k=>+(C[k]+w[k]).toFixed(3)).join(' '));}
+        const w=m3v(G,vsub(o,C));modSetKv(m,'origin',[0,1,2].map(k=>+(C[k]+w[k]).toFixed(3)).join(' '));modTurnArrow(m,dy);}
       modChanged(pts.some(modIsNode));}
     return;}
   _modTurn(dy);};
 const _modYaw=modYaw;
 modYaw=function(){if(ED.carry){edCarryYaw(90);return;}_modYaw();};
 
-function edCarryEnd(){if(!ED.carry)return;ED.carry=null;ED.cx=null;edCarryAt=null;edShow();try{edCopyBtn();modRender();}catch(_e){}}
+function edCarryEnd(){if(!ED.carry)return;ED.carry=null;ED.cx=null;edCarryAt=null;edShow();try{edCopyBtn();modRender();modTurnSync();}catch(_e){}}
 // the offset that puts the copies' middle under the mouse and their bottom on what it is over.
 // With Ctrl held (C.mode 'level') they stay at the original's height and ignore every
 // surface; with Ctrl+Alt (C.mode 'stack') they stay over the original and only go up and down.
@@ -3061,14 +3182,11 @@ window.addEventListener('mousedown',e=>{
     else if(ED.tool==='move')took=edMoveDown(x,y,e);
     else if(ED.tool==='clip'){edClipCtrl=e.ctrlKey||e.metaKey;took=(ED.clip&&ED.clip.pts.length)?edClipDown(x,y):edShiftPick(x,y,e,false,(a,b)=>edClipDown(a,b));}
     else if(ED.tool==='terrain'){
-      const down=(a,b,ev)=>ED.terr==='new'?edTerrNewDown(a,b):ED.terr==='fill'?edTerrFillDown(a,b):ED.terr==='paint'?edPaintDown(a,b,ev,true):edTerrDown(a,b,ev);
-      // paint texture, flatten and smooth: Shift+click works on the whole cell, so Ctrl+click picks.
-      // Raise / lower takes the whole cell with Ctrl. The other modes pick with Shift
-      const shiftCell=['paint','flatten','smooth'].indexOf(ED.terr)>=0,ctrl=e.ctrlKey||e.metaKey;
+      // Shift only picks terrain blocks. Drawing a new block is the exception: there it
+      // raises the block while dragging. Ctrl takes the whole cell
       if(ED.terr==='new')took=edTerrNewDown(x,y,e);
-      else if(shiftCell&&ctrl)took=edShiftPick(x,y,{shiftKey:true,altKey:false,ctrlKey:false,metaKey:false},true,()=>false);
-      else if(shiftCell||(ED.terr==='raise'&&ctrl))took=down(x,y,e);
-      else took=edShiftPick(x,y,e,true,down);}
+      else if(e.shiftKey)took=edTerrPick(x,y);
+      else took=ED.terr==='fill'?edTerrFillDown(x,y):ED.terr==='paint'?edPaintDown(x,y,e,true):edTerrDown(x,y,e);}
   }catch(err){flash(err.message);EDDRAG=null;edShow();took=true;}
   if(took){e.stopPropagation();e.preventDefault();
     const a=document.activeElement;if(a&&a!==document.body&&/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName))a.blur();}},true);
@@ -3079,16 +3197,8 @@ window.addEventListener('mousemove',e=>{
     if(!EDDRAG.raf)EDDRAG.raf=requestAnimationFrame(()=>{const d=EDDRAG;if(!d)return;d.raf=0;try{d.move(x,y,e);}catch(err){flash(err.message);}});return;}
   // terrain: what a press here would change, outlined
   ED.thov=e.target===glcv?[x,y]:null;
-  if(ED.tool==='terrain'&&(ED.terr==='holes'||ED.terr==='fill')&&e.target===glcv){const now=performance.now();if(now-_edHovT<60)return;_edHovT=now;
-    // the block's cut-away triangles outlined (fill: the cell's), the one under the mouse red (to cut) or green (to fill)
-    const H=edTerrRayAll(x,y);if(!H){if(ED.prev)edShow();return;}
-    const L=[],t=H.t,Y=[1,0.85,0.2,0.55];
-    if(ED.terr==='holes'){edTerrHoleLines(L,t,Y);tTriEdges(L,t,H,H.hole?C_GOOD:C_BAD);}
-    else{const ci=Math.min(Math.max(1,(t.W-1)>>3)-1,H.i>>3),cj=Math.min(Math.max(1,(t.H-1)>>3)-1,H.j>>3),i0=ci*8,j0=cj*8,c=C_HOT();
-      const P=(i,j)=>tVert(t,i,j).map((v,k)=>k===2?v+1:v);
-      for(let k=0;k<8;k++){segPush(L,P(i0+k,j0),P(i0+k+1,j0),c);segPush(L,P(i0+k,j0+8),P(i0+k+1,j0+8),c);segPush(L,P(i0,j0+k),P(i0,j0+k+1),c);segPush(L,P(i0+8,j0+k),P(i0+8,j0+k+1),c);}
-      edTerrHoleLines(L,t,C_GOOD,ci,cj);}
-    edShow(L,null);return;}
+  if(ED.tool==='terrain'&&ED.terr!=='new'&&ED.terr!=='paint'&&e.target===glcv){const now=performance.now();if(now-_edHovT<60)return;_edHovT=now;
+    edTerrModeHover(x,y,e);return;}
   if(ED.tool==='terrain'&&ED.terr==='new'&&e.target===glcv){const now=performance.now();if(now-_edHovT<60)return;_edHovT=now;
     // the 512-unit cell a drag would start in, on the lattice of the terrain nearest
     const h=edHit(x,y);if(!h||!h.point){if(ED.prev)edShow();return;}
@@ -3096,13 +3206,15 @@ window.addEventListener('mousemove',e=>{
     const tk=terrTaken(cells,cx,cy);
     const q=[[cx,cy,z],[cx+512,cy,z],[cx+512,cy+512,z],[cx,cy+512,z]],L=[],col=tk?[1,0.85,0.2,1]:C_HOT();
     for(let m=0;m<4;m++)segPush(L,q[m],q[(m+1)%4],col);for(let k=1;k<8;k++){segPush(L,[cx+k*64,cy,z],[cx+k*64,cy+512,z],[col[0],col[1],col[2],0.35]);segPush(L,[cx,cy+k*64,z],[cx+512,cy+k*64,z],[col[0],col[1],col[2],0.35]);}
-    edShow(L,null);return;}
-  if(ED.tool==='terrain'&&['raise','flatten','smooth'].indexOf(ED.terr)>=0&&e.target===glcv){const now=performance.now();if(now-_edHovT<60)return;_edHovT=now;
-    edTerrHover(x,y,e);}},true);
+    edShow(L,null);return;}},true);
+// the red outlines taken out for a terrain preview go back once the mouse leaves the view or
+// another tool is picked
+window.addEventListener('mousemove',e=>{
+  if(_edThOn&&!EDDRAG&&(!EON()||ED.tool!=='terrain'||ED.terr==='new'||ED.terr==='paint'||e.target!==glcv)){edTerrOutlinesOff();edShow();}},true);
 // pressing or letting go of Shift or Ctrl changes what is outlined without the mouse moving
 for(const ev of['keydown','keyup'])window.addEventListener(ev,e=>{
-  if(['Shift','Control','Meta'].indexOf(e.key)<0||!EON()||!MAP||ED.tool!=='terrain'||EDDRAG||!ED.thov||['raise','flatten','smooth'].indexOf(ED.terr)<0)return;
-  edTerrHover(ED.thov[0],ED.thov[1],e);},true);
+  if(['Shift','Control','Meta'].indexOf(e.key)<0||!EON()||!MAP||ED.tool!=='terrain'||EDDRAG||!ED.thov||ED.terr==='new'||ED.terr==='paint')return;
+  edTerrModeHover(ED.thov[0],ED.thov[1],e);},true);
 window.addEventListener('mouseup',e=>{
   if(!EDDRAG||e.button!==0)return;e.stopPropagation();
   const d=EDDRAG;if(d.raf){cancelAnimationFrame(d.raf);d.raf=0;}
@@ -4033,8 +4145,61 @@ function edTerrHit(x,y){
   return best||h;}
 // ---- raise / lower, flatten and smooth: what a press changes, outlined in yellow -----------
 const C_TERR=[1,0.85,0.2,1],C_TERRCUT=[1,0.85,0.2,0.35];
-// the whole cell instead of the radius: Ctrl for raise / lower, Shift for flatten and smooth
-const edTerrWhole=e=>!!e&&(ED.terr==='raise'?!!(e.ctrlKey||e.metaKey):!!e.shiftKey);
+// the whole cell instead of the radius: Ctrl
+const edTerrWhole=e=>edCtrl(e);
+// Where a terrain preview runs along the selection's red outline (or the mouse-over's), those
+// edges are left out while it shows, so the preview can be seen. Edges are matched by their
+// x y ends, since a preview is lifted a unit above the ground.
+let _edThOn=false,_edThTo=0,_edThKey='',_edThLeft='';
+const edXYKey=(x,y)=>Math.round(x)+','+Math.round(y);
+function edSideAdd(sides,t,a,b){
+  const A=edXYKey(t.org[0]+a[0]*TER_STEP,t.org[1]+a[1]*TER_STEP),B=edXYKey(t.org[0]+b[0]*TER_STEP,t.org[1]+b[1]*TER_STEP);
+  sides.add(A+'|'+B);sides.add(B+'|'+A);}
+function edTerrOutlinesOff(){clearTimeout(_edThTo);_edThKey='';if(_edThOn){_edThOn=false;edRzRestore();}}
+function edTerrOutlines(pis,sides){
+  const P=SC.pos,all=new Set([...pis,...edTerrSelPis()]);
+  // the outlines are only rebuilt when the preview moves or the page has drawn them again
+  const key=[...all].join()+';'+[...sides].join(';'),left=()=>selEdgeCount+','+hovEdgeCount+','+setHover.key;
+  const run=()=>{if(!_edThOn||(key===_edThKey&&left()===_edThLeft))return;
+    edRzOutlines(all,(a,b)=>sides.has(edXYKey(P[a*3],P[a*3+1])+'|'+edXYKey(P[b*3],P[b*3+1])));_edThKey=key;_edThLeft=left();};
+  _edThOn=true;run();
+  clearTimeout(_edThTo);_edThTo=setTimeout(run,60);}   // again after the page has drawn its mouse-over outline
+// triangles (and any other edges, as pairs of grid points) of one block, in solid yellow
+function edTerrYellow(L,t,pi,tris,segs){
+  const sides=new Set();
+  for(const tt of tris){tTriEdges(L,t,tt,C_TXH);const v=terrainTris(tt.i,tt.j).slice(tt.g*3,tt.g*3+3);
+    for(let k=0;k<3;k++)edSideAdd(sides,t,v[k],v[(k+1)%3]);}
+  for(const[a,b]of segs||[]){const P=p=>tVert(t,p[0],p[1]).map((v,k)=>k===2?v+1:v);segPush(L,P(a),P(b),C_TXH);edSideAdd(sides,t,a,b);}
+  edTerrOutlines([pi],sides);}
+// what a press would do here, in every terrain mode but drawing a new block (and painting,
+// which the texture preview shows)
+function edTerrModeHover(x,y,e){
+  if(e.shiftKey){edTerrOutlinesOff();if(ED.prev)edShow();return;}      // Shift only picks blocks
+  if(ED.terr!=='holes'&&ED.terr!=='fill'){edTerrHover(x,y,e);return;}
+  const H=edTerrRayAll(x,y);if(!H){edTerrOutlinesOff();if(ED.prev)edShow();return;}
+  const L=[],t=H.t;
+  if(ED.terr==='holes'){
+    // the block's cut-away triangles faintly, the one under the mouse in solid yellow
+    edTerrHoleLines(L,t,[1,0.85,0.2,0.4]);edTerrYellow(L,t,H.pi,[H]);}
+  else{
+    // the cell under the mouse and its cut-away triangles
+    const ci=Math.min(Math.max(1,(t.W-1)>>3)-1,H.i>>3),cj=Math.min(Math.max(1,(t.H-1)>>3)-1,H.j>>3),i0=ci*8,j0=cj*8,segs=[],tris=[];
+    for(let k=0;k<8;k++)segs.push([[i0+k,j0],[i0+k+1,j0]],[[i0+k,j0+8],[i0+k+1,j0+8]],[[i0,j0+k],[i0,j0+k+1]],[[i0+8,j0+k],[i0+8,j0+k+1]]);
+    for(let j=j0;j<Math.min(t.H-1,j0+8);j++)for(let i=i0;i<Math.min(t.W-1,i0+8);i++)for(let g=0;g<2;g++){const tt={i:i,j:j,g:g};if(tIsHole(t,tt))tris.push(tt);}
+    edTerrYellow(L,t,H.pi,tris,segs);}
+  edShow(L,null);}
+// Shift+click in the Terrain tool: the block goes into the selection or comes out of it
+function edTerrPick(x,y){
+  const h=edTerrHit(x,y),q=edPrimOfHit(h);if(!q)return false;
+  if(q.kind!==2)return true;
+  const k='p'+q.pi;if(SEL.has(k))SEL.delete(k);else SEL.add(k);
+  edTerrOutlinesOff();edShow();lastHit=h;selectionChanged();
+  const n=edTerrSelPis().length;flash(n+' terrain block'+(n===1?'':'s')+' selected');
+  return true;}
+// an edit of one block of a selection of more leaves them all selected
+function edTerrReselect(group){
+  if(!group||group.length<2)return;
+  SEL.clear();for(const pi of group)if(SC.prims[pi])SEL.add('p'+pi);lastHit=null;selectionChanged();}
 // the vertices [i, j, weight] a press at point C changes: those within the radius, fading out
 // toward its edge, or every one of the 512-unit cell under it, all at full weight
 function edTerrReach(t,C,whole){
@@ -4047,7 +4212,7 @@ function edTerrReach(t,C,whole){
   return{near:near,cell:null};}
 // the triangles that change (the whole cell's, or each with a corner that moves), drawn at
 // the heights they would have after a raise of `lift`; cut-away ones fainter
-function edTerrReachLines(A,t,reach,lift){
+function edTerrReachLines(A,t,reach,lift,sides){
   const w=new Map(),squares=new Set();
   for(const[i,j,f]of reach.near){if(f<1e-9)continue;w.set(j*t.W+i,f);
     for(const[a,b]of[[i,j],[i-1,j],[i,j-1],[i-1,j-1]]){if(a<0||b<0||a>=t.W-1||b>=t.H-1)continue;
@@ -4057,6 +4222,7 @@ function edTerrReachLines(A,t,reach,lift){
   for(const k of squares){const i=k%t.W,j=(k-i)/t.W,tris=terrainTris(i,j);
     for(let g=0;g<2;g++){const tr=tris.slice(g*3,g*3+3);
       if(!reach.cell&&!tr.some(v=>w.has(v[1]*t.W+v[0])))continue;
+      if(sides)for(let m=0;m<3;m++)edSideAdd(sides,t,tr[m],tr[(m+1)%3]);
       const hole=tIsHole(t,{i:i,j:j,g:g}),c=hole?C_TERRCUT:C_TERR,V=tr.map(P),to=hole?cut:kept;
       for(let m=0;m<3;m++)segPush(to,V[m],V[(m+1)%3],c);}}
   for(const v of cut)A.push(v);for(const v of kept)A.push(v);}
@@ -4074,10 +4240,10 @@ function edTerrReaches(pis,C,whole){
   return out;}
 function edTerrHover(x,y,e){
   const h=edTerrHit(x,y),q=edPrimOfHit(h);
-  if(!q||q.kind!==2||!h.point){if(ED.prev)edShow();return;}
-  const parts=edTerrReaches(edTerrGroup(q.pi),h.point,edTerrWhole(e)),L=[];
-  for(const p of parts)edTerrReachLines(L,p.t,p.reach,0);
-  edTerrShow(null,L,parts.map(p=>p.pi));}
+  if(!q||q.kind!==2||!h.point){edTerrOutlinesOff();if(ED.prev)edShow();return;}
+  const parts=edTerrReaches(edTerrGroup(q.pi),h.point,edTerrWhole(e)),L=[],sides=new Set();
+  for(const p of parts)edTerrReachLines(L,p.t,p.reach,0,sides);
+  edTerrShow(null,L,parts.map(p=>p.pi));edTerrOutlines(parts.map(p=>p.pi),sides);}
 // the blocks shaped go without their amber "new" outlines meanwhile: the same lines, nearly
 // the same colour, would hide which triangles are yellow
 function edTerrShow(H,L,pis){edShow(H,L);ED.prev.shaping=pis;}
@@ -4235,25 +4401,28 @@ function edPaintDown(x,y,e,terr){
   if(terr&&(q.kind!==2||!h.point)){edSelectHit(h);flash('Terrain paint works on terrain blocks (the Texture tool paints brushes and patches)');return true;}
   if(e.altKey){   // pick: the texture under the mouse (and its tiling) is held, as the eyedropper takes it
     const tx=edTexAt(h);if(tx){let t=null;try{t=edTileAt(h);}catch(_e){}edHoldSet(tx,t);}return true;}
-  // on terrain the Texture tool remembers the patch clicked (Shift+click without a held
-  // texture: every patch of the block, as Shift takes a whole brush)
+  // Ctrl takes the whole brush or block; Shift only adds to the selection or takes out
+  const whole=edCtrl(e),group=terr?edTerrGroup(q.pi):null;
+  if(!terr&&e.shiftKey){edTexToggle(q,whole);return true;}
+  // on terrain the Texture tool remembers the patch clicked (Ctrl+click without a held
+  // texture: every patch of the block, as Ctrl takes a whole brush)
   const onTerr=!terr&&q.kind===2&&!!h.point;
   if(!terr&&!onTerr)ED.txPatch=null;
   if(onTerr){const at=edPatchAt(q.pr.d,h.point);ED.tileV=null;
-    ED.txPatch=e.shiftKey&&!ED.hold?null:{id:q.ei+':'+q.bn,org:q.pr.d.org.join(' '),pi:at[0],pj:at[1]};}
+    ED.txPatch=whole&&!ED.hold?null:{id:q.ei+':'+q.bn,org:q.pr.d.org.join(' '),pi:at[0],pj:at[1]};}
   edSelectHit(h);
   if(onTerr){edPanel();edSelFaceShow();}
   const terrSay=()=>{const one=edTerrPicked();flash((one?'Terrain patch '+one.join(' ')+' selected':'Every patch of the terrain block selected')+': the buttons below turn, flip and shift its texture');};
-  // a click selects the face it lands on (Shift+click: the whole brush), so what is
+  // a click selects the face it lands on (Ctrl+click: the whole brush), so what is
   // highlighted is what the texture, the face buttons and the eyedropper change
-  if(q.kind===0){ED.faceOnly=!e.shiftKey;ED.txBrush=!!e.shiftKey;ED.face=q.side;ED.faces=null;ED.multi=null;edSelFaceShow();}
-  if(e.ctrlKey||e.metaKey){if(q.kind===0){ED.face=q.side;ED.faceOnly=true;edSelFaceShow();edPanel();flash('Face '+q.side+' selected: the buttons below change how its texture lies');}else if(onTerr)terrSay();return true;}
+  if(q.kind===0){ED.faceOnly=!whole;ED.txBrush=whole;ED.face=q.side;ED.faces=null;ED.multi=null;edSelFaceShow();}
   // the Texture tool lays only a texture it holds (from the eyedropper, Alt+click, Browse or
   // tool textures); without one a click just selects. Terrain paint lays the Texture box's.
   if(!terr&&!ED.hold){edPanel();if(onTerr)terrSay();return true;}
+  const again=()=>{edTerrReselect(group);return true;};
   const tx=terr?edTexBox():ED.hold.tx,hd=ED.hold&&ED.hold.tx===tx?ED.hold.tile:null,dt=hd||(terr?edTerrTaken(tx):null),tl=dt?', its tiling too':'';
   const tileF=f=>{if(dt&&dt.kind==='face'&&!f.tm){f.sc=dt.sc.slice();f.rot=dt.rot;f.sh=dt.sh.slice();}};
-  if(q.kind===0){const fs=edFaces(q.pr);if(e.shiftKey){for(const f of fs){edRetex(f,tx);tileF(f);}edSetFaces(fs,'Every face of the brush: '+tx+tl);}
+  if(q.kind===0){const fs=edFaces(q.pr);if(whole){for(const f of fs){edRetex(f,tx);tileF(f);}edSetFaces(fs,'Every face of the brush: '+tx+tl);}
     else{const f=fs[q.side];edRetex(f,tx);tileF(f);ED.face=q.side;
       if(edBrushText(fs)===D.srcText.slice(q.pr.ts,q.pr.te)){edPanel();return true;}   // already so: just picked
       edSetFaces(fs,'Face '+q.side+': '+tx+tl);ED.face=q.side;}}
@@ -4261,17 +4430,52 @@ function edPaintDown(x,y,e,terr){
   else{const T=edTerrData(q.pr),pi=Math.max(0,Math.min((T.W-1)/8-1,Math.floor((h.point[0]-T.org[0])/512))),pj=Math.max(0,Math.min((T.H-1)/8-1,Math.floor((h.point[1]-T.org[1])/512))),nx=(T.W-1)/8;
     const c=T.cl[pj*(nx+1)+pi];if(!c)throw new Error('that terrain patch has no texture line');c[0]=tx;
     const tt=dt&&dt.kind==='terrain';if(tt)edTerrTileApply(c,dt,T.org,tx);
-    let nf=0;if(e.shiftKey){T.pi=q.pi;nf=terrFillCell(T,pi,pj,!!ED.tpShape,ED.tpShape?terrVerts(new Set([q.pi])).Z:null);}
+    let nf=0;if(whole){T.pi=q.pi;nf=terrFillCell(T,pi,pj,!!ED.tpShape,ED.tpShape?terrVerts(new Set([q.pi])).Z:null);}
     edSetTerr(T,'Terrain patch '+pi+' '+pj+': '+tx+(tt?tl:'')+(nf?', '+nf+' hole triangles filled'+(ED.tpShape?' and reshaped':''):''));}
-  return true;}
-// how the selected face's texture lies: fit once across, turn, flip, shift, scale, reset
-function edFaceTex(op){
-  if(edTerr())return edTerrFaceTex(op);
-  const pr=edPrim();if(!pr)throw new Error('select a brush face or a terrain patch first (Ctrl+click it with the Texture tool)');
-  const fs=edFaces(pr),keep=ED.face;if(!fs[keep])throw new Error('pick a face: Ctrl+click it with the Texture tool');
-  const ks=edFaceSet()?edFacesPicked():[keep],todo=ks.filter(k=>!fs[k].tm);
-  if(!todo.length)throw new Error('this face uses brush-primitive texturing: its matrix is kept as it is');
-  for(const k of todo){const f=fs[k],pl=planeOf(f),[tw,th]=edTexSize(f.tex);
+  return again();}
+// Shift+click with the Texture tool: the face goes into the selection or comes out of it
+// (with Ctrl, the whole brush). A patch or terrain block is always taken whole.
+function edTexToggle(q,whole){
+  const prOf=pi=>{const r=SC.prims[pi];return r&&MAP.ents[r.ent].prims[r.bn];};
+  const every=pi=>new Set(prOf(pi).d.faces.map((_f,k)=>k));
+  const M=edMulti(),one=!M&&SEL.size===1&&ED.faceOnly&&edPrim()?edFacesPicked():null;
+  // what is selected now, as brush -> sides, and the patches and terrain blocks
+  const picks=new Map(),others=new Set();
+  for(const pi of edJoinPrims()){const key='p'+pi,pr=prOf(pi);if(!pr)continue;
+    if(pr.kind!==0){others.add(key);continue;}
+    picks.set(key,M&&M.has(key)?new Set(M.get(key)):one?new Set(one):every(pi));}
+  const key='p'+q.pi;
+  if(q.kind!==0){if(others.has(key))others.delete(key);else others.add(key);}
+  else{const set=picks.get(key)||new Set(),all=every(q.pi);
+    if(whole){if(set.size<all.size)picks.set(key,all);else picks.delete(key);}
+    else if(set.has(q.side)){set.delete(q.side);if(!set.size)picks.delete(key);}
+    else{set.add(q.side);picks.set(key,set);}}
+  ED.multi=null;ED.faces=null;ED.faceOnly=false;ED.txBrush=false;ED.txPatch=null;ED.tileV=null;
+  const lone=picks.size===1&&!others.size?[...picks][0]:null;
+  if(lone&&lone[1].size<every(+lone[0].slice(1)).size)edPickFaces(+lone[0].slice(1),lone[1],lone[1].has(q.side)?q.side:[...lone[1]].pop());
+  else{
+    SEL.clear();for(const k of[...picks.keys(),...others])SEL.add(k);lastHit=null;selectionChanged();
+    if(lone){ED.txBrush=true;ED.face=-1;}
+    else if(picks.size){ED.faceOnly=true;ED.face=-1;ED.multi=picks;}
+    edSelFaceShow();edPanel();}
+  const n=[...picks.values()].reduce((a,s)=>a+s.size,0),m=others.size;
+  flash(n||m?[n?n+(n===1?' face':' faces')+' on '+picks.size+(picks.size===1?' brush':' brushes'):'',m?m+(m===1?' patch or terrain block':' patches and terrain blocks'):''].filter(Boolean).join(', ')+' selected':'Nothing selected');}
+// the same change to every face picked across several brushes, as one Undo
+function edMultiFaces(M,change,what){
+  const ops=[];let n=0;
+  for(const[key,set]of M){const r=SC.prims[+key.slice(1)],pr=MAP.ents[r.ent].prims[r.bn],fs=edFaces(pr);
+    for(const k of set)if(!fs[k].tm){change(fs,k);n++;}
+    const was=D.srcText.slice(pr.ts,pr.te),ins=edBrushText(fs);
+    if(ins!==was)ops.push({at:pr.ts,del:was,ins:ins,sel:null});}
+  if(!n)throw new Error('those faces use brush-primitive texturing: their matrix is kept as it is');
+  if(!ops.length){flash('No change');return;}
+  const keys=[...SEL];
+  edDoMany(ops,n+(n===1?' face, ':' faces, ')+what);
+  SEL.clear();for(const k of keys)SEL.add(k);lastHit=null;selectionChanged();
+  ED.face=-1;ED.faceOnly=true;ED.txBrush=false;ED.faces=null;ED.multi=M;edSelFaceShow();edPanel();}
+// how a face's texture lies: fit once across, turn, flip, shift, scale, reset
+function edFaceOp(op,fs,k){
+  const f=fs[k],pl=planeOf(f),[tw,th]=edTexSize(f.tex);
   if(op==='fit'){const c=edCheck(fs),w=c.ws[k];if(!w)throw new Error('the face has no surface');
     const V=texVecs(pl,[0,0],f.rot,[1,1]);let a=Infinity,b=-Infinity,cc=Infinity,dd=-Infinity;
     for(let i=0;i<w.length;i+=3){const s=V[0]*w[i]+V[1]*w[i+1]+V[2]*w[i+2],t=V[4]*w[i]+V[5]*w[i+1]+V[6]*w[i+2];a=Math.min(a,s);b=Math.max(b,s);cc=Math.min(cc,t);dd=Math.max(dd,t);}
@@ -4281,8 +4485,19 @@ function edFaceTex(op){
   else if(op==='up2')f.sc=f.sc.map(v=>v*2);else if(op==='dn2')f.sc=f.sc.map(v=>v/2);
   else if(op==='sl')f.sh[0]-=8;else if(op==='sr')f.sh[0]+=8;else if(op==='su')f.sh[1]-=8;else if(op==='sd')f.sh[1]+=8;
   else if(op==='nat'){f.sh=[0,0];f.rot=0;f.sc=[0.5,0.5];}}
-  edSetFaces(fs,edFaceNames(todo).replace(/^f/,'F')+' texture: '+{fit:'fitted',rl:'turned 90',rr:'turned -90',fh:'flipped',fv:'flipped',up2:'scale x2',dn2:'scale /2',sl:'shift',sr:'shift',su:'shift',sd:'shift',nat:'natural'}[op]);
-  ED.face=keep;edSelFaceShow();edPanel();}
+// every face of the one brush selected, after a Ctrl+click took it whole
+function edWholeBrush(){return ED.tool==='texture'&&ED.txBrush&&!ED.faceOnly;}
+function edFaceTex(op){
+  const said={fit:'fitted',rl:'turned 90',rr:'turned -90',fh:'flipped',fv:'flipped',up2:'scale x2',dn2:'scale /2',sl:'shift',sr:'shift',su:'shift',sd:'shift',nat:'natural'}[op];
+  const M=edMulti();if(M)return edMultiFaces(M,(fs,k)=>edFaceOp(op,fs,k),'texture '+said);
+  if(edTerr())return edTerrFaceTex(op);
+  const pr=edPrim();if(!pr)throw new Error('select a brush face or a terrain patch first (click it with the Texture tool)');
+  const fs=edFaces(pr),keep=ED.face,entire=edWholeBrush();if(!entire&&!fs[keep])throw new Error('pick a face: click it with the Texture tool');
+  const ks=entire?fs.map((_f,i)=>i):edFaceSet()?edFacesPicked():[keep],todo=ks.filter(k=>!fs[k].tm);
+  if(!todo.length)throw new Error('this face uses brush-primitive texturing: its matrix is kept as it is');
+  for(const k of todo)edFaceOp(op,fs,k);
+  edSetFaces(fs,(entire?'Every face':edFaceNames(todo).replace(/^f/,'F'))+' texture: '+said);
+  ED.face=keep;if(entire){ED.faceOnly=false;ED.txBrush=true;}edSelFaceShow();edPanel();}
 
 // ---- patches: rows and columns, more shapes ------------------------------------------------
 // one quadratic segment (A B C) into two (A, AB, M) (M, BC, C): the same surface, more points
@@ -4785,16 +5000,17 @@ const edCellHoles=(t,ci,cj)=>{let n=0;for(let j=cj*8;j<Math.min(t.H-1,cj*8+8);j+
 // cut / fill triangles: press on a triangle, drawn or cut away, and drag across more
 function edTerrHolesDown(x,y){
   const H=edTerrRayAll(x,y);if(!H)return false;
+  edTerrOutlinesOff();const group=edTerrGroup(H.pi);
   SEL.clear();SEL.add('p'+H.pi);lastHit=null;selectionChanged();
   const pr=edPrOfPi(H.pi),t=pr.d,cut=!H.hole,set=new Map();
   const add=tt=>set.set(tt.i+','+tt.j+','+tt.g,tt);add(H);
   const d={kind:'thole'};
-  const prev=()=>{const L=[];edTerrHoleLines(L,t,[1,0.85,0.2,0.5]);for(const tt of set.values())tTriEdges(L,t,tt,cut?C_BAD:C_GOOD);edShow(L,null);
+  const prev=()=>{const L=[];edTerrHoleLines(L,t,[1,0.85,0.2,0.4]);edTerrYellow(L,t,H.pi,[...set.values()]);edShow(L,null);
     flash((cut?'cut ':'fill ')+set.size+' triangle'+(set.size===1?'':'s'));};
   d.move=(mx,my)=>{const h2=edTerrRayAll(mx,my,H.pi);if(h2&&h2.hole===H.hole){add(h2);prev();}};
-  d.up=()=>{EDDRAG=null;edShow();const T=edTerrData(pr);
+  d.up=()=>{EDDRAG=null;edTerrOutlinesOff();edShow();const T=edTerrData(pr);
     for(const tt of set.values()){const v=T.V[tt.j*T.W+tt.i];v.g[tt.g]=v.g[tt.g].filter(s=>!/^(nodraw|invisible)$/i.test(s));if(cut)v.g[tt.g].push('nodraw');}
-    edSetTerr(T,(cut?'Cut ':'Filled ')+set.size+' terrain triangle'+(set.size===1?'':'s'));};
+    edSetTerr(T,(cut?'Cut ':'Filled ')+set.size+' terrain triangle'+(set.size===1?'':'s'));edTerrReselect(group);};
   EDDRAG=d;prev();return true;}
 // Fill holes in whole cells, one Undo step: every triangle of the cells drawn again. reshape:
 // the vertices no drawn triangle touched (anywhere in the map) are given new heights, worked out
@@ -4833,6 +5049,7 @@ function edTerrFillCellsJoint(cells,reshape,what){
 // fill holes mode: click a cell to fill its holes, or drag across many (each cell whose middle
 // is in the area)
 function edTerrFillDown(x,y){
+  edTerrOutlinesOff();
   const H=edTerrRayAll(x,y),h=H?null:edHit(x,y);
   const z=H?H.point[2]:h&&h.point?h.point[2]:(ED.lastZ!=null?ED.lastZ:0);
   const at=(px,py)=>rayPlane(px,py,[0,0,1],z);const a=at(x,y);if(!a&&!H)return false;
@@ -4910,7 +5127,7 @@ function edPTBind(on){
 }
 
 // ---- the panel's brush part --------------------------------------------------------------
-function edField(id,v,w){return '<input type="text" id="'+id+'" value="'+esc(String(v))+'" style="width:'+(w||52)+'px;padding:1px 3px;font:inherit;font-size:11px">';}
+function edField(id,v,w,ph){return '<input type="text" id="'+id+'" value="'+esc(String(v))+'"'+(ph?' placeholder="'+esc(ph)+'"':'')+' style="width:'+(w||52)+'px;padding:1px 3px;font:inherit;font-size:11px">';}
 function edVecFields(pfx,v,w){return [0,1,2].map(k=>edField(pfx+k,fmt(v[k]),w)).join('');}
 // Exact values' rows: a label column, then each box with its own small name (x y z, i j...),
 // then the row's buttons (Enter in a box presses the row's first button)
@@ -4925,11 +5142,11 @@ function edDropHtml(){return'<button class="sm'+(ED.drop?' on':'')+'" id="bEdDro
 function edPanel(){
   const el=$('edBr');if(!el||typeof MAP==='undefined'||!MAP)return;
   const pr=edPrim();let h=edToolHtml();
-  const tex=edTexFollow(($('edTex')&&$('edTex').value)||'common/caulk');
+  const tex=edTexFollow(($('edTex')&&$('edTex').value)||'');
   // the Texture box: only the tools that use a texture show it (Draw brush: new brushes;
   // Texture: what it lays; Terrain: paint). It stays in the page (hidden) for the rest.
   const texOn=['draw','texture','terrain'].indexOf(ED.tool)>=0;
-  h+='<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px'+(texOn?'':';display:none')+'">Texture '+edField('edTex',tex,170)+'<button class="sm" id="bEdTex" title="Choose from the map\'s textures and the paks\': new brushes get it, and so does what is selected (with the Texture tool: the face selected, or the whole brush after a Shift+click), and the Texture tool holds it to lay with each click. One Undo.">Browse...</button>'+
+  h+='<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px'+(texOn?'':';display:none')+'">Texture '+edField('edTex',tex,170,'Search for a texture')+'<button class="sm" id="bEdTex" title="Choose from the map\'s textures and the paks\': new brushes get it, and so does what is selected (with the Texture tool: the face selected, or the whole brush after a Ctrl+click), and the Texture tool holds it to lay with each click. One Undo.">Browse...</button>'+
      (ED.tool==='terrain'?'':'<span style="display:flex;gap:4px;align-items:center;flex:1 1 200px;min-width:0">'+
      edSel('edTexP',TEXPRESETS,'').replace('style="','style="flex:1;min-width:0;')+edDropHtml()+
      '<button class="sm" id="bEdApply" title="Put the texture in the Texture box on everything selected: the faces selected, else every face of each selected brush, patch and terrain block. One Undo.">Apply</button></span>')+'</div>';

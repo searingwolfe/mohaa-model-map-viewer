@@ -1050,10 +1050,14 @@ string, with no limit and nothing dropped (`modHist`, `modRestore` accepts a str
 Unsaved work is still copied to the launcher's `modify_recovery` JSON file a moment after
 each change.
 
-- **Adding.** Pick a class from the class list (`info_pathnode` first, then every point
-  class the entity definitions know and every class in the map, each with how many the
-  map has; it opens beside its button with a search box, as the Model Viewer's attach-to-
-  bone list: every typed word must appear, the arrows move, Enter or a click takes one) and press Add, then click anywhere on the
+- **Adding.** Pick a class or model from the list beside the class button and press Add.
+  The list opens beside its button as the animations list does: `info_pathnode`, **All
+  classnames** (this map's, and the game's classes from `data/class_specs.json`, each
+  opening to the models that spawn as it) and **All models** (this map's, and `models/` in
+  the paks), with a search box over the folder you are in; the arrows move, Enter or a
+  click takes one. The paks' classes and models come from the launcher (`mohaa-catalog` →
+  `MOHAA_CATALOG`, from `mohaa_map_view.pak_catalog`). A model takes the class its `.tik`'s
+  `/*QUAKED*/` header names, else `script_model`, and its `model` key is written. Then click anywhere on the
   map: the entity goes where the click meets it (a path node 16 units over the spot, as
   the game drops it to the floor from 36 units up; anything else with its box's bottom
   on it). While placing, a white outline follows the cursor; Esc or Add again cancels.

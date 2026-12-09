@@ -1445,5 +1445,42 @@ class TerrainStreaks(unittest.TestCase):
         self.assertEqual([out["textures/t/" + n].get("clamp") for n in "abc"], [3, 1, 0])
 
 
+class PickerLists(unittest.TestCase):
+    """The texture browser's names from the page, and what Modify's Add list reads from
+    the paks."""
+
+    def test_texture_names_from_the_page_are_checked(self):
+        ok = E.EditApp._tex_name
+        self.assertEqual(ok(" Textures\\Common\\Caulk "), "textures/common/caulk")
+        for bad in ("", None, "models/x", "textures/../secret", 'textures/a"b', "textures/a\nb",
+                    "textures/a{b", "textures/" + "x" * 300):
+            self.assertEqual(ok(bad), "", repr(bad))
+
+    def test_catalog_lists_models_with_a_mesh_and_their_classes(self):
+        files = {
+            "models/furniture/chair.tik": b"TIKI\nsetup\n{\n skelmodel chair.skd\n}\ninit\n{\n server\n {\n"
+                                          b"  classname Animate\n }\n}\n/* classname Ignored */\n",
+            "models/human/lines.tik": b"TIKI\nanimations\n{\n idle idle.skc\n}\n",
+            "textures/a.tga": b"x",
+        }
+
+        class Paks:
+            def names(self):
+                return files.keys()
+
+            def read(self, name):
+                return files.get(name)
+
+        class Defs:
+            defs = {"static_chair": {"name": "static_chair", "box": ((-1, -1, -1), (1, 1, 1)),
+                                     "tik": "furniture/chair.tik"}}
+            class_for_tik = {"furniture/chair.tik": "static_chair"}
+
+        got = MV.pak_catalog(Paks(), Defs())
+        self.assertEqual(got["models"], [["furniture/chair.tik", "static_chair", "Animate"]])
+        self.assertEqual(got["defs"]["static_chair"]["t"], "furniture/chair.tik")
+        self.assertFalse(got["defs"]["static_chair"]["br"])
+
+
 if __name__ == "__main__":
     unittest.main()

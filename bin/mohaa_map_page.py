@@ -253,19 +253,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
  #aiAnimBtn .albl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
  #aiAnimBtn .acar{color:var(--dim);font-size:10px}
  #aiPanel{width:300px}
- #aiPanel .amItem:hover{background:none}
- #aiPanel .amItem.hot{background:var(--btnhover)}
- #aiPanel .amItem .lbl{flex:1}
- #aiPanel .amItem .cnt{flex:none;text-align:right}
- #aiPanel .amItem .arw{flex:none;width:auto;color:var(--dim)}
- #aiPanel .amItem.grp .lbl{color:var(--accent)}
- #aiPanel .amItem.sel{background:var(--onbg)}
- #aiPanel .amItem.have .lbl::after{content:' \2022';color:var(--accent)}
- #aiPanel .amItem.failed .lbl::after{content:' \2022';color:var(--err)}
- #aiPanel .amItem.failed .cnt{color:var(--err)}
- #aiPanel .amHead .amCnt{color:var(--dim)}
- #aiPanel .amUp{padding:2px 7px;font-size:11px;white-space:nowrap}
- #aiPanel .amUp:disabled{opacity:.35;cursor:default}
+ #mclPanel{width:340px;max-width:calc(100vw - 8px)}
+ #modClsBtn .albl.ph{color:var(--dim);opacity:.7}
+ #edTex::placeholder{color:var(--dim);opacity:.6}
+ :is(#aiPanel,#mclPanel) .amItem:hover{background:none}
+ :is(#aiPanel,#mclPanel) .amItem.hot{background:var(--btnhover)}
+ :is(#aiPanel,#mclPanel) .amItem .lbl{flex:1}
+ :is(#aiPanel,#mclPanel) .amItem .cnt{flex:none;text-align:right}
+ :is(#aiPanel,#mclPanel) .amItem .arw{flex:none;width:auto;color:var(--dim)}
+ :is(#aiPanel,#mclPanel) .amItem.grp .lbl{color:var(--accent)}
+ :is(#aiPanel,#mclPanel) .amItem.sel{background:var(--onbg)}
+ :is(#aiPanel,#mclPanel) .amItem.have .lbl::after{content:' \2022';color:var(--accent)}
+ :is(#aiPanel,#mclPanel) .amItem.failed .lbl::after{content:' \2022';color:var(--err)}
+ :is(#aiPanel,#mclPanel) .amItem.failed .cnt{color:var(--err)}
+ :is(#aiPanel,#mclPanel) .amHead .amCnt{color:var(--dim)}
+ :is(#aiPanel,#mclPanel) .amUp{padding:2px 7px;font-size:11px;white-space:nowrap}
+ :is(#aiPanel,#mclPanel) .amUp:disabled{opacity:.35;cursor:default}
  #cvWhere{border-top:1px solid var(--line);margin-top:4px;padding-top:5px}
  #cvWhere div{margin:1px 0} #cvWhere .msg{color:var(--accent)} #cvWhere .warn{color:var(--warn)}
  /* the hotkey on the All / In-game look / Editor look buttons */
@@ -527,7 +530,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
    <div class="sect" id="modSect">
      <h2>Modify</h2>
      <div class="row" style="gap:5px">
-       <button id="modClsBtn" style="flex:1;min-width:0" title="The class of the entity to add. Type to search every class - the entity definitions' and the map's - then click a row or press Enter to take the top match."><span class="albl">info_pathnode</span><span class="acar">&#9668;</span></button>
+       <button id="modClsBtn" style="flex:1;min-width:0" title="What Add places. Click to choose any class or model: open the folders or type to search, then click a row or press Enter."><span class="albl ph">Search for a classname / model</span><span class="acar">&#9668;</span></button>
        <button class="sm" id="bModAdd" title="Add an entity of this class: then click anywhere on the map to place it there (a path node goes 16 units over the spot; the game drops it to the floor). Esc or Add again cancels. It stays see-through, and out of the map's own lists, until saved&#10;&#10;Hotkey: Alt+A">Add</button>
      </div>
      <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:6px">
@@ -539,7 +542,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <button class="sm" id="bModEye" title="Eye view: put the camera where the entity sees from, as Eye view does for the map's entities: a path node, a player start or an AI 82 units above the floor under it, anything else at its origin, facing its angles, else its target, else yaw 0">Eye view</button>
        <button class="sm" id="bModFly" title="Fly the camera to the entity&#10;&#10;Hotkey: click its row in the list again once it is selected (green), or double-click the row">Fly to</button>
        <button class="sm" id="bModSf" title="Spawnflags: tick the selected entity's spawnflags from the list of its class (a path node: DONT_LINK, DUCK, COVER, CONCEALMENT, CORNER_LEFT, CORNER_RIGHT, SNIPER, CRATE, and LOW_WALL_ARC for Spearhead / Breakthrough only)&#10;&#10;Hotkey: Alt+S">Spawnflags</button>
-       <button class="sm" id="bModTurn" title="Turn: what is selected turned 90 degrees about its middle, so it lies the other way (a ladder long along Y becomes long along X): with Edit map on, the selected brushes and patches (their brush entity's origin too) and the point entities selected with them; else several selected entities, moved round their middle. A copy following the mouse (Copy, Alt+C) turns before it is put down. Arrows (angle / angles) don't change: Yaw turns those. One Undo each&#10;&#10;Hotkey: Alt+Q (Alt+Shift+Q the other way)">Turn</button>
+       <button class="sm" id="bModTurn" title="Turn: what is selected turned 90 degrees about its middle, so it lies the other way (a ladder long along Y becomes long along X): with Edit map on, the selected brushes and patches (their brush entity's origin too) and the point entities selected with them; else several selected entities, moved round their middle. A copy following the mouse (Copy, Alt+C) turns before it is put down. Arrows (angle / angles) turn with the entities that have them (a copy following the mouse keeps its arrows: Yaw turns those). One Undo each&#10;&#10;Greyed out until two or more entities are selected (one has nothing to turn about: use Yaw), or, with Edit map on, brushes or patches&#10;&#10;Hotkey: Alt+Q (Alt+Shift+Q the other way)">Turn</button>
        <button class="sm" id="bModDup" title="Copy: the selected entities again (Shift+click adds more to the selection, the map's own entities selected in the view too), without targetname or target. They follow the mouse together, spaced as they are, until a click puts them down; Esc takes them away. With Edit map on and brushes, patches, terrain blocks or brush entities selected, it copies those the same way (one Undo takes them away); it doesn't copy brushes and entities at once&#10;&#10;Hotkey: Alt+C">Copy</button>
        <button class="sm" id="bModHUndo" title="Undo the last change to Modify's entities, back to none added&#10;&#10;Hotkey: Alt+Z">Undo</button>
        <button class="sm" id="bModHRedo" title="Redo the last change undone&#10;&#10;Hotkey: Alt+Y or Alt+Shift+Z">Redo</button>
@@ -3223,15 +3226,20 @@ function drawGameSky(vp){
 // mode 1: the pick pass (an entity drawn only by its sprites, a fire, can be clicked)
 function drawSprites(vp,mode){
   const P=[],T=[],K=[],ops=[];const a=camAxes();
-  for(const R of MODELS){if(!R.sprites.length)continue;
-    for(const ei of R.inst){if(!entShown(ei))continue;const rows=instRows(ENTS[ei]);
+  // one placed model's sprites; id is the pick number a click on them gives (0: none)
+  const add=(R,rows,id)=>{
       for(const s of R.sprites){
         const c=[rows[0]*s.c[0]+rows[1]*s.c[1]+rows[2]*s.c[2]+rows[3],rows[4]*s.c[0]+rows[5]*s.c[1]+rows[6]*s.c[2]+rows[7],rows[8]*s.c[0]+rows[9]*s.c[1]+rows[10]*s.c[2]+rows[11]];
         const sc=Math.hypot(rows[0],rows[4],rows[8])||1, r=s.r*sc*0.75;
         const st=P.length/3;
         const q=[[-1,-1,0,1],[1,-1,1,1],[1,1,1,0],[-1,1,0,0]];
-        for(const v of [q[0],q[1],q[2],q[0],q[2],q[3]]){P.push(c[0]+(a.r[0]*v[0]+a.u[0]*v[1])*r,c[1]+(a.r[1]*v[0]+a.u[1]*v[1])*r,c[2]+(a.r[2]*v[0]+a.u[2]*v[1])*r);T.push(v[2],v[3]);K.push(NF+1+ei);}
-        ops.push([s.ti,st,6]);}}}
+        for(const v of [q[0],q[1],q[2],q[0],q[2],q[3]]){P.push(c[0]+(a.r[0]*v[0]+a.u[0]*v[1])*r,c[1]+(a.r[1]*v[0]+a.u[1]*v[1])*r,c[2]+(a.r[2]*v[0]+a.u[2]*v[1])*r);T.push(v[2],v[3]);K.push(id);}
+        ops.push([s.ti,st,6]);}};
+  for(const R of MODELS){if(!R.sprites.length)continue;
+    for(const ei of R.inst)if(entShown(ei))add(R,instRows(ENTS[ei]),NF+1+ei);}
+  // Modify's entities (a fire or corona added there); a click finds those by their box
+  if(!mode)MOD.ents.forEach((m,i)=>{if(!modDrawn(i)||aiHidM(m))return;const R=modModelR(modTik(m));
+    if(R&&R.sprites.length)add(R,modInst(m),0);});
   if(!ops.length)return;
   gl.bindBuffer(gl.ARRAY_BUFFER,B.spP);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(P),gl.STREAM_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER,B.spT);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(T),gl.STREAM_DRAW);
@@ -10545,7 +10553,7 @@ $('hintLeg').onclick=()=>toggleLegend();
 // all of its paths worked out the first time. Save as .bsp writes a copy of the .bsp with
 // the new entities in its entity lump (the launcher does it, mohaa_bsp.write_bsp_entities);
 // Save as .map writes the .map with them added.
-const MOD={cls:'info_pathnode',ents:[],sel:-1,nid:1,trim:false,edit:-1,flash:{},stepI:4,placing:null,ghost:null,edPos:null,
+const MOD={cls:'',mdl:'',ents:[],sel:-1,nid:1,trim:false,edit:-1,flash:{},stepI:4,placing:null,ghost:null,edPos:null,
   multi:new Set(),undo:[],redo:[]};
 const MOD_STEPS=[1,2,3,4,5,8,10,12,16,20,25,32,40,50];
 let PA_C=null,PA_GEN=null,PA_PEND=false;
@@ -10596,21 +10604,35 @@ function modUsesAngle(m){const c=modCls(m);return c.startsWith('info_')||c==='fu
 // arrows). Here: Modify's copies following the mouse (round the one under the mouse), or
 // several selected entities (round the middle of their origins). The Map Editor adds brushes
 // and Edit map's copies (mohaa_map_editor.js).
+// Turn's arrows: an entity that faces by "angles" or "angle" (not up or down, -1 and -2) has its
+// yaw turned by dy as it is swung round
+function modTurnArrow(m,dy){
+  const norm=v=>+(((v%360)+360)%360).toFixed(3),kv=modKvl(m);
+  if(kv.angles!=null){const a=parseVec(kv.angles,3);if(a){a[1]=norm(a[1]+dy);modSetKv(m,'angles',a.join(' '));}}
+  else if(kv.angle!=null){const v=parseFloat(kv.angle);if(isFinite(v)&&v>=0)modSetKv(m,'angle',String(norm(v+dy)));}
+}
+// the point entities Turn swings round their middle (brush entities' rows are left to the editor)
+function modTurnEnts(){return modSelEnts(true).filter(m=>!m.del&&!(typeof brRow==='function'&&brRow(m)));}
+// whether Turn has anything to do now (the editor adds brushes and a copy it is carrying)
+function modTurnOk(){const P=MOD.placing;
+  if(P)return !!(P.group&&P.group.length&&P.offs);
+  return modTurnEnts().length>=2;}
+function modTurnSync(){const b=$('bModTurn');if(b)b.disabled=!modTurnOk();}
 function modTurn(dy){
   dy=dy||90;const G=m3ang([0,dy,0]);
   const P=MOD.placing;
   if(P){if(!P.group||!P.group.length||!P.offs){flash('One entity has nothing to turn round: Yaw (Alt+R) turns its arrow');return;}
     P.offs=P.offs.map(d=>m3v(G,d).map(v=>Math.round(v*1000)/1000));requestDraw();
     flash((P.copy?'Copies':'Entities')+' turned '+dy+'° round the one under the mouse (Alt+Q again; Yaw, Alt+R, turns their arrows)');return;}
-  const L=modSelEnts(true).filter(m=>!m.del&&!(typeof brRow==='function'&&brRow(m)));
+  const L=modTurnEnts();
   if(L.length<2){flash(L.length?'Turn moves things round their middle: one point entity has nothing to turn (Yaw, Alt+R, turns its arrow). With Edit map on, select brushes to turn them':'Select what to turn first: brushes (Edit map) or several entities');return;}
   if(MOD.edit>=0)modEditClose(true);if(MOD.trim)modTrim(false);
   const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
   for(const m of L){const o=modOrigin(m);for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],o[k]);mx[k]=Math.max(mx[k],o[k]);}}
   const C=[0,1,2].map(k=>(mn[k]+mx[k])/2);
   modHist();
-  for(const m of L){const w=m3v(G,vsub(modOrigin(m),C));modSetKv(m,'origin',[0,1,2].map(k=>+(C[k]+w[k]).toFixed(3)).join(' '));}
-  modChanged(L.some(modIsNode));flash(L.length+' entities turned '+dy+'° round their middle (their arrows as they were; one Undo)');}
+  for(const m of L){const w=m3v(G,vsub(modOrigin(m),C));modSetKv(m,'origin',[0,1,2].map(k=>+(C[k]+w[k]).toFixed(3)).join(' '));modTurnArrow(m,dy);}
+  modChanged(L.some(modIsNode));flash(L.length+' entities turned '+dy+'° round their middle, their arrows with them (one Undo)');}
 function modYaw(){
   const m=MOD.ents[MOD.sel];if(!m){flash('Select an entity in Modify first (Alt+R Yaw)');return;}
   const L=modSelEnts(false).filter(x=>!x.del);if(!L.length)return;
@@ -10901,12 +10923,16 @@ function modUndoGo(d){
   modChanged(true);lineDirty=true;
   flash((d<0?'Undone':'Redone')+': '+MOD.undo.length+' more to undo, '+MOD.redo.length+' to redo');
 }
+// A model that is only a speck (an explosion's or other effect's 0.2-unit dummy mesh) is no
+// shape to see or click, so such an entity gets its class's box, as one without a model.
+function modTiny(M){const b=M&&M.b;return !b||Math.max(b[1][0]-b[0][0],b[1][1]-b[0][1],b[1][2]-b[0][2])<4;}
 // its box: "setsize", else its model's size, else its class's editor box, else 16 units
 function modBox(m){
   const ss=parseVec(modKv(m,'setsize'),6);if(ss)return{mins:ss.slice(0,3),maxs:ss.slice(3)};
-  const mdl=(modKv(m,'model')||'').toLowerCase().replace(/\\/g,'/');
-  if(mdl){const M=(D.models||[]).find(M=>M.p&&(M.p.toLowerCase()===mdl||M.p.toLowerCase()==='models/'+mdl));
-    if(M){if(M.ss)return{mins:M.ss[0],maxs:M.ss[1]};const sc=parseFloat(modKv(m,'scale'))||1;
+  const mdl=(modKv(m,'model')||'').toLowerCase().replace(/\\/g,'/').replace(/\/{2,}/g,'/');
+  if(mdl){let M=(D.models||[]).find(M=>M.p&&(M.p.toLowerCase()===mdl||M.p.toLowerCase()==='models/'+mdl));
+    if(!M&&typeof SIM!=='undefined'&&SIM.src){const got=SIM.src.get(mdl)||SIM.src.get('models/'+mdl);if(got)M=got[0];}
+    if(M&&!modTiny(M)){if(M.ss)return{mins:M.ss[0],maxs:M.ss[1]};const sc=parseFloat(modKv(m,'scale'))||1;
       return{mins:M.b[0].map(v=>v*sc),maxs:M.b[1].map(v=>v*sc)};}}
   // as the map's own markers (entityBox): MOHRadiant's 16-unit stand-in, else the class's box
   const X=modLook(m);if(X.standin)return{mins:[-8,-8,-8],maxs:[8,8,8]};
@@ -10985,7 +11011,7 @@ function modModelsInst(){
   return out;
 }
 // whether Modify's entity m is drawn with its model (then its box is only outlined)
-function modHasModel(m){const p=modTik(m);return !!(p&&MOD.mr&&MOD.mr.get(p));}
+function modHasModel(m){const p=modTik(m),R=p&&MOD.mr&&MOD.mr.get(p);return !!(R&&!modTiny(R.M));}
 function modText(m){return '{\n'+m.kv.map(([k,v])=>'"'+k+'" "'+v+'"').join('\n')+'\n}';}
 function modName(m){const tn=modKv(m,'targetname');return(modKv(m,'classname')||'?')+(tn?' $'+tn:'');}
 
@@ -11246,12 +11272,14 @@ function paYaw(i){const A=PA(),yaw=m=>entAngles(Object.fromEntries(m.kv.map(([k,
 
 // ---- adding, editing, removing -----------------------------------------------------------
 // Add: the next click on the map places one there (as the path editor's Place node did)
-function modAdd(cls){
-  if(MOD.placing&&MOD.placing.move==null&&MOD.placing.cls===cls){modPlaceCancel();return;}
+function modAdd(cls,mdl){
+  if(!cls){flash('Choose a classname or model first: click the button beside Add');return;}
+  if(mdl===undefined)mdl=cls===MOD.cls&&MOD.mdl!==undefined?MOD.mdl:modTikFor(cls);
+  if(MOD.placing&&MOD.placing.move==null&&MOD.placing.cls===cls&&MOD.placing.mdl===mdl){modPlaceCancel();return;}
   if(!modLimitCheck(cls))return;
   if(MOD.edit>=0)modEditClose(true);
   if(MOD.trim)modTrim(false);
-  MOD.placing={cls:cls};MOD.ghost=null;modRender();
+  MOD.placing={cls:cls,mdl:mdl};MOD.ghost=null;if(mdl)modModelR('models/'+mdl);modRender();
   flash('Click anywhere on the map to place the '+cls+' (Esc cancels)');
 }
 function modPlaceCancel(){if(!MOD.placing)return;const P=MOD.placing,mv=P.move!=null;MOD.placing=null;MOD.ghost=null;MODX=null;
@@ -11264,7 +11292,12 @@ function modGroupStart(lead,others,copy){
   const a=modOrigin(lead);
   MOD.placing={cls:modCls(lead)||'info_null',move:MOD.ents.indexOf(lead),group:others,
     offs:others.map(m=>{const o=modOrigin(m);return[o[0]-a[0],o[1]-a[1],o[2]-a[2]];}),copy:!!copy};
-  MOD.ghost=null;paDirty();modRender();
+  MOD.ghost=null;
+  // a Copy makes the Add button's class and model the copied entity's, so another of the same
+  // is one click on Add away
+  if(copy){const c=modCls(lead);if(c){const mk=String(modKvl(lead).model||'').replace(/^models\//i,'');
+    MOD.cls=c;MOD.mdl=mk&&!mk.startsWith('*')?mk:modTikFor(c);try{mclLabel();}catch(_e){}}}
+  paDirty();modRender();
 }
 // Move: the selected new entity follows the mouse again until a click puts it down
 function modMove(){
@@ -11333,7 +11366,7 @@ window.addEventListener('blur',()=>modExtEnd());
 function modPlaceAt(h,cls){
   if(!h||!h.point)return null;
   const src=MOD.placing&&MOD.placing.move!=null?MOD.ents[MOD.placing.move]:null;
-  const m=src||{kv:[['classname',cls]]},p=h.point;
+  const m=src||{kv:modNewKvs(cls,MOD.placing&&MOD.placing.mdl)},p=h.point;
   const up=cls==='info_pathnode'?16:Math.max(0,-modBox(m).mins[2]);
   if(!GRID.on)return[Math.round(p[0]),Math.round(p[1]),Math.round(p[2]+up)];
   // the grid on: its nearest corner, never with the box down in the floor
@@ -11361,7 +11394,7 @@ function modPlaceClick(x,y){
     modChanged(true);modPlacedSel();flash((P.copy?'Copied ':'Moved ')+(n>1?n+' ':'')+'to ( '+o.join(' ')+' )');return true;}
   if(!modLimitCheck(P.cls)){modPlaceCancel();return true;}
   modHist();
-  const m={id:MOD.nid++,kv:[['classname',P.cls],['origin',o.join(' ')]]};
+  const m={id:MOD.nid++,kv:modNewKvs(P.cls,P.mdl).concat([['origin',o.join(' ')]])};
   // a class that faces somewhere gets an "angle": the way the camera looks, to 45 degrees
   if(modFaces(P.cls))m.kv.push(['angle',String(((Math.round(cam.yaw/45)*45)%360+360)%360)]);
   MOD.ents.push(m);MOD.sel=MOD.ents.length-1;MOD.placing=null;MOD.ghost=null;
@@ -11768,7 +11801,7 @@ function drawModify(vp){
   if(MOD.placing&&MOD.ghost){const G0=MOD.ghost,P0=MOD.placing,lead=P0.move!=null?MOD.ents[P0.move]:null;
     const list=[[lead,G0]];if(P0.group)P0.group.forEach((m,k)=>{const d=P0.offs[k];list.push([m,[G0[0]+d[0],G0[1]+d[1],G0[2]+d[2]]]);});
     for(const[src,g]of list){
-    const gm={kv:(src?src.kv.filter(x=>x[0].toLowerCase()!=='origin'):[['classname',MOD.placing.cls]]).concat([['origin',g.join(' ')]])},b=modBox(gm),c=modColour(gm);
+    const gm={kv:(src?src.kv.filter(x=>x[0].toLowerCase()!=='origin'):modNewKvs(MOD.placing.cls,MOD.placing.mdl)).concat([['origin',g.join(' ')]])},b=modBox(gm),c=modColour(gm);
     const mn=[g[0]+b.mins[0],g[1]+b.mins[1],g[2]+b.mins[2]],mx=[g[0]+b.maxs[0],g[1]+b.maxs[1],g[2]+b.maxs[2]];
     const P=k=>[(k&1)?mx[0]:mn[0],(k&2)?mx[1]:mn[1],(k&4)?mx[2]:mn[2]],fc=[c[0],c[1],c[2],0.18];
     if(isLight(gm)){const lc=lightCol(gm),gc=[lc[0],lc[1],lc[2],0.35],r=8,v=[[g[0]+r,g[1],g[2]],[g[0],g[1]+r,g[2]],[g[0]-r,g[1],g[2]],[g[0],g[1]-r,g[2]]],
@@ -11892,13 +11925,6 @@ function modPick(x,y){
 // Those are model paths, not classes, so they stay out of the list (add the class and give
 // it a "model" key instead).
 function modClassOk(c){return !!c&&!/[\/\\]|\.(tik|skd|skb)$/i.test(c);}
-function modClasses(){
-  const s=new Set(['info_pathnode']);
-  const defs=Object.keys(D.defs||{}).filter(c=>{const d=D.defs[c];return d&&d.b&&modClassOk(c);}).sort();
-  for(const c of defs)s.add(c);
-  for(const e of MAP.ents)if(e.cls&&!e.prims.length&&!WORLDLIKE[e.cls]&&modClassOk(e.cls))s.add(e.cls);
-  return [...s];
-}
 // ---- the list: only the rows in view are in the page ---------------------------------------
 // MOD.ents stays the one place the entities live; the list draws the few rows that are
 // visible (newest first), and a row's tooltip (the entity's whole text) is built when the
@@ -12000,7 +12026,7 @@ function modRender(){
   for(const id of['bModEdit','bModMove','bModTrim','bModYaw','bModLink','bModEye','bModFly','bModSf','bModDel'])$(id).disabled=!has;
   try{modAngSync();}catch(_e){}
   $('bModLink').classList.toggle('on',!!MOD.linking);
-  alignBtnSync();
+  alignBtnSync();modTurnSync();
   const nsel=modSelCount();
   $('bModDup').disabled=!nsel&&!(MOD.placing&&MOD.placing.copy);
   $('bModDup').classList.toggle('on',!!MOD.placing&&!!MOD.placing.copy);
@@ -12067,36 +12093,176 @@ function modEdPlace(){
   const x=Math.max(0,Math.min(st.clientWidth-Math.min(w,st.clientWidth),MOD.edPos.x)),y=Math.max(0,Math.min(st.clientHeight-40,MOD.edPos.y));
   ed.style.left=x+'px';ed.style.top=y+'px';
 }
-// ---- the class list: searchable, as the Model Viewer's attach-to-bone list ----------------
-// A popup beside the button: the classes (info_pathnode first, then the entity definitions'
-// point classes and the map's own) with how many the map has; typing filters them (every
-// word must appear), arrows move, Enter or a click takes one, Esc closes.
-const MCL={el:null,back:null,f:'',hot:0,hits:[],all:null};
-function mclAll(){
-  if(MCL.all)return MCL.all;const n=new Map();
-  for(let ei=1;ei<MAP.ents.length;ei++){const c=MAP.ents[ei].cls;n.set(c,(n.get(c)||0)+1);}
-  return MCL.all=modClasses().map(c=>({c:c,n:n.get(c)||0,d:!!(D.defs||{})[c]}));
+// ---- Modify's Add list: folders to open and a search box, like the animations list --------
+// A popup beside the class button. At the top: info_pathnode, All classnames and All
+// models. All classnames holds the map's own classes and the game's classes (each opening to
+// the models that spawn as it); All models holds the map's own models and the paks' models/
+// folder. What the paks offer comes from the Map Viewer window (MOHAA_CATALOG); a page
+// opened in a browser offers only what it was built with.
+// Typing searches the folder you are in and everything under it (every word must appear).
+const MCL={el:null,back:null,stack:[],f:'',hot:-1,rows:[],tree:null};
+const CAT={models:null,asked:false,why:''};
+const MCL_MAXHITS=600;
+window.MOHAA_CATALOG=function(data,why){
+  CAT.asked=false;CAT.why=why?String(why):'';
+  if(data&&Array.isArray(data.models)){
+    CAT.models=data.models;
+    if(!D.defs)D.defs={};
+    for(const k in data.defs||{})if(!Object.prototype.hasOwnProperty.call(D.defs,k))D.defs[k]=data.defs[k];
+  }
+  MCL.tree=null;if(MCL.el)mclRender();
+};
+// the .tik a class brings with it (its /*QUAKED*/ header was in that file), under models/
+function modTikFor(cls){const d=(D.defs||{})[String(cls||'').toLowerCase()];return d&&d.t?String(d.t).toLowerCase():'';}
+// a new entity's first keys: the compiler only makes a static_ prop a static model, and the
+// game only finds a model class's mesh, when the "model" key is written
+function modNewKvs(cls,mdl){const kv=[['classname',cls]];if(mdl)kv.push(['model',mdl]);return kv;}
+function mclFolder(n,items,count){return{dir:true,n:n,items:items||[],c:count};}
+function mclLeaf(cls,mdl,label,note,na){return{n:label,cls:cls,mdl:mdl||'',s:note==null?'':String(note),na:na||''};}
+function mclCount(x){
+  if(!x.dir)return 1;
+  if(x.c==null){x.c=0;for(const y of x.items)x.c+=mclCount(y);}
+  return x.c;
 }
-function mclHits(){const w=MCL.f.toLowerCase().split(/\s+/).filter(Boolean);
-  return mclAll().filter(x=>w.every(t=>x.c.includes(t)));}
-function mclClose(){if(MCL.back)MCL.back.remove();MCL.el=MCL.back=null;document.removeEventListener('keydown',mclKey,true);}
-function mclPick(c){MOD.cls=c;$('modClsBtn').querySelector('.albl').textContent=c;mclClose();
-  if(MOD.placing&&MOD.placing.move==null)modAdd(c);}           // placing one: place this class instead
+const mclByName=(a,b)=>{const x=a.n.toLowerCase(),y=b.n.toLowerCase();return x<y?-1:x>y?1:0;};
+// [path under models/, classname to give it] pairs as folders, as the paks hold them
+function mclModelTree(name,list){
+  const root=mclFolder(name),dirs=new Map([['',root]]);
+  for(const[rel,cls]of list){
+    const parts=rel.split('/'),file=parts.pop();let key='',at=root;
+    for(const p of parts){key+=p+'/';let d=dirs.get(key);if(!d){d=mclFolder(p);dirs.set(key,d);at.items.push(d);}at=d;}
+    at.items.push(mclLeaf(cls,rel,file,cls));
+  }
+  for(const d of dirs.values())d.items.sort((a,b)=>(b.dir?1:0)-(a.dir?1:0)||mclByName(a,b));
+  return root;
+}
+// the game's own classes (D.cspec, from the game code): Allied Assault's, the ones a map
+// can hold
+function mclGameClasses(){
+  const C=(D.cspec&&D.cspec.classes)||{},out=[];
+  const entity=n=>{for(let k=0;n&&k<40;k++){if(n==='SimpleEntity')return true;n=C[n]&&C[n].p;}return false;};
+  for(const n in C){const c=C[n],id=c.id||'';if(c.v)continue;
+    if(entity(n)||/^info_/i.test(id))out.push({n:n,id:id});}
+  return out;
+}
+function mclTree(){
+  if(MCL.tree)return MCL.tree;
+  const defs=D.defs||{};
+  const inMap=new Map();
+  for(let ei=1;ei<MAP.ents.length;ei++){const e=MAP.ents[ei];
+    if(e.cls&&!e.prims.length&&!WORLDLIKE[e.cls]&&modClassOk(e.cls))inMap.set(e.cls,(inMap.get(e.cls)||0)+1);}
+  const brushWhy='a brush entity: draw a brush and give it this class (Map Editor, Classname)';
+  // (doors have brushes too, though the game's own door class has no definition to say so)
+  const isBrush=c=>{const d=defs[c.toLowerCase()];return d?!!(d.br&&!d.b):c.toLowerCase()==='normaldoor';};
+  const classLeaf=(cls,label,note)=>mclLeaf(cls,modTikFor(cls),label||cls,note,isBrush(cls)?brushWhy:'');
+
+  // the paks' models, and the map's own
+  const paks=CAT.models||[];
+  const quakedOf=new Map(paks.map(m=>[m[0],m[1]]));
+  for(const k in defs){const d=defs[k];if(d&&d.t&&!quakedOf.get(String(d.t).toLowerCase()))quakedOf.set(String(d.t).toLowerCase(),d.n||k);}
+  const own=[...new Set((D.models||[]).map(M=>String(M.p||'').toLowerCase()).filter(p=>/^models\/.*\.tik$/.test(p)).map(p=>p.slice(7)))].sort();
+  const pairs=rels=>rels.map(r=>[r,quakedOf.get(r)||'script_model']);
+  const allRel=CAT.models?paks.map(m=>m[0]):own;
+  const modelsDir=mclModelTree('models',pairs(CAT.models?allRel:[]));
+  const ownDir=mclModelTree('Models in this map',pairs(own));
+
+  // the classes
+  const game=mclGameClasses();
+  const bySpawn=new Map();           // game class (lower case) -> [path, classname] of its models
+  const gameKey=new Map();
+  for(const g of game){gameKey.set(g.n.toLowerCase(),g);if(g.id)gameKey.set(g.id.toLowerCase(),g);}
+  const statics=[],everything=[];
+  for(const[rel,quaked,spawns]of paks){
+    everything.push([rel,'script_model']);
+    if(/^static_/i.test(quaked)){statics.push([rel,quaked]);continue;}
+    // as the game picks it: the .tik's classname, else a plain Object
+    const g=gameKey.get(String(spawns||(quaked?'object':'')).toLowerCase());
+    if(!g)continue;
+    let l=bySpawn.get(g.n);if(!l){l=[];bySpawn.set(g.n,l);}
+    l.push([rel,quaked||g.id||g.n]);
+  }
+  const classes=[],covered=new Set();
+  for(const g of game){
+    const id=g.id,label=id&&id!==g.n?g.n+' ('+id+')':g.n;
+    if(id)covered.add(id.toLowerCase());
+    const mine=g.n==='ScriptModel'?everything:(bySpawn.get(g.n)||[]);
+    if(!mine.length){
+      classes.push(id?mclLeaf(id,modTikFor(id),label,'',isBrush(id)?brushWhy:'')
+        :mclLeaf('',"",label,'',"the game makes these itself, or from a model's .tik: a map can't ask for one by name"));
+      continue;}
+    const items=mclModelTree(g.n,mine).items;
+    if(id)items.unshift(classLeaf(id,id,'no model of its own'));
+    classes.push(mclFolder(label,items,mine.length));
+  }
+  if(statics.length)classes.push(mclFolder('static_model (static props)',mclModelTree('static',statics).items,statics.length));
+  // definitions that aren't one of the game's class names and bring no model
+  const points=new Set();
+  for(const k in defs){const d=defs[k];if(!d||!modClassOk(k)||WORLDLIKE[k])continue;
+    if(d.br&&!d.b)continue;
+    points.add(k);
+    if(!d.t&&!covered.has(k))classes.push(mclLeaf(k,'',d.n||k,''));}
+  classes.sort(mclByName);
+  for(const c of covered)if(!isBrush(c))points.add(c);
+  for(const c of inMap.keys())points.add(c);
+  const mapDir=mclFolder('Classnames in this map',[...inMap.keys()].sort().map(c=>classLeaf(c,c,inMap.get(c))));
+
+  return MCL.tree=mclFolder('Add',[
+    mapDir,
+    mclFolder('Models in this map',ownDir.items,own.length),
+    mclFolder('All classnames',classes,points.size),
+    mclFolder('All models',modelsDir.items,allRel.length)]);
+}
+// the folder the stack of names leads to (the tree is built again when the paks' list comes)
+function mclAt(){
+  let at=mclTree();const kept=[];
+  for(const n of MCL.stack){const d=at.items.find(x=>x.dir&&x.n===n);if(!d)break;at=d;kept.push(n);}
+  MCL.stack=kept;return at;
+}
+function mclSearch(from){
+  const words=MCL.f.toLowerCase().split(/\s+/).filter(Boolean),seen=new Set(),hits=[];let more=0;
+  (function walk(d){for(const x of d.items){
+    if(x.dir){walk(x);continue;}
+    const key=x.cls+'|'+x.mdl;if(!x.cls||seen.has(key))continue;
+    const text=(x.n+' '+x.cls+' '+x.mdl).toLowerCase();
+    if(!words.every(w=>text.includes(w)))continue;
+    seen.add(key);if(hits.length<MCL_MAXHITS)hits.push(x);else more++;}})(from);
+  return{hits:hits,more:more};
+}
+function mclClose(){if(MCL.back)MCL.back.remove();MCL.el=MCL.back=null;MCL.rows=[];document.removeEventListener('keydown',mclKey,true);}
+function mclLabel(){
+  const b=$('modClsBtn');if(!b)return;
+  const mdl=MOD.mdl||'',file=mdl.split('/').pop();
+  const lb=b.querySelector('.albl');
+  lb.textContent=!MOD.cls?'Search for a classname / model':MOD.cls==='script_model'&&mdl?file:MOD.cls;
+  lb.classList.toggle('ph',!MOD.cls);
+  b.title=(MOD.cls?'What Add places: '+MOD.cls+(mdl?'\nmodel '+mdl:'')+'\n\n':'')+'Click to choose a class or model';
+}
+function mclPick(x){
+  if(x.na){flash(x.na);return;}
+  MOD.cls=x.cls;MOD.mdl=x.mdl;mclLabel();mclClose();
+  if(x.mdl)modModelR('models/'+x.mdl);                        // fetched now, ready for the click
+  if(MOD.placing&&MOD.placing.move==null)modAdd(x.cls,x.mdl); // placing one: place this instead
+}
 function mclOpen(){
-  mclClose();MCL.f='';MCL.hot=0;
+  mclClose();MCL.f='';MCL.hot=-1;MCL.tree=null;
+  if(!CAT.models&&!CAT.asked&&simPost('mohaa-catalog'))CAT.asked=true;
   MCL.back=document.createElement('div');MCL.back.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;z-index:70';
   MCL.back.onclick=ev=>{if(!MCL.el||!MCL.el.contains(ev.target))mclClose();};
   document.body.appendChild(MCL.back);
-  const el=MCL.el=document.createElement('div');el.className='amPanel';
-  el.innerHTML='<div class="amHead"><span class="amPathTxt">entity classes</span><span id="mclCnt"></span></div>'+
-    '<input class="amSearch" type="text" id="mclSearch" placeholder="filter classes\u2026" spellcheck="false"><div class="amBody" id="mclBody"></div>';
+  const el=MCL.el=document.createElement('div');el.className='amPanel';el.id='mclPanel';
+  el.innerHTML='<div class="amHead"><button class="amUp" id="mclUp" title="Go back to the previous folder (Left arrow or Backspace)">← Back</button>'+
+    '<span class="amPathTxt" id="mclPath"></span><span class="amCnt" id="mclCnt"></span></div>'+
+    '<input class="amSearch" type="text" id="mclSearch" spellcheck="false" autocomplete="off"><div class="amBody" id="mclBody"></div>';
   MCL.back.appendChild(el);
-  const se=$('mclSearch');se.oninput=()=>{MCL.f=se.value.trim();MCL.hot=0;mclRender();};
-  el.addEventListener('mousedown',ev=>{if(ev.target===se)return;ev.preventDefault();});
+  const se=$('mclSearch');se.oninput=()=>{MCL.f=se.value.trim();MCL.hot=-1;mclRender();};
+  $('mclUp').onclick=ev=>{ev.stopPropagation();mclUp();};
+  $('mclBody').onclick=ev=>{const r=ev.target.closest('[data-i]');if(r){ev.stopPropagation();mclGo(+r.dataset.i);}};
+  $('mclBody').onmousemove=ev=>{const r=ev.target.closest('[data-i]');if(r&&+r.dataset.i!==MCL.hot)mclHi(+r.dataset.i,true);};
+  // a row's mousedown must not take the focus from the search box; the box and the list's
+  // scrollbar keep theirs
+  el.addEventListener('mousedown',ev=>{if(ev.target===se||ev.target===$('mclBody'))return;ev.preventDefault();});
   document.addEventListener('keydown',mclKey,true);
-  mclRender();
-  const cur=el.querySelector('.amItem.sel'),bd=$('mclBody');if(cur)bd.scrollTop=cur.offsetTop-bd.offsetTop-(bd.clientHeight-cur.offsetHeight)/2;
-  se.focus();
+  mclRender();se.focus();
 }
 function mclPlace(){
   const el=MCL.el,b=$('modClsBtn');if(!el||!b)return;
@@ -12105,23 +12271,57 @@ function mclPlace(){
   el.style.left=left+'px';el.style.maxHeight=(vh-8)+'px';
   const h=Math.min(el.getBoundingClientRect().height,vh-8);el.style.top=Math.max(4,Math.min(r.top,vh-4-h))+'px';
 }
+function mclGo(i){
+  const x=MCL.rows[i];if(!x)return;
+  if(!x.dir){mclPick(x);return;}
+  MCL.stack.push(x.n);MCL.f='';$('mclSearch').value='';MCL.hot=-1;mclRender();$('mclBody').scrollTop=0;
+}
+function mclUp(){
+  if(MCL.f){MCL.f='';$('mclSearch').value='';}else if(MCL.stack.length)MCL.stack.pop();else return;
+  MCL.hot=-1;mclRender();
+}
+function mclHi(i,still){
+  const body=$('mclBody');if(!body)return;
+  const old=body.querySelector('.amItem.hot');if(old)old.classList.remove('hot');
+  MCL.hot=i;const el=body.querySelector('[data-i="'+i+'"]');
+  if(el){el.classList.add('hot');if(!still)el.scrollIntoView({block:'nearest'});}
+}
 function mclRender(){
-  const bd=$('mclBody');if(!bd)return;const H=MCL.hits=mclHits();
-  MCL.hot=Math.max(0,Math.min(MCL.hot,H.length-1));
-  bd.innerHTML=H.slice(0,600).map((x,i)=>'<div class="amItem'+(i===MCL.hot?' hot':'')+(x.c===MOD.cls?' sel':'')+'" data-c="'+esc(x.c)+'" title="'+esc(x.c)+(x.n?': '+x.n+' in this map':'')+(x.d?'':' (no entity definition: a 16-unit box)')+'">'+
-    '<span class="lbl">'+esc(x.c)+'</span><span class="cnt">'+(x.n?x.n:'')+'</span></div>').join('')+
-    (H.length?'':'<div class="amNote">no class matches that</div>')+(H.length>600?'<div class="amNote">… '+(H.length-600)+' more: type more of the name</div>':'');
-  bd.onclick=ev=>{const r=ev.target.closest('[data-c]');if(r){ev.stopPropagation();mclPick(r.dataset.c);}};
-  $('mclCnt').textContent=H.length+' / '+mclAll().length;
+  const body=$('mclBody');if(!body)return;
+  const at=mclAt(),root=!MCL.stack.length;
+  let list=at.items,more=0;
+  if(MCL.f){const s=mclSearch(at);list=s.hits;more=s.more;}
+  MCL.rows=list;
+  $('mclUp').disabled=root&&!MCL.f;
+  $('mclPath').textContent=MCL.f?'search results':root?'classnames and models':(MCL.stack.length>2?'… › ':'')+MCL.stack.slice(-2).join(' › ');
+  $('mclPath').title=MCL.stack.join(' › ');
+  $('mclCnt').textContent=MCL.f?String(list.length+more):root?'':String(mclCount(at));
+  $('mclSearch').placeholder=root?'search all classnames and models…':'search in '+at.n+'…';
+  let h=list.map((x,i)=>{
+    if(x.dir)return'<div class="amItem grp" data-i="'+i+'" title="'+esc(x.n)+'"><span class="lbl">'+esc(x.n)+'</span><span class="cnt">'+mclCount(x)+'</span><span class="arw">▸</span></div>';
+    const sel=x.cls===MOD.cls&&x.mdl===(MOD.mdl||'');
+    const title=x.na?x.na:x.cls+(x.mdl?'\nmodel '+x.mdl:'')+(/^static_/i.test(x.cls)?'\nA static prop: in the game after Compile or Save as .map (not Save as .bsp)':'');
+    // a search lists files from many folders, so it shows each one's whole path
+    const label=MCL.f&&x.mdl&&/\.tik$/i.test(x.n)?x.mdl:x.n;
+    return'<div class="amItem'+(sel?' sel':'')+(x.na?' na':'')+'" data-i="'+i+'" title="'+esc(title)+'"><span class="lbl">'+esc(label)+'</span><span class="cnt">'+esc(x.s)+'</span></div>';}).join('');
+  if(!list.length)h='<div class="amNote">'+(MCL.f?'nothing here matches that':'(nothing here)')+'</div>';
+  if(more)h+='<div class="amNote">… '+more+' more: type more of the name</div>';
+  if(!CAT.models)h+='<div class="amNote">'+esc(CAT.why||(CAT.asked?'The paks\' classes and models are coming…':'The paks\' classes and models are listed when the page is open in the Map Viewer window'))+'</div>';
+  body.innerHTML=h;
+  if(MCL.hot>=0)mclHi(Math.min(MCL.hot,list.length-1),true);
   mclPlace();
 }
+// the list is modal: its keys never reach the page's hotkeys
 function mclKey(ev){
   if(!MCL.el)return;
-  if(ev.key==='Escape'){mclClose();ev.preventDefault();ev.stopPropagation();return;}
-  if(ev.key==='Enter'){const x=MCL.hits[MCL.hot];if(x)mclPick(x.c);ev.preventDefault();ev.stopPropagation();return;}
-  if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){MCL.hot+=ev.key==='ArrowDown'?1:-1;mclRender();
-    const h=MCL.el.querySelector('.amItem.hot');if(h)h.scrollIntoView({block:'nearest'});ev.preventDefault();ev.stopPropagation();return;}
+  const k=ev.key,n=MCL.rows.length;
   ev.stopPropagation();
+  if(k==='Escape'){ev.preventDefault();mclClose();return;}
+  if(k==='ArrowDown'||k==='ArrowUp'){ev.preventDefault();if(!n)return;
+    mclHi((MCL.hot+(k==='ArrowDown'?1:-1)+n+(MCL.hot<0&&k==='ArrowUp'?1:0))%n);return;}
+  if(k==='Enter'){ev.preventDefault();if(MCL.hot>=0)mclGo(MCL.hot);else if(n===1)mclGo(0);return;}
+  if(k==='ArrowRight'){if(MCL.hot>=0&&MCL.rows[MCL.hot]&&MCL.rows[MCL.hot].dir){ev.preventDefault();mclGo(MCL.hot);}return;}
+  if((k==='ArrowLeft'||k==='Backspace')&&!$('mclSearch').value){ev.preventDefault();mclUp();}
 }
 // the new entities as entity-lump text, in the order added
 function modEntsText(){return MOD.ents.filter(m=>!modIsMap(m)).map(modText).join('\n')+'\n';}
@@ -12207,6 +12407,7 @@ function modInit(){
   alignLoad();
   window.addEventListener('resize',()=>{if(MCL.el)mclClose();});
   $('bModAdd').onclick=()=>modAdd(MOD.cls);
+  mclLabel();
   $('bModEdit').onclick=()=>MOD.edit>=0?modEditClose(true):modEditOpen(MOD.sel);
   $('bModTrim').onclick=()=>modTrim();
   $('bModMove').onclick=()=>modMove();
