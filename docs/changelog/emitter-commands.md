@@ -97,3 +97,7 @@ emitter's alpha, fade and flicker, as in the engine.
 `alwaysdraw`, `spritegridlighting`, `parallel`, `scaleupdown`, `spin`, `tracer`,
 `spawnrange` and `randaxis` are recognised so they aren't mistaken for stray tokens, but
 have no effect in the viewer.
+
+## In the Map Viewer
+
+The Map Viewer plays the same effects (`mohaa_map_fx.js`, data from `mohaa_map_fx.py`): the spawn, motion and fade rules are the Model Viewer's, kept per placed model. Models near the camera run their continuous emitters; one-shots and `start`/`stop` animations are played from Simulate. Effect models carry `angles "270 0 0"`, so a map entity without angles plays upright, and entity angles and scale apply on top. Limits: debris meshes are flat cards, volumetric smoke has no moving grain, tags are the model origin.

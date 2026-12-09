@@ -252,6 +252,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
  #aiAnimBtn{display:flex;align-items:center;gap:6px;padding:3px 8px}
  #aiAnimBtn .albl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
  #aiAnimBtn .acar{color:var(--dim);font-size:10px}
+ #fxAnimBtn .albl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+ #fxAnimBtn .acar{color:var(--dim);font-size:10px}
  #aiPanel{width:300px}
  #mclPanel{width:340px;max-width:calc(100vw - 8px)}
  #modClsBtn .albl.ph{color:var(--dim);opacity:.7}
@@ -364,6 +366,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <button class="sm" id="bDoor" style="display:none" title="Open or close the selected door as in game (O)">Open door</button>
        <button class="sm" id="bExpRun" style="display:none">Run exploder</button>
        <button class="sm" id="bExpReset" style="display:none">Reset exploder</button>
+       <button class="sm" id="bExpEmOff" style="display:none">Emitters off</button>
        <button class="sm" id="bLightOff" style="display:none" title="Turn the selected lights off, as if they had never been there: the light they gave the map (its lightmaps, vertex light, props and models) goes, the rest stays. Display's Lights off turns every light off">Turn off</button>
        <button class="sm" id="bLightOn" style="display:none" title="Turn the selected lights back on">Turn on</button>
      </div>
@@ -459,6 +462,17 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <div class="row co">speed <input type="range" id="aiSpeed" min="2" max="60" value="20" style="max-width:120px" title="Playback speed in frames per second"> <span id="aiFps">20</span> fps</div>
        <div id="aiSum" class="co" style="white-space:pre-line"></div>
      </div>
+     <div id="simFx" style="display:none">
+       <div class="row"><button id="fxAnimBtn" style="flex:1;min-width:0" title="Every animation this effect model can play, as the Model Viewer lists them. Effects that wait for the level to start them (dust falling from a ceiling) need their start animation chosen here, then Play.&#10;Up / Down: move&#10;Enter: choose&#10;Esc: close"><span class="albl">&mdash; choose an animation &mdash;</span><span class="acar">&#9664;</span></button></div>
+       <div class="row">
+         <button id="bFxPlay" style="flex:1" title="Play the animation from its first frame, so its effects fire; press again to pause">&#9654; Play</button>
+         <button id="bFxLoop" title="Play it again when it ends. Off = play once: Reset and Play run it again. Your choice is remembered.">&#8734; Loop</button>
+         <button id="bFxReset" title="Clear this effect's particles and put its emitters back as the model starts">&#8635; Reset</button>
+       </div>
+       <div class="row"><input type="range" id="fxScrub" min="0" max="0" value="0" style="flex:1;min-width:0" title="The animation's frame"><span class="co" id="fxFrLab">frame 0</span></div>
+       <div class="row co">speed <input type="range" id="fxSpeed" min="2" max="60" value="20" style="max-width:120px" title="Playback speed in frames per second"> <span id="fxFps">20</span> fps <button class="sm" id="bFxGem" style="margin-left:auto" title="Hide this model's own mesh (the white gem an effect model is drawn as) so the effect can be seen without it in the way. The game never draws it">hide gem</button></div>
+       <div id="fxSum" class="co" style="white-space:pre-line"></div>
+     </div>
    </div>
    <div class="sect">
      <h2>Camera</h2>
@@ -514,7 +528,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
    </div>
    <div class="sect">
      <h2>Show</h2>
-     <div class="tg" style="margin-bottom:7px"><button id="bFull" title="Full Brightness (B). Off: the map lit the way the game lights it (lightmaps, vertex light); a .map without baked light gets the light preview: its ambient light, plus the lights you Turn on and the sun. On: every texture at full brightness, as MOHRadiant shows it.">Full Brightness<span class="k">B</span></button><button id="bSimpleSky" title="Simple Sky (K). On: the sky brushes solid, their picture tiled, as MOHRadiant draws them. Off: the game's sky box and its moving clouds, drawn behind everything, so whatever is behind a sky brush shows through it as in game.">Simple Sky<span class="k">K</span></button><button id="bSimpleMod" title="Simple models (M). On: each tree that has a sprite version is drawn as that sprite alone, the way the game draws trees far away; it turns about its upright axis to face the camera. Off: the whole tree. Models with no sprite version (bushes, props) don't change.">Simple models<span class="k">M</span></button><button id="bRoutes" title="AI routes: the game cvar ai_showroutes (game cvars, `): the connections the AI can walk between path nodes, from the map's .pth file (worked out here when it has none, and for Modify's new nodes), green both ways, a red arrowhead one way. Only the nodes within ai_showroutes_distance of the camera (I). Alt+I: switch between the game's .pth and the viewer's own paths, worked out here as the game does for a map with no .pth (from the map as it is now: the Map Editor's new brushes and Modify's nodes too) and kept in the output folder, so the next switch is instant. Alt+Shift+I: work the viewer's out again. Esc cancels while they are being worked out. While they are in use, the Map Editor's brush changes rework them by themselves (when that takes under 2.5 seconds).">AI routes<span class="k">I</span></button><button id="bAiErr" title="AI errors: the tags over path nodes saying what is wrong with them: no paths, N one-way, own group of N (joined to each other but not to the map's other nodes), in the wall, no angle (a CORNER_LEFT, CORNER_RIGHT, CRATE or LOW_WALL_ARC node without an angle). On by itself when AI routes is turned on and off when it is turned off; click to hide or show them while AI routes stays on. Tags that aren't errors (DONT_LINK, a duplicate, 48 paths or a cell full) stay">AI errors</button><button id="bSunFlare" title="Sun flare (J). On: the game's lens flare, drawn as the game draws it when the view looks toward the map's sun and nothing solid is between the camera and the sky that way, with the screen's glare that fades when the sun goes out of sight. Off: no flare, as in MOHRadiant.">Sun flare<span class="k">J</span></button></div>
+     <div class="tg" style="margin-bottom:7px"><button id="bFull" title="Full Brightness (B). Off: the map lit the way the game lights it (lightmaps, vertex light); a .map without baked light gets the light preview: its ambient light, plus the lights you Turn on and the sun. On: every texture at full brightness, as MOHRadiant shows it.">Full Brightness<span class="k">B</span></button><button id="bSimpleSky" title="Simple Sky (K). On: the sky brushes solid, their picture tiled, as MOHRadiant draws them. Off: the game's sky box and its moving clouds, drawn behind everything, so whatever is behind a sky brush shows through it as in game.">Simple Sky<span class="k">K</span></button><button id="bSimpleMod" title="Simple models (M). On: each tree that has a sprite version is drawn as that sprite alone, the way the game draws trees far away; it turns about its upright axis to face the camera. Off: the whole tree. Models with no sprite version (bushes, props) don't change. Emitters (waterfalls, sparks, electrical fire) stop and their models are drawn still.">Simple models<span class="k">M</span></button><button id="bRoutes" title="AI routes: the game cvar ai_showroutes (game cvars, `): the connections the AI can walk between path nodes, from the map's .pth file (worked out here when it has none, and for Modify's new nodes), green both ways, a red arrowhead one way. Only the nodes within ai_showroutes_distance of the camera (I). Alt+I: switch between the game's .pth and the viewer's own paths, worked out here as the game does for a map with no .pth (from the map as it is now: the Map Editor's new brushes and Modify's nodes too) and kept in the output folder, so the next switch is instant. Alt+Shift+I: work the viewer's out again. Esc cancels while they are being worked out. While they are in use, the Map Editor's brush changes rework them by themselves (when that takes under 2.5 seconds).">AI routes<span class="k">I</span></button><button id="bAiErr" title="AI errors: the tags over path nodes saying what is wrong with them: no paths, N one-way, own group of N (joined to each other but not to the map's other nodes), in the wall, no angle (a CORNER_LEFT, CORNER_RIGHT, CRATE or LOW_WALL_ARC node without an angle). On by itself when AI routes is turned on and off when it is turned off; click to hide or show them while AI routes stays on. Tags that aren't errors (DONT_LINK, a duplicate, 48 paths or a cell full) stay">AI errors</button><button id="bSunFlare" title="Sun flare (J). On: the game's lens flare, drawn as the game draws it when the view looks toward the map's sun and nothing solid is between the camera and the sky that way, with the screen's glare that fades when the sun goes out of sight. Off: no flare, as in MOHRadiant.">Sun flare<span class="k">J</span></button></div>
      <div class="tg" id="filtBtns" style="margin-bottom:7px"></div>
      <button id="bShowAll" title="Show every group (Ctrl+A)">All<span class="k">Ctrl+A</span></button>
      <button id="bShowNone" title="Hide everything with a label or a marker (entities, models, paths, AI nodes, lights, triggers, clips, caulk...): only the map's own surfaces stay, World, Patches, Translucent, Liquids, Details and Terrain (Ctrl+Shift+A)">None</button>
@@ -3228,6 +3242,7 @@ function drawSprites(vp,mode){
   const P=[],T=[],K=[],ops=[];const a=camAxes();
   // one placed model's sprites; id is the pick number a click on them gives (0: none)
   const add=(R,rows,id)=>{
+      if(!mode&&window.emxAnimated&&emxAnimated(R))return;   // a fire is drawn animated by mohaa_map_fx.js
       for(const s of R.sprites){
         const c=[rows[0]*s.c[0]+rows[1]*s.c[1]+rows[2]*s.c[2]+rows[3],rows[4]*s.c[0]+rows[5]*s.c[1]+rows[6]*s.c[2]+rows[7],rows[8]*s.c[0]+rows[9]*s.c[1]+rows[10]*s.c[2]+rows[11]];
         const sc=Math.hypot(rows[0],rows[4],rows[8])||1, r=s.r*sc*0.75;
@@ -5269,7 +5284,9 @@ function drawLines(vp){
     gl.drawElements(gl.LINES,wireCount,gl.UNSIGNED_INT,0);}
   if(lineVerts){gl.bindVertexArray(B.vLine);
     if(view.xray&&hotVerts){gl.depthFunc(gl.GREATER);gl.uniform1f(PL.u.uAlpha,0.3);gl.drawArrays(gl.LINES,0,hotVerts);}
-    gl.depthFunc(gl.LEQUAL);gl.uniform1f(PL.u.uAlpha,1);gl.drawArrays(gl.LINES,0,lineVerts);}
+    gl.depthFunc(gl.LEQUAL);gl.uniform1f(PL.u.uAlpha,1);gl.drawArrays(gl.LINES,0,lineVerts);
+    // an outline being placed (the editor's), purple where the world is in front of it
+    if(window.__edBehind){const r=window.__edBehind;gl.depthFunc(gl.GREATER);gl.uniform1f(PL.u.uAlpha,1);gl.drawArrays(gl.LINES,r.s,r.n);gl.depthFunc(gl.LEQUAL);}}
   drawLinkHeads();
   drawFacingArrows();
   gl.bindVertexArray(null);gl.depthMask(true);gl.disable(gl.BLEND);gl.depthFunc(gl.LEQUAL);
@@ -6499,7 +6516,8 @@ function doorInfo(ei){
 //    24 frames from 0.5 s on. The first thing it touches starts moveitout, which lowers
 //    it by its fall speed / 15 a frame for 48 frames (into the ground). 10 s after the
 //    spin stops it hides (the game deletes it).
-//  - an $exploderfire would play its emitter: not shown here.
+//  - an $exploderfire plays its model's effects (fireon: global/model.scr spawns the model, plays
+//    its "start" animation, 3 s later "stop" and deletes it): mohaa_map_fx.js, unless Emitters off.
 // The game's level.exploderrepeat is 0, so a set explodes once; Reset exploder puts it all
 // back as the level starts. Nothing is hidden or shown at the start here: in game
 // exploder.scr hides the smashed and the chunks as the level loads, but the viewer draws
@@ -6534,6 +6552,7 @@ function expRun(set,now){
   const frames=ei=>{const p=expKey(ei,'pause');return p>0?Math.round(p*1000/EXP_FRAME):0;};
   for(const ei of S.exploder)R.exps.push({ei:ei,at:frames(ei),done:false});
   for(const ei of S.smashed)R.sm.push({ei:ei,at:frames(ei),on:false});
+  R.fires=S.fire.map(ei=>({ei:ei,at:frames(ei),done:false}));
   for(const ei of S.chunk){const X=ENTS[ei];if(!X.hasGeo||!X.box)continue;
     R.chunks.push({ei:ei,at:frames(ei),st:'wait',o0:X.box.origin.slice(),o:X.box.origin.slice(),ang:[0,0,0],vel:[0,0,0],avel:[0,0,0],
       mins:X.box.mins.slice(),maxs:X.box.maxs.slice(),ground:false,touched:false,sink:0,sinkN:0,ks:0,inc:0,dec:null,hideAt:-1,
@@ -6685,6 +6704,8 @@ function expFrame(R){
   }
   for(const x of R.exps)if(!x.done&&k>=x.at){x.done=true;EXP.hid.add(x.ei);EXP.solid=null;vis=true;}
   for(const s of R.sm)if(!s.on&&k>=s.at){s.on=true;EXP.solid=null;}
+  // an $exploderfire's model plays its effects (fireon: global/model.scr), unless Emitters off
+  for(const f of R.fires)if(!f.done&&k>=f.at){f.done=true;try{if(window.emxFire)emxFire(f.ei,R.set);}catch(err){console.error(err);}}
   for(const c of R.chunks){
     if(c.st==='wait'&&k>=c.at){c.ks=k;expThrow(c);continue;}
     if(c.st==='dead'||c.st==='wait'||c.st==='gone')continue;
@@ -6697,7 +6718,7 @@ function expFrame(R){
   }
   for(const c of R.chunks)if(c.touched&&c.tk==null)c.tk=k;
   R.k++;
-  if(R.chunks.every(c=>c.st==='gone'||c.st==='dead')&&R.exps.every(x=>x.done)&&R.sm.every(s=>s.on))R.done=true;
+  if(R.chunks.every(c=>c.st==='gone'||c.st==='dead')&&R.exps.every(x=>x.done)&&R.sm.every(s=>s.on)&&R.fires.every(f=>f.done))R.done=true;
   return vis;
 }
 function expXf(c){
@@ -6730,12 +6751,13 @@ function expAdvance(now){
 function expBtnRender(){
   const run=$('bExpRun'),rs=$('bExpReset');if(!run)return;
   const sets=expSelSets();
-  if(!sets.size){run.style.display=rs.style.display='none';return;}
+  if(!sets.size){run.style.display=rs.style.display='none';const eo0=$('bExpEmOff');if(eo0)eo0.style.display='none';return;}
   run.style.display=rs.style.display='';
+  const eo=$('bExpEmOff');if(eo){eo.style.display='';try{emOffSync();}catch(_e){}}
   const L=[...sets].sort((a,b)=>a-b),fresh=L.filter(s=>!EXP.runs.has(s)),ran=L.filter(s=>EXP.runs.has(s));
   run.disabled=!fresh.length;rs.disabled=!ran.length;
   const nm=l=>'#set '+l.join(', ');
-  run.title=fresh.length?'Set off exploder '+nm(fresh)+' as global/exploder.scr\'s "explode" does: its $exploder goes, its chunks are thrown toward their targets and land, then vanish (no sounds or emitters). Reset exploder puts it back':
+  run.title=fresh.length?'Set off exploder '+nm(fresh)+' as global/exploder.scr\'s "explode" does: its $exploder goes, its chunks are thrown toward their targets and land, then vanish (no sounds; its $exploderfire models play their emitters unless Emitters off is on). Reset exploder puts it back':
     'Exploder '+nm(L)+' has gone off: Reset exploder puts it back to set it off again';
   rs.title=ran.length?'Put exploder '+nm(ran)+' back as the level starts: its $exploder and chunks where the .map has them and shown (a chunk you hid too)':'Exploder '+nm(L)+' hasn\'t gone off';
 }
@@ -6750,7 +6772,7 @@ function expRunSel(){
 function expReset(sets){
   sets=sets||[...expSelSets()].filter(s=>EXP.runs.has(s));if(!sets.length)return;
   for(const s of sets){const R=EXP.runs.get(s);if(!R)continue;
-    EXP.busy.delete(R);EXP.runs.delete(s);
+    EXP.busy.delete(R);EXP.runs.delete(s);try{if(window.emxClearSet)emxClearSet(s);}catch(_e){}
     for(const x of R.exps)EXP.hid.delete(x.ei);
     for(const c of R.chunks){EXP.hid.delete(c.ei);hidEnt.delete(c.ei);if(EXP.mov.has(c.ei)||c.st!=='wait')expPose(c,true);}
     const S=EXP.sets.get(s);if(S)for(const ei of S.chunk){hidEnt.delete(ei);EXP.hid.delete(ei);}}
@@ -6765,13 +6787,13 @@ function expInfo(ei){
   const S=EXP.sets.get(set),p=expKey(ei,'pause'),rows=[];
   rows.push(['#set',esc(String(set))+' · '+[['exploder','exploders'],['smashed','smashed'],['chunk','chunks'],['fire','fires'],['trigger','triggers']].map(([k,pl],i)=>S[['exploder','smashed','chunk','fire','trigger'][i]].length+' '+(S[['exploder','smashed','chunk','fire','trigger'][i]].length===1?k:pl)).join(', ')]);
   const what={exploder:'hides and goes notsolid',smashed:'shows and goes solid (drawn here all the time)',chunk:'is thrown toward its target, lands, and 10 s after it stops spinning is deleted',
-    fire:'plays its emitter (not shown here)',trigger:'sets the exploder off when triggered'}[r];
+    fire:'plays its model\'s effects (its emitters) as its "start" animation, unless Emitters off (Selection) is on',trigger:'sets the exploder off when triggered'}[r];
   rows.push(['when it goes off',esc('it '+what+(r!=='trigger'?(p>0?', after "#pause" '+p+' s':', at once'):''))]);
   if(r==='chunk'){const tg=gameKey(ei,'target'),t=tg?gameTn(tg)[0]:null;
     rows.push(['thrown toward',t!=null?linkEnt(t):'<span class="warn">no target: the script stops with an error</span>']);}
   const run=EXP.runs.get(set);
   rows.push(['now',esc(run?(run.done?'gone off':'going off'):'as the level starts')]);
-  return '<h4>Exploder</h4>'+kvTable(rows)+'<div class="note">Run exploder (Selection) sets off its #set as global/exploder.scr does, without sounds or emitters; Reset exploder puts it back. "#pause" is read as a whole number of seconds (atoi), as the game reads a "#" key.</div>';
+  return '<h4>Exploder</h4>'+kvTable(rows)+'<div class="note">Run exploder (Selection) sets off its #set as global/exploder.scr does, without sounds (its $exploderfire models play their emitters unless Emitters off is on); Reset exploder puts it back. "#pause" is read as a whole number of seconds (atoi), as the game reads a "#" key.</div>';
 }
 
 // ============================================================================
@@ -9402,7 +9424,7 @@ function buildPanel(){
   $('bPath').onclick=()=>{const ei=+$('bPath').dataset.ei;if(ei>0)selectPath({ent:ei,face:-1,prim:-1,point:null},false);};
   $('bTname').onclick=()=>selectSameTargetname(selFocusEnt());
   $('bDoor').onclick=doorUse;
-  $('bExpRun').onclick=expRunSel;$('bExpReset').onclick=()=>expReset();
+  $('bExpRun').onclick=expRunSel;$('bExpReset').onclick=()=>expReset();$('bExpEmOff').onclick=()=>{try{emOffClick();}catch(err){console.error(err);}};
   $('bLightOff').onclick=()=>setSelLights(false);$('bLightOn').onclick=()=>setSelLights(true);
   $('infoClose').onclick=hideInfo;$('infoScr').onclick=()=>openScr(0);$('infoCopy').onclick=()=>copyText($('infoBody').innerText);
   $('tabFind').onclick=()=>setTab('find');$('tabCls').onclick=()=>setTab('cls');$('tabTex').onclick=()=>setTab('tex');
@@ -9485,9 +9507,12 @@ function toggleSimpleSky(){
   flash(simpleSky?'Simple Sky: the sky brushes tiled and solid (as MOHRadiant)':'The game\'s sky, behind everything');}
 function toggleSimpleModels(){
   simpleModels=!simpleModels;syncButtons();saveOpts();requestDraw();
-  const n=MODELS.filter(R=>R.hasLod&&R.inst.length).length;
+  const n=MODELS.filter(R=>R.hasLod&&R.inst.length).length,fxn=MODELS.filter(R=>R.M&&R.M.fx&&R.inst.length).length;
+  if(simpleModels&&window.EMX)EMX.inst.clear();
+  try{simPanel();}catch(_e){}
   flash(simpleModels?(n?'Simple models: trees drawn as their sprite version, as the game draws them far away'
-    :'Simple models on: no model in this map has a sprite version'):'Simple models off: the whole trees');}
+    :'Simple models on: no model in this map has a sprite version')+(fxn?'; emitters are stopped and their models drawn still':'')
+    :'Simple models off: the whole trees'+(fxn?', and the emitters run again':''));}
 function toggleFullBright(){
   if(!LIT){
     if(!pvCheck()){flash(PV.why);return;}
@@ -12579,15 +12604,19 @@ function lerpAng(a,b,u){let d=b-a;d=((d%360)+540)%360-180;return a+d*u;}
 function simPanel(){
   if(!$('simSect')||!MAP)return;
   const key=simFocus(),nf=(!key&&!SIM.run)?actFocus():null,lf=(!key&&!SIM.run&&!nf)?ladFocus():null;
-  const af=(!key&&!SIM.run&&!nf&&!lf)?aiFocus():null,show=!!key||SIM.run||!!nf||!!lf||!!af;
+  const af=(!key&&!SIM.run&&!nf&&!lf)?aiFocus():null;
+  // a model with effects (emitters): the effect player
+  const ef=(!key&&!SIM.run&&!nf&&!lf&&!af&&window.emFocus)?emFocus():null,show=!!key||SIM.run||!!nf||!!lf||!!af||!!ef;
   $('simSect').style.display=show?'':'none';
+  if($('simFx'))$('simFx').style.display=ef?'':'none';
+  if(window.emPanel)emPanel(ef);
   // a path node shows the actor's controls instead of the spline's; a func_ladder the climber's;
   // an ai_ actor the animation player
-  $('simSpl').style.display=nf||lf||af?'none':'';$('simNd').style.display=nf?'':'none';$('simLd').style.display=lf?'':'none';
+  $('simSpl').style.display=nf||lf||af||ef?'none':'';$('simNd').style.display=nf?'':'none';$('simLd').style.display=lf?'':'none';
   $('simAi').style.display=af?'':'none';
   if(!af)aiMenuClose();
   if(af)aiPanel(af);else if(lf)ladPanel(lf);else actPanel(nf);
-  if(!show||nf||lf||af){SIM.chain=null;return;}
+  if(!show||nf||lf||af||ef){SIM.chain=null;return;}
   if(key&&(!SIM.chain||SIM.chain.key!==key||!SIM.run))SIM.chain=simChain(key);
   const ch=SIM.run?SIM.rc:SIM.chain;
   $('bSim').disabled=SIM.run||!SIM.chain;$('bSimReset').disabled=!SIM.run;
@@ -14691,7 +14720,7 @@ if(window.__HOSTTHEME__==='light'||window.__HOSTTHEME__==='dark')setTheme(window
 else if(FORCETHEME==='light'||FORCETHEME==='dark')setTheme(FORCETHEME==='light');
 else if(LS.get('mohaaViewerTheme')==='light')setTheme(true);
 try{applyBackdrop(LS.get('mohaaMapViewerBg')||null,false);}catch(_e){}
-try{gridLoad();}catch(_e){}__EDITOR_JS__
+try{gridLoad();}catch(_e){}__EDITOR_JS____FX_JS__
 // saved slider values: this browser's copy first, then the launcher's config (which wins)
 try{window.MOHAA_SLIDERS(JSON.parse(LS.get('mohaaMapViewerSliders')||'null'),false);}catch(_e){}
 try{if(window.chrome&&window.chrome.webview){window.chrome.webview.postMessage('mohaa-sliders-get');setTimeout(()=>{SL_READY=true;},2500);}else SL_READY=true;}catch(_e){SL_READY=true;}

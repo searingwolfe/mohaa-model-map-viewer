@@ -538,6 +538,10 @@ way here.
       * A brush gives its size along its own faces (the angles show in the Output); an entity
         gives the outer box the game sees for it, turned with its angles where the game turns
         it, and a path node its small cube.
+      * **Shift+click** copies the model brush's exact shape (a clipped brush stays clipped)
+        instead of a box; **Ctrl+click** also takes its Z position and **Alt+click** its X and Y
+        position, by the middle of its bounds (the centre its info card gives). Hold two or
+        three to combine them: Ctrl+Alt+Shift makes an exact copy right over it.
       * The one clicked is only read, never changed. One Undo; Esc or the button again
         cancels. Grey instructions show under the buttons meanwhile, and the button is
         greyed out until a brush is selected (so is **Trim** in Move and Resize).
@@ -600,7 +604,12 @@ way here.
       - Drag a brush, patch or terrain block across the floor; Shift+drag moves it up and down,
         Alt+drag makes a moved copy, and Shift+click (no drag) adds a brush to the selection or
         takes it out, without going back to Select.
-      - Move and Resize go in single units, or in the grid's size with Grid on. Under Region,
+      - The outline of a brush being moved, copied or drawn is red where it is in the air and
+        purple where it is inside the ground, a wall or another brush, with a yellow line where
+        its sides cut those surfaces, so it can be lined up with terrain cell edges.
+      - Move and Resize go in single units, or in the grid's size with Grid on. With Grid on,
+        Move lands the low corner of what it moves on the grid, so a brush drawn off the grid
+        is brought onto it by the first move and stays on it. Under Region,
         Move and Resize have copies of Modify's **trim step** and Display's **grid** (Grid XY /
         XZ / YZ / all, its size and **Grid +** on / off), Draw brush and Clip the grid ones: the
         same settings, moved either place.

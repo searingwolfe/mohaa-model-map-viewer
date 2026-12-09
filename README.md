@@ -435,7 +435,7 @@ Everything Modify does works here too.
     * About 70 shapes in a searchable list: solids, ramps and stairs, roofs, walls, trim, terrain and curved patches.
     * **Draw any axis** draws on a slope or an upright surface; hold Ctrl, Alt or Ctrl+Alt to turn the first plane off the face.
     * **Shift+click** selects brushes without drawing.
-    * **Match dimensions** makes the selected brushes the size and angles of another brush or entity, a script-spawned trigger too.
+    * **Match dimensions** makes the selected brushes the size and angles of another brush or entity, a script-spawned trigger too; Shift also copies its exact clipped shape, Ctrl its Z position, Alt its X and Y position.
     * **Browse...** picks a texture from this map or all of your paks, folder by folder, with a search.
     * A list of tool textures: caulk, hint, vis, skip, clip, playerclip, nodraw, trigger, origin and more.
   * **Brush rows**: **Split**, **top / base** and **mirror**.
@@ -579,6 +579,7 @@ number, so both new and changed files are found.
   brush, patch and terrain changes kept for every map, so they aren't offered back.
   * Modify's unsaved entity changes stay, unless they depend on that geometry.
   * Saved files aren't touched.
+  * An open map viewer stays open and goes back to its last saved geometry.
 
 # Privacy & Security
 

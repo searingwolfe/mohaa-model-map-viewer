@@ -55,7 +55,7 @@ MAP_LOG = os.path.join(ML.DATADIR, "output_console_map.log")
 TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 154
+MAP_VIEWER_REV_REQUIRED = 162
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
@@ -1109,7 +1109,7 @@ class MapApp(ML.App):
         baked page revision is current."""
         try:
             srcs = [os.path.abspath(__file__), MAP_BUILDER] + [os.path.join(HERE, n) for n in
-                    ("mohaa_map_page.py", "mohaa_map_editor.js", "mohaa_bsp.py", "mohaa_entdefs.py", "mohaa_textures.py",
+                    ("mohaa_map_page.py", "mohaa_map_editor.js", "mohaa_map_fx.js", "mohaa_map_fx.py", "mohaa_bsp.py", "mohaa_entdefs.py", "mohaa_textures.py",
                      "mohaa_view.py", os.path.join("data", "class_specs.json"))]
             newest = max((os.path.getmtime(s) for s in srcs if os.path.exists(s)), default=0)
             if os.path.getmtime(hp) < newest:
@@ -1529,12 +1529,12 @@ class MapApp(ML.App):
                   ("Saved .map and .bsp files aren't touched. Modify's unsaved entity", "dim"),
                   ("changes are kept, unless they depend on the geometry removed.", "dim")]
         if self._webview is not None:
-            lines += [("", "dim"), ("The 3D viewer will close and return to the start page.", "dim")]
+            lines += [("", "dim"), ("The open 3D viewer stays open and goes back to its last saved geometry.", "dim")]
         if not self._confirm_dialog("Clear unsaved geometry", lines, ok_text="Delete"): return
-        # the open page goes first, or it would write its copy back after its next change
+        # the open page forgets its own unsaved geometry first (it stays open), or it would
+        # write its copy back after its next change
         if self._webview is not None:
-            self._open_after = None
-            self._close_viewer()
+            self._page_js("try{MOHAA_EDIT_CLEAR_GEO()}catch(e){}")
         # and anything it had already sent is dealt with before the files are
         reqs = getattr(self, "_page_requests", None)
         while reqs:
@@ -1848,6 +1848,7 @@ class MapApp(ML.App):
                 tcache = MMV.TextureCache(os.path.join(cache, "tex")) if cache else None
                 texs = MMV.TextureTable(vfs, shaders, blobs, max(32, min(1024, texsize)), tcache)
                 mb = MMV.ModelBuilder(vfs, texs, blobs, say=lambda *a: None)
+                mb.fx_wanted = True
                 if mb.get(vp) < 0:
                     raise ValueError(mb.failed.get(vp) or "it can't be drawn")
                 b64, _raw, gz = MMV.pack_payload({"tex": texs.entries, "models": mb.models}, blobs)

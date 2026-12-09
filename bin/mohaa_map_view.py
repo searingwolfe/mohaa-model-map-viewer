@@ -62,14 +62,15 @@ except Exception:                         # pragma: no cover
     MC.swallowed()
     MV = None
 import mohaa_map_actor as MA              # SIMULATE's actors: skin weights, clips, model lists
+import mohaa_map_fx as MFX                # the emitters (client effects) of the models a map places
 
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAP_VIEWER_REV = 154
+MAP_VIEWER_REV = 162
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
-INDEX_VERSION = 12
+INDEX_VERSION = 13
 
 # Default longest side of the textures embedded in the page. 256 keeps a large map's
 # page around 10-20 MB; the launcher can ask for 128 or 512.
@@ -1837,6 +1838,10 @@ class ModelBuilder:
         # skeleton and idle pose its animations are solved against. Off for map models.
         self.skin_wanted = False
         self.skins = {}
+        # set to build each model's emitters too (mohaa_map_fx): the models a map places and
+        # SIMULATE's, not the compiler's
+        self.fx_wanted = False
+        self.fx_count = 0
 
     def get(self, path):
         """The model's number in the page, building it the first time; -1 if it can't be
@@ -2122,6 +2127,15 @@ class ModelBuilder:
         if skin is not None:
             out["sk"] = skin.pack(self.blobs, skd["bones"], channels)
             self.skins[path] = {"skd": skd, "channels": channels}
+        if self.fx_wanted and path.lower().endswith(".tik"):
+            try:
+                fx = MFX.fx_for_tik(self._tik_text(path.lower()), path.lower(), self.vfs, MFX.resolver_for(self.vfs))
+            except Exception:
+                MC.swallowed()
+                fx = None
+            if fx:
+                out["fx"] = fx
+                self.fx_count += 1
         return out
 
 
@@ -4815,6 +4829,20 @@ def editor_js():
         return ""
 
 
+FX_JS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mohaa_map_fx.js")
+
+
+def fx_js():
+    """mohaa_map_fx.js (the emitters), made safe inside the page's inline <script>; empty
+    (with a warning in the log) when the file can't be read, so the page just has no emitters."""
+    try:
+        with open(FX_JS_FILE, "r", encoding="utf-8") as f:
+            return "\n" + f.read().replace("</", "<\\/")
+    except OSError as e:
+        log("! The emitters' page code can't be read (%s): the page is built without them" % e)
+        return ""
+
+
 def write_html(path, title, b64, info, theme=None, editor=False):
     """Fill the page template (mohaa_map_page.py) and write it, via a temporary file so
     a half-written page is never left behind. Every page carries Edit map's page code (editor is kept
@@ -4826,9 +4854,9 @@ def write_html(path, title, b64, info, theme=None, editor=False):
             "__INFO__": _json_script(info),
             "__THEME__": theme if theme in ("light", "dark") else "",
             "__KEYS_CSS__": kcss, "__KEYS_JS__": kjs, "__KEYS__": _json_script(kdata),
-            "__EDITOR_JS__": editor_js()}
+            "__EDITOR_JS__": editor_js(), "__FX_JS__": fx_js()}
     # One pass, so a substituted value is never scanned again for another token.
-    html = re.sub(r"__(?:TITLE_JS|TITLE|DATA|REV|INFO|THEME|KEYS_CSS|KEYS_JS|KEYS|EDITOR_JS)__",
+    html = re.sub(r"__(?:TITLE_JS|TITLE|DATA|REV|INFO|THEME|KEYS_CSS|KEYS_JS|KEYS|EDITOR_JS|FX_JS)__",
                   lambda m: repl[m.group(0)], HTML_TEMPLATE)
     MC.atomic_write_text(path, html, newline="\n")
 
@@ -4986,6 +5014,8 @@ def build(src, args):
     # ---- models ---------------------------------------------------------------
     model_of = {}
     mb = ModelBuilder(vfs, texs, blobs) if vfs is not None else None
+    if mb is not None:
+        mb.fx_wanted = True
     if mb is not None and not args.get("no_models"):
         t0 = time.time()
         for ei, e in enumerate(ents + scr_ents):
@@ -4999,7 +5029,8 @@ def build(src, args):
                 model_of[str(ei)] = mi
         log("models: %d placed, %d different (%d vertices) in %.1f s"
             % (len(model_of), len(mb.models), mb.total_verts, time.time() - t0)
-            + (", %d with a sprite version (Simple models)" % mb.lod_models if mb.lod_models else ""))
+            + (", %d with a sprite version (Simple models)" % mb.lod_models if mb.lod_models else "")
+            + (", %d with emitters" % mb.fx_count if mb.fx_count else ""))
         if mb.failed:
             items = sorted(mb.failed.items())
             for p, why in items[:15]:

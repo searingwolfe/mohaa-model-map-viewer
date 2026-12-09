@@ -4559,3 +4559,52 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   selected.
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.238;
   the updater finds it by the tag `v1.0.238`.
+
+## 1.0.244 (December 2026)
+
+- Version 1.0.244: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 160 (pages rebuild).
+- Map Editor, Match dimensions: a plain click still gives the selected brushes the model's size and
+  angles as a box. **Shift+click** copies the model brush's exact (clipped) shape, **Ctrl+click** also
+  takes its Z position and **Alt+click** its X and Y position, by the middle of its bounds (the
+  centre its info card gives). Holding two or three combines them; Ctrl+Alt+Shift makes an exact
+  copy right over it. The grey instructions list the keys; Draw brush's own help is hidden while
+  Match dimensions waits, since nothing can be drawn then.
+- Map Editor, Move: with the grid on, the low corner of what is moved lands on the grid, so a brush
+  drawn off the grid is brought onto it by the first move and stays on it (it used to keep its
+  offset and only move in whole grid steps). Terrain still moves in 64s.
+- Map Editor: the outline of a brush being moved, copied or drawn is red where it is in the air,
+  **purple where it is inside the ground, a wall or another brush**, and a **yellow line** marks
+  where its sides cut those surfaces, so it can be lined up with terrain cell edges and walls.
+  The yellow lines are worked out from the map's own faces (the brushes selected are left out).
+- Map Editor: the grey help under the tool buttons lists what can be done with the brushes
+  selected (copy, delete, turn, undo, select by texture, let go) in the Select tool, and the keys
+  of a copy that follows the mouse (Ctrl, Ctrl+Alt, Shift, turns, Esc) in any tool.
+- File > Clear unsaved geometry no longer closes the open map viewer: the page goes back to its
+  last saved geometry and forgets the changes after it (`MOHAA_EDIT_CLEAR_GEO` in the editor),
+  Undo history included, while the other kept copies are cleared as before.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.244;
+  the updater finds it by the tag `v1.0.244`.
+
+## 1.0.245 (December 2026)
+
+- Version 1.0.245: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 161 (pages rebuild).
+- Map Viewer: emitters now run. A model's .tik effects (waterfalls, sparks, electrical fire, smoke) are baked
+  into the model's packet (`mohaa_map_fx.py`) and played near the camera by `mohaa_map_fx.js`, which uses the
+  Model Viewer's spawn, motion and fade rules with one state per placed model and its own WebGL billboard pass.
+- SIMULATE on a selected model with effects has the animation menu, Play, Loop, Reset, a frame slider and speed,
+  plus **hide gem** beside the speed. Effect models that wait for the level (dust falling from a ceiling) play
+  when their `start` animation is chosen and played.
+- Selection: **Emitters off** after Reset exploder (green when on, map-wide until turned off). An exploder's
+  `$exploderfire` plays its model's `start` for 3 s as `global/model.scr` does, unless Emitters off is on.
+- Show > Simple models stops every emitter and draws the models still.
+- Known limits: debris meshes are flat cards, volumetric smoke has no moving grain, tags use the model's origin,
+  no fog or baked light on particles.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.245;
+  the updater finds it by the tag `v1.0.245`.
+
+## 1.0.246 (December 2026)
+
+- Version 1.0.246: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 162 (pages rebuild).
+- Map Viewer: a model whose camera-facing surfaces use an animMap shader (models/static/fire.tik and its three flame layers, with their phase offsets) now plays its animation in the map and when added in Modify, as `spawn` does in game; Show > Simple models draws it still again. Simulate shows it with a note that it animates by itself.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.246;
+  the updater finds it by the tag `v1.0.246`.
