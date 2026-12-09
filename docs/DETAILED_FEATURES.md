@@ -525,6 +525,22 @@ way here.
       any axis draws on the surface under the mouse, a slope too (the outline lies on the slope
       and the brush stands square on it); XY always draws flat, XZ and YZ upright (facing y or
       x), through the point clicked, then the mouse sets the depth.
+      * With Draw any axis, hold keys while pressing on a face to turn the first plane off it,
+        through the point clicked: **Ctrl** square to the face, standing up it; **Alt** square to
+        it along its level line; **Ctrl+Alt** flat, level with the world. Without them the
+        outline lies parallel to the face.
+      * **Shift+click** only selects: it adds a brush to the selection or takes it out, and
+        nothing is drawn.
+    * **⧉ Match dimensions** (beside Draw any axis): with brushes selected, press it (it goes
+      green), then click another brush or any entity, a script-spawned trigger too.
+      * The selected brushes become boxes of that size, turned the way it is, each staying
+        centred where it was, and keep their textures by the way each face now faces.
+      * A brush gives its size along its own faces (the angles show in the Output); an entity
+        gives the outer box the game sees for it, turned with its angles where the game turns
+        it, and a path node its small cube.
+      * The one clicked is only read, never changed. One Undo; Esc or the button again
+        cancels. Grey instructions show under the buttons meanwhile, and the button is
+        greyed out until a brush is selected (so is **Trim** in Move and Resize).
     * Clicking the **shape** button pops the list out beside the panel, like the game cvars
       list, with a **filter box** at its top: type part of a name or a use (*roof*, *stairs*,
       *crater*), click a shape or use Up / Down and Enter (Esc closes). The list starts with the

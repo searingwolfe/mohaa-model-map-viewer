@@ -4540,3 +4540,22 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   empty.
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.234;
   the updater finds it by the tag `v1.0.234`.
+
+## 1.0.238 (December 2026)
+
+- Version 1.0.238: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 154 (pages rebuild).
+- Map Editor, Draw brush: a **Match dimensions** button beside Draw any axis. With brushes selected,
+  press it (green), then click another brush or any entity (a script-spawned trigger too): the
+  selected brushes become boxes of its size, turned the way it is, and stay where they are. A brush
+  gives its size along its own faces, an entity the outer box the game sees for it (a path node its
+  small cube). The one clicked is not changed. One Undo; Esc cancels. While it waits, grey
+  instructions show under the buttons.
+- Map Editor, Draw brush: **Shift+click** only selects brushes (adds or takes out), nothing is
+  drawn. With Draw any axis, **Ctrl** draws the first plane square to the face clicked, standing
+  up it, **Alt** square to it along its level line, and **Ctrl+Alt** flat.
+- Map Editor: the grey tool instructions under the buttons (Select, Draw brush, Resize, Texture,
+  Move, Clip, Terrain) list their keys as bullet lines instead of one long paragraph.
+- Map Editor: **Trim** (Move and Resize) and **Match dimensions** are greyed out until a brush is
+  selected.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.238;
+  the updater finds it by the tag `v1.0.238`.

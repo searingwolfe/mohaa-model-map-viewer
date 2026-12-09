@@ -80,3 +80,6 @@ MEMORY.md
 /Claude outputs/
 /claude outputs/
 /.claude/
+
+# Shortcuts made by the Create Shortcut scripts (they hold this PC's paths)
+*.lnk

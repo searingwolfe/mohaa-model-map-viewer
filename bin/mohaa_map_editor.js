@@ -1420,7 +1420,7 @@ function edClsKey(ev){
   ev.stopPropagation();}
 function edTexApplyRun(tx,tile){if(!tile)ED.terrTake=null;try{edDropBtn();}catch(_e){}if(ED.tool==='texture'&&tx){ED.hold={tx:tx,tile:tile||null};try{edPanel();}catch(_e){}}try{return edTexApplySel(tx,tile);}catch(err){flash(err.message);const st=$('edBrSt');if(st)st.textContent=err.message;return false;}}
 const _selectionChanged=selectionChanged;
-selectionChanged=function(){_selectionChanged.apply(this,arguments);try{edPickSync();}catch(err){console.error(err);}try{edCopyBtn();}catch(_e){}try{edDropBtn();}catch(_e){}try{modTurnSync();}catch(_e){}
+selectionChanged=function(){_selectionChanged.apply(this,arguments);try{edPickSync();}catch(err){console.error(err);}try{edCopyBtn();}catch(_e){}try{edDropBtn();}catch(_e){}try{modTurnSync();}catch(_e){}try{edBrushBtnSync();}catch(_e){}
   if(ED.faceOnly&&ED.tool==='texture')edSelFaceShow();};
 // the Texture tool's selection: one face of the brush (ED.face) unless Ctrl+click took the
 // whole brush. The page's rebuildSelection asks selFaceOf which face of a brush to show.
@@ -2437,7 +2437,8 @@ function edToolHtml(){
   if(ED.tool==='draw')h+=edRow('shape '+edShapeSelHtml()+
     (ED_SIDED[ED.shape]?' sides '+edSel('edSides',[3,4,5,6,7,8,9,10,12,16].map(n=>[String(n),String(n)]),String(ED.sides)):'')+
     '<label title="Put new brushes and patches in the selected brush entity instead of the world"><input type="checkbox" id="edIntoEnt"'+(ED.into?' checked':'')+'>in entity</label>'+
-    '<button class="sm" id="bEdDPlane" title="'+esc('Which plane a new brush\'s outline is drawn on (click for the next):\nDraw any axis: the surface under the mouse, a slope too (the brush stands square on it)\nDraw XY: flat, as a floor\nDraw XZ: upright, facing y, through the point clicked\nDraw YZ: upright, facing x, through the point clicked\nThen the mouse sets its depth.')+'">▭ '+({any:'Draw any axis',xy:'Draw XY',xz:'Draw XZ',yz:'Draw YZ'}[ED.dplane||'any'])+'</button>')+(ED.tool==='draw'?edShapeParamsHtml():'');
+    '<button class="sm" id="bEdDPlane" title="'+esc('Which plane a new brush\'s outline is drawn on (click for the next):\nDraw any axis: the surface under the mouse, a slope too (the brush stands square on it)\nDraw XY: flat, as a floor\nDraw XZ: upright, facing y, through the point clicked\nDraw YZ: upright, facing x, through the point clicked\nThen the mouse sets its depth.')+'">▭ '+({any:'Draw any axis',xy:'Draw XY',xz:'Draw XZ',yz:'Draw YZ'}[ED.dplane||'any'])+'</button>'+
+    '<button class="sm'+(ED.match?' on':'')+'" id="bEdMatch" '+(ED.match||edHasBrush()?'':' disabled')+' title="'+esc('Match dimensions (green until you click), greyed out until a brush is selected: with a brush selected, press this, then click another brush or any entity (a script-spawned trigger too). The selected brushes become boxes of its size, turned the way it is, and stay where they are. An entity gives its outer box, a path node its small cube. The one clicked is not changed. One Undo.\n\nEsc cancels')+'">⧉ Match dimensions</button>')+(ED.tool==='draw'?edShapeParamsHtml():'');
   if(ED.tool==='terrain'){h+=edRow(edSel('edTerrMode',[['holes','cut / fill triangles'],['raise','raise / lower'],['flatten','flatten'],['smooth','smooth'],['paint','paint texture'],['new','draw a new block'],['fill','fill holes in cells']],ED.terr)+
     (['raise','flatten','smooth'].indexOf(ED.terr)>=0?' radius '+edSel('edTrad',[64,128,192,256,384,512,768,1024].map(n=>[String(n),String(n)]),String(ED.trad)):'')+
     (ED.terr==='new'?'<label title="Where the new block touches other terrain it takes its heights, its other edges stay at the height drawn, and the ground between carries on smoothly from them. Off: flat at the height drawn"><input type="checkbox" id="edTFit" checked>meet the terrain round it</label>':''));
@@ -2466,7 +2467,7 @@ function edToolHtml(){
     (ED.region?'':' margin '+edSel('edRegM',[0,64,128,256,512,1024].map(n=>[String(n),String(n)]),String(ED.regm||256)))+
     (same?edBtn('bEdSame','Same faces','On each selected brush, select the faces that wear the texture in the Texture box below'):'')+
     (ED.tool==='terrain'?edDropHtml():'')+
-    (ED.tool==='move'||ED.tool==='resize'?'<button class="sm'+(ED.trim?' on':'')+'" id="bEdTrim"'+(off?' disabled':'')+' title="'+esc((off?'Trim (brushes): Modify\'s Trim origin moves the selected entity.\n\n':'')+(ED.tool==='move'?
+    (ED.tool==='move'||ED.tool==='resize'?'<button class="sm'+(ED.trim?' on':'')+'" id="bEdTrim"'+(off?' data-off="1"':'')+(off||(!ED.trim&&!edHasBrush())?' disabled':'')+' title="'+esc((off?'Trim (brushes): Modify\'s Trim origin moves the selected entity.\n\n':'')+'Greyed out until a brush is selected.\n\n'+(ED.tool==='move'?
       'Trim: W A S D / arrows move the selected brushes along the world axis nearest the way you look, Space / C up and down, one trim step (the slider below, as Modify\'s Trim origin) per key press. Esc or T stops. One Undo for the whole trim.':
       'Trim: W A S D / arrows / Space / C push the face of each selected brush that faces that way out by one trim step (the slider below) per key press (Shift+key pulls it in): a way to stretch a brush too thin to grab a side of (a wire). Esc or T stops. One Undo for the whole trim.'))+'">'+(ED.tool==='move'?'✥':'⇕')+' Trim</button>':''));
   h+=same?regRow.replace('gap:4px;flex-wrap:wrap','gap:3px;flex-wrap:nowrap;white-space:nowrap')
@@ -2481,11 +2482,23 @@ function edToolHtml(){
   if(ED.tool==='clip'&&ED.clip&&ED.clip.pts.length>=2)
     h+=edRow(edBtn('bEdCut','Clip','Cut the brush and keep the red side (Enter)')+edBtn('bEdSplit','Split in two','Cut it and keep both halves as two brushes (Shift+Enter)')+
       edBtn('bEdFlipC','Other side','Keep the other side (Tab)')+edBtn('bEdClrC','Start over','Clear the points (Esc)'));
+  if(ED.match&&ED.tool==='draw')h+='<div class="co" id="edMatchHelp" style="margin-top:4px;line-height:1.35;white-space:pre-line">'+esc(edMatchHelp())+'</div>';
   if(ED.trim&&(ED.tool==='move'||ED.tool==='resize'))h+='<div class="co" id="edTrimHelp" style="margin-top:4px;line-height:1.35;white-space:pre-line">'+esc(edTrimHelp())+'</div>';
-  h+='<div class="co" id="edToolHelp" style="margin-top:4px;line-height:1.35">'+esc(edHelp())+'</div>';
+  h+='<div class="co" id="edToolHelp" style="margin-top:4px;line-height:1.35;white-space:pre-line">'+esc(edHelp())+'</div>';
   return h;}
 // what the keys do while Trim is on (W A S D go along the world axes nearest the way you look),
 // a line each
+// whether a brush is selected (what Trim and Match dimensions work on)
+function edHasBrush(){try{return typeof MAP!=='undefined'&&!!MAP&&selectedPrims().some(pi=>{const r=SC.prims[pi],pr=r&&MAP.ents[r.ent]&&MAP.ents[r.ent].prims[r.bn];return pr&&pr.kind===0;});}catch(_e){return false;}}
+// Trim and Match dimensions are greyed out while no brush is selected
+function edBrushBtnSync(){
+  const has=edHasBrush(),t=$('bEdTrim'),m=$('bEdMatch');
+  if(t&&!t.dataset.off)t.disabled=!has&&!ED.trim;
+  if(m)m.disabled=!has&&!ED.match;}
+function edMatchHelp(){
+  return['Match dimensions on:','Click the brush or entity whose size and angles the selected brush should take.',
+    'It can be a script-spawned trigger or entity too; a path node gives its small cube.',
+    'The brush keeps its centre and textures; the one clicked is not changed.','Esc or the button again cancels.'].join('\n');}
 function edTrimHelp(){
   const L=['Trim on:','W / S: forward and back','A / D: left and right (or the arrow keys)','Space / C: up and down'];
   if(ED.tool==='move')L.push('Each key moves the selection that way by Modify\'s trim step.');
@@ -2498,29 +2511,36 @@ function edTrimHelp(){
 function edHelp(){
   const t=ED.tool,g=snapG();
   if(ED._entOnly)return'An entity, path node or static prop is selected: Modify (below) moves it (Move, Trim origin), turns it (Yaw, angles) and edits its keys. The tools here work on brushes, patches and terrain: select one (or click an empty spot) to use them.';
-  if(t==='select')return'Pick a tool above to build in the view. Shift+click: add to the selection or take out. Grid '+g+'.';
-  if(t==='draw')return EDDRAG&&EDDRAG.phase==='height'?'Move the mouse to set the height, then click to make it'+(ED_TURNS[ED.shape]?'; Tab turns it a quarter round (Shift+Tab back)':'')+'. Esc cancels.':
-    'Drag on '+({any:'a floor, wall, ceiling or slope',xy:'any surface (the outline lies flat, XY)',xz:'any surface (the outline stands upright facing y, XZ)',yz:'any surface (the outline stands upright facing x, YZ)'}[ED.dplane||'any'])+' to draw the '+edShapeName()+'\'s outline (grid '+g+'), then set its height'+(ED_TURNS[ED.shape]?' (it rises toward where the drag ends, along its longer side; Tab turns it a quarter round, Shift+Tab back)':'')+'. It gets the texture below.'+((ED_SHAPES.find(x=>x[0]===ED.shape)||[])[4]?' '+ED_SHAPES.find(x=>x[0]===ED.shape)[4]+'.':'');
-  if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it; with a patch selected, drag its control points. Shift: up and down. Grid '+g+'.';
-  if(t==='texture')return ED.hold?'Click: lay '+ED.hold.tx+' on that face (Ctrl+click: the whole brush; patches and terrain too). Esc or Let go: stop laying it.':
-    'Click: select that face (Ctrl+click: the whole brush), then fit, turn, flip, shift or scale its texture below (on terrain a click picks one 512 patch). To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures).';
-  if(t==='move')return'Drag a brush, patch or terrain block across the floor (grid '+g+'; terrain moves in 64s); press on one that is in a selection of more and they all move. Shift+drag: up and down. Alt+drag: a copy.';
+  const B=(...L)=>L.filter(Boolean).map(x=>'• '+x).join('\n');
+  if(t==='select')return'Pick a tool above to build in the view.\n'+B('Shift+click: add to the selection or take out','Grid '+g);
+  if(t==='draw'){
+    if(EDDRAG&&EDDRAG.phase==='height')return'Move the mouse to set the height, then click to make it.\n'+B(ED_TURNS[ED.shape]?'Tab: turn it a quarter round (Shift+Tab back)':'','Esc: cancel');
+    const sn=(ED_SHAPES.find(x=>x[0]===ED.shape)||[])[4],any=ED.dplane==null||ED.dplane==='any';
+    return'Drag on '+({any:'a floor, wall, ceiling or slope',xy:'any surface (the outline lies flat, XY)',xz:'any surface (the outline stands upright facing y, XZ)',yz:'any surface (the outline stands upright facing x, YZ)'}[ED.dplane||'any'])+' to draw the '+edShapeName()+'\'s outline (grid '+g+'), then set its height. It gets the texture below.\n'+
+      B(ED_TURNS[ED.shape]?'It rises toward where the drag ends, along its longer side':'',ED_TURNS[ED.shape]?'Tab: turn it a quarter round (Shift+Tab back)':'',
+        any?'Ctrl: draw the first plane square to the face, standing up it':'',any?'Alt: square to the face, along its level line':'',any?'Ctrl+Alt: flat, level with the world':'',
+        'Shift+click: select brushes without drawing',sn?sn:'');}
+  if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it.\n'+B('With a patch selected, drag its control points','Shift: up and down','Grid '+g);
+  if(t==='texture')return ED.hold?'Click: lay '+ED.hold.tx+' on that face.\n'+B('Ctrl+click: the whole brush (patches and terrain too)','Esc or Let go: stop laying it'):
+    'Click: select that face, then fit, turn, flip, shift or scale its texture below.\n'+B('Ctrl+click: the whole brush','Shift+click: add a face or take one out','On terrain a click picks one 512 patch','To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures)');
+  if(t==='move')return'Drag a brush, patch or terrain block across the floor.\n'+B('Grid '+g+' (terrain moves in 64s)','Press on one that is in a selection of more and they all move','Shift+drag: up and down','Alt+drag: a copy');
   if(t==='clip'){const n=ED.clip?ED.clip.pts.length:0;
     if(!edPrim())return'Click the brush to cut (it is selected), then click two points for the cut.';
-    return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+' (Ctrl+click: select a different brush).':
+    return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+'.\n'+B('Ctrl+click: select a different brush'):
       n===1?'Click the second point: the cut runs through both points, '+(ED.clipMode==='eye'?'along the line as you see it (from an angle it slants through the brush).':'straight through the brush from the face the first point is on.'):
-      n===2?'Enter: cut (the red part stays, the cyan face is the cut). Shift+Enter: split in two. Tab: keep the other side. Or click a third point: the cut then passes through all three (one on another face tilts it).':
-      'Three points: the cut passes through all of them. Enter: cut. Shift+Enter: split in two. Tab: the other side. A fourth click starts over.';}
+      n===2?'Make the cut (the red part stays, the cyan face is the cut).\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','Or click a third point: the cut then passes through all three (one on another face tilts it)'):
+      'Three points: the cut passes through all of them.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: the other side','A fourth click starts over');}
   if(t==='terrain'){const m=ED.terr;
-    if(m==='paint')return'Click a terrain cell (512 x 512) to give it the Texture box\'s texture; Alt+click takes the texture under the mouse. Hold Ctrl to see every triangle of the cell, cut-away ones too: Ctrl+click textures the whole cell and fills its holes.';
-    if(m==='fill')return'Click a terrain cell to fill all its holes at once (the green outlines show them), or drag across many: each cell whose middle is in the area. With "reshape", the filled ground is worked out to meet the ground round it, all the cells together. The Fill holes button does every selected block at once; Fill gaps adds new cells where there is no terrain.';
-    if(m==='new')return'Drag out the cells for a new terrain block (whole 512-unit cells, lined up with the terrain nearest, at the height clicked); hold Shift while dragging to raise or lower it. The red triangles show the ground it will make: with "meet the terrain round it", it takes the heights of the terrain it touches and carries on smoothly from them. Cells that are terrain already are left out (yellow). Each new cell is a block of its own.';
-    return m==='holes'?'Click a terrain triangle to cut it away, or a cut-away one (outlined in yellow) to fill it back; drag across to do many. The game draws and collides with what is left.':
-      m==='raise'?'Press on the terrain and drag up or down to raise or lower it round that spot (within '+ED.trad+' units, smooth at the edges); the yellow triangles are the ones it changes. Hold Ctrl for the whole cell (512 x 512). With two or more blocks selected, pressing on one shapes across them all (Ctrl: all of each).':
-      (m==='flatten'?'Click on the terrain: the ground within '+ED.trad+' units takes that spot\'s height':'Click on the terrain to smooth bumps within '+ED.trad+' units')+' (the yellow triangles). Hold Ctrl for the whole cell (512 x 512). With two or more blocks selected, clicking on one works across them all (Ctrl: all of each).';}
+    if(m==='paint')return'Click a terrain cell (512 x 512) to give it the Texture box\'s texture.\n'+B('Alt+click: take the texture under the mouse','Hold Ctrl: see every triangle of the cell, cut-away ones too','Ctrl+click: texture the whole cell and fill its holes');
+    if(m==='fill')return'Click a terrain cell to fill all its holes at once (the green outlines show them), or drag across many: each cell whose middle is in the area.\n'+B('With "reshape", the filled ground is worked out to meet the ground round it, all the cells together','The Fill holes button does every selected block at once','Fill gaps adds new cells where there is no terrain');
+    if(m==='new')return'Drag out the cells for a new terrain block (whole 512-unit cells, lined up with the terrain nearest, at the height clicked).\n'+B('Shift while dragging: raise or lower it','The red triangles show the ground it will make','With "meet the terrain round it", it takes the heights of the terrain it touches and carries on smoothly from them','Cells that are terrain already are left out (yellow)','Each new cell is a block of its own');
+    if(m==='holes')return'Click a terrain triangle to cut it away, or a cut-away one (outlined in yellow) to fill it back.\n'+B('Drag across to do many','The game draws and collides with what is left');
+    if(m==='raise')return'Press on the terrain and drag up or down to raise or lower it round that spot (within '+ED.trad+' units, smooth at the edges).\n'+B('The yellow triangles are the ones it changes','Ctrl: the whole cell (512 x 512)','With two or more blocks selected, pressing on one shapes across them all (Ctrl: all of each)');
+    if(m==='flatten'||m==='smooth')return(m==='flatten'?'Click on the terrain: the ground within '+ED.trad+' units takes that spot\'s height.':'Click on the terrain to smooth bumps within '+ED.trad+' units.')+'\n'+B('The yellow triangles are the ones it changes','Ctrl: the whole cell (512 x 512)','With two or more blocks selected, clicking on one works across them all (Ctrl: all of each)');}
   return'';}
 function edSetTool(t){
   edShapeClose();
+  if(ED.match)edMatchEnd();
   if(ED.drop)edDrop(false);
   if(ED.trim){edTrimFlush();ED.trim=false;flash('Trim off');}
   if(ED.carry){edCarryEnd();flash('Copy: taken away');}
@@ -2540,6 +2560,7 @@ function edToolBind(el){
   const gp=$('edGridPC');if(gp)gp.onclick=()=>$('bGrid').click();
   const gs=$('edGridSzC');if(gs)gs.oninput=()=>setGridSize(+gs.value);
   const go=$('edGridOnC');if(go)go.onclick=()=>setGrid(!GRID.on);
+  const mtc=$('bEdMatch');if(mtc)mtc.onclick=edMatchToggle;
   const dpl=$('bEdDPlane');if(dpl)dpl.onclick=()=>{const L=['any','xy','xz','yz'];ED.dplane=L[(L.indexOf(ED.dplane||'any')+1)%4];edPanel();};
   const tm=$('edTerrMode');if(tm)tm.onchange=()=>{ED.terr=tm.value;edPanel();};
   const tr=$('edTrad');if(tr)tr.onchange=()=>{ED.trad=+tr.value;edPanel();};
@@ -3075,6 +3096,106 @@ window.addEventListener('keydown',e=>{
   const tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT')return;
   e.stopPropagation();e.preventDefault();
   if(ED.drop){edDrop(false);flash('Eyedropper: cancelled');}else edHoldDrop();},true);
+// ---- Match dimensions: the selected brushes take another brush's or entity's size and angles --
+// The button (beside Draw any axis) goes green; the next brush or entity clicked is the model.
+// Each brush selected before turns into a box of that size, turned the way it is, and stays
+// centred where it was. A brush as the model gives its own size along its own faces; an
+// entity (a script-spawned trigger too) gives the outer box the game sees for it, a path node
+// its small cube. Nothing of the model is changed.
+let edMatchAt=null;
+function edMatchFrame(faces){
+  // the axes of a brush's own faces (three that stand square to each other), as near the
+  // world's own as they can be, else the world's
+  const I=[1,0,0,0,1,0,0,0,1],N=[];
+  for(const f of faces){const p=planeOf(f);if(p){const L=Math.hypot(p[0],p[1],p[2])||1;N.push([p[0]/L,p[1]/L,p[2]/L]);}}
+  let tri=null;
+  for(let i=0;i<N.length&&!tri;i++)for(let j=0;j<N.length&&!tri;j++){
+    if(Math.abs(vdot(N[i],N[j]))>1e-3)continue;
+    const c=vcross(N[i],N[j]),L=Math.hypot(c[0],c[1],c[2]);if(L<0.5)continue;
+    tri=[N[i],N[j],[c[0]/L,c[1]/L,c[2]/L]];}
+  if(!tri)return I;
+  const ax=[null,null,null],used=new Set();
+  for(const k of[0,1,2]){let best=-1,bi=-1;
+    tri.forEach((v,i)=>{if(!used.has(i)&&Math.abs(v[k])>best){best=Math.abs(v[k]);bi=i;}});
+    used.add(bi);const v=tri[bi],s=v[k]<0?-1:1;ax[k]=[v[0]*s,v[1]*s,v[2]*s];}
+  if(vdot(vcross(ax[0],ax[1]),ax[2])<0)ax[2]=[-ax[2][0],-ax[2][1],-ax[2][2]];
+  return[ax[0][0],ax[1][0],ax[2][0],ax[0][1],ax[1][1],ax[2][1],ax[0][2],ax[1][2],ax[2][2]];
+}
+// the model's size and turn for what was clicked: {G, size:[x,y,z], what}, or null for nothing usable
+function edMatchTarget(x,y){
+  const mi=typeof modPick==='function'?modPick(x,y):-1;
+  if(mi>=0){const m=MOD.ents[mi],b=modBox(m);
+    return{G:[1,0,0,0,1,0,0,0,1],size:[0,1,2].map(k=>b.maxs[k]-b.mins[k]),what:modCls(m)};}
+  const h=edHit(x,y);if(!h)return null;
+  const key=keyOfHit(h);if(!key)return null;
+  const ent=ei=>{const b=entityBox(ei);if(!b)return null;
+    const a=b.ax,G=a?[a[0][0],a[1][0],a[2][0],a[0][1],a[1][1],a[2][1],a[0][2],a[1][2],a[2][2]]:[1,0,0,0,1,0,0,0,1];
+    const e=MAP.ents[ei];
+    return{G:G,size:[0,1,2].map(k=>b.maxs[k]-b.mins[k]),what:(e&&e.kvl&&e.kvl.classname||'entity')+(e&&e.kvl&&e.kvl.targetname?' $'+e.kvl.targetname:'')};};
+  if(key[0]==='e')return ent(+key.slice(1));
+  const pi=+key.slice(1),r=SC.prims[pi],pr=r&&MAP.ents[r.ent]&&MAP.ents[r.ent].prims[r.bn];
+  if(!pr)return null;
+  if(pr.kind!==0){const b=edPrimBox(pi);if(!b)return null;
+    return{G:[1,0,0,0,1,0,0,0,1],size:[0,1,2].map(k=>b.mx[k]-b.mn[k]),what:'the '+(pr.kind===1?'patch':'terrain block'),pi:pi};}
+  const fs=edFaces(pr),G=edMatchFrame(fs),c=edCheck(fs),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(const k of c.live){const w=c.ws[k];for(let i=0;i<w.length;i+=3)for(let a=0;a<3;a++){
+    const d=G[a]*w[i]+G[3+a]*w[i+1]+G[6+a]*w[i+2];if(d<lo[a])lo[a]=d;if(d>hi[a])hi[a]=d;}}
+  return{G:G,size:[0,1,2].map(k=>hi[k]-lo[k]),what:'brush '+pi,pi:pi};
+}
+// one brush as the box of that size and turn, centred where it was; its faces keep their
+// textures by the way each now faces
+function edMatchFaces(old,T){
+  const b=edBounds(old),C=[0,1,2].map(k=>(b.mn[k]+b.mx[k])/2),h=T.size.map(v=>v/2);
+  const tex=old[0]?old[0].tex:'common/caulk';
+  const nf=edBoxFaces([-h[0],-h[1],-h[2]],h,tex),G=T.G,op=old.map(planeOf);
+  return nf.map(f=>{
+    const lp=planeOf(f),wn=m3v(G,[lp[0],lp[1],lp[2]]);
+    let best=-2,bi=0;op.forEach((p,i)=>{if(!p)return;const d=p[0]*wn[0]+p[1]*wn[1]+p[2]*wn[2];if(d>best){best=d;bi=i;}});
+    const o=old[bi],P=[];
+    for(let i=0;i<9;i+=3){const v=m3v(G,[f.p[i],f.p[i+1],f.p[i+2]]);for(let k=0;k<3;k++)P.push(Math.round((C[k]+v[k])*1000)/1000);}
+    return{p:P,tex:o?o.tex:tex,sh:o?o.sh.slice():[0,0],rot:o?o.rot:0,sc:o?o.sc.slice():[0.5,0.5],cont:o?o.cont:0,flags:o?o.flags:0,val:o?o.val:0,extra:o?o.extra:'',tm:null};});
+}
+function edMatchBtn(){const b=$('bEdMatch');if(b)b.classList.toggle('on',!!ED.match);try{edPanel();}catch(_e){}}
+function edMatchEnd(msg){ED.match=null;edMatchAt=null;
+  if(!ED.drop&&glcv)glcv.style.cursor=ED.tool==='select'?'':'crosshair';edMatchBtn();if(msg)flash(msg);}
+function edMatchToggle(){
+  if(ED.match){edMatchEnd('Match dimensions: cancelled');return;}
+  const pis=selectedPrims().filter(pi=>{const r=SC.prims[pi],pr=r&&MAP.ents[r.ent]&&MAP.ents[r.ent].prims[r.bn];return pr&&pr.kind===0;});
+  if(!pis.length){flash('Select a brush first, then Match dimensions, then click the brush or entity to match');return;}
+  if(ED.drop)edDrop(false);
+  ED.match={pis:pis,keep:[...SEL],n:ED.n};edMatchAt=null;glcv.style.cursor='copy';edMatchBtn();
+  flash('Match dimensions: click the brush or entity whose size and angles '+(pis.length>1?'these '+pis.length+' brushes':'this brush')+' should take (Esc cancels)');
+}
+function edMatchDo(T){
+  const M=ED.match;if(M.n!==ED.n){edMatchEnd('The map changed meanwhile: select the brushes and try again');return;}
+  const ops=[];
+  for(const pi of M.pis){const r=SC.prims[pi],pr=r&&MAP.ents[r.ent]&&MAP.ents[r.ent].prims[r.bn];if(!pr||pr.kind!==0)continue;
+    if(T.size.some(v=>!(v>=1))){flash(T.what+' has no size to match');return;}
+    const fs=edMatchFaces(edFaces(pr),T);
+    try{edCheck(fs);}catch(_e){flash('That size and angle makes a brush that comes apart');return;}
+    ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:edBrushText(fs),sel:null});}
+  if(!ops.length){edMatchEnd('Nothing to match');return;}
+  const keep=M.keep,a=m3toAng(T.G);
+  edMatchEnd();
+  try{edDoMany(ops,'Matched '+ops.length+' brush'+(ops.length>1?'es':'')+' to '+T.what+': '+T.size.map(fmt).join(' x ')+', angles '+a.map(v=>fmt(Math.round(v*100)/100)).join(' ')+' (one Undo)');}
+  catch(err){flash(err.message);return;}
+  SEL.clear();for(const k of keep)SEL.add(k);selectionChanged();lineDirty=true;requestDraw();
+}
+window.addEventListener('mousedown',e=>{if(ED.match&&e.button===0&&e.target===glcv){edMatchAt=[e.clientX,e.clientY];e.stopImmediatePropagation();e.preventDefault();}},true);
+window.addEventListener('mouseup',e=>{
+  if(!ED.match||e.button!==0||!edMatchAt||!MAP)return;
+  const a=edMatchAt;edMatchAt=null;
+  e.stopImmediatePropagation();
+  if(Math.abs(e.clientX-a[0])+Math.abs(e.clientY-a[1])>4)return;
+  const[x,y]=edXY(e);let T=null;
+  try{T=edMatchTarget(x,y);}catch(err){flash(err.message);return;}
+  if(!T){flash('Click a brush or an entity to match (Esc cancels)');return;}
+  if(T.pi!=null&&ED.match.pis.includes(T.pi)){flash('That is one of the brushes being matched: click another');return;}
+  edMatchDo(T);},true);
+window.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!ED.match)return;
+  const tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT')return;
+  e.stopImmediatePropagation();e.preventDefault();edMatchEnd('Match dimensions: cancelled');},true);
 // ---- Angles: turn the selected brushes and patches about their middle -------------------------
 // A turn typed in (pitch yaw roll, as an entity's angles) and Turn; Yaw for a quick 90 degrees
 // of yaw (the same as Alt+Q); or with the mouse:
@@ -3148,7 +3269,7 @@ function edDrawRot(vp){
   if(!ED.rmode||!gl||typeof MAP==='undefined'||!MAP||!EON())return;
   gzDraw(vp,edRotG(),ED.rmode==='axes'?'rings':'circle',GZ_XYZ,EDROT?EDROT.k:edRotHov,!!EDROT);}
 window.addEventListener('mousedown',e=>{
-  if(!ED.rmode||e.button!==0||e.target!==glcv||typeof MAP==='undefined'||!MAP||!EON()||ED.drop||ED.carry||EDDRAG)return;
+  if(!ED.rmode||e.button!==0||e.target!==glcv||typeof MAP==='undefined'||!MAP||!EON()||ED.drop||ED.match||ED.carry||EDDRAG)return;
   if(typeof MOD!=='undefined'&&(MOD.placing||MOD.trim))return;
   const[x,y]=edXY(e);let st=null;try{st=edRotStart(x,y,e);}catch(err){flash(err.message);}
   if(!st)return;EDROT=st;e.stopImmediatePropagation();e.preventDefault();requestDraw();},true);
@@ -3169,14 +3290,18 @@ window.addEventListener('keydown',e=>{
   if(!EDROT||e.key!=='Escape')return;e.stopImmediatePropagation();e.preventDefault();
   const st=EDROT;EDROT=null;if(st.raf)cancelAnimationFrame(st.raf);edShow();edAngShow(M3I);flash('Turn cancelled');requestDraw();},true);
 window.addEventListener('mousedown',e=>{
-  if(ED.drop||ED.carry||!EON()||ED.tool==='select'||e.target!==glcv||!MAP)return;
+  if(ED.drop||ED.match||ED.carry||!EON()||ED.tool==='select'||e.target!==glcv||!MAP)return;
   if(typeof MOD!=='undefined'&&(MOD.placing||MOD.trim))return;     // Modify is placing or trimming: the click is its
   if(e.button===2&&EDDRAG){e.stopPropagation();e.preventDefault();EDDRAG=null;edShow();edPanel();return;}
   if(e.button!==0)return;
   const[x,y]=edXY(e);
   let took=false;
   try{
-    if(ED.tool==='draw')took=edDrawDown(x,y);
+    if(ED.tool==='draw'){
+      // Shift alone: only selects (click adds or takes out a brush), nothing is drawn; Ctrl and
+      // Alt turn the first plane on a surface (Draw any axis)
+      if(e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey)took=edShiftPick(x,y,e,false,()=>false);
+      else{ED.dmod={ctrl:e.ctrlKey||e.metaKey,alt:e.altKey};try{took=edDrawDown(x,y);}finally{ED.dmod=null;}}}
     else if(ED.tool==='resize')took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(a,b,ev)||edResizeDown(a,b));
     else if(ED.tool==='texture')took=edPaintDown(x,y,e);
     else if(ED.tool==='move')took=edMoveDown(x,y,e);
@@ -3238,7 +3363,8 @@ function edDrawDown(x,y){
   const h=edHit(x,y),fixed={xy:2,xz:1,yz:0}[ED.dplane||'any'];let ax=2,n=[0,0,1],c,P=null,pl=null;
   if(h&&h.point){P=h.point;const q=edPrimOfHit(h);if(q&&q.kind===0)pl=SC.facePlane[h.face]||null;}
   // Draw any axis on a slope: the outline lies on the slope, the brush stands square on it
-  if(fixed==null&&P&&pl&&Math.max(Math.abs(pl[0]),Math.abs(pl[1]),Math.abs(pl[2]))<0.999)return edDrawSlope(x,y,P,pl);
+  const dm=ED.dmod&&(ED.dmod.ctrl||ED.dmod.alt)?ED.dmod:null;
+  if(fixed==null&&P&&pl&&(dm||Math.max(Math.abs(pl[0]),Math.abs(pl[1]),Math.abs(pl[2]))<0.999))return edDrawSlope(x,y,P,pl,dm);
   if(fixed!=null){ax=fixed;
     if(P)c=Math.round(P[ax]);
     else if(ax===2)c=ED.lastZ!=null?ED.lastZ:snapV(cam.pos[2]-128);
@@ -3266,9 +3392,23 @@ function edDrawDown(x,y){
 // a sloped face: the outline in the face's own frame (u along the slope's level line, w up it,
 // n out of it), from the point clicked, on the grid in that frame; the depth along n
 const edSlopeW=(S,l)=>[0,1,2].map(k=>Math.round((S.O[k]+S.u[k]*l[0]+S.w[k]*l[1]+S.n[k]*l[2])*1000)/1000);
-function edDrawSlope(x,y,P,pl){
-  const n=vnorm(pl.slice(0,3)),u=vnorm(vcross([0,0,1],n))||[1,0,0],w=vcross(n,u),O=P.map(v=>Math.round(v*1000)/1000),dn=vdot(n,O);
-  const S={O:O,u:u,w:w,n:n};
+// With Ctrl and / or Alt held, the first plane turns off the face (Draw any axis), through the
+// point clicked:
+//   none      parallel to the face
+//   Ctrl      square to it, standing up it (along the face's up-slope line)
+//   Alt       square to it, along its level line
+//   Ctrl+Alt  flat, level with the world
+function edDrawSlope(x,y,P,pl,dm){
+  let n=vnorm(pl.slice(0,3)),u=vnorm(vcross([0,0,1],n))||[1,0,0],w=vcross(n,u);const O=P.map(v=>Math.round(v*1000)/1000);
+  let mode='';
+  if(dm){const n0=n,u0=u,w0=w;
+    if(dm.ctrl&&dm.alt){mode='flat';n=[0,0,1];u=u0;w=vcross(n,u);}
+    else if(dm.ctrl){mode='up';n=u0;u=w0;w=n0;}
+    else{mode='along';n=w0;u=n0;w=u0;}
+    // the depth goes toward the camera, so the brush grows out into the view
+    if(vdot(n,vsub(cam.pos,O))<0){n=vscale(n,-1);w=vscale(w,-1);}}
+  const dn=vdot(n,O);
+  const S={O:O,u:u,w:w,n:n,mode:mode};
   const loc=(px,py)=>{const q=rayPlane(px,py,n,dn);if(!q)return null;const r=vsub(q,O);return[snapV(vdot(r,u)),snapV(vdot(r,w))];};
   const d={kind:'draw',phase:'rect',slope:S,a:[0,0],b:[0,0],depth:0};
   d.move=(mx,my)=>{

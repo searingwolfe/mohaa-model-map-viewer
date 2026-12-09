@@ -433,7 +433,9 @@ Everything Modify does works here too.
 * **Building in the view**: the tools work with the mouse in the 3D view, snap to the grid and write each change as one Undo step.
   * **▭ Draw brush**: drag an outline, set the height and click.
     * About 70 shapes in a searchable list: solids, ramps and stairs, roofs, walls, trim, terrain and curved patches.
-    * **Draw any axis** draws on a slope or an upright surface.
+    * **Draw any axis** draws on a slope or an upright surface; hold Ctrl, Alt or Ctrl+Alt to turn the first plane off the face.
+    * **Shift+click** selects brushes without drawing.
+    * **Match dimensions** makes the selected brushes the size and angles of another brush or entity, a script-spawned trigger too.
     * **Browse...** picks a texture from this map or all of your paks, folder by folder, with a search.
     * A list of tool textures: caulk, hint, vis, skip, clip, playerclip, nodraw, trigger, origin and more.
   * **Brush rows**: **Split**, **top / base** and **mirror**.
