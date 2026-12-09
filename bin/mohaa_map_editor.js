@@ -4207,7 +4207,11 @@ function edResizeDown(x,y){
   const n=pl.slice(0,3),P0=h.point||[0,0,0];
   const d={kind:'face',k:k,n:n,P0:P0,faces:faces,dist:0,ok:true};
   const make=v=>{const fs=edFaces(q.pr);for(let i=0;i<9;i++)fs[k].p[i]+=n[i%3]*v;return fs;};
-  d.move=(mx,my)=>{const t=rayLineT(mx,my,P0,n);d.dist=snapV(t);d.out=make(d.dist);let ok=true;try{edCheck(d.out);}catch(_e){ok=false;}d.ok=ok;
+  // Like Move, the face is snapped to where it ends up: a face lying off the grid is brought onto it by the
+  // first pull and stays on it (only on a face that faces along an axis; a slanted one snaps its pull)
+  const ax=[0,1,2].find(i=>Math.abs(n[i])>0.9999),f0=ax!=null?faces[k].p[ax]:0;
+  const land=t=>ax==null||!GRID.on?snapV(t):Math.round((snapV(f0+t*n[ax])-f0)*n[ax]*1000)/1000;
+  d.move=(mx,my)=>{const t=rayLineT(mx,my,P0,n);d.dist=land(t);d.out=make(d.dist);let ok=true;try{edCheck(d.out);}catch(_e){ok=false;}d.ok=ok;
     const H=[];facesEdges(H,ok?d.out:faces,ok?C_HOT():C_BAD);edShow(H,null);flash(ok?'face '+(d.dist>=0?'out ':'in ')+Math.abs(d.dist):'that would turn the brush inside out');};
   d.up=()=>{EDDRAG=null;edShow();if(!d.dist||!d.ok)return;edSetFaces(d.out,'Face '+k+(d.dist>0?' pulled out ':' pushed in ')+fmt(Math.abs(d.dist)));};
   EDDRAG=d;return true;}

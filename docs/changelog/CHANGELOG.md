@@ -4608,3 +4608,10 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Map Viewer: a model whose camera-facing surfaces use an animMap shader (models/static/fire.tik and its three flame layers, with their phase offsets) now plays its animation in the map and when added in Modify, as `spawn` does in game; Show > Simple models draws it still again. Simulate shows it with a note that it animates by itself.
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.246;
   the updater finds it by the tag `v1.0.246`.
+
+## 1.0.247 (December 2026)
+
+- Version 1.0.247: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 163 (pages rebuild).
+- Map Editor, Resize: with Grid on, the face being pulled snaps onto the grid first (as Move does for a brush) and then moves in grid steps, so a face drawn off the grid is brought onto it by its first pull. Only that face moves; slanted faces keep snapping the pull itself.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.247;
+  the updater finds it by the tag `v1.0.247`.
