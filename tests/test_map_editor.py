@@ -1161,7 +1161,7 @@ class CompileFlow(unittest.TestCase):
                 body = json.dumps({"changed": True, "edN": 1, "modKey": "k", "mapText": new, "src": src})
                 answers[:] = ["bak"]; app._edit_compile(body)
                 self.assertIs(kw[-1].get("confirmoverwrite"), False)
-                self.assertEqual(asked[-1], ["Yes, and close the map", "Yes, and re-open the map", "No, write as m.map.bak", "Cancel"])
+                self.assertEqual(asked[-1], ["Yes, and close map", "Yes, and re-open map", "No, write as m.map.bak", "Cancel"])
                 self.assertEqual(read(src), orig); self.assertIn("NEW", read(src + ".bak"))
                 answers[:] = ["reopen"]; app._edit_compile(body)
                 self.assertIn("NEW", read(src)); self.assertEqual(read(src + ".bak"), orig); self.assertEqual(did[-1], ("load", src))

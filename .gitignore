@@ -61,25 +61,13 @@ bin/libs-mac/
 *.part
 *.corrupt-*
 
-# Editors / OS (.claude/ is a local AI-assistant settings folder with machine paths)
+# Editors / OS
 .vscode/
 .idea/
-.claude/
 .DS_Store
 Thumbs.db
 desktop.ini
-CLAUDE.md
 MEMORY.md
-
-# ---------------------------------------------------------------------------
-#  The developer's own notes and tool settings (Claude's output folder, its local
-#  settings): not part of the program. Listed in both spellings, since Git matches
-#  case for case unless core.ignorecase is on. The updater never installs them either
-#  (UPDATE_SKIP_TOP in bin/mohaa_launcher.py).
-# ---------------------------------------------------------------------------
-/Claude outputs/
-/claude outputs/
-/.claude/
 
 # Shortcuts made by the Create Shortcut scripts (they hold this PC's paths)
 *.lnk

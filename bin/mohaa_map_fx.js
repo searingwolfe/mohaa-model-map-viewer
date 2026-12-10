@@ -847,4 +847,113 @@ window.emxFire=function(ei,set){
   EMX.inst.set(key,s);requestDraw();return true;
 };
 window.emxClearSet=function(set){for(const[k,s]of [...EMX.inst])if(s.transient&&s.set===set)EMX.inst.delete(k);requestDraw();};
+// ---- func_beam: a beam drawn from its origin to its endpoint -----------------------------------
+// The game's beam (FuncBeam, beam.cpp; drawn by cgame's CG_Beam) is a strip of "beamshader"
+// (additive: its colour times its alpha is added to what is behind it) from the origin to the
+// "endpoint" (or to the origin of its "target"), "scale" wide, cut into "numsegments" pieces that
+// the "minoffset" / "maxoffset" of it jump about. A beam is drawn here whatever its START_ON
+// flag says, so the map's beams (and a level script's, which the viewer reads) can be seen and
+// set up in Editor. A colour of 0 0 0 adds nothing: it is there, but not seen.
+const BEAM={prog:null,vao:null,buf:null,idx:null,map:null,fail:false,n:0};
+window.BEAM=BEAM;
+BEAM.list=()=>beamsNow();
+const BVS=`#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec4 aCol;
+uniform mat4 uVP; out vec4 vCol;
+void main(){vCol=aCol;gl_Position=uVP*vec4(aPos,1.0);}`;
+const BFS=`#version 300 es
+precision mediump float; in vec4 vCol; out vec4 o;
+void main(){o=vCol;}`;
+function beamVec(s,n){
+  const a=String(s==null?'':s).trim().split(/\s+/).map(Number);
+  return a.length>=n&&a.slice(0,n).every(isFinite)?a.slice(0,n):null;}
+function beamNum(s,d){const v=parseFloat(s);return isFinite(v)?v:d;}
+// every func_beam as it stands now: the map's own (not Modify's changed ones), then Modify's rows
+function beamsNow(){
+  const out=[];
+  if(typeof MAP==='undefined'||!MAP||typeof ENTS==='undefined'||!ENTS)return out;
+  if(BEAM.map!==MAP){BEAM.map=MAP;BEAM.idx=[];
+    for(let ei=1;ei<MAP.ents.length;ei++)if(String(MAP.ents[ei].kvl.classname||'').toLowerCase()==='func_beam')BEAM.idx.push(ei);}
+  const tgt=name=>{
+    if(!name)return null;
+    for(const ti of ENTS.tn.get(name)||[]){const Y=ENTS[ti];if(Y&&Y.anchor)return Y.anchor;}
+    for(const m of MOD.ents)if(!m.del&&modKv(m,'targetname')===name)return modOrigin(m);
+    return null;};
+  const add=(k,org,key)=>{
+    const end=beamVec(k.endpoint,3)||tgt(k.target);
+    if(!end)return;
+    const d=Math.hypot(end[0]-org[0],end[1]-org[1],end[2]-org[2]);
+    if(d<0.5)return;
+    out.push({k:k,org:org,end:end,len:d,key:key});};
+  const rows=new Set();for(const m of MOD.ents)if(m.ei!=null)rows.add(m.ei);
+  for(const ei of BEAM.idx){
+    if(rows.has(ei))continue;
+    const X=ENTS[ei];if(!X||!X.anchor||!entVisible(ei))continue;
+    add(MAP.ents[ei].kvl,X.anchor,ei);}
+  MOD.ents.forEach((m,i)=>{
+    if(modCls(m)!=='func_beam'||!modDrawn(i))return;
+    add(modKvl(m),modOrigin(m),'m'+m.id);});
+  return out;}
+function beamGlInit(){
+  if(BEAM.prog)return true;
+  if(BEAM.fail)return false;
+  try{
+    BEAM.prog=compile(BVS,BFS);
+    BEAM.vao=gl.createVertexArray();BEAM.buf=gl.createBuffer();
+    gl.bindVertexArray(BEAM.vao);gl.bindBuffer(gl.ARRAY_BUFFER,BEAM.buf);
+    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);
+    gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);
+    gl.bindVertexArray(null);
+    return true;
+  }catch(err){console.error(err);BEAM.prog=null;BEAM.fail=true;return false;}}
+// a small repeatable "random" for the jumps of a beam's pieces (so they don't shimmer)
+function beamRnd(seed){const x=Math.sin(seed*12.9898+78.233)*43758.5453;return x-Math.floor(x);}
+function beamDraw(vp){
+  if(!gl||BEAM.fail||(typeof simpleModels!=='undefined'&&simpleModels))return;
+  const list=beamsNow();BEAM.n=list.length;
+  if(!list.length||!beamGlInit())return;
+  const cp=cam.pos,V=[];
+  list.forEach((b,bi)=>{
+    const k=b.k;
+    const col=beamVec(k.color,3)||[1,1,1];
+    const a0=Math.max(0,Math.min(1,beamNum(k.alpha,1)));
+    const a1=k.endalpha!=null&&k.endalpha!==''?Math.max(0,Math.min(1,beamNum(k.endalpha,a0))):a0;
+    const w=Math.max(0.2,beamNum(k.scale,1))*2;
+    const segs=Math.max(1,Math.min(64,Math.round(beamNum(k.numsegments,1))));
+    const mx=Math.max(0,beamNum(k.maxoffset,0)),mn=Math.max(0,Math.min(mx,beamNum(k.minoffset,0)));
+    const dx=(b.end[0]-b.org[0])/b.len,dy=(b.end[1]-b.org[1])/b.len,dz=(b.end[2]-b.org[2])/b.len;
+    // two vectors across the beam, to jump a piece's joint sideways
+    let ux=-dy,uy=dx,uz=0;let ul=Math.hypot(ux,uy);if(ul<1e-4){ux=1;uy=0;ul=1;}ux/=ul;uy/=ul;
+    const vx=dy*uz-dz*uy,vy=dz*ux-dx*uz,vz=dx*uy-dy*ux;
+    const pts=[];
+    for(let i=0;i<=segs;i++){
+      const t=i/segs;let p=[b.org[0]+(b.end[0]-b.org[0])*t,b.org[1]+(b.end[1]-b.org[1])*t,b.org[2]+(b.end[2]-b.org[2])*t];
+      if(i>0&&i<segs&&mx>0){
+        const o1=(mn+(mx-mn)*beamRnd(bi*97+i))*(beamRnd(bi*31+i*7)<0.5?-1:1),o2=(mn+(mx-mn)*beamRnd(bi*53+i*3))*(beamRnd(bi*17+i*5)<0.5?-1:1);
+        p=[p[0]+ux*o1+vx*o2,p[1]+uy*o1+vy*o2,p[2]+uz*o1+vz*o2];}
+      pts.push(p);}
+    for(let i=0;i<segs;i++){
+      const A=pts[i],B=pts[i+1];
+      const ex=B[0]-A[0],ey=B[1]-A[1],ez=B[2]-A[2];
+      const mxp=(A[0]+B[0])/2-cp[0],myp=(A[1]+B[1])/2-cp[1],mzp=(A[2]+B[2])/2-cp[2];
+      let sx=ey*mzp-ez*myp,sy=ez*mxp-ex*mzp,sz=ex*myp-ey*mxp;
+      const sl=Math.hypot(sx,sy,sz);if(sl<1e-6)continue;
+      const f=w/2/sl;sx*=f;sy*=f;sz*=f;
+      const ta=a0+(a1-a0)*(i/segs),tb=a0+(a1-a0)*((i+1)/segs);
+      const v=[[A[0]-sx,A[1]-sy,A[2]-sz,ta],[A[0]+sx,A[1]+sy,A[2]+sz,ta],[B[0]-sx,B[1]-sy,B[2]-sz,tb],[B[0]+sx,B[1]+sy,B[2]+sz,tb]];
+      for(const q of[0,1,2,1,3,2]){const c=v[q];V.push(c[0],c[1],c[2],col[0],col[1],col[2],c[3]);}}
+  });
+  if(!V.length)return;
+  gl.useProgram(BEAM.prog);gl.uniformMatrix4fv(BEAM.prog.u.uVP,false,vp);
+  gl.bindVertexArray(BEAM.vao);gl.bindBuffer(gl.ARRAY_BUFFER,BEAM.buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(V),gl.STREAM_DRAW);
+  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE);
+  gl.drawArrays(gl.TRIANGLES,0,V.length/7);
+  gl.bindVertexArray(null);gl.disable(gl.BLEND);gl.depthMask(true);
+}
+{
+  const _dsBeam=drawSelection;
+  drawSelection=function(vp){_dsBeam(vp);try{beamDraw(vp);}catch(err){console.error(err);BEAM.fail=true;}};
+}
 })();

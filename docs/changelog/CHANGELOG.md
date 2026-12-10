@@ -188,11 +188,10 @@ VIEWER_REV_REQUIRED is raised to the live VIEWER_REV whenever cached pages or si
     wrote every file of the zip); backup, staged files and rollback work as before. The
     Output pane lists the full path of every file added, updated or removed, the backup
     folder and what to do next (`_update_report`).
-  - Paths from GitHub are refused unless relative and outside `output/`, the developer's
-    `Claude outputs/` and `.claude/` folders (any case), and any `libs*`, `.git` or
+  - Paths from GitHub are refused unless relative and outside `output/`,
+    any top-level folder whose name starts with a dot, and any `libs*`, `.git` or
     `__pycache__` folder at any depth (`_update_path_ok`); the old updater skipped those
-    folder names only at the top level. `.gitignore` keeps `Claude outputs/` and
-    `.claude/` out of the repository too.
+    folder names only at the top level.
   - The version file is fetched while the file list downloads, and the startup check
     starts 0.3 s after the window opens, so its window comes up as soon as GitHub answers.
   - Privacy notice (both programs, `docs/PRIVACY.md`), README (Updating, Where Your Files
@@ -2215,7 +2214,7 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   CONCEALMENT and SNIPER; they now match the game (1 to 128, and LOW_WALL_ARC 256).
 - Python files use LF line endings throughout, as the repository stores them (some had
   been saved with CRLF). The `.bat` files stay CRLF.
-- `.gitignore` leaves out `.claude/`, a local editor-assistant settings folder.
+- `.gitignore` leaves out local editor settings folders.
 - Privacy notice dated 12 November 2026 (`PRIVACY_TEXT`, `docs/PRIVACY.md`): the Map
   Viewer's display choices now include Simulate's human and weapon (`_PRIVACY_SWAPS`).
 - SECURITY lists the requests a map page sends its launcher, and how each is checked.
@@ -4615,3 +4614,151 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Map Editor, Resize: with Grid on, the face being pulled snaps onto the grid first (as Move does for a brush) and then moves in grid steps, so a face drawn off the grid is brought onto it by its first pull. Only that face moves; slanted faces keep snapping the pull itself.
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.247;
   the updater finds it by the tag `v1.0.247`.
+
+## 1.0.248 (December 2026)
+
+- Version 1.0.248: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 164 (pages rebuild).
+- Map Editor, Texture: two new toggle buttons on the shift line, **Rotate** (↻) and **Slide** (✥), one on at a time and green while on. With one on, a left-drag on a brush face turns the face's texture about the middle of the face by any angle (Rotate) or slides it by any amount (Slide, a tenth of a unit at a time), following the mouse and shown on the card as it goes; the release is one Undo, and Esc or a right click puts it back. **Natural** moved to the Region line; on a terrain block **Fix streaks** moved to the All patches line.
+- Save .map / Compile over the open map: "Yes, and close map" and "Yes, and re-open map" (renamed). Re-open now closes the open map, builds the file just written from scratch (the page built earlier was being reused) and opens it.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.248;
+  the updater finds it by the tag `v1.0.248`.
+
+## 1.0.249 (December 2026)
+
+- Version 1.0.249: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 165 (pages rebuild).
+- Level scripts: a model put on an entity after its thread has waited (m3l1b's `local.weapon.model = ...20mmflak_d.tik`, set once the bomb is planted) is a later change, not the start, so the 20mm flak starts alive. A wreck spawned at the origin of an entity the script removes first (the flak 88's `flak88_d`) is no longer drawn on top of the gun. `angles_toforward`, `angles_toleft` and `angles_toup` are understood, so spawns placed with them (m3l1b's MG42 bipods) get their origin.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.249;
+  the updater finds it by the tag `v1.0.249`.
+
+## 1.0.250 (December 2026)
+
+- Version 1.0.250: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 166 (pages rebuild).
+- func_beam: the Map Viewer draws every beam (the map's, Modify's, and a level script's, whose `endpoint`, `color`, `alpha`, `numsegments` and offsets are now read) from its origin to its endpoint or target, additive like the game's `beamshader`, `scale` wide and cut into `numsegments` pieces (jagged with `maxoffset`). A colour of 0 0 0 adds nothing, as in the game.
+- Editor: a selected func_beam (the map's, or one Modify added) gets a "func_beam: the beam" section with all its keys (endpoint, target, color, alpha, endalpha, scale, numsegments, offsets, overlap, life, delay, shader, damage, sphere keys, angles), its START_ON / PERSIST / WAVE / NOISE flags and an Endpoint = origin button. A beam added in Modify starts with numsegments 1, alpha 0.4, scale 1, color 0 0 0, spawnflags 1 and its endpoint at its origin; moving it takes an endpoint that is still its origin along.
+- Save .map and Compile: a yellow note when the .map holds func_beam entities (a save made while one exists crashes original Allied Assault on load). The Output pane's "warn" lines are now yellow.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.250;
+  the updater finds it by the tag `v1.0.250`.
+
+## 1.0.251 (December 2026)
+
+- Version 1.0.251: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 167 (pages rebuild).
+- More info (N): turning Edit map off and on again brings back the brush's card (the brush that was selected is selected again, as long as nothing else was picked in between), not the entity's.
+- More info on a brush of a brush entity lists all the entity's brushes (an origin brush is marked); each is a green link that selects it.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.251;
+  the updater finds it by the tag `v1.0.251`.
+
+## 1.0.252 (December 2026)
+
+- Version 1.0.252: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 168 (pages rebuild).
+- A selected (or hovered) brush is outlined along all its edges: the edges of its faces that aren't drawn (nodraw, caulk and the like) were left out, so a brush whose corner faces were nodraw lost the lines running behind walls. Those faces still get no fill.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.252;
+  the updater finds it by the tag `v1.0.252`.
+
+## 1.0.253 (December 2026)
+
+- Version 1.0.253: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 169 (pages rebuild).
+- Editor: an **Align on** / **Align off** button on the brush row beside Split (Select, Resize, Clip and Move). With it on, the edges of the selected brushes that lie on the same line as an edge of another brush (and overlap it) are outlined in cyan instead of red, so two brushes can be set edge to edge; while a brush is dragged with Move its live outline does the same. The button is never green; it only changes its text.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.253;
+  the updater finds it by the tag `v1.0.253`.
+
+## 1.0.254 (December 2026)
+
+- Version 1.0.254: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 170 (pages rebuild).
+- Editor, Align: the cyan edges are live in Resize as well as Move (the pulled face's brush outline turns cyan where it lies on another brush's edge). Brush edges are kept in a grid of cells, so a drag step looks at only the edges near the outline and stays smooth on a large map.
+- The updater skips any top-level folder whose name starts with a dot (it no longer names particular folders), and `.gitignore` lists only what the program's own files need.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.254;
+  the updater finds it by the tag `v1.0.254`.
+
+## 1.0.255 (December 2026)
+
+- Version 1.0.255: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 171 (pages rebuild).
+- A func_beam added in Modify starts white (color 1 1 1) instead of black.
+- Editor, Texture with a terrain block selected: the **All patches** button is always there (greyed while every patch is already being worked on), not only after a patch is clicked.
+- Outlines behind the world: a selected brush's edges behind walls, terrain and other brushes are purple in the editor; the purple copy is no longer drawn for a hover outline (a texture face, a terrain cell), only for an outline being put down (Move, Copy, Draw, Resize).
+- More info on a brush of a brush entity lists the entity's brushes as bullets.
+- Align's button now says what it is: **Align on** when the cyan edges are on, **Align off** when off (it was the other way round).
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.255;
+  the updater finds it by the tag `v1.0.255`.
+
+## 1.0.256 (December 2026)
+
+- Version 1.0.256: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 172 (pages rebuild).
+- The purple part of a selection's outline (the edges behind walls, terrain and other brushes) is drawn a hair nearer the camera, so the edges that lie in a surface itself (every triangle of a selected terrain block) no longer show purple over their red; only the triangles really under something are purple.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.256;
+  the updater finds it by the tag `v1.0.256`.
+
+## 1.0.257 (December 2026)
+
+- Version 1.0.257: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 173 (pages rebuild).
+- Align starts on (cyan edges working) for Move and Resize.
+- A selected brush in the editor is outlined like one being placed: purple where it is inside the world, a yellow line where its sides cut the surfaces, red elsewhere, at any camera distance (no depth offset for brushes; terrain and patches keep the earlier purple pass).
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.257;
+  the updater finds it by the tag `v1.0.257`.
+
+## 1.0.258 (December 2026)
+
+- Version 1.0.258: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 174 (pages rebuild).
+- A selection's outline is drawn as one set of lines in two passes (hidden: purple in the editor; shown: red, or cyan), with the same lines and the same tiny nudge toward the camera, so no point gets two colours and edges lying in a surface read as shown.
+- Align cuts an edge where it shares a stretch with another brush's edge: only that stretch is cyan, the rest stays red; touching at a corner counts for nothing. Align is off outside the editor, and the live outline of Move and Resize is cut the same way.
+- The selection's yellow lines (where a brush cuts the world) remain; the purple of a selected brush is no longer a separate set of lines.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.258;
+  the updater finds it by the tag `v1.0.258`.
+
+## 1.0.259 (December 2026)
+
+- Version 1.0.259: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 175 (pages rebuild).
+- The Editor's **Align on/off** button (cyan edges on another brush's edge) is gone from Move and Resize; the yellow lines where a brush cuts the world do that job.
+- The yellow cut lines sit exactly on the outline again (they were drawn 0.6 units toward the camera); they are kept from being lost in a surface by a depth offset instead, and a selection's yellow is drawn over its red.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.259;
+  the updater finds it by the tag `v1.0.259`.
+
+## 1.0.260 (December 2026)
+
+- Version 1.0.260: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 176 (pages rebuild).
+- The purple of the editor's outlines (the part hidden behind the world) is a darker, deeper violet.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.260;
+  the updater finds it by the tag `v1.0.260`.
+
+## 1.0.261 (December 2026)
+
+- Version 1.0.261: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 177 (pages rebuild).
+- A selected brush's yellow lines (where it cuts the world) now show on a map with no new brush too; they only appeared once a brush had been added.
+- The small nudge that keeps an outline from being lost in a surface now moves each point along its own line of sight, a tiny fraction of the way to the camera, instead of shifting depth: the outline stays where it is on screen, and no longer shows through walls or fades its purple at a distance. The placing outline's red, purple and X-ray passes share the same nudge, so their colours don't overlap.
+- The selection's yellow also shows while the mouse is over a face (Texture, Resize), and the purple of a selected brush no longer depends on the X-ray button in the editor.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.261;
+  the updater finds it by the tag `v1.0.261`.
+
+## 1.0.262 (December 2026)
+
+- Version 1.0.262: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 178 (pages rebuild).
+- Modify: the selection box of an entity with a model (a copy, a new one, or a map entity changed in Modify) turns with its angles, as a map entity's does, and follows Angles, Rotate and Axes at once instead of after a save. A model's own size always turns; a setsize box turns only where the game turns it (script_model and the other slave classes, vehicles, or `rotatedbbox`). Clicking it picks the turned box.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.262;
+  the updater finds it by the tag `v1.0.262`.
+
+## 1.0.263 (December 2026)
+
+- Version 1.0.263: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 179 (pages rebuild).
+- Modify: the purple box that follows the mouse while a copy or a move is put down turns with the entity's angles, like its selection box.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.263;
+  the updater finds it by the tag `v1.0.263`.
+
+## 1.0.264 (December 2026)
+
+- Version 1.0.264: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 180 (pages rebuild).
+- **Make material clips**: a button in the Editor (above Copy, Undo, Redo and Delete) and in Modify, shown when the selection has an entity with a model. It adds a few solid clip brushes round each such entity's model to the world: the model is cut into a grid, the cells its surfaces touch and enclose are solid, each takes the material of the surfaces in it, and the cells are split along their longest side until each part is mostly full of one material, each part being one box (a few for a small prop, up to about twelve for a vehicle; bigger cells when there would be more). The boxes are turned like the entity and written with six faces each. The material comes from the surface's shader surfaceparm when it has one, else from words in its texture or the model's name (wood, sand, metal, glass...), so check the result; a surface of unknown material gets `common/clip` (it stops players, not shots). One Undo step; the new brushes are selected; clip brushes already near the entity are mentioned. A `script_model` with a .tik stays solid as its own box (the clips don't change that), and a static prop has no collision in game at all.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.264;
+  the updater finds it by the tag `v1.0.264`.
+
+## 1.0.265 (December 2026)
+
+- Version 1.0.265: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 181 (pages rebuild).
+- Make material clips: Modify's button shows only while Edit map is on, and the Editor's button also shows for an entity added in Modify (selected in Modify's list) with a model.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.265;
+  the updater finds it by the tag `v1.0.265`.
+
+## 1.0.266 (December 2026)
+
+- Version 1.0.266: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 182 (pages rebuild).
+- Make material clips: the model's surface is split into parts, each fitted with a box turned to the part's own direction (a gun barrel, a truck hood or a wheel arch gets a box along it, not a world-axis block). Splitting stops when a box is mostly full or the budget is reached (2 to 9 boxes by model size), so a cannon is a barrel box and a body box.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.266;
+  the updater finds it by the tag `v1.0.266`.

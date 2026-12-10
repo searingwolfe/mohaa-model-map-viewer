@@ -600,7 +600,7 @@ class Updater(TempDirCase):
             self.assertTrue(ok(rp), rp)
         for rp in ("output/x.json", "bin/libs/PIL/x.py", "../x", "a/./b", "/etc/x", "C:/x", "a\\b",
                    "bin/__pycache__/x.pyc", ".git/config", "", "a//b",
-                   "Claude outputs/notes.diff", "claude outputs/x.md", ".claude/settings.local.json"):
+                   ".notes/notes.diff", ".local/x.md", ".editor/settings.local.json"):
             self.assertFalse(ok(rp), rp)
 
 

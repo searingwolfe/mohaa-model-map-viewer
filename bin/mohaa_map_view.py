@@ -67,7 +67,7 @@ import mohaa_map_fx as MFX                # the emitters (client effects) of the
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAP_VIEWER_REV = 163
+MAP_VIEWER_REV = 182
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 INDEX_VERSION = 13
@@ -3489,6 +3489,10 @@ _SCR_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|(-?(?:\d+\.?\d*|\.\d+)(?![\w.]))|(
 _SCR_LABEL = re.compile(r'^\s*([A-Za-z_][\w]*)((?:\s+(?:local|group)\.[\w]+)*)\s*:\s*$')
 _SCR_PROPS = {"origin", "angles", "angle", "targetname", "target", "model", "scale", "setsize", "spawnflags",
               "classname", "rotatedbbox"}
+# what a func_beam takes as keys, so a script's "local.laser color ..." or "endpoint ..." is
+# kept on the beam (the page draws it from its origin to its endpoint)
+_SCR_BEAM_PROPS = {"endpoint", "color", "alpha", "numsegments", "minoffset", "maxoffset", "life", "overlap",
+                   "delay", "endalpha"}
 _SCR_NOT_SPAWN = {"waittill", "waittilltrigger", "thread", "waitthread", "exec", "waitexec", "goto", "end"}
 _SCR_NULL = ("null",)
 # the level's rain settings (Level::SetRain*: CS_RAIN_* configstrings, cg.rain in the client)
@@ -3559,6 +3563,24 @@ class _ScrMaybe(Exception):
         self.brk = brk
 
 
+def _scr_axes(a):
+    """(forward, left, up) of "pitch yaw roll" in degrees (AngleVectors, with left for right)."""
+    p, y, r = (math.radians(v) for v in a[:3])
+    sp, cp, sy, cy, sr, cr = math.sin(p), math.cos(p), math.sin(y), math.cos(y), math.sin(r), math.cos(r)
+    fwd = [cp * cy, cp * sy, -sp]
+    right = [-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp]
+    up = [cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp]
+    return fwd, [-v for v in right], up
+
+
+# the script functions that turn angles into a direction (angles_toforward, _toleft, _toup)
+_SCR_ANGLE_FNS = {
+    "angles_toforward": lambda a: _scr_axes(a)[0],
+    "angles_toleft": lambda a: _scr_axes(a)[1],
+    "angles_toup": lambda a: _scr_axes(a)[2],
+}
+
+
 class LevelScript:
     """Reads a map's level scripts (see above). find(path) returns (text, where) for a
     script path such as "maps/m3l1b.scr", or (None, None)."""
@@ -3624,6 +3646,7 @@ class LevelScript:
         self._brk = []            # the loops and switches the statement being run is in
         self._lab_runs = {}       # (file, label) -> [runs, did it spawn or set anything new]
         self._sigs = set()        # the spawns seen: (file, line, keys)
+        self._gone_org = set()    # origins of script entities removed after a thread waited
 
     # ---- tokens and structure ----------------------------------------------------------
     def _parse(self, text):
@@ -4099,6 +4122,11 @@ class LevelScript:
                 return None, j
             return (vals[0] if len(vals) == 1 else None), j
         if kind == "w":
+            fn = _SCR_ANGLE_FNS.get(s.lower())
+            if fn and i + 1 < len(T) and T[i + 1] == ("o", "("):
+                # angles_toforward( pitch yaw roll ) and its kin: the game's AngleVectors
+                arg, j = self._term(T, i + 1)
+                return (fn(arg) if isinstance(arg, list) else None), j
             if s == "$" and i + 1 < len(T) and T[i + 1] == ("o", "("):
                 # $( expression ): the entity of that targetname
                 name, j = self._term(T, i + 1)
@@ -4270,7 +4298,13 @@ class LevelScript:
         """A property line for an entity: ".prop = value", ".prop += value" (op) or
         " prop value ..."."""
         prop = prop.lower()
-        if prop not in _SCR_PROPS:
+        if self.waited and not assign and prop in ("remove", "delete") and ref[0] == "ent":
+            o = dict(self.ents[ref[1]]["kv"]).get("origin")
+            if o:
+                self._gone_org.add(o)          # taken away after the thread waited: a wreck may take its place
+        beam = (prop in _SCR_BEAM_PROPS and ref[0] == "ent"
+                and dict(self.ents[ref[1]]["kv"]).get("classname") == "func_beam")
+        if prop not in _SCR_PROPS and not beam:
             # a field of the script's own on the entity (".setsize1 = ( ... )"): not a key
             # of it, but kept, so a later line that reads it ("setsize local.t.setsize1
             # local.t.setsize2") gets its value
@@ -4292,7 +4326,7 @@ class LevelScript:
                 # an entity in a variable: by its targetname
                 tn = self._refprop(self._valref(val), "targetname")
                 val = ("$", tn) if tn else None
-            if prop in ("origin", "angles") and not isinstance(val, list):
+            if prop in ("origin", "angles", "endpoint", "color") and not isinstance(val, list):
                 val = None
             elif val == _SCR_NULL or (isinstance(val, tuple) and val[0] != "$"):
                 val = None
@@ -4306,12 +4340,19 @@ class LevelScript:
                 self.mods.append([ref[1], "target", val, self.fi, self.line, text])
             return
         E = self.ents[ref[1]]
+        if prop == "model" and self.waited and val is not None and any(k == "model" and v for k, v in E["kv"]):
+            # a model put on after the thread has waited is a later change (a gun's destroyed
+            # model, set once the bomb is planted), not how the entity starts
+            E.setdefault("late", []).append([self.fi, self.line, text])
+            return
         if val is None:
             E.setdefault("unk", {})[prop] = text[:160]
             if prop in ("origin", "angles", "targetname"):
                 E["kv"] = [kv for kv in E["kv"] if kv[0] != prop]
         else:
             self._set(E, prop, val)
+            if prop == "origin" and self.waited and val in self._gone_org:
+                E["repl"] = True               # put where a removed entity stood (a destroyed gun's wreck)
             E.get("unk", {}).pop(prop, None)
             if prop == "targetname":
                 self.tn[val] = ref[1]
@@ -4688,6 +4729,12 @@ class LevelScript:
             same.add(sig)
             keys = {k for k, _ in E["kv"]}
             rec = {"kv": E["kv"], "f": E["f"], "l": E["l"], "s": E["s"], "x": E["x"][-40:]}
+            if E.get("repl"):
+                # made after the thread waited and took an entity away (a destroyed gun's
+                # wreck, its explosion): the replacement of what is placed, not another one
+                rec["why"] = "it takes the place of an entity the script removes first (a wreck set up after the thread waits), so it isn't shown on top of it"
+                unplaced.append(rec)
+                continue
             if E.get("unk"):
                 rec["u"] = E["unk"]
             if "origin" in keys and "classname" in keys:

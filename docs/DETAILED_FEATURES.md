@@ -607,6 +607,16 @@ way here.
       - The outline of a brush being moved, copied or drawn is red where it is in the air and
         purple where it is inside the ground, a wall or another brush, with a yellow line where
         its sides cut those surfaces, so it can be lined up with terrain cell edges.
+      - **Make material clips** (Editor and Modify, with an entity that has a model selected) adds
+        a few solid brushes round its model, of the material its surfaces have (woodclip, metalclip,
+        glassclip...), turned like the entity: the model's surfaces and what they enclose are cut
+        into cells and split into mostly-full boxes (a few for a prop, about twelve at most for a vehicle),
+        so thin parts are one box, not a curve. The material is the shader's surfaceparm, else a guess
+        from the texture or model name, so look at what came out. One Undo; the new brushes are selected.
+        A script_model stays solid as its own box; a static prop has no collision in game.
+      - A selected brush is outlined the same way: red where it shows, purple where the world is in
+        front of it (at any camera distance), and the yellow line where its sides cut the world,
+        drawn over the red. The colours never mix: each point of an outline is hidden or shown.
       - Move and Resize go in single units, or in the grid's size with Grid on. With Grid on,
         Move lands the low corner of what it moves on the grid, so a brush drawn off the grid
         is brought onto it by the first move and stays on it. Under Region,
@@ -787,6 +797,15 @@ way here.
     origin brush (a copy of another door's, say), pick the door and **Move into**: the door
     then turns about that origin brush. Picking *the world* takes brushes back out of an
     entity. No entity is left with no brushes, and terrain stays in the world; one Undo.
+  * **func_beam** (one beam selected: the map's, or one added in Modify): a *func_beam: the beam*
+    section with all its keys (`endpoint`, `target`, `color`, `alpha`, `endalpha`, `scale`,
+    `numsegments`, `minoffset`, `maxoffset`, `overlap`, `life`, `delay`, `shader`, `damage`, the
+    sphere keys, `angles`) and its START_ON / PERSIST / WAVE / NOISE flags. The beam is drawn
+    from its origin to its endpoint (or its target) the way the game's additive `beamshader`
+    does (a colour of 0 0 0 shows nothing). A new beam starts with
+    numsegments 1, alpha 0.4, scale 1, color 1 1 1 and its endpoint at its origin. Level-script
+    beams are drawn too (read only). Save .map and Compile print a yellow note when the map
+    holds a func_beam: in original Allied Assault a save made while one exists crashes on load.
   * **Class specs** (below Exact values, with one brush entity's brush selected): its
     **targetname** first (the `$name` the level script and other entities' `target` call it by;
     no spaces, a leading `$` is dropped), then every key its class takes from the map, by class

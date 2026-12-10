@@ -1334,6 +1334,89 @@ function edEntBtns(){
   const ei=edSpecEnt();if(ei<0&&!ED.sel)return'';
   if(ei<0)return'';
   return'<div class="row" style="gap:4px;margin-top:6px">'+edBtn('bEdParm','Edit parameters','Every key of '+esc(entName(ei)).replace(/"/g,'&quot;')+' as text, in Modify\'s editor (Modify\'s Undo, Alt+Z, puts it back)')+'</div>';}
+// ---- func_beam: the keys of the one beam selected (the map's, or one Modify added) -----------
+// A beam is drawn from its origin to its "endpoint" (or to its "target"): numsegments pieces
+// of "scale" width, its colour times "alpha" added to what is behind it (so 0 0 0 isn't seen).
+// A key typed here is set in the entity's Modify row, as Class specs does; emptied, it goes.
+const BEAM_KEYS=[
+  ['targetname','a name','The name the level script and other entities call it by ($name). Letters, digits and _ (no spaces).'],
+  ['endpoint','x y z','Where the beam ends: it is drawn from its origin to here. A beam whose endpoint is its origin is a point (nothing to see).'],
+  ['target','a targetname','The beam ends at the origin of the entity with this targetname (used when there is no endpoint).'],
+  ['color','r g b','Its colour, each 0 to 1 (1 1 1 is white). The beam adds its colour to what is behind it: 0 0 0 shows nothing.'],
+  ['alpha','0 to 1','How strong it is (the game\'s default is 1; a laser is often 0.4).'],
+  ['endalpha','0 to 1','The strength at the far end (it fades from alpha to this).'],
+  ['scale','width','How wide it is (the game\'s beam scale: 1 is thin, 3 a thick laser).'],
+  ['numsegments','whole number','How many pieces it is cut into (the game\'s default is 4). More than 1 with a maxoffset makes it jagged, like electricity.'],
+  ['minoffset','units','The least a piece\'s joint is moved sideways (the game\'s default is 0).'],
+  ['maxoffset','units','The most a piece\'s joint is moved sideways (the game\'s default is 5).'],
+  ['overlap','units','How much each piece overlaps the next, to fill the cracks when it is jagged (default 0).'],
+  ['life','seconds','How long a PERSIST beam stays on when activated.'],
+  ['delay','seconds','The time between its updates (slows its jitter).'],
+  ['shader','a shader','The shader it is drawn with (the game\'s default is beamshader).'],
+  ['damage','whole number','What it does to someone it hits (default 0).'],
+  ['numspherebeams','whole number','Beams around a sphere at its end (sphere effect).'],
+  ['radius','units','The radius of that sphere.'],
+  ['angles','p y r','Which way it points when it has no endpoint or target.']
+];
+const BEAM_FLAGS=[[1,'START_ON','On from the start (without it the game hides the beam until a script activates it). Editor draws it either way.'],
+  [2,'PERSIST','Stays on for its "life" when activated.'],[4,'WAVE','A wave moves along it.'],[8,'NOISE','It crackles.']];
+const BEAM_VEC={endpoint:3,color:3,angles:3};
+function edBeamOne(){
+  if(typeof MAP==='undefined'||!MAP||typeof selAll!=='function')return null;
+  try{if(selAll().n!==1)return null;}catch(_e){return null;}
+  const rows=modSelEnts(false).filter(m=>!m.del&&modCls(m)==='func_beam');
+  if(rows.length===1)return{m:rows[0]};
+  if(rows.length)return null;
+  for(const ei of selectedEnts())if(modTakes(ei)&&String(MAP.ents[ei].kvl.classname||'').toLowerCase()==='func_beam')return{ei:ei};
+  return null;}
+function edBeamHtml(){
+  const o=edBeamOne();if(!o)return'';
+  const val=o.m?modKvl(o.m):MAP.ents[o.ei].kvl;
+  const row=k=>{const v=val[k[0]];
+    return'<div class="row" style="gap:4px;align-items:center;margin-top:2px"><span style="width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(k[0]+': '+k[1]+'\n\n'+k[2])+'">'+(v!=null?'<b>'+esc(k[0])+'</b>':esc(k[0]))+'</span>'+
+      '<input type="text" data-beam="'+k[0]+'" value="'+esc(v!=null?v:'')+'" placeholder="'+esc(k[1])+'" title="'+esc(k[1]+'\n\n'+k[2]+'\n\nEnter sets it; empty takes the key away')+'" style="flex:1;min-width:60px;padding:1px 3px;font:inherit;font-size:11px"></div>';};
+  const sf=parseInt(val.spawnflags||'0',10)|0;
+  let h='<details id="edBeam" open style="margin-top:6px"><summary style="cursor:pointer" title="The beam\'s keys. Each is one Modify change (Undo, Alt+Z, puts it back).">func_beam: the beam</summary>';
+  h+=BEAM_KEYS.map(row).join('');
+  h+='<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:4px">'+BEAM_FLAGS.map(f=>'<label title="'+esc(f[2])+'"><input type="checkbox" data-beamflag="'+f[0]+'"'+(sf&f[0]?' checked':'')+'>'+f[1]+'</label>').join('')+'</div>';
+  h+='<div class="row" style="gap:4px;margin-top:4px"><button class="sm" id="bBeamEnd" title="Set the endpoint to the beam\'s origin (a point again)">Endpoint = origin</button></div>';
+  h+='<div class="co" style="margin-top:4px;color:var(--warn)">In Allied Assault a saved game (an autosave, or F5) made while a func_beam exists crashes the game when it is loaded. See the compile note.</div>';
+  h+='<div class="co" style="margin-top:4px">Bold: set on this beam. Enter sets a key, empty takes it away.</div></details>';
+  return h;}
+function edBeamSet(o,k,v){
+  v=String(v==null?'':v).trim();
+  if(/["\r\n]/.test(v))throw new Error('a key\'s value can\'t hold quotes or line breaks');
+  const l=k.toLowerCase();
+  if(l==='targetname'){v=v.replace(/^\$/,'');if(/\s/.test(v))throw new Error('a targetname can\'t hold spaces');}
+  else if(v!==''&&BEAM_VEC[l]){
+    const a=v.split(/\s+/).map(Number);
+    if(a.length!==3||!a.every(isFinite))throw new Error('"'+k+'" is three numbers: x y z');
+    if(l==='color'&&a.some(x=>x<0||x>1))throw new Error('a colour is three numbers from 0 to 1');
+    v=a.join(' ');}
+  else if(v!==''&&['alpha','endalpha','scale','minoffset','maxoffset','overlap','life','delay','damage','radius','numsegments','numspherebeams'].includes(l)){
+    const n=Number(v);if(!isFinite(n))throw new Error('"'+k+'" is a number');
+    if((l==='alpha'||l==='endalpha')&&(n<0||n>1))throw new Error('"'+k+'" is from 0 to 1');
+    if(n<0)throw new Error('"'+k+'" can\'t be below 0');
+    if((l==='numsegments'||l==='numspherebeams')&&(n!==Math.floor(n)||n<1))throw new Error('"'+k+'" is a whole number, 1 or more');
+    v=String(n);}
+  const m=o.m||modRowFor(o.ei),i=m.kv.findIndex(x=>x[0].toLowerCase()===l),cur=i>=0?m.kv[i][1]:null;
+  if((cur==null&&v==='')||cur===v)return;
+  modHist();
+  if(v==='')m.kv.splice(i,1);else if(i>=0)m.kv[i][1]=v;else m.kv.push([k,v]);
+  modChanged(true);lineDirty=true;
+  flash((v===''?'"'+k+'" taken away':'"'+k+'" "'+v+'"')+' on the beam (Save as .bsp keeps it without compiling)');
+  edPanel();requestDraw();}
+function edBeamBind(el){
+  const o=edBeamOne();if(!o)return;
+  el.querySelectorAll('input[data-beam]').forEach(inp=>{
+    inp.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();e.stopImmediatePropagation();edRun(()=>edBeamSet(o,inp.dataset.beam,inp.value))();});
+    inp.addEventListener('change',()=>edRun(()=>edBeamSet(o,inp.dataset.beam,inp.value))());});
+  el.querySelectorAll('input[data-beamflag]').forEach(cb=>{
+    cb.addEventListener('change',()=>edRun(()=>{const val=o.m?modKvl(o.m):MAP.ents[o.ei].kvl;
+      let sf=parseInt(val.spawnflags||'0',10)|0;const b=+cb.dataset.beamflag;sf=cb.checked?(sf|b):(sf&~b);
+      edBeamSet(o,'spawnflags',String(sf));})());});
+  const e=$('bBeamEnd');
+  if(e)e.onclick=edRun(()=>{const val=o.m?modKvl(o.m):MAP.ents[o.ei].kvl;edBeamSet(o,'endpoint',val.origin||'0 0 0');});}
 function edSpecHtml(){
   if(typeof cspecGroups!=='function')return'';
   const ei=edSpecEnt();if(ei<0)return'';
@@ -1420,7 +1503,7 @@ function edClsKey(ev){
   ev.stopPropagation();}
 function edTexApplyRun(tx,tile){if(!tile)ED.terrTake=null;try{edDropBtn();}catch(_e){}if(ED.tool==='texture'&&tx){ED.hold={tx:tx,tile:tile||null};try{edPanel();}catch(_e){}}try{return edTexApplySel(tx,tile);}catch(err){flash(err.message);const st=$('edBrSt');if(st)st.textContent=err.message;return false;}}
 const _selectionChanged=selectionChanged;
-selectionChanged=function(){_selectionChanged.apply(this,arguments);try{edPickSync();}catch(err){console.error(err);}try{edCopyBtn();}catch(_e){}try{edDropBtn();}catch(_e){}try{modTurnSync();}catch(_e){}try{edBrushBtnSync();}catch(_e){}try{edHelpSync();}catch(_e){}
+selectionChanged=function(){_selectionChanged.apply(this,arguments);try{edPickSync();}catch(err){console.error(err);}try{edCopyBtn();}catch(_e){}try{edClipSync();}catch(_e){}try{edDropBtn();}catch(_e){}try{modTurnSync();}catch(_e){}try{edBrushBtnSync();}catch(_e){}try{edHelpSync();}catch(_e){}
   if(ED.faceOnly&&ED.tool==='texture')edSelFaceShow();};
 // the Texture tool's selection: one face of the brush (ED.face) unless Ctrl+click took the
 // whole brush. The page's rebuildSelection asks selFaceOf which face of a brush to show.
@@ -2224,16 +2307,34 @@ window.MOHAA_EDIT_LEAK=function(pts){
   if(ED.leak&&ED.leak.length){const a=ED.leak[0];
     flash('The map leaks: the red line runs from the void ('+a.map(fmt).join(' ')+') to the entity it reached; the gap is where it crosses the outer walls');}
 };
+// A selected brush also shows a yellow line where its sides cut the surfaces of the world (the
+// page draws the outline itself: purple where hidden, red, cyan on another brush's edge).
+let edSelCache={key:'',Y:[],P:[]};
+function edSelBehind(H){
+  const lists=[];let other=false;
+  for(const k of SEL){if(k[0]!=='p'){other=true;continue;}
+    const r=SC.prims[+k.slice(1)],pr=r&&MAP.ents[r.ent]&&MAP.ents[r.ent].prims[r.bn];
+    if(!pr||pr.kind!==0||!pr.d||!pr.d.faces||!pr.d.faces.length){other=true;continue;}
+    if(lists.length<24)lists.push(pr.d.faces);else other=true;}
+  if(!lists.length||other)return;
+  const key=lists.map(fs=>fs.map(f=>f.p.join(',')).join(';')).join('|');
+  if(edSelCache.key!==key||edSelCache.sc!==SC){
+    const P=[];for(const fs of lists)facesEdges(P,fs,[0,0,0,1]);
+    let Y=[];try{Y=edIntersectLines(P.__f||[]);}catch(err){console.error(err);}
+    edSelCache={key:key,sc:SC,Y:Y,P:P};}
+  const P=edSelCache.P;
+  for(let k=0;k<edSelCache.Y.length;k++)edYel.push(edSelCache.Y[k]);}
 function edMarks(){
-  edBeh=[];
+  edBeh=[];edYel=[];
   const H=[],L=[];if(typeof MAP==='undefined'||!MAP)return{H:H,L:L};
   try{edNewLines(L);}catch(_e){}
   if(!EON()){edLeakLines(H);return{H:H,L:L};}
   if(ED.prev){for(let k=0;k<ED.prev.H.length;k++)H.push(ED.prev.H[k]);for(let k=0;k<ED.prev.L.length;k++)L.push(ED.prev.L[k]);
     // the same outline in purple, drawn only where the world is in front of it
-    for(let k=0;k<ED.prev.H.length;k+=7)edBeh.push(ED.prev.H[k],ED.prev.H[k+1],ED.prev.H[k+2],ED_PURPLE[0],ED_PURPLE[1],ED_PURPLE[2],ED_PURPLE[3]);
+    if(ED.prev.beh)for(let k=0;k<ED.prev.H.length;k+=7)edBeh.push(ED.prev.H[k],ED.prev.H[k+1],ED.prev.H[k+2],ED_PURPLE[0],ED_PURPLE[1],ED_PURPLE[2],ED_PURPLE[3]);
     if(ED.prev.faces){if(!ED.prev.Y){try{ED.prev.Y=edIntersectLines(ED.prev.faces);}catch(err){console.error(err);ED.prev.Y=[];}}
       for(let k=0;k<ED.prev.Y.length;k++)H.push(ED.prev.Y[k]);}}
+  if(!(ED.prev&&ED.prev.beh))try{edSelBehind(H);}catch(err){console.error(err);}
   if(!EDDRAG)try{edCornerMarks(L);}catch(_e){}
   if(!EDDRAG)try{edTerrPickedMarks(H);}catch(_e){}
   if(!ED.sel){edLeakLines(H);return{H:H,L:L};}
@@ -2252,17 +2353,17 @@ function edMarks(){
 const _rebuildLines=rebuildLines;
 rebuildLines=function(){
   let M=null;try{M=edMarks();}catch(err){console.error(err);}
-  window.__edBehind=null;
-  if(!gl||!M||(!M.H.length&&!M.L.length))return _rebuildLines.apply(this,arguments);
+  window.__edBehind=null;window.__edYellow=null;
+  if(!gl||!M||(!M.H.length&&!M.L.length&&!edBeh.length&&!edYel.length))return _rebuildLines.apply(this,arguments);
   // the page's lines as it uploads them (its selection's first), then again with these added
   const bd=gl.bufferData;let got=null;
   gl.bufferData=function(t,data,u){if(t===gl.ARRAY_BUFFER&&data instanceof Float32Array&&!got)got=data;return bd.call(gl,t,data,u);};
   try{_rebuildLines.apply(this,arguments);}finally{gl.bufferData=bd;}
   const a=got?Array.from(got.subarray(0,lineVerts*7)):[],h=hotVerts*7;
   const out=M.H.concat(a.slice(0,h),a.slice(h),M.L),nb=edBeh.length/7;
-  const all=nb?out.concat(edBeh):out;
+  const ny=edYel.length/7,all=(nb||ny)?out.concat(edBeh,edYel):out;
   gl.bindBuffer(gl.ARRAY_BUFFER,B.line);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(all),gl.DYNAMIC_DRAW);
-  lineVerts=out.length/7;hotVerts+=M.H.length/7;window.__edBehind=nb?{s:lineVerts,n:nb}:null;
+  lineVerts=out.length/7;hotVerts+=M.H.length/7;window.__edBehind=nb?{s:lineVerts,n:nb}:null;window.__edYellow=ny?{s:lineVerts+nb,n:ny}:null;
 };
 
 // ==== editing in the view: draw, resize, move, clip, terrain ================================
@@ -2481,12 +2582,12 @@ function edToolHtml(){
       edBtn('bEdTFit','Fit to neighbours','The same as Join edges, then the whole inside is smoothed out again between the edges (this replaces the inside\'s shape)'));
   if(ED.tool==='texture')h+=edRow('face '+edBtn('bTxFit','Fit','Stretch the texture once across the face')+edBtn('bTxRl','⟲','Turn it 90 degrees')+edBtn('bTxRr','⟳','Turn it -90 degrees')+
     edBtn('bTxFh','↔','Flip it left-right')+edBtn('bTxFv','↕','Flip it up-down')+edBtn('bTxUp','×2','Twice as big')+edBtn('bTxDn','÷2','Half as big'))+
-    edRow('shift '+edBtn('bTxSl','←')+edBtn('bTxSr','→')+edBtn('bTxSu','↑')+edBtn('bTxSd','↓')+edBtn('bTxNat','Natural','No shift or turn; scale 0.5 on a brush face (the editor\'s default), the texture\'s own size on terrain')+
-      // only terrain streaks this way, so the button comes with a terrain selection
-      (edTerrSelPis().length?edBtn('bTxStreak','Fix streaks','Long bars in the game (seen here in the In-game look): a clampmap texture reaching past its picture. Shifts it back inside by as little as possible, making it bigger only if no shift can; the selected terrain patch, or every patch selected. Adjust it further afterwards if you like. One Undo.'):''));
+    edRow('shift '+edBtn('bTxSl','←')+edBtn('bTxSr','→')+edBtn('bTxSu','↑')+edBtn('bTxSd','↓')+edAdjBtns());
   if(ED.tool==='texture'&&edTerr()){const one=edTerrPicked();
     h+=edRow('<span class="co">'+(one?'face and shift: terrain patch '+one.join(' ')+', outlined yellow':'face and shift: every patch of this block (click a patch to work on it alone)')+'</span>'+
-      (one?edBtn('bTxAll','All patches','Work on every patch of the block instead'):''));}
+      '')+edRow(edBtn('bTxAll','All patches',one?'Work on every patch of the block instead':'Every patch of the block is being worked on already: click a patch to work on it alone').replace('<button',one?'<button':'<button disabled')+
+      // only terrain streaks this way, so the button comes with a terrain selection
+      (edTerrSelPis().length?edBtn('bTxStreak','Fix streaks','Long bars in the game (seen here in the In-game look): a clampmap texture reaching past its picture. Shifts it back inside by as little as possible, making it bigger only if no shift can; the selected terrain patch, or every patch selected. Adjust it further afterwards if you like. One Undo.'):''));}
   if(edPatch()&&(ED.tool==='resize'||ED.tool==='select'))h+=edRow('patch '+edBtn('bPRa','+rows','Two more rows of control points (the shape stays the same)')+edBtn('bPRr','−rows')+
     edBtn('bPCa','+cols','Two more columns of control points')+edBtn('bPCr','−cols'))+
     edRow(edBtn('bPCap','Cap ends','Close the open ends of a pipe, cylinder or cone with disc patches')+edBtn('bPThk','Thicken','A copy pushed back this far (facing the other way), with strips joining the open edges')+
@@ -2495,12 +2596,13 @@ function edToolHtml(){
   const same=['draw','texture','terrain'].indexOf(ED.tool)>=0&&edContPrims().length;
   const regRow=edRow(edBtn('bEdReg',ED.region?'Region off':'Region: selection',ED.region?'Draw the whole map again':'Draw only what is near the selection (plus the margin), as MOHRadiant\'s Region: easier to work in a crowded spot')+
     (ED.region?'':' margin '+edSel('edRegM',[0,64,128,256,512,1024].map(n=>[String(n),String(n)]),String(ED.regm||256)))+
+    (ED.tool==='texture'?edBtn('bTxNat','Natural','No shift or turn; scale 0.5 on a brush face (the editor\'s default), the texture\'s own size on terrain'):'')+
     (same?edBtn('bEdSame','Same faces','On each selected brush, select the faces that wear the texture in the Texture box below'):'')+
     (ED.tool==='terrain'?edDropHtml():'')+
     (ED.tool==='move'||ED.tool==='resize'?'<button class="sm'+(ED.trim?' on':'')+'" id="bEdTrim"'+(off?' data-off="1"':'')+(off||(!ED.trim&&!edHasBrush())?' disabled':'')+' title="'+esc((off?'Trim (brushes): Modify\'s Trim origin moves the selected entity.\n\n':'')+'Greyed out until a brush is selected.\n\n'+(ED.tool==='move'?
       'Trim: W A S D / arrows move the selected brushes along the world axis nearest the way you look, Space / C up and down, one trim step (the slider below, as Modify\'s Trim origin) per key press. Esc or T stops. One Undo for the whole trim.':
       'Trim: W A S D / arrows / Space / C push the face of each selected brush that faces that way out by one trim step (the slider below) per key press (Shift+key pulls it in): a way to stretch a brush too thin to grab a side of (a wire). Esc or T stops. One Undo for the whole trim.'))+'">'+(ED.tool==='move'?'✥':'⇕')+' Trim</button>':''));
-  h+=same?regRow.replace('gap:4px;flex-wrap:wrap','gap:3px;flex-wrap:nowrap;white-space:nowrap')
+  h+=same&&ED.tool!=='texture'?regRow.replace('gap:4px;flex-wrap:wrap','gap:3px;flex-wrap:nowrap;white-space:nowrap')
     .replace(/class="sm"/g,'class="sm" style="padding-left:4px;padding-right:4px"').replace('<select ','<select data-fit="1" '):regRow;
   // copies of Modify's trim step and Display's grid, by the tools that use them (they stay
   // one setting: moving either moves both)
@@ -2613,6 +2715,9 @@ function edToolBind(el){
   const tfs=$('edTfShape');if(tfs)tfs.onchange=()=>{ED.tfShape=tfs.checked;};
   for(const[id,op]of[['bTxFit','fit'],['bTxRl','rl'],['bTxRr','rr'],['bTxFh','fh'],['bTxFv','fv'],['bTxUp','up2'],['bTxDn','dn2'],['bTxSl','sl'],['bTxSr','sr'],['bTxSu','su'],['bTxSd','sd'],['bTxNat','nat']])on(id,()=>edFaceTex(op));
   on('bTxStreak',edTerrFixStreaks);
+  for(const[id,m]of[['bTxRot','rot'],['bTxSlide','slide']]){const b=$(id);if(b)b.onclick=()=>{
+    ED.txAdj=ED.txAdj===m?null:m;edPanel();
+    flash(ED.txAdj?(m==='rot'?'Rotate on: left-drag on a brush face to turn its texture (Esc or a right click puts it back)':'Slide on: left-drag on a brush face to slide its texture (Esc or a right click puts it back)'):'Rotate / Slide off: a click selects, as before');};}
   on('bEdTHideNew',()=>{ED.hideTerrNew=!ED.hideTerrNew;lineDirty=true;requestDraw();edPanel();
     flash(ED.hideTerrNew?'Yellow lines on new and changed terrain hidden (Show changes brings them back)':'New and changed terrain is outlined in yellow again');});
   on('bTxAll',()=>{ED.txPatch=null;ED.tileV=null;edSelFaceShow();edPanel();});
@@ -2628,12 +2733,14 @@ function segPush(A,a,b,c){A.push(a[0],a[1],a[2],c[0],c[1],c[2],c[3],b[0],b[1],b[
 function wEdges(A,w,c){const m=w.length/3;for(let i=0;i<m;i++){const j=(i+1)%m;segPush(A,[w[i*3],w[i*3+1],w[i*3+2]],[w[j*3],w[j*3+1],w[j*3+2]],c);}}
 function facesEdges(A,faces,c){const ws=brushWindings(faces.map(planeOf));for(const w of ws)if(w)wEdges(A,w,c);
   (A.__f||(A.__f=[])).push(faces);}      // remembered, so edShow can show where the outline meets the ground
-function edShow(H,L){ED.prev=(H||L)?{H:H||[],L:L||[],faces:H&&H.__f?H.__f:null,Y:null}:null;lineDirty=true;requestDraw();}
+// beh: the outline of something being put down (Move, Copy, Draw, Resize), also drawn in purple
+// where the world is in front of it; a hover outline is only drawn as it is
+function edShow(H,L,beh){ED.prev=(H||L)?{H:H||[],L:L||[],faces:H&&H.__f?H.__f:null,Y:null,beh:!!beh}:null;lineDirty=true;requestDraw();}
 // ---- where an outline being placed meets the world ---------------------------------------------
 // The outline (Move, Copy, Draw) shows in red above the ground and in purple where it is inside
 // the ground, a wall or another brush; a yellow line marks where its sides cut the surfaces.
-let edBeh=[],edWBox=null;
-const ED_PURPLE=[0.66,0.45,1,0.95],ED_YELLOW=[1,0.85,0.1,1];
+let edBeh=[],edYel=[],edWBox=null;
+const ED_PURPLE=[0.5,0.2,0.95,1],ED_YELLOW=[1,0.85,0.1,1];
 // every world face's bounds, once per built map
 function edWorldBoxes(){
   if(edWBox&&edWBox.sc===SC&&edWBox.n===SC.nf)return edWBox.b;
@@ -2646,7 +2753,7 @@ function edWorldBoxes(){
 // the segments where the sides of these brushes cut the faces of the world (not the ones selected)
 function edIntersectLines(list){
   const out=[];if(!list||!list.length||!SC||!SC.nf)return out;
-  const B=edWorldBoxes(),P=SC.pos,T=SC.tri,eye=cam.pos;
+  const B=edWorldBoxes(),P=SC.pos,T=SC.tri;
   for(const faces of list){
     const pl=faces.map(planeOf);if(pl.some(x=>!x))continue;
     let ws;try{ws=brushWindings(pl);}catch(_e){continue;}
@@ -2675,9 +2782,7 @@ function edIntersectLines(list){
             else if(s1>e){const t=(s1-e)/(s1-s0);C=[C[0]+(A[0]-C[0])*t,C[1]+(A[1]-C[1])*t,C[2]+(A[2]-C[2])*t];}}
           if(!ok)continue;
           const dd=vsub(A,C);if(vdot(dd,dd)<0.01)continue;
-          // nudged a little toward the camera, so the line isn't lost in the surface it lies on
-          const nu=v=>{const t=vsub(eye,v),L=Math.hypot(t[0],t[1],t[2])||1;return[v[0]+t[0]/L*0.6,v[1]+t[1]/L*0.6,v[2]+t[2]/L*0.6];};
-          segPush(out,nu(A),nu(C),ED_YELLOW);
+          segPush(out,A,C,ED_YELLOW);
           if(out.length>7*2*6000)return out;}}}}
   return out;}
 
@@ -2935,14 +3040,198 @@ function edCopySet(){
 // the Editor's own Copy / Undo / Redo / Delete row (under Angles): Copy and Delete take the
 // selected brushes, patches, terrain blocks and brush entities; Modify's buttons take its
 // entities. (Alt+C still copies whichever is selected.)
+// ---- Make material clips: a few solid boxes round an entity's model ----------------------------
+// A prop of the compiled map (a static model) has no collision at all, and a script_model with a
+// .tik is solid as its plain box (scriptslave.cpp: SOLID_BBOX), so both get nothing of their shape
+// or material in game. Many maps therefore have hand-made boxes (woodclip, metalclip, glassclip...)
+// round such things, which give the right sound and impact and let players and actors get round
+// the details. This makes them: the model is cut into a grid of cells, the cells its surfaces
+// touch (and the ones they enclose) are solid, each takes the material of the surfaces in it, and
+// neighbours are split into boxes that are mostly full of one material and turned like the entity,
+// written as brushes of the world. Only a handful of boxes come out: thin barrels, wheels and bends
+// are one box, not their curve. (A script_model's own box still blocks as it did: clips don't change it.)
+const CLIP_PARM={wood:'woodclip',metal:'metalclip',glass:'glassclip',dirt:'dirtclip',rock:'stoneclip',stone:'stoneclip',
+  sand:'sandclip',grass:'grassclip',mud:'mudclip',snow:'snowclip',gravel:'gravelclip',foliage:'foliageclip',
+  paper:'paperclip',carpet:'carpetclip',grill:'grillclip',puddle:'puddleclip'};
+// when a surface's shader says nothing: its texture's (or the model's) name
+const CLIP_WORDS=[[/glass|window|windshield/,'glass'],[/sand|burlap|sack/,'sand'],[/dirt|earth|soil/,'dirt'],
+  [/stone|brick|concrete|rock|cement|plaster/,'rock'],[/grass/,'grass'],[/mud/,'mud'],[/snow/,'snow'],
+  [/foliage|leaf|tree|bush|branch/,'foliage'],[/paper|map|book/,'paper'],[/carpet|rug/,'carpet'],
+  [/wood|crate|plank|board|barrel|door|furniture|table|chair|bench|pallet|fence/,'wood'],
+  [/metal|steel|iron|tank|truck|jeep|vehicle|gun|cannon|turret|flak|rust|engine|wheel|tire|ammo|helmet|mg42/,'metal']];
+// the material (a CLIP_PARM key) of a surface of a model: its shader's surfaceparm, else words
+function edClipMat(ti,mdl){
+  const T=(typeof TEX!=='undefined'&&TEX[ti])||{};
+  for(const q of T.p||[])if(CLIP_PARM[String(q).toLowerCase()])return String(q).toLowerCase();
+  const nm=String(T.n||'').toLowerCase();
+  for(const[re,k]of CLIP_WORDS)if(re.test(nm))return k;
+  for(const[re,k]of CLIP_WORDS)if(re.test(mdl))return k;
+  return null;}
+// The model's surface as points, cut into turned boxes. Start with one box round everything and
+// keep splitting the emptiest box (along its longest side, at the thinnest slab) until each is mostly
+// full or the budget is used. Each box takes the directions (its own axes) of whichever fits the
+// points best, the model's or the points' principal ones, so a barrel pointing up is one thin turned
+// prism and a plate of a truck a flat one. "Full" counts what the surface encloses too (a closed
+// hull is full inside). Boxes come out in the model's own frame (scale applied):
+// [{c: centre, e: three axes, h: half sizes, kind}].
+function edClipEigen(C){      // axes of a symmetric 3x3 (Jacobi): three unit vectors
+  const A=[C[0].slice(),C[1].slice(),C[2].slice()],V=[[1,0,0],[0,1,0],[0,0,1]];
+  for(let it=0;it<24;it++){
+    let p=0,q=1,m=Math.abs(A[0][1]);
+    if(Math.abs(A[0][2])>m){p=0;q=2;m=Math.abs(A[0][2]);}
+    if(Math.abs(A[1][2])>m){p=1;q=2;m=Math.abs(A[1][2]);}
+    if(m<1e-9)break;
+    const th=(A[q][q]-A[p][p])/(2*A[p][q]),t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),sn=t*c;
+    for(let k=0;k<3;k++){const kp=A[k][p],kq=A[k][q];A[k][p]=c*kp-sn*kq;A[k][q]=sn*kp+c*kq;}
+    for(let k=0;k<3;k++){const pk=A[p][k],qk=A[q][k];A[p][k]=c*pk-sn*qk;A[q][k]=sn*pk+c*qk;}
+    for(let k=0;k<3;k++){const kp=V[k][p],kq=V[k][q];V[k][p]=c*kp-sn*kq;V[k][q]=sn*kp+c*kq;}}
+  return[0,1,2].map(j=>[V[0][j],V[1][j],V[2][j]]);}
+// the points (flat x y z ...) in an orthonormal frame e: extents, centre, and how full the box is
+function edClipFit(pts,idx,e,cell){
+  const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+  for(const i of idx){const x=pts[i*3],y=pts[i*3+1],z=pts[i*3+2];
+    for(let k=0;k<3;k++){const u=x*e[k][0]+y*e[k][1]+z*e[k][2];if(u<mn[k])mn[k]=u;if(u>mx[k])mx[k]=u;}}
+  const n=[0,1,2].map(k=>Math.max(1,Math.ceil((mx[k]-mn[k])/cell-1e-6)));
+  return{mn:mn,mx:mx,n:n,vol:(mx[0]-mn[0]+0.01)*(mx[1]-mn[1]+0.01)*(mx[2]-mn[2]+0.01)};}
+function edClipFill(pts,idx,e,cell,f){
+  const n=f.n,N=n[0]*n[1]*n[2];if(N>60000)return 1;
+  const occ=new Uint8Array(N),ix=(a,b,c)=>(c*n[1]+b)*n[0]+a;
+  for(const i of idx){const x=pts[i*3],y=pts[i*3+1],z=pts[i*3+2],q=[0,1,2].map(k=>Math.min(n[k]-1,Math.max(0,Math.floor((x*e[k][0]+y*e[k][1]+z*e[k][2]-f.mn[k])/cell))));occ[ix(q[0],q[1],q[2])]=1;}
+  // what each line of cells between its first and last occupied one holds, along each axis;
+  // a cell counts when all three agree
+  const fx=new Uint8Array(N),fy=new Uint8Array(N),fz=new Uint8Array(N);
+  for(let c=0;c<n[2];c++)for(let b=0;b<n[1];b++){let a0=-1,a1=-1;for(let a=0;a<n[0];a++)if(occ[ix(a,b,c)]){if(a0<0)a0=a;a1=a;}if(a0>=0)for(let a=a0;a<=a1;a++)fx[ix(a,b,c)]=1;}
+  for(let c=0;c<n[2];c++)for(let a=0;a<n[0];a++){let b0=-1,b1=-1;for(let b=0;b<n[1];b++)if(occ[ix(a,b,c)]){if(b0<0)b0=b;b1=b;}if(b0>=0)for(let b=b0;b<=b1;b++)fy[ix(a,b,c)]=1;}
+  for(let b=0;b<n[1];b++)for(let a=0;a<n[0];a++){let c0=-1,c1=-1;for(let c=0;c<n[2];c++)if(occ[ix(a,b,c)]){if(c0<0)c0=c;c1=c;}if(c0>=0)for(let c=c0;c<=c1;c++)fz[ix(a,b,c)]=1;}
+  let k=0;for(let i=0;i<N;i++)if(fx[i]&&fy[i]&&fz[i])k++;
+  return k/N;}
+// the best frame for these points: the model's axes or their own principal ones, whichever box is smaller
+function edClipFrame(pts,idx,cell){
+  const mean=[0,0,0];for(const i of idx)for(let k=0;k<3;k++)mean[k]+=pts[i*3+k];for(let k=0;k<3;k++)mean[k]/=idx.length;
+  const C=[[0,0,0],[0,0,0],[0,0,0]];
+  for(const i of idx){const d=[pts[i*3]-mean[0],pts[i*3+1]-mean[1],pts[i*3+2]-mean[2]];for(let a=0;a<3;a++)for(let b=0;b<3;b++)C[a][b]+=d[a]*d[b];}
+  const frames=[[[1,0,0],[0,1,0],[0,0,1]]];
+  try{const E=edClipEigen(C);const cr=[E[0][1]*E[1][2]-E[0][2]*E[1][1],E[0][2]*E[1][0]-E[0][0]*E[1][2],E[0][0]*E[1][1]-E[0][1]*E[1][0]];
+    if(cr[0]*E[2][0]+cr[1]*E[2][1]+cr[2]*E[2][2]<0)E[2]=E[2].map(v=>-v);frames.push(E);}catch(_e){}
+  let best=null;
+  for(const e of frames){const f=edClipFit(pts,idx,e,cell);
+    // the model's own axes are kept unless the turned box is clearly smaller
+    const v=f.vol*(e===frames[0]?0.8:1);if(!best||v<best.v){best={e:e,f:f,v:v};}}
+  return best;}
+function edClipBoxes(R,sc,mdl){
+  const P=R.pos,I=R.idx;
+  const lo=[1e30,1e30,1e30],hi=[-1e30,-1e30,-1e30];
+  for(let i=0;i<P.length;i+=3)for(let k=0;k<3;k++){const v=P[i+k]*sc;if(v<lo[k])lo[k]=v;if(v>hi[k])hi[k]=v;}
+  const big=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]);
+  if(!(big>0))return null;
+  const kinds=[];const kid=m=>{let i=kinds.indexOf(m);if(i<0){kinds.push(m);i=kinds.length-1;}return i;};
+  const surfM=R.surfs.map(s=>kid(edClipMat(s.ti,mdl)));
+  const NK=kinds.length,known=[...kinds.keys()].filter(i=>kinds[i]!=null);
+  // the surface as points, about 2-3% of the model's size apart
+  const sp=Math.max(1.5,big/45),pts=[],mat=[];
+  const V=i=>[P[i*3]*sc,P[i*3+1]*sc,P[i*3+2]*sc];
+  for(let si=0;si<R.surfs.length;si++){const s=R.surfs[si],k=surfM[si];
+    for(let t=s.first;t+2<s.first+s.count;t+=3){
+      const a=V(I[t]),b=V(I[t+1]),c=V(I[t+2]);
+      const e=Math.max(Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]),Math.hypot(c[0]-b[0],c[1]-b[1],c[2]-b[2]),Math.hypot(a[0]-c[0],a[1]-c[1],a[2]-c[2]));
+      const m=Math.min(40,Math.ceil(e/sp));
+      if(m<=1){pts.push((a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3,(a[2]+b[2]+c[2])/3);mat.push(k);continue;}
+      for(let i=0;i<=m;i++)for(let j=0;i+j<=m;j++){const u=i/m,v=j/m;
+        pts.push(a[0]+(b[0]-a[0])*u+(c[0]-a[0])*v,a[1]+(b[1]-a[1])*u+(c[1]-a[1])*v,a[2]+(b[2]-a[2])*u+(c[2]-a[2])*v);mat.push(k);}}}
+  const all=[...mat.keys()];if(!all.length)return null;
+  const cell=Math.max(2,big/22),budget=big<48?2:big<120?4:big<300?6:9,FULL=0.45;
+  const mk=idx=>{const b=edClipFrame(pts,idx,cell),f=b.f,fill=edClipFill(pts,idx,b.e,cell,f);
+    const ext=[0,1,2].map(k=>f.mx[k]-f.mn[k]);
+    return{idx:idx,e:b.e,f:f,fill:fill,waste:(1-fill)*f.vol,ext:ext};};
+  let list=[mk(all)];
+  while(list.length<budget){
+    // the box with the most empty space that is worth splitting
+    let bi=-1,bw=0;
+    list.forEach((b,i)=>{if(b.fill<FULL&&Math.max(...b.ext)>cell*3&&b.waste>bw){bw=b.waste;bi=i;}});
+    if(bi<0)break;
+    const b=list[bi],ax=b.ext.indexOf(Math.max(...b.ext)),e=b.e[ax],w=b.ext[ax];
+    // the thinnest slab in the middle of its length
+    const ns=Math.max(4,Math.ceil(w/cell)),cnt=new Array(ns).fill(0);
+    for(const i of b.idx){const u=pts[i*3]*e[0]+pts[i*3+1]*e[1]+pts[i*3+2]*e[2];cnt[Math.min(ns-1,Math.floor((u-b.f.mn[ax])/w*ns))]++;}
+    const from=Math.max(1,Math.floor(ns*0.2)),to=Math.min(ns-1,Math.ceil(ns*0.8));
+    let cut=Math.floor(ns/2),low=1e30;for(let i=from;i<=to;i++){const c=cnt[i-1]+cnt[i];if(c<low){low=c;cut=i;}}
+    const A=[],Bq=[],lim=b.f.mn[ax]+w*cut/ns;
+    for(const i of b.idx){const u=pts[i*3]*e[0]+pts[i*3+1]*e[1]+pts[i*3+2]*e[2];(u<lim?A:Bq).push(i);}
+    if(!A.length||!Bq.length){b.fill=1;continue;}
+    list.splice(bi,1,mk(A),mk(Bq));
+  }
+  // the boxes, each with the material most of its points have; flat ones given a little thickness
+  const out=[];
+  for(const b of list){
+    const share={};for(const i of b.idx)share[mat[i]]=(share[mat[i]]||0)+1;
+    let m=-1,mc=0;for(const i of known)if((share[i]||0)>mc){mc=share[i];m=i;}
+    const mn=b.f.mn.slice(),mx=b.f.mx.slice();
+    for(let k=0;k<3;k++)if(mx[k]-mn[k]<6){const c=(mx[k]+mn[k])/2;mn[k]=c-3;mx[k]=c+3;}
+    const c=[0,0,0];for(let k=0;k<3;k++){const mid=(mn[k]+mx[k])/2;for(let j=0;j<3;j++)c[j]+=b.e[k][j]*mid;}
+    out.push({c:c,e:b.e,h:[0,1,2].map(k=>(mx[k]-mn[k])/2),kind:m>=0?kinds[m]:null,fill:b.fill});}
+  return{boxes:out,cell:cell,known:known.length>0};}
+// the selected entities that have a model to wrap: [{m, R, o, ang, sc, mdl}]
+// (modify: also the rows Modify's own list has selected, for Modify's button)
+function edClipSources(modify){
+  const out=[];if(typeof MAP==='undefined'||!MAP||typeof modSelEnts!=='function')return out;
+  // Modify's rows that are selected, and the map's own selected entities as they are in the map
+  // (read only: a row is made for a map entity only when Modify works on it)
+  // (an entity added in Modify is no map entity, so it is picked by Modify's own selection)
+  const rows=modSelEnts(false).filter(m=>modify||m.ei==null),has=new Set(rows.map(m=>m.ei).filter(e=>e!=null));
+  for(const ei of selectedEnts()){if(has.has(ei)||ei<=0||ei>=MAP.ents.length||ENTS[ei].hasGeo)continue;
+    if(!modTakes(ei))continue;
+    rows.push(MOD.ents.find(x=>x.ei===ei)||{ei:ei,kv:MAP.ents[ei].kv.map(x=>[x[0],x[1]])});}
+  for(const m of rows){
+    try{if(!m||m.del||(m.ei!=null&&ENTS[m.ei]&&ENTS[m.ei].hasGeo)||(typeof brRow==='function'&&m.id!=null&&brRow(m)))continue;
+      const p=modTik(m);if(!p)continue;const R=modModelR(p);if(!R||modTiny(R.M))continue;
+      out.push({m:m,R:R,o:modOrigin(m),ang:entAngles(modKvl(m)),sc:parseFloat(modKv(m,'scale'))||1,mdl:p});}catch(_e){}}
+  return out;}
+function edClipSync(){
+  let ne=0,nm=0;try{ne=edClipSources(false).length;nm=edClipSources(true).length;}catch(_e){}
+  for(const id of['bEdClipsRow','bModClips']){const b=$(id);if(!b)continue;const n=id==='bModClips'?(window.__EDITON__?nm:0):ne;
+    b.style.display=n?'':'none';
+    const btn=id==='bModClips'?b:$('bEdClips');
+    if(btn){btn.title='Make material clips: boxes of the right material (wood, metal, glass...) round the selected '+(n===1?'entity':'entities')+' model, a few solid brushes added to the world, so shots and steps meet its parts and players and actors can get round its details instead of its plain box. One Undo takes them away.';
+      if(!btn.onclick)btn.onclick=()=>{try{edMakeClips(id==='bModClips');}catch(err){console.error(err);flash('Make material clips: '+err.message);}};}}}
+function edMakeClips(modify){
+  const src=edClipSources(modify);if(!src.length){flash('Make material clips: select an entity that has a model');return;}
+  const list=[],cnt={};let unk=0,bad=0,near=0;
+  for(const s of src){
+    const r=edClipBoxes(s.R,s.sc,s.mdl);if(!r)continue;
+    const ax=anglesAxis(s.ang),square=s.ang.every(v=>Math.abs(v/90-Math.round(v/90))<1e-6);
+    for(const b of r.boxes){
+      const name=b.kind?CLIP_PARM[b.kind]:null,tex='common/'+(name||'clip');
+      // whole units for a box along the world's axes, else hundredths
+      const flat=square&&b.e.every((v,i)=>v.every((x,j)=>Math.abs(x-(i===j?1:0))<1e-6)),rd=v=>flat?Math.round(v):Math.round(v*100)/100;
+      // the box's six faces in its own frame, then into the model's frame, then turned like the entity
+      let faces;try{faces=edBoxFaces(b.h.map(v=>-v),b.h,tex);
+        for(const f of faces){const q=[];for(let k=0;k<9;k+=3){
+          const t=[0,1,2].map(j=>b.c[j]+f.p[k]*b.e[0][j]+f.p[k+1]*b.e[1][j]+f.p[k+2]*b.e[2][j]);
+          for(let c=0;c<3;c++)q.push(rd(s.o[c]+t[0]*ax[0][c]+t[1]*ax[1][c]+t[2]*ax[2][c]));}f.p=q;}
+        edCheck(faces);}catch(_e){bad++;continue;}
+      if(!name)unk++;
+      list.push(faces);cnt[tex.slice(7)]=(cnt[tex.slice(7)]||0)+1;}
+    // clip brushes already close to it
+    try{const e0=MAP.ents[0],mb=s.R.M.b,rad=mb?Math.max(...[0,1,2].map(k=>Math.max(Math.abs(mb[0][k]),Math.abs(mb[1][k]))))*s.sc:0;
+      for(const p of SC.prims){if(p.ent!==0||p.kind!==0)continue;const pr=e0.prims[p.bn];
+        if(!pr||!pr.d||!pr.d.faces.some(f=>/clip$/i.test(f.tex)))continue;
+        const c=[(p.mins[0]+p.maxs[0])/2,(p.mins[1]+p.maxs[1])/2,(p.mins[2]+p.maxs[2])/2];
+        if(Math.hypot(c[0]-s.o[0],c[1]-s.o[1],c[2]-s.o[2])<rad)near++;}}catch(err){console.error(err);}}
+  if(!list.length){flash('Make material clips: no box came out'+(bad?' ('+bad+' did not close into a solid)':''));return;}
+  const parts=Object.keys(cnt).map(k=>cnt[k]+' '+k).join(', ');
+  edAddBrushes(0,list,'Made '+list.length+' material clips ('+parts+')'+(unk?'; '+unk+' of unknown material use common/clip, which stops players but not shots':'')+
+    (bad?'; '+bad+' left out (they did not close into a solid)':'')+(near?'; '+near+' clip brushes were already near it':'')+': Undo (Alt+Z) takes them away');
+}
 function edCopyBtn(){const b=$('bEdCopy');if(!b||typeof MAP==='undefined'||!MAP)return;
   let n=0,t=0;try{const c=edCopySet();n=c.prims.length+c.ents.length;t=n+c.pts;}catch(_e){}
   b.classList.toggle('on',!!ED.carry);b.disabled=!ED.carry&&!n;b.textContent=!ED.carry&&t>1?'Copy ('+t+')':'Copy';
   const d=$('bEdDel');if(d)d.disabled=!n;
-  const u=$('bEdUndo'),r=$('bEdRedo');if(u)u.disabled=!MOD.undo.length;if(r)r.disabled=!MOD.redo.length;}
+  const u=$('bEdUndo'),r=$('bEdRedo');if(u)u.disabled=!MOD.undo.length;if(r)r.disabled=!MOD.redo.length;
+  try{edClipSync();}catch(_e){}}
 function edEditRow(){
   if(typeof MAP==='undefined'||!MAP)return'';
-  return'<div class="row" style="gap:4px;margin-top:6px;flex-wrap:wrap">'+
+  return'<div class="row" id="bEdClipsRow" style="gap:4px;margin-top:6px;display:none">'+edBtn('bEdClips','Make material clips','')+'</div>'+
+    '<div class="row" style="gap:4px;margin-top:6px;flex-wrap:wrap">'+
     edBtn('bEdCopy','Copy','Copy: the selected brushes, patches, terrain blocks and brush entities follow the mouse until a click puts them down (hold Ctrl to keep them at the same height, Ctrl+Alt to move them only up and down; Turn, Alt+Q, turns them first; Esc takes them away). One Undo.&#10;&#10;Hotkey: Alt+C')+
     edBtn('bEdUndo','Undo','Undo the last change (brushes and Modify\'s entities are one history, in the order made: this and Modify\'s Undo are the same)&#10;&#10;Hotkey: Alt+Z, or Ctrl+Z')+
     edBtn('bEdRedo','Redo','Redo the last change undone&#10;&#10;Hotkey: Alt+Y, or Ctrl+Y')+
@@ -3084,7 +3373,7 @@ function edCarryShow(o,C0){
   for(const E of C.ents)for(const it of E.items)it.lines(H,o,c);
   if(ED.cx&&ED.cx.q){const Y=[1,0.9,0.35,1],p=ED.cx.p;segPush(H,p,ED.cx.q,Y);
     for(let k=0;k<3;k++){const a=p.slice(),b=p.slice();a[k]-=6;b[k]+=6;segPush(H,a,b,Y);}}
-  edShow(H,null);}
+  edShow(H,null,true);}
 // a list of changes made as one (one Undo, one rebuild): applied from the end of the text back
 function edDoMany(ops,what){
   if(ED.crlf==null)ED.crlf=/\r\n/.test(D.srcText.slice(0,20000));
@@ -3402,7 +3691,7 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('mousedown',e=>{
   if(ED.drop||ED.match||ED.carry||!EON()||ED.tool==='select'||e.target!==glcv||!MAP)return;
   if(typeof MOD!=='undefined'&&(MOD.placing||MOD.trim))return;     // Modify is placing or trimming: the click is its
-  if(e.button===2&&EDDRAG){e.stopPropagation();e.preventDefault();EDDRAG=null;edShow();edPanel();return;}
+  if(e.button===2&&EDDRAG){e.stopPropagation();e.preventDefault();if(EDDRAG.cancel)EDDRAG.cancel();EDDRAG=null;edShow();edPanel();return;}
   if(e.button!==0)return;
   const[x,y]=edXY(e);
   let took=false;
@@ -3458,7 +3747,7 @@ window.addEventListener('mouseup',e=>{
 window.addEventListener('keydown',e=>{
   if(!EON()||ED.tool==='select'||!MAP)return;
   const tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT')return;
-  if(e.key==='Escape'&&(EDDRAG||(ED.clip&&ED.clip.pts.length))){e.stopPropagation();e.preventDefault();EDDRAG=null;if(ED.clip){ED.clip={pts:[],flip:false};edClipPrev(true);}else edShow();edPanel();return;}
+  if(e.key==='Escape'&&(EDDRAG||(ED.clip&&ED.clip.pts.length))){e.stopPropagation();e.preventDefault();if(EDDRAG&&EDDRAG.cancel)EDDRAG.cancel();EDDRAG=null;if(ED.clip){ED.clip={pts:[],flip:false};edClipPrev(true);}else edShow();edPanel();return;}
   if(e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&ED_TURNS[ED.shape]){e.stopPropagation();e.preventDefault();
     ED.drot=((ED.drot||0)+(e.shiftKey?3:1))%4;edDrawPrev();return;}
   if(ED.tool==='clip'&&ED.clip&&ED.clip.pts.length>=2){
@@ -3552,14 +3841,14 @@ function edDrawPrev(){
       flash(Math.abs(d.b[0]-d.a[0])+' x '+Math.abs(d.b[1]-d.a[1])+' on the slope');}
     else{let R=null;try{R=edDrawShape();}catch(_e){}const b=R?R.b:edDrawBox();try{edShapeEdges(H,R.f,col);}catch(_e){}
       flash((b.mx[0]-b.mn[0])+' x '+(b.mx[1]-b.mn[1])+' x '+(b.mx[2]-b.mn[2])+' on the slope  (click to make it)');}
-    edShow(H,null);return;}
+    edShow(H,null,true);return;}
   if(d.phase==='rect'){const u=(d.ax+1)%3,w=(d.ax+2)%3,p=(cu,cw)=>{const q=d.a.slice();q[u]=cu;q[w]=cw;return q;};
     for(const[a,b]of edOutline2D(d.a[u],d.b[u],d.a[w],d.b[w]))segPush(H,p(a[0],a[1]),p(b[0],b[1]),col);
     flash(Math.abs(d.b[u]-d.a[u])+' x '+Math.abs(d.b[w]-d.a[w]));}
   else{const b=edDrawBox();
     let why='';try{edShapeEdges(H,edShapeFaces(b.mn,b.mx,d.ax,edDrawOpt()),col);}catch(err){why=err.message;}
     flash((b.mx[0]-b.mn[0])+' x '+(b.mx[1]-b.mn[1])+' x '+(b.mx[2]-b.mn[2])+(why?'  - '+why:'  (click to make it'+(ED_TURNS[ED.shape]?'; Tab turns it':'')+')'));}
-  edShow(H,null);}
+  edShow(H,null,true);}
 // the outlines of a shape being drawn: one brush, several, or a patch's control net
 function edShapeEdges(H,f,col){if(f.faces)facesEdges(H,f.faces,col);else if(f.brushes)for(const L of f.brushes)facesEdges(H,L,col);else edNetEdges(H,f.patch,col);}
 // which way the shape being drawn points: up 1 when its depth goes up its axis (the outline
@@ -4212,7 +4501,7 @@ function edResizeDown(x,y){
   const ax=[0,1,2].find(i=>Math.abs(n[i])>0.9999),f0=ax!=null?faces[k].p[ax]:0;
   const land=t=>ax==null||!GRID.on?snapV(t):Math.round((snapV(f0+t*n[ax])-f0)*n[ax]*1000)/1000;
   d.move=(mx,my)=>{const t=rayLineT(mx,my,P0,n);d.dist=land(t);d.out=make(d.dist);let ok=true;try{edCheck(d.out);}catch(_e){ok=false;}d.ok=ok;
-    const H=[];facesEdges(H,ok?d.out:faces,ok?C_HOT():C_BAD);edShow(H,null);flash(ok?'face '+(d.dist>=0?'out ':'in ')+Math.abs(d.dist):'that would turn the brush inside out');};
+    const H=[];facesEdges(H,ok?d.out:faces,ok?C_HOT():C_BAD);edShow(H,null,true);flash(ok?'face '+(d.dist>=0?'out ':'in ')+Math.abs(d.dist):'that would turn the brush inside out');};
   d.up=()=>{EDDRAG=null;edShow();if(!d.dist||!d.ok)return;edSetFaces(d.out,'Face '+k+(d.dist>0?' pulled out ':' pushed in ')+fmt(Math.abs(d.dist)));};
   EDDRAG=d;return true;}
 
@@ -4278,7 +4567,7 @@ function edMoveDown0(x,y,e){
     else if(q.kind===1){const P=edPatchData(q.pr);for(let i=0;i<P.pts.length;i+=5){P.pts[i]+=o[0];P.pts[i+1]+=o[1];P.pts[i+2]+=o[2];}edNetEdges(H,P,c);}
     else{const t=q.pr.d,x0=t.org[0]+o[0],y0=t.org[1]+o[1],z=t.org[2],X=(t.W-1)*64,Y=(t.H-1)*64;
       const A=[x0,y0,z],B=[x0+X,y0,z],C=[x0+X,y0+Y,z],D2=[x0,y0+Y,z];segPush(H,A,B,c);segPush(H,B,C,c);segPush(H,C,D2,c);segPush(H,D2,A,c);}
-    edShow(H,null);flash((copy?'copy ':'move ')+o.map(fmt).join(' '));};
+    edShow(H,null,true);flash((copy?'copy ':'move ')+o.map(fmt).join(' '));};
   d.up=()=>{EDDRAG=null;edShow();const o=d.off;if(!o[0]&&!o[1]&&!o[2])return;
     if(q.kind===0){const fs=edMoveFaces(edFaces(q.pr),o,ED.lock!==false);
       if(copy)edAddBrush(q.ei,fs,'Brush copied, moved '+o.map(fmt).join(' '));else edSetFaces(fs,'Brush moved '+o.map(fmt).join(' '));}
@@ -4662,6 +4951,64 @@ function edCornerMarks(L){
 
 // ---- textures on faces -------------------------------------------------------------------
 function edTexBox(){return edTexOk(($('edTex')&&$('edTex').value||'').trim()||'common/caulk');}
+// Rotate / Slide: drag a brush face's texture freely. The face is selected by the press; while the
+// mouse moves the face's texture follows it (the faces' picture is changed on the card at once), and
+// the release makes it one change (one Undo). Rotate turns about the middle of the face.
+function edTexAdjDown(x,y,h,q){
+  edSelectHit(h);ED.faceOnly=true;ED.txBrush=false;ED.face=q.side;ED.faces=null;ED.multi=null;edSelFaceShow();
+  const faces=edFaces(q.pr),k=q.side,f=faces[k],pl=planeOf(f);
+  if(!pl)return true;
+  if(f.tm){flash('This face uses brush-primitive texturing: its matrix is kept as it is');return true;}
+  const n=pl.slice(0,3),mode=ED.txAdj,base={sh:f.sh.slice(),rot:f.rot,sc:f.sc.slice()};
+  const c=edCheck(faces),w=c.ws[k];if(!w)return true;
+  const C=[0,0,0],m=w.length/3;for(let i=0;i<w.length;i++)C[i%3]+=w[i]/m;
+  const P0=rayPlane(x,y,n,pl[3])||h.point;if(!P0)return true;
+  const st=(V,p)=>[p[0]*V[0]+p[1]*V[1]+p[2]*V[2]+V[3],p[0]*V[4]+p[1]*V[5]+p[2]*V[6]+V[7]];
+  const V0=texVecs(pl,base.sh,base.rot,base.sc),want=st(V0,P0),stC=st(V0,C);
+  // two axes lying in the face, the first towards the press
+  let e1=vsub(P0,C);e1=vsub(e1,vscale(n,vdot(e1,n)));
+  if(Math.hypot(e1[0],e1[1],e1[2])<1e-3){const a=Math.abs(n[2])<0.9?[0,0,1]:[1,0,0];e1=vsub(a,vscale(n,vdot(a,n)));}
+  e1=vscale(e1,1/Math.hypot(e1[0],e1[1],e1[2]));const e2=vcross(n,e1);
+  const r1=v=>Math.round(v*10)/10;
+  const set=(sh,rot)=>{f.sh=sh;f.rot=rot;edTexPreview(q,k,f);};
+  const d={kind:'texadj',sh:base.sh.slice(),rot:base.rot,moved:false};
+  d.move=(mx,my)=>{
+    const P=rayPlane(mx,my,n,pl[3]);if(!P)return;
+    if(mode==='slide'){
+      const dd=vsub(P,P0);
+      d.sh=[r1(base.sh[0]-(V0[0]*dd[0]+V0[1]*dd[1]+V0[2]*dd[2])),r1(base.sh[1]-(V0[4]*dd[0]+V0[5]*dd[1]+V0[6]*dd[2]))];d.rot=base.rot;}
+    else{
+      const r=vsub(P,C),th=Math.atan2(vdot(r,e2),vdot(r,e1))*180/Math.PI;
+      let best=null;
+      for(const sg of[1,-1]){
+        const rot=((Math.round((base.rot+sg*th)*10)/10)%360+360)%360,V=texVecs(pl,[0,0],rot,base.sc);
+        const sh=[stC[0]-(C[0]*V[0]+C[1]*V[1]+C[2]*V[2]),stC[1]-(C[0]*V[4]+C[1]*V[5]+C[2]*V[6])];
+        const got=st(texVecs(pl,sh,rot,base.sc),P0),err=Math.abs(got[0]-want[0])+Math.abs(got[1]-want[1]);
+        // the texture has to follow the mouse: the turn whose picture carries the press point round to the mouse
+        const mv=st(texVecs(pl,sh,rot,base.sc),P),err2=Math.abs(mv[0]-want[0])+Math.abs(mv[1]-want[1]);
+        if(!best||err2<best.e)best={e:err2,rot:rot,sh:sh.map(r1),e0:err};}
+      d.rot=best.rot;d.sh=best.sh;}
+    d.moved=true;set(d.sh,d.rot);
+    flash(mode==='slide'?'shift '+d.sh.map(fmt).join(' '):'rotate '+fmt(d.rot)+' (shift '+d.sh.map(fmt).join(' ')+')');};
+  d.cancel=()=>{set(base.sh,base.rot);};
+  d.up=()=>{EDDRAG=null;edShow();
+    if(!d.moved||(d.rot===base.rot&&d.sh[0]===base.sh[0]&&d.sh[1]===base.sh[1])){if(d.moved)set(base.sh,base.rot);edPanel();return;}
+    const out=edFaces(q.pr);out[k].sh=d.sh;out[k].rot=d.rot;
+    edSetFaces(out,'Face '+k+' texture: '+(mode==='slide'?'slid to shift '+d.sh.map(fmt).join(' '):'turned to '+fmt(d.rot)));
+    ED.face=k;ED.faceOnly=true;edSelFaceShow();edPanel();};
+  EDDRAG=d;return true;}
+// a brush face's picture as these texture settings lay it, on the card without rebuilding the map
+function edTexPreview(q,k,f){
+  try{
+    const pr=SC.prims[q.pi];if(!pr)return;
+    const pl=planeOf(f),te=texFor(f.tex),tw=te.w||64,th=te.h||64,V=texVecs(pl,f.sh,f.rot,f.sc);
+    for(let fc=pr.f0;fc<pr.f1;fc++){if(SC.faceSide[fc]!==k)continue;
+      const v0=SC.faceV0[fc],vn=SC.faceVN[fc];
+      for(let v=v0;v<v0+vn;v++){const x=SC.pos[v*3],y=SC.pos[v*3+1],z=SC.pos[v*3+2];
+        SC.uv[v*2]=(x*V[0]+y*V[1]+z*V[2]+V[3])/tw;SC.uv[v*2+1]=(x*V[4]+y*V[5]+z*V[6]+V[7])/th;}
+      gl.bindBuffer(gl.ARRAY_BUFFER,B.uv);gl.bufferSubData(gl.ARRAY_BUFFER,v0*8,SC.uv.subarray(v0*2,(v0+vn)*2));}
+    requestDraw();
+  }catch(err){console.error(err);}}
 function edPaintDown(x,y,e,terr){
   const h=terr?edTerrHit(x,y):edHitT(x,y),q=edPrimOfHit(h);if(!q)return false;
   if(terr&&(q.kind!==2||!h.point)){edSelectHit(h);flash('Terrain paint works on terrain blocks (the Texture tool paints brushes and patches)');return true;}
@@ -4670,6 +5017,7 @@ function edPaintDown(x,y,e,terr){
   // Ctrl takes the whole brush or block; Shift only adds to the selection or takes out
   const whole=edCtrl(e),group=terr?edTerrGroup(q.pi):null;
   if(!terr&&e.shiftKey){edTexToggle(q,whole);return true;}
+  if(!terr&&ED.txAdj&&q.kind===0&&!whole&&h.point)return edTexAdjDown(x,y,h,q);
   // on terrain the Texture tool remembers the patch clicked (Ctrl+click without a held
   // texture: every patch of the block, as Ctrl takes a whole brush)
   const onTerr=!terr&&q.kind===2&&!!h.point;
@@ -5335,6 +5683,12 @@ function edTerrFillDown(x,y){
 // ---- the panel's patch and terrain parts ---------------------------------------------------
 const edRow=s=>'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">'+s+'</div>';
 const edSel=(id,opts,v)=>'<select id="'+id+'" style="padding:2px 4px;font-size:11px">'+opts.map(o=>'<option value="'+o[0]+'"'+(o[0]===v?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';
+// the Texture tool's two drag modes (one at a time): the button stays green until pressed again
+function edAdjBtns(){
+  const b=(id,on,label,tip)=>'<button class="sm'+(on?' on':'')+'" id="'+id+'" title="'+esc(tip)+'">'+label+'</button>';
+  return b('bTxRot',ED.txAdj==='rot','↻ Rotate','Turn the texture freely, by any angle: with this on, left-drag on a brush face and the texture turns about the middle of the face, following the mouse (the face buttons above turn it only 90 degrees). Click again to turn it off.')+
+    b('bTxSlide',ED.txAdj==='slide','✥ Slide','Slide the texture freely, by any amount: with this on, left-drag on a brush face and the texture follows the mouse, a tenth of a unit at a time (the arrow buttons move it 8). Click again to turn it off.');
+}
 const edBtn=(id,label,tip)=>'<button class="sm" id="'+id+'"'+(tip?' title="'+tip+'"':'')+'>'+label+'</button>';
 function edNewHtml(){
   return edLine('Patch',edSel('edPShape',[['flat','flat (floor)'],['wallx','wall along x'],['wally','wall along y'],['cyl','cylinder'],['sphere','sphere'],['dome','dome'],['archx','arch along x'],['archy','arch along y']],ED.pshape||'flat')+
@@ -5464,6 +5818,7 @@ function edPanel(){
       edLine('','<button class="sm" id="bEdTall" title="The Texture box\'s texture on every face">Texture on all faces</button>');}
   }else h+='<div class="co" style="margin-top:4px">Select a brush, patch or terrain block to type its values here.</div>';
   h+='</details>';
+  h+=edBeamHtml();
   h+=edSpecHtml();
   h+=edEntBtns();
   h+='<div class="co" id="edBrSt" style="margin-top:4px"></div>';
@@ -5472,6 +5827,7 @@ function edPanel(){
   const txp=$('edTexP');if(txp)txp.onchange=()=>{if(txp.value){const tv=txp.value;$('edTex').value=tv;flash('Texture: '+tv+(tv==='common/hint'?' - a hint brush: hint on the faces that should split the map, skip on the rest':''));txp.value='';edTexApplyRun(tv);}txp.value='';};
   const dx=$('edExact');if(dx)dx.ontoggle=()=>{ED.exact=dx.open;};
   edSpecBind(el);
+  edBeamBind(el);
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=edRun(fn);};
   on('bEdNewB',()=>{ED.ns=edVec('edNs');edOpNew();});on('bEdBox',edOpBox);
   on('bEdMv',()=>{ED.mv=edVec('edMv');edOpMove(1);});on('bEdMvB',()=>{ED.mv=edVec('edMv');edOpMove(-1);});
@@ -5619,8 +5975,19 @@ function edMode(on){
     else if(MODHOME&&MODHOME.p)MODHOME.p.insertBefore(mod,MODHOME.n&&MODHOME.n.parentNode===MODHOME.p?MODHOME.n:null);}
   if(TITLE0==null)TITLE0=document.title.replace(/^Map Editor - /,'');
   document.title=on?'Map Editor - '+TITLE0:TITLE0;
-  if(on){try{edPickSync();}catch(err){console.error(err);}}
-  else{ED.sel=null;ED.face=-1;ED.pp=null;ED.tv=null;try{edSelWhole();}catch(err){console.error(err);}}
+  try{edClipSync();}catch(_e){}
+  if(on){
+    // the brush that was selected when Edit map went off (the selection became its whole entity):
+    // selected again, as it was, if nothing else was picked in between
+    try{const w=ED.wasPrims;ED.wasPrims=null;
+      if(w&&w.length&&typeof MAP!=='undefined'&&MAP){
+        const ents=new Set(w.map(pi=>'e'+SC.prims[pi].ent));
+        if(SEL.size===ents.size&&[...SEL].every(k=>ents.has(k))){
+          SEL.clear();for(const pi of w)SEL.add('p'+pi);lastHit={face:-1,prim:w[0],ent:SC.prims[w[0]].ent,point:null};selectionChanged();}}}catch(err){console.error(err);}
+    try{edPickSync();}catch(err){console.error(err);}}
+  else{
+    try{if(typeof MAP!=='undefined'&&MAP)ED.wasPrims=[...SEL].filter(k=>k[0]==='p').map(k=>+k.slice(1)).filter(pi=>SC.prims[pi]&&SC.prims[pi].ent>0&&!isWorldlike(SC.prims[pi].ent));}catch(_e){ED.wasPrims=null;}
+    ED.sel=null;ED.face=-1;ED.pp=null;ED.tv=null;try{edSelWhole();}catch(err){console.error(err);}}
   try{if(typeof MAP!=='undefined'&&MAP){edPanel();lineDirty=true;requestDraw();}}catch(err){console.error(err);}
   // Modify takes more with the editor on (brush entities, a .bsp's static props): the
   // selection's rows and the note on what can't be taken, made again for the new mode

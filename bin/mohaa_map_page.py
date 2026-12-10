@@ -556,6 +556,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <button class="sm" id="bModEye" title="Eye view: put the camera where the entity sees from, as Eye view does for the map's entities: a path node, a player start or an AI 82 units above the floor under it, anything else at its origin, facing its angles, else its target, else yaw 0">Eye view</button>
        <button class="sm" id="bModFly" title="Fly the camera to the entity&#10;&#10;Hotkey: click its row in the list again once it is selected (green), or double-click the row">Fly to</button>
        <button class="sm" id="bModSf" title="Spawnflags: tick the selected entity's spawnflags from the list of its class (a path node: DONT_LINK, DUCK, COVER, CONCEALMENT, CORNER_LEFT, CORNER_RIGHT, SNIPER, CRATE, and LOW_WALL_ARC for Spearhead / Breakthrough only)&#10;&#10;Hotkey: Alt+S">Spawnflags</button>
+       <button class="sm" id="bModClips" style="display:none;flex-basis:100%" title="">Make material clips</button>
        <button class="sm" id="bModTurn" title="Turn: what is selected turned 90 degrees about its middle, so it lies the other way (a ladder long along Y becomes long along X): with Edit map on, the selected brushes and patches (their brush entity's origin too) and the point entities selected with them; else several selected entities, moved round their middle. A copy following the mouse (Copy, Alt+C) turns before it is put down. Arrows (angle / angles) turn with the entities that have them (a copy following the mouse keeps its arrows: Yaw turns those). One Undo each&#10;&#10;Greyed out until two or more entities are selected (one has nothing to turn about: use Yaw), or, with Edit map on, brushes or patches&#10;&#10;Hotkey: Alt+Q (Alt+Shift+Q the other way)">Turn</button>
        <button class="sm" id="bModDup" title="Copy: the selected entities again (Shift+click adds more to the selection, the map's own entities selected in the view too), without targetname or target. They follow the mouse together, spaced as they are, until a click puts them down; Esc takes them away. With Edit map on and brushes, patches, terrain blocks or brush entities selected, it copies those the same way (one Undo takes them away); it doesn't copy brushes and entities at once&#10;&#10;Hotkey: Alt+C">Copy</button>
        <button class="sm" id="bModHUndo" title="Undo the last change to Modify's entities, back to none added&#10;&#10;Hotkey: Alt+Z">Undo</button>
@@ -2202,8 +2203,10 @@ void main(){
 }`;
 const VS_LINE=`#version 300 es
 layout(location=0) in vec3 aPos; layout(location=7) in vec4 aCol;
-uniform mat4 uVP; out vec4 vC;
-void main(){vC=aCol;gl_Position=uVP*vec4(aPos,1.0);}`;
+uniform mat4 uVP; uniform vec3 uEye; uniform float uPull; out vec4 vC;
+// uPull moves each point that fraction of the way to the eye, along its own line of sight: it
+// stays where it is on the screen, and only wins the depth test against a surface it lies in
+void main(){vC=aCol;vec3 p=aPos+(uEye-aPos)*uPull;gl_Position=uVP*vec4(p,1.0);}`;
 const FS_LINE=`#version 300 es
 precision mediump float; in vec4 vC; uniform float uAlpha; out vec4 o;
 void main(){o=vec4(vC.rgb,vC.a*uAlpha);}`;
@@ -5125,16 +5128,30 @@ function drawSelection(vp){
 
 // The selection's and the mouse-over's outlines, drawn after the lines so the Wire
 // button's white edges don't cover them (the hovered brush's own edges are among those).
+// how far the lines of the editor and the selection are pulled toward the eye (see VS_LINE)
+const LINE_PULL=0.0005;
+function linePull(k){gl.uniform3f(PL.u.uEye,cam.pos[0],cam.pos[1],cam.pos[2]);gl.uniform1f(PL.u.uPull,k);}
 function drawOutlines(vp){
   if(!selEdgeCount&&!hovEdgeCount&&!hovBoxVerts)return;
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.enable(gl.DEPTH_TEST);
   const sc=hexRGB(TH.sel);
   gl.useProgram(PL);gl.uniformMatrix4fv(PL.u.uVP,false,vp);
   if(selEdgeCount&&!selHidden()){
-    gl.bindVertexArray(B.vSelE);gl.disableVertexAttribArray(7);gl.vertexAttrib4f(7,sc[0],sc[1],sc[2],1);
-    if(view.xray){gl.depthFunc(gl.GREATER);gl.uniform1f(PL.u.uAlpha,0.35);gl.drawElements(gl.LINES,selEdgeCount,gl.UNSIGNED_INT,0);}
+    gl.bindVertexArray(B.vSelE);gl.disableVertexAttribArray(7);
+    // the selection's outline: where the world is in front of it (purple in the editor), then
+    // where it isn't (red). Both passes use the same lines and the same tiny nudge toward the
+    // camera, so a point is in exactly one of them and the colours never mix; an edge lying in
+    // a surface (terrain, the ground under a brush) reads as not hidden.
+    linePull(LINE_PULL);
+    if(view.xray||window.__EDITON__){const bc=window.__EDITON__?[0.5,0.2,0.95]:sc;gl.vertexAttrib4f(7,bc[0],bc[1],bc[2],1);
+      gl.depthFunc(gl.GREATER);gl.uniform1f(PL.u.uAlpha,window.__EDITON__?0.95:0.35);gl.drawElements(gl.LINES,selEdgeCount,gl.UNSIGNED_INT,0);}
+    gl.vertexAttrib4f(7,sc[0],sc[1],sc[2],1);
     gl.depthFunc(gl.LEQUAL);gl.uniform1f(PL.u.uAlpha,1);gl.drawElements(gl.LINES,selEdgeCount,gl.UNSIGNED_INT,0);
+    linePull(0);
   }
+  // the yellow where the selection cuts the world, over its red: a little nearer than it
+  if(window.__edYellow&&!selHidden()){const r=window.__edYellow;gl.bindVertexArray(B.vLine);
+    linePull(LINE_PULL*2);gl.depthFunc(gl.LEQUAL);gl.uniform1f(PL.u.uAlpha,1);gl.drawArrays(gl.LINES,r.s,r.n);linePull(0);}
   if(hovEdgeCount||hovBoxVerts){
     const hc=hexRGB(TH.accent);gl.depthFunc(gl.LEQUAL);gl.uniform1f(PL.u.uAlpha,view.wire?1:0.9);
     if(hovEdgeCount){gl.bindVertexArray(B.vHovE);gl.disableVertexAttribArray(7);gl.vertexAttrib4f(7,hc[0],hc[1],hc[2],1);
@@ -5283,10 +5300,16 @@ function drawLines(vp){
     const c=document.documentElement.classList.contains('light')?[0,0,0,0.35]:[1,1,1,0.28];gl.vertexAttrib4f(7,c[0],c[1],c[2],c[3]);
     gl.drawElements(gl.LINES,wireCount,gl.UNSIGNED_INT,0);}
   if(lineVerts){gl.bindVertexArray(B.vLine);
+    // the editor's own lines (hot ones first in the buffer), and the purple copy of an outline
+    // being placed, are all pulled the same hair toward the camera, so a point is either hidden
+    // or shown and never both, and a line lying in a surface isn't lost in it
+    linePull(LINE_PULL);
     if(view.xray&&hotVerts){gl.depthFunc(gl.GREATER);gl.uniform1f(PL.u.uAlpha,0.3);gl.drawArrays(gl.LINES,0,hotVerts);}
-    gl.depthFunc(gl.LEQUAL);gl.uniform1f(PL.u.uAlpha,1);gl.drawArrays(gl.LINES,0,lineVerts);
+    gl.depthFunc(gl.LEQUAL);gl.uniform1f(PL.u.uAlpha,1);
+    gl.drawArrays(gl.LINES,0,hotVerts);linePull(0);gl.drawArrays(gl.LINES,hotVerts,lineVerts-hotVerts);linePull(LINE_PULL);
     // an outline being placed (the editor's), purple where the world is in front of it
-    if(window.__edBehind){const r=window.__edBehind;gl.depthFunc(gl.GREATER);gl.uniform1f(PL.u.uAlpha,1);gl.drawArrays(gl.LINES,r.s,r.n);gl.depthFunc(gl.LEQUAL);}}
+    if(window.__edBehind){const r=window.__edBehind;gl.depthFunc(gl.GREATER);gl.uniform1f(PL.u.uAlpha,1);gl.drawArrays(gl.LINES,r.s,r.n);gl.depthFunc(gl.LEQUAL);}
+    linePull(0);}
   drawLinkHeads();
   drawFacingArrows();
   gl.bindVertexArray(null);gl.depthMask(true);gl.disable(gl.BLEND);gl.depthFunc(gl.LEQUAL);
@@ -8595,10 +8618,12 @@ function primsOfEnt(ei){
 let selFaceOf=null;
 function rebuildSelection(){
   if(!gl)return;
-  const tri=[],edg=[];
-  const addPrim=pi=>{const p=SC.prims[pi],fo=selFaceOf?selFaceOf(pi):-1;if(fo===-2)return;for(let f=p.f0;f<p.f1;f++){if(faceVis&&!faceVis[f])continue;
+  const tri=[];let edg=[];
+  const addPrim=pi=>{const p=SC.prims[pi],fo=selFaceOf?selFaceOf(pi):-1;if(fo===-2)return;for(let f=p.f0;f<p.f1;f++){
     if(typeof fo==='object'?!fo.has(SC.faceSide[f]):fo>=0&&SC.faceSide[f]!==fo)continue;
-    const a=SC.faceI0[f],c=SC.faceIN[f];for(let k=a;k<a+c;k++)tri.push(SC.tri[k]);
+    // a face that isn't drawn (nodraw, caulk, a hidden kind) gets no fill, but its edges are
+    // still the brush's: the outline of a brush is all of its edges, even those behind walls
+    if(!faceVis||faceVis[f]){const a=SC.faceI0[f],c=SC.faceIN[f];for(let k=a;k<a+c;k++)tri.push(SC.tri[k]);}
     const ea=SC.faceE0[f],ec=SC.faceEN[f];for(let k=ea;k<ea+ec;k++)edg.push(SC.edge[k]);}};
   const selE=selectedEnts();
   for(const pi of selectedPrims())addPrim(pi);
@@ -8624,7 +8649,7 @@ function setHover(h){
   const edg=[], L=[];
   if(key&&!SEL.has(key)){
     const prims=key[0]==='p'?[+key.slice(1)]:primsOfEnt(+key.slice(1));
-    for(const pi of prims){const p=SC.prims[pi];for(let f=p.f0;f<p.f1;f++){if(faceVis&&!faceVis[f])continue;const ea=SC.faceE0[f],ec=SC.faceEN[f];for(let k=ea;k<ea+ec;k++)edg.push(SC.edge[k]);}}
+    for(const pi of prims){const p=SC.prims[pi];for(let f=p.f0;f<p.f1;f++){const ea=SC.faceE0[f],ec=SC.faceEN[f];for(let k=ea;k<ea+ec;k++)edg.push(SC.edge[k]);}}
     const X=key[0]==='e'?ENTS[+key.slice(1)]:null;
     if(X&&X.box&&!edg.length){
       const b=X.box,g=X.marker?2:0.5;
@@ -10425,9 +10450,18 @@ function radiantNote(X,e){
 }
 function clipText(s){return s.length>6000?s.slice(0,6000)+'\n... ('+(s.length-6000)+' more characters - use Copy)':s;}
 function infoPrim(pi){
+  const pi0=pi;
   const p=SC.prims[pi],e=MAP.ents[p.ent],pr=e.prims[p.bn];
   const kind=p.kind===1?'patch':p.kind===2?'terrain':'brush';
   let h='<div><b>'+kind+' '+p.bn+'</b> of '+(p.ent?linkEnt(p.ent):'the world (worldspawn)')+'</div>';
+  // the entity's other brushes (a door's origin brush, a ladder's parts): each a link that selects it
+  if(p.ent>0&&!isWorldlike(p.ent)){
+    const L=primsOfEnt(p.ent);
+    if(L.length>1){
+      h+='<div class="co" style="margin-top:4px">All brushes of this entity:</div><ul style="margin:2px 0 4px;padding-left:20px">'+L.map(pi=>{
+        const q=SC.prims[pi],k=q.kind===1?'patch':q.kind===2?'terrain':'brush',d=MAP.ents[q.ent].prims[q.bn],
+          org=q.kind===0&&d&&d.d&&d.d.faces&&d.d.faces.length&&d.d.faces.every(f=>/(^|\/)origin$/i.test(f.tex));
+        return '<li>'+(pi===pi0?'<b>'+k+' '+q.bn+'</b> <span class="co">(this one)</span>':'<a class="fsel" data-primsel="'+pi+'" title="Select this '+k+' of the entity'+(org?' (its origin brush: the point it turns on)':'')+'">'+k+' '+q.bn+'</a>'+(org?' <span class="co">(origin brush)</span>':''))+'</li>';}).join('')+'</ul>';}}
   if(isFinite(p.mins[0])){
     h+='<h4>Bounds</h4>'+kvTable([['mins',esc(fvec(p.mins))],['maxs',esc(fvec(p.maxs))],['size',esc(fvec([p.maxs[0]-p.mins[0],p.maxs[1]-p.mins[1],p.maxs[2]-p.mins[2]]))],
       ['centre',esc(fvec([(p.mins[0]+p.maxs[0])/2,(p.mins[1]+p.maxs[1])/2,(p.mins[2]+p.maxs[2])/2]))]]);
@@ -10508,6 +10542,9 @@ $('infoBody').addEventListener('click',e=>{
   const os_=e.target.closest('[data-openscr]');if(os_){openScr(+os_.getAttribute('data-openscr'));return;}
   const sp=e.target.closest('[data-selprims]');if(sp){SEL.clear();for(const pi of sp.getAttribute('data-selprims').split(','))SEL.add('p'+pi);lastHit=null;selectionChanged();focusSelection();
     if(infoMode!=='leak'){const t=$('infoBody').scrollTop;leakCard();$('infoBody').scrollTop=t;}flash('The brushes either side of the gap are selected (N: their info)');return;}
+  const ps=e.target.closest('[data-primsel]');
+  if(ps){const pi=+ps.getAttribute('data-primsel'),q=SC.prims[pi],top=$('infoBody').scrollTop;
+    if(q){lastHit={face:-1,prim:pi,ent:q.ent,point:null};SEL.clear();SEL.add(keyOfHit(lastHit));selectionChanged();showInfo(infoMode);$('infoBody').scrollTop=top;}return;}
   const fc=e.target.closest('[data-facesel]');
   if(fc){const v=fc.getAttribute('data-facesel').split(':'),top=$('infoBody').scrollTop;
     selectCardFace(+v[0],+v[1],e.shiftKey);showInfo(infoMode);$('infoBody').scrollTop=top;return;}   // the card stays where it was
@@ -10964,6 +11001,24 @@ function modBox(m){
   const d=X.def;if(d&&d.b)return{mins:d.b[0],maxs:d.b[1]};
   return{mins:[-8,-8,-8],maxs:[8,8,8]};
 }
+// The axes its box is turned by (forward, left, up), or null when the box stays along the world's
+// axes: as entityBox does for a map entity, a model's own size always turns with its angles, a
+// setsize box only when the game turns it (a script_model and the rest of the 'slave' group, a
+// vehicle, or "rotatedbbox" set).
+function modBoxAxes(m){
+  const kv=modKvl(m),a=entAngles(kv);if(!(a[0]||a[1]||a[2]))return null;
+  const mdl=(modKv(m,'model')||'').toLowerCase().replace(/\\/g,'/').replace(/\/{2,}/g,'/');
+  let M=null;
+  if(mdl){M=(D.models||[]).find(q=>q.p&&(q.p.toLowerCase()===mdl||q.p.toLowerCase()==='models/'+mdl));
+    if(!M&&typeof SIM!=='undefined'&&SIM.src){const got=SIM.src.get(mdl)||SIM.src.get('models/'+mdl);if(got)M=got[0];}}
+  const hasModel=M&&!modTiny(M),ss=parseVec(kv.setsize,6);
+  if(!ss&&!hasModel)return null;
+  if(!ss&&!M.ss)return anglesAxis(a);
+  const rb=kv.rotatedbbox;
+  if(rb!=null&&rb!=='')return (parseInt(rb,10)|0)!==0?anglesAxis(a):null;
+  let g=GAME_CLASS[modCls(m)];if(!g&&M&&M.cn)g=GAME_CLASS[String(M.cn).toLowerCase()];
+  return g==='slave'||g==='vehicle'||modCls(m)==='vehiclecollisionentity'?anglesAxis(a):null;
+}
 // its marker's look, as buildEntities / radiantLook give a map entity of the same keys:
 // colour (a path node: MOHRadiant's dark green stand-in, turned inside out with a
 // targetname) and the spawnflags outline
@@ -11413,6 +11468,8 @@ function modPlaceClick(x,y){
   if(!o){flash('Nothing under the cursor there: click on the map (Esc cancels)');return true;}
   if(P.move!=null){const m=MOD.ents[P.move];MOD.placing=null;MOD.ghost=null;
     if(!P.copy)modHist();                       // (a Copy's step was kept when it was made)
+    // a beam whose end is still its start (a new one) goes with it
+    if(m&&modCls(m)==='func_beam'&&modKv(m,'endpoint')===modKv(m,'origin'))modSetKv(m,'endpoint',o.join(' '));
     if(m){modSetKv(m,'origin',o.join(' '));MOD.sel=P.move;
       (P.group||[]).forEach((g,k)=>{const d=P.offs[k];modSetKv(g,'origin',[o[0]+d[0],o[1]+d[1],o[2]+d[2]].map(v=>+v.toFixed(3)).join(' '));});}
     const n=1+(P.group?P.group.length:0);
@@ -11422,6 +11479,9 @@ function modPlaceClick(x,y){
   const m={id:MOD.nid++,kv:modNewKvs(P.cls,P.mdl).concat([['origin',o.join(' ')]])};
   // a class that faces somewhere gets an "angle": the way the camera looks, to 45 degrees
   if(modFaces(P.cls))m.kv.push(['angle',String(((Math.round(cam.yaw/45)*45)%360+360)%360)]);
+  // a new beam starts as a point (its end is its start) in the game's own beam look, white;
+  // START_ON so the game shows it from the start
+  if(P.cls==='func_beam')m.kv.push(['spawnflags','1'],['numsegments','1'],['alpha','0.4'],['scale','1'],['color','1 1 1'],['endpoint',o.join(' ')]);
   MOD.ents.push(m);MOD.sel=MOD.ents.length-1;MOD.placing=null;MOD.ghost=null;
   modChanged(true);modPlacedSel();flash('Placed '+P.cls+' at ( '+o.join(' ')+' ): Edit parameters, Move or Trim origin to adjust it');
   return true;
@@ -11805,11 +11865,12 @@ function drawModify(vp){
       return;}
     const o=modOrigin(m),b=modBox(m),X=modLook(m),c=X.mcol||X.col,sel=modIsSel(i),busy=modBusy(i);
     const mn=[o[0]+b.mins[0],o[1]+b.mins[1],o[2]+b.mins[2]],mx=[o[0]+b.maxs[0],o[1]+b.maxs[1],o[2]+b.maxs[2]];
-    const hasM=modHasModel(m),lt=!hasM&&isLight(m);
+    const hasM=modHasModel(m),lt=!hasM&&isLight(m),tax=hasM?modBoxAxes(m):null;
     if(!hasM){const st=M.length;if(lt)gem(o,lightCol(m));else mark(mn,mx,c,X.mk==null?1:X.mk,X.ol);(busy?Mb:Mn).push([st,M.length]);}
-    const P=k=>[(k&1)?mx[0]:mn[0],(k&2)?mx[1]:mn[1],(k&4)?mx[2]:mn[2]];
+    // (its box turned with its angles, like a map entity's)
+    const P=tax?(k=>boxCorners({mins:b.mins,maxs:b.maxs,ax:tax},o)[k]):(k=>[(k&1)?mx[0]:mn[0],(k&2)?mx[1]:mn[1],(k&4)?mx[2]:mn[2]]);
     if((!X.ol||hasM)&&!lt)for(const[a,d]of E)lin(P(a),P(d),[c[0]*0.6,c[1]*0.6,c[2]*0.6,0.8]);
-    if(sel){const g=2,Q=k=>[(k&1)?mx[0]+g:mn[0]-g,(k&2)?mx[1]+g:mn[1]-g,(k&4)?mx[2]+g:mn[2]-g];for(const[a,d]of E)lin(Q(a),Q(d),[1,1,0.35,1]);}
+    if(sel){const g=2,Q=tax?(k=>boxCorners({mins:b.mins.map(v=>v-g),maxs:b.maxs.map(v=>v+g),ax:tax},o)[k]):(k=>[(k&1)?mx[0]+g:mn[0]-g,(k&2)?mx[1]+g:mn[1]-g,(k&4)?mx[2]+g:mn[2]-g]);for(const[a,d]of E)lin(Q(a),Q(d),[1,1,0.35,1]);}
     // a modelled entity: thin white axes at its origin, turned with its angles (as the
     // original's are), so the new origin can be seen exactly
     if(hasM){const kv2=modKvl(m),ax=anglesAxis(entAngles(kv2)),w=[1,1,1,1];
@@ -11828,7 +11889,9 @@ function drawModify(vp){
     for(const[src,g]of list){
     const gm={kv:(src?src.kv.filter(x=>x[0].toLowerCase()!=='origin'):modNewKvs(MOD.placing.cls,MOD.placing.mdl)).concat([['origin',g.join(' ')]])},b=modBox(gm),c=modColour(gm);
     const mn=[g[0]+b.mins[0],g[1]+b.mins[1],g[2]+b.mins[2]],mx=[g[0]+b.maxs[0],g[1]+b.maxs[1],g[2]+b.maxs[2]];
-    const P=k=>[(k&1)?mx[0]:mn[0],(k&2)?mx[1]:mn[1],(k&4)?mx[2]:mn[2]],fc=[c[0],c[1],c[2],0.18];
+    // (turned with its angles, like the entity's own box)
+    const tax=modBoxAxes(gm),Pc=tax?boxCorners({mins:b.mins,maxs:b.maxs,ax:tax},g):null;
+    const P=k=>Pc?Pc[k]:[(k&1)?mx[0]:mn[0],(k&2)?mx[1]:mn[1],(k&4)?mx[2]:mn[2]],fc=[c[0],c[1],c[2],0.18];
     if(isLight(gm)){const lc=lightCol(gm),gc=[lc[0],lc[1],lc[2],0.35],r=8,v=[[g[0]+r,g[1],g[2]],[g[0],g[1]+r,g[2]],[g[0]-r,g[1],g[2]],[g[0],g[1]-r,g[2]]],
         up=[g[0],g[1],g[2]+r],dn=[g[0],g[1],g[2]-r];
       for(let k=0;k<4;k++){const a=v[k],q=v[(k+1)%4];tri(up,q,a,gc);tri(dn,a,q,gc);lin(up,a,[1,1,1,0.85]);lin(dn,a,[1,1,1,0.85]);lin(a,q,[1,1,1,0.85]);}}
@@ -11933,10 +11996,12 @@ function drawTrimArrows(vp,LA){
 function modPick(x,y){
   if(!MOD.ents.length)return -1;
   const d=screenRay(x,y),e=cam.pos;let best=Infinity,bi=-1;
-  MOD.ents.forEach((m,i)=>{if(!modDrawn(i))return;const o=modOrigin(m),b=modBox(m);let t0=0,t1=Infinity;
-    for(let k=0;k<3;k++){const lo=o[k]+b.mins[k]-2,hi=o[k]+b.maxs[k]+2;
-      if(Math.abs(d[k])<1e-9){if(e[k]<lo||e[k]>hi){t0=Infinity;break;}continue;}
-      let a=(lo-e[k])/d[k],c=(hi-e[k])/d[k];if(a>c)[a,c]=[c,a];t0=Math.max(t0,a);t1=Math.min(t1,c);}
+  MOD.ents.forEach((m,i)=>{if(!modDrawn(i))return;const o=modOrigin(m),b=modBox(m),tax=modHasModel(m)?modBoxAxes(m):null;let t0=0,t1=Infinity;
+    // (a turned box: the ray in the box's own axes)
+    const dd=tax?tax.map(q=>d[0]*q[0]+d[1]*q[1]+d[2]*q[2]):d,rel=[e[0]-o[0],e[1]-o[1],e[2]-o[2]],ee=tax?tax.map(q=>rel[0]*q[0]+rel[1]*q[1]+rel[2]*q[2]):rel;
+    for(let k=0;k<3;k++){const lo=b.mins[k]-2,hi=b.maxs[k]+2;
+      if(Math.abs(dd[k])<1e-9){if(ee[k]<lo||ee[k]>hi){t0=Infinity;break;}continue;}
+      let a=(lo-ee[k])/dd[k],c=(hi-ee[k])/dd[k];if(a>c)[a,c]=[c,a];t0=Math.max(t0,a);t1=Math.min(t1,c);}
     if(t0<=t1&&t0<best){best=t0;bi=i;}});
   if(bi<0)return -1;
   const h=hitInfo(pickAt(x,y),x,y);

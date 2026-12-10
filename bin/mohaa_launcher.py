@@ -531,7 +531,7 @@ def init_runtime(app_name="mohaa_launcher"):
 #  then tag the release commit v<version>. The last number is the two viewers' page
 #  revisions added together (VIEWER_REV + MAP_VIEWER_REV).
 # ============================================================================
-VERSION="1.0.247"
+VERSION="1.0.266"
 VERSION_LABEL="version "+VERSION
 # GitHub coordinates for the update check. The check compares every program file here
 # with the same file on GitHub's main branch, by its Git fingerprint (the blob SHA-1 the
@@ -570,7 +570,7 @@ UPDATE_TREE_MAX_BYTES=8*1024*1024
 # mistake), and any
 # folder of these names at any depth (the vendored packages in bin/libs*, Git's own
 # folder, Python's caches).
-UPDATE_SKIP_TOP={"output","claude outputs",".claude"}       # compared ignoring case
+UPDATE_SKIP_TOP={"output"}       # compared ignoring case; any top-level folder whose name starts with "." is skipped too
 UPDATE_SKIP_DIRS={"libs","libs-linux","libs-mac",".git","__pycache__"}
 # Each download is for one system, Windows or Linux / Mac OS, and leaves out the other's
 # launchers and compiler builds: (file ending, folder prefixes) of what only that one uses.
@@ -655,7 +655,7 @@ def _update_path_ok(rp):
         return False
     parts=rp.split("/")
     if any(p in ("",".","..") or p!=p.strip() for p in parts): return False
-    if parts[0].lower() in UPDATE_SKIP_TOP: return False
+    if parts[0].lower() in UPDATE_SKIP_TOP or parts[0].startswith("."): return False
     return not any(p in UPDATE_SKIP_DIRS for p in parts[:-1])
 
 def _update_other_system(rp):

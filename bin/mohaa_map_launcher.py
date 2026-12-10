@@ -55,7 +55,7 @@ MAP_LOG = os.path.join(ML.DATADIR, "output_console_map.log")
 TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 163
+MAP_VIEWER_REV_REQUIRED = 182
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
@@ -474,7 +474,7 @@ class MapApp(ML.App):
         sb = ttk.Scrollbar(logwrap, command=self._log.yview); self._log.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y"); self._log.pack(side="left", fill="both", expand=True)
         self._log.tag_config("ok", foreground=ML.ACCENT); self._log.tag_config("err", foreground=ML.ERR_C)
-        self._log.tag_config("dim", foreground=ML.DIM); self._log.tag_config("note", foreground=ML.WARN_C)
+        self._log.tag_config("dim", foreground=ML.DIM); self._log.tag_config("note", foreground=ML.WARN_C); self._log.tag_config("warn", foreground=ML.WARN_C)
         self._log.bind("<Button-3>", self._show_log_menu)
         self._log.bind("<Button-1>", lambda e: self._log.focus_set(), add="+")
         self._log.bind("<Escape>", self._cancel_build)
@@ -1193,6 +1193,13 @@ class MapApp(ML.App):
         open the map waiting for it, else back to the start page."""
         p = getattr(self, "_open_after", None)
         self._open_after = None; self._open_after_tok = None     # answered: no timeout acts later
+        again = self.__dict__.get("_reopen_map")
+        if again:
+            # Save .map / Compile "re-open": the map is closed; now build the file just written and open it
+            self._reopen_map = None
+            super()._close_viewer()
+            self._run_opts = {"force": True}
+            self._path_var.set(again); self._load(again); return
         if p:
             self._open_file(p, _asked=True); return
         super()._close_viewer()

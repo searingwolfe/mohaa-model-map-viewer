@@ -769,6 +769,24 @@ class EditApp(MM.MapApp):
             sw[st_] += str(o.get(st_ + "_more") or "").split()
         return sw
 
+    _BEAM_RE = re.compile(r'"classname"\s+"func_beam"', re.I)
+
+    def _warn_func_beams(self, text, what):
+        """A yellow note when the .map just written holds func_beam entities: the original
+        game's saves crash on load while one exists (text: the .map's text; what: "Save .map"
+        or "Compile", the log line's start). Nothing is stopped; it only tells."""
+        if not isinstance(text, str) or "func_beam" not in text.lower():
+            return
+        n = len(self._BEAM_RE.findall(text))
+        if not n:
+            return
+        self._log_line(
+            f"{what}: func_beam entity found ({n} in the .map): for original Medal of Honor: Allied Assault, "
+            "autosaving or pressing F5 to save while a func_beam exists crashes the game when that save is "
+            "loaded. A beam placed in the map exists from the first frame, so every save has it; beams a "
+            "level script spawns late (after the last autosave) avoid the crash. Fine for multiplayer or "
+            "just to look at.", "warn")
+
     def _edit_save_map_only(self, src, dest, text, is_map, saved_info, o):
         """Compile's "map file only": the .map (the page's text, with the MAP box's keys)
         written where chosen, nothing compiled. Never over the map it came from without asking."""
@@ -793,7 +811,7 @@ class EditApp(MM.MapApp):
                 "Save .map", f"You chose the same folder and name as {nm}, the .map you have open.",
                 f"Write your changes over {nm}? The one there now is kept as {nm}.bak.\n\n"
                 f"Or keep {nm} as it is: your changes go into {nm}.bak instead.",
-                [("close", "Yes, and close the map", True), ("reopen", "Yes, and re-open the map", True),
+                [("close", "Yes, and close map", True), ("reopen", "Yes, and re-open map", True),
                  ("bak", f"No, write as {nm}.bak", True), ("cancel", "Cancel", True)])
             if then not in ("close", "reopen", "bak"):
                 self._log_line("Save .map: cancelled.", "dim"); return
@@ -828,10 +846,20 @@ class EditApp(MM.MapApp):
             self._page_js("try{edCompiledSaved(%s,%s,%s)}catch(e){}" % (json.dumps(saved_info.get("edN")),
                                                                        json.dumps(saved_info.get("modKey")), json.dumps(dest)))
         self._log_line(f"Save .map: wrote {dest} (nothing compiled).", "ok")
+        self._warn_func_beams(text, "Save .map")
         if then == "reopen":
-            self._path_var.set(dest); self._load(dest)
+            self._reopen_map_file(dest)
         elif then == "close":
             self._close_file_ask()        # its changes are saved, so the page lets itself go
+
+    def _reopen_map_file(self, path):
+        """Close the map open in the viewer, then build the .map just written from scratch (the
+        page saved earlier is never reused: it was made from the file as it was) and open it."""
+        if getattr(self, "_webview", None) is None:
+            self._run_opts = {"force": True}
+            self._path_var.set(path); self._load(path); return
+        self._reopen_map = path
+        self._close_file_ask()
 
     def _start_game(self, bsp, gametype, cmdline):
         """Start the game with the map just compiled, as MBuilder does: its command line, then
@@ -1033,7 +1061,7 @@ class EditApp(MM.MapApp):
                 "Compile", f"You chose the same folder and name as {nm}, the .map you have open.",
                 f"Write your changes over {nm}? The one there now is kept as {nm}.bak.\n\n"
                 f"Or keep {nm} as it is: your changes go into {nm}.bak instead, and the .bsp is built from them.",
-                [("close", "Yes, and close the map", True), ("reopen", "Yes, and re-open the map", True),
+                [("close", "Yes, and close map", True), ("reopen", "Yes, and re-open map", True),
                  ("bak", f"No, write as {nm}.bak", True), ("cancel", "Cancel", True)])
             if then not in ("close", "reopen", "bak"):
                 self._log_line("Compile: cancelled.", "dim"); return
@@ -1176,6 +1204,11 @@ class EditApp(MM.MapApp):
             self._save_config()
         self._log_line(f"Compile: wrote {res['bsp']} ({' + '.join(res.get('steps') or [])}"
                        + (f"; {took}" if took else "") + ").", "ok")
+        try:
+            with open(src, "r", encoding="latin-1", newline="") as f:
+                self._warn_func_beams(f.read(), "Compile")
+        except OSError:
+            MC.swallowed()
         if after and leak is None:
             self._start_game(res["bsp"], after[0], after[1])
         if "light" not in (res.get("steps") or []):
@@ -1183,7 +1216,7 @@ class EditApp(MM.MapApp):
                            "view it here, but compile with light before playing it in the game.", "warn")
         if then == "reopen":
             self._log_line(f"Compile: opening {os.path.basename(src)} again.", "dim")
-            self._path_var.set(src); self._load(src); return
+            self._reopen_map_file(src); return
         if then == "close":
             self._close_file_ask()        # its changes are saved, so the page lets itself go
         choice = self._unsaved_dialog("Compiled", f"{os.path.basename(res['bsp'])} is written.",
