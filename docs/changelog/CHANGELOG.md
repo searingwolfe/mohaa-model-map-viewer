@@ -4762,3 +4762,40 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Make material clips: the model's surface is split into parts, each fitted with a box turned to the part's own direction (a gun barrel, a truck hood or a wheel arch gets a box along it, not a world-axis block). Splitting stops when a box is mostly full or the budget is reached (2 to 9 boxes by model size), so a cannon is a barrel box and a body box.
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.266;
   the updater finds it by the tag `v1.0.266`.
+
+## 1.0.267 (December 2026)
+
+- Version 1.0.267: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 183 (pages rebuild).
+- Editor, Draw brush: the Sides list of the shapes with N sides now offers every number from 3 to 16 (11, 13, 14 and 15 were missing).
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.267;
+  the updater finds it by the tag `v1.0.267`.
+
+## 1.0.268 (December 2026)
+
+- Version 1.0.268: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 184 (pages rebuild).
+- Draw brush: Draw any axis and Match dimensions are on a line of their own under the shape for every shape (the n-sides shapes had them pushed round the Sides list).
+- Draw brush: pyramid / cone has **vertical base %** (a straight-sided pedestal under the slope) and **flat top %**; frustum has vertical base % too; box and cylinder / prism have flat top % and vertical base % (a tapered column). The brush is built as one convex brush from those outlines.
+- Resize, corners and edges: the white crosses are sized by their distance from the camera (the same on screen within limits) and never more than a fifth of the shortest edge at that corner, so tiny brushes have tiny crosses; a corner is picked within a smaller reach where its edges are short on screen, so the edges of a small brush can be picked; **Ctrl+drag** moves a corner or patch point forward and backward (the way the view looks, level) and an edge across itself (level, perpendicular to the edge); Shift is still up and down.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.268;
+  the updater finds it by the tag `v1.0.268`.
+
+## 1.0.269 (December 2026)
+
+- Version 1.0.269: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 185 (pages rebuild).
+- Resize: a brush reshaped by dragging corners can end with two faces on one wall (their planes differ a hair, far from the origin). Both were counted as walls, so pulling or pushing one of a pair gave "that would turn the brush inside out". A second face lying on an earlier one's plane is now ignored when the brush is checked, and a face pull moves such twin faces together.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.269;
+  the updater finds it by the tag `v1.0.269`.
+
+## 1.0.270 (December 2026)
+
+- Version 1.0.270: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 186 (pages rebuild).
+- Resize: hold **Alt** over a brush's edge to outline the one edge under the mouse in green (a cross in its middle); Alt+drag splits it there and drags the new corner at once (Shift up / down and Ctrl across work as for any corner). A brush is the solid through its corners, so the new corner changes nothing until it is moved; only the faces the move needs are added. The gray help text lists the keys.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.270;
+  the updater finds it by the tag `v1.0.270`.
+
+## 1.0.271 (December 2026)
+
+- Version 1.0.271: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 187 (pages rebuild).
+- Draw brush: "in entity" is on a line of its own under the shape for every shape, with a new **radial draw** check box beside it (for the shapes that have no direction of their own; not ramps, stairs, roofs, walls and the like). With it on, the point pressed is the middle and the outline grows out from it on all sides, a square (a circle for the round shapes) as far out as the mouse is; on a flat or sloped surface alike.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.271;
+  the updater finds it by the tag `v1.0.271`.

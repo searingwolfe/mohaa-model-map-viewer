@@ -889,6 +889,20 @@ function brushWindings(planes){
     }
     out[i]=(w&&windingArea(w)>=0.01)?w:null;
   }
+  // Two faces on one plane (their points a little off, so the planes' numbers differ a little at the
+  // origin although they meet on the brush) would each be counted: the later one is dropped when the
+  // earlier one's plane runs through the middle of its face
+  for(let i=1;i<planes.length;i++){
+    const w=out[i]; if(!w)continue;
+    const P=planes[i]; let cx=0,cy=0,cz=0; const m=w.length/3;
+    for(let k=0;k<m;k++){cx+=w[k*3];cy+=w[k*3+1];cz+=w[k*3+2];}
+    cx/=m;cy/=m;cz/=m;
+    for(let j=0;j<i;j++){
+      const Q=planes[j]; if(!Q||!out[j])continue;
+      if(P[0]*Q[0]+P[1]*Q[1]+P[2]*Q[2]<0.99999)continue;
+      if(Math.abs(Q[0]*cx+Q[1]*cy+Q[2]*cz-Q[3])<0.02){out[i]=null;break;}
+    }
+  }
   return out;
 }
 

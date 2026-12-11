@@ -531,7 +531,7 @@ def init_runtime(app_name="mohaa_launcher"):
 #  then tag the release commit v<version>. The last number is the two viewers' page
 #  revisions added together (VIEWER_REV + MAP_VIEWER_REV).
 # ============================================================================
-VERSION="1.0.266"
+VERSION="1.0.271"
 VERSION_LABEL="version "+VERSION
 # GitHub coordinates for the update check. The check compares every program file here
 # with the same file on GitHub's main branch, by its Git fingerprint (the blob SHA-1 the
