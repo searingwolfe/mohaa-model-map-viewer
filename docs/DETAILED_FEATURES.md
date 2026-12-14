@@ -200,7 +200,66 @@ opened in a plain browser shows everything already built into it.
       game.
     - An entity with an `anim` key starts in that animation. The clip plays in place, frame by
       frame, and he goes when the entity is deselected.
-    - He has no weapon in hand, and only a .tik straight under models/human can be posed.
+    - He has no weapon in hand.
+  * **Turrets** (`TurretGun`, `VehicleTurretGun`: the MG42, the 88mm flak, a jeep's 30 cal, a tank's turret)
+    - Select one (the map's, one a level script spawns, or one added or copied in Modify) and a
+      Turret part appears below the player. **Set aim target** (the game's
+      `setaimtarget`): click a `script_origin` or any other entity, one the map has or one Modify
+      added. The turret turns to it and aims at its centre. Move that entity in Modify and the turret
+      follows as it moves. **$player (camera)** aims it at the camera, so moving the camera moves
+      the gun. **Clear** (`clearaimtarget`) stops it where it is. The turret keeps
+      tracking when you select the target to move it; **Reset turret** puts it back.
+    - **turnspeed** (degrees a second) is every turret's, from its `.tik` or a map key (the 88mm flak's
+      says 38). A gun that takes a gunner (the MG42) also has **pitchspeed** (180), **pitchcaps**
+      (up, then down), **maxyawoffset** (0 to 180 each side: 180 is no limit, so the gun can turn
+      all the way round) and **yawcenter** (the middle of that arc, the yaw it was placed at). The
+      MG42's `.tik` sets none of them; the maps run it with `global/mg42_active.scr`, which gives
+      it `turnspeed 45`, `pitchcaps -15 15 0` and `maxyawoffset 45` unless the map sets its own, so
+      those are the starting values here (the code's own, 180, -45 to 45 and 180, apply to a gun
+      that script doesn't run). They can be changed here.
+      The Keys line is what to put on the entity. The vehicle turrets (the flak, a jeep's 30 cal, a
+      tank's turret) only turn, with no caps.
+    - A gun turns as one model; a `VehicleTurretGun` (the flak, tank turrets) turns by yaw and
+      pitches its `pitch` bone, aiming from that bone (the barrel's pivot) rather than the entity's
+      origin. Its animations keep playing as it turns.
+    - **Attach gunner** (an MG42): a man stands behind the gun as the game's machine gunner holds it
+      (39 units back, facing its yaw, crouching or reaching up with the gun's pitch) and follows it as
+      it turns, only while the place the gun puts him is free. When a wall, a sandbag or another
+      entity stops him, he stays where he was while the gun turns on, and the panel says what stopped
+      him (the gun has turned further than he can follow: move the gun, or lower `maxyawoffset` or the
+      pitch caps). Solid model entities (the map's, and the script's own `script_model`s) stop him by
+      their `.tik` box too. **Fire** plays his shooting animation. He stays until Remove gunner or Reset
+      turret, so what blocks him can be selected and hidden (Backspace) or deleted: he follows that
+      at once and can pass where it was (hidden terrain still blocks him).
+  * **Script objects** (`script_object`, `script_door`, and other script slave brush entities)
+    - Select one and the section gives it the game's ScriptSlave commands, the ones a level script
+      uses: **rotatexup / rotatexdown**, **rotateyup / rotateydown** and **rotatezup / rotatezdown**
+      (X is pitch, Y yaw, Z roll), the **...upto / ...downto** forms that go to an angle, **rotateto**
+      (pitch yaw roll), **moveup**, **movedown**, **movenorth**, **movesouth**, **moveeast**,
+      **movewest**, **moveforward**, **movebackward**, **moveleft**, **moveright**, **moveoffset**,
+      **moveto**, and the spins **rotatex / rotatey / rotatez** (degrees a second).
+    - Type the amount (degrees or units; x y z for the ones that take three), a **time** in seconds
+      and a **speed**, then **Play**. The entity turns about the middle of its origin brush, which is
+      the pivot a script's rotation swings it round. **Reset** puts it back where the `.map` has it.
+    - Like the game, each command orders a move from where the entity is now, so Play again carries
+      on from there: `rotateyup 90` opens `$door_bunker_exit`, `rotateydown 90` closes it. The move
+      takes the time given, else the distance over the speed (100 by default), and never less than
+      one server frame (0.05 s), so a turn with no time is instant. A spin goes on until Reset.
+    - The panel shows the script lines for the command (`$door_bunker_exit rotateyup 90`,
+      `time 1`, `waitmove`) to copy into a `.scr`.
+    - `func_door` and `func_rotatingdoor` keep **Open door** instead.
+  * **Models** (script models, static weapons and props)
+    - Select any entity drawn with a model that names animations of its own (a `script_model`, a
+      `statweapons` gun, a prop, one a level script spawns, or one added, copied or changed in
+      Modify) and the section is the same animation player. The 20mm flak's `00degrees`,
+      `30degrees` and `60degrees` raise and lower its barrel.
+    - The model is posed at the entity's own origin, angles and scale, as the map draws it, with the
+      entity's own model hidden meanwhile. A model (not an actor) stays in its pose when the entity is deselected,
+      so the 20mmflak's 30degrees and 60degrees stay up; select it again and Reset puts its own model back.
+    - A one-bone effect model (an emitter's dummy: `fx_mortar_dirt`, `hallfire2`) keeps the effect
+      player below instead. A model with a real skeleton and tag effects (the 88mm flak, the MG42,
+      a weapon) gets this player, so its `fire` moves the barrel; its tag effects are left out here,
+      though its continuous emitters keep running in the map as before.
   * **Ladders** (`func_ladder`)
     - Select a `func_ladder` and the section climbs it with an unarmed **Human** as the player's
       ladder states do (global/mike_torso.st, with OpenMoHAA's FuncLadder code):
@@ -596,9 +655,22 @@ way here.
   * **⇕ Resize**: drag a face of a brush to pull it out or push it in, along its own direction. The
     brush's corners show as white crosses: drag a **corner** or an **edge** to reshape the brush
     freely. It stays a closed, convex brush, and the faces keep their textures. On a patch, drag any
-    **control point**. These drag across the floor; hold Shift to drag them up and down. The face
-    under the mouse (the one a drag pulls), or the corner or edge a drag would take, is outlined in
-    green.
+    **control point**. The face under the mouse (the one a drag pulls), or the corner or edge a drag
+    would take, is outlined in green. The keys held while you drag choose the way:
+    - **Shift**: along the edge (left / right). An edge slides along itself, a corner runs along the
+      one of its edges that lies most across the screen, and a patch point runs along its row.
+    - **Ctrl**: across the edge, either way square to it: for a level edge, forward / backward (level
+      with the world) or up / down. Which one is picked by the way the mouse first goes (up or down
+      takes the edge up or down; across takes it forward or back) and kept for the rest of the drag.
+      A corner or patch point goes forward / backward.
+    - **Alt+Shift**: up and down.
+    - **Alt**: split an edge. The new corner starts in its middle and is dragged at once.
+    - **Ctrl+Shift**: the whole face grows or shrinks in its own plane, every edge moving out or in
+      by the same distance (an octagon stays an octagon). Press on the face, or on a corner or edge
+      of it. Moving the mouse away from the face's middle grows it, toward the middle shrinks it,
+      and the faces beside it tilt to meet it.
+    - **Ctrl** on a face: it and the opposite face move together, so the brush grows or shrinks
+      from its middle.
   * **✥ Move**: move, trim and delete brushes.
     * **Dragging**
       - Drag a brush, patch or terrain block across the floor; Shift+drag moves it up and down,
@@ -694,6 +766,10 @@ way here.
   * **▦ Texture**: a click selects the face it lands on (Ctrl+click: the whole brush), for
     **Fit** (once across the face), turn ⟲ ⟳, flip, shift, scale up or down, or **Natural**
     (reset).
+    * **Rotate** and **Slide** (one at a time) turn or slide a face's texture by any amount with
+      a drag on the face. With several faces selected (Shift+click, or Same faces), a drag that
+      starts on one of them moves all of them: Slide by the same distance, Rotate by the same
+      angle about the middle of the face pressed, as one Undo step.
     * To lay a texture, take one with the eyedropper or **Alt+click** (or choose one with
       **Browse...** or *- tool textures -*, which also puts it on the face selected): the panel
       then shows **Holding** *texture* with its scale, rotate and shift, and each click lays it
@@ -715,7 +791,12 @@ way here.
       the texture of the next surface clicked (a brush face, a patch, a terrain patch or a
       `.bsp`'s own surface) into the box; with the Texture tool it is held, with its tiling, to
       lay with each click. The surface it will take from is outlined in yellow under the mouse.
-      A drag still turns the camera; **Esc** or the button again cancels.
+      A drag still turns the camera; **Esc** or the button again cancels. The held tiling is laid
+      so the picture sits on a face as it did where it was taken (a copy of a brush looks the
+      same): the shift moves by the difference between the two faces' middles, for faces facing
+      the same way. The panel's *line up with where it was taken* box turns that off, for the very
+      same numbers (faces side by side then carry one picture across). The eyedropper, Rotate and
+      Slide are never on together.
     * With the Terrain tool the eyedropper is on the **Region** line, and the Texture box has
       **Browse...** only (no *tool textures* or **Apply**).
     * A texture taken from terrain keeps how it lay (scale, rotate, shift, size): *paint
@@ -797,6 +878,9 @@ way here.
     origin brush (a copy of another door's, say), pick the door and **Move into**: the door
     then turns about that origin brush. Picking *the world* takes brushes back out of an
     entity. No entity is left with no brushes, and terrain stays in the world; one Undo.
+    **New**, beside it, makes the selected brushes a new `script_object` entity of their own (taken out of
+    the ones they are in now), so a copied origin brush can belong to its own entity, not the one it was
+    copied from; give it a targetname, then Move the model's clip brushes into it.
   * **func_beam** (one beam selected: the map's, or one added in Modify): a *func_beam: the beam*
     section with all its keys (`endpoint`, `target`, `color`, `alpha`, `endalpha`, `scale`,
     `numsegments`, `minoffset`, `maxoffset`, `overlap`, `life`, `delay`, `shader`, `damage`, the

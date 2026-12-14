@@ -67,7 +67,7 @@ import mohaa_map_fx as MFX                # the emitters (client effects) of the
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAP_VIEWER_REV = 187
+MAP_VIEWER_REV = 207
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 INDEX_VERSION = 13
@@ -1820,6 +1820,30 @@ def _q8(n):
     return [max(-127, min(127, int(round(c * 127)))) if c == c else 0 for c in n[:3]]
 
 
+def _turret_settings(txt):
+    """The turret settings a gun's .tik gives its server (turnspeed, pitchspeed, pitchcaps,
+    maxyawoffset, yawcenter, weapongroup), as the page's Simulate takes them: {} when it names none.
+    A key a .tik doesn't give keeps the engine's default (weapturret.cpp's constructor)."""
+    out = {}
+    def num(key):
+        m = re.search(r"(?im)^[ 	]*" + key + r"[ 	]+\"?(-?[0-9.]+)", txt)
+        try:
+            return float(m.group(1)) if m else None
+        except ValueError:
+            return None
+    for key, name in (("turnspeed", "turn"), ("pitchspeed", "pspd"), ("maxyawoffset", "maxyaw"), ("yawcenter", "yawc")):
+        v = num(key)
+        if v is not None:
+            out[name] = v
+    m = re.search(r"(?im)^[ 	]*pitchcaps[ 	]+\"?(-?[0-9.]+)[ 	]+(-?[0-9.]+)", txt)
+    if m:
+        out["pc"] = [float(m.group(1)), float(m.group(2))]
+    m = re.search(r"(?im)^[ 	]*weapongroup[ 	]+(\w+)", txt)
+    if m:
+        out["wg"] = m.group(1).lower()
+    return out
+
+
 class ModelBuilder:
     """Loads, poses and textures each model the map places, once per model."""
 
@@ -2127,6 +2151,23 @@ class ModelBuilder:
         if skin is not None:
             out["sk"] = skin.pack(self.blobs, skd["bones"], channels)
             self.skins[path] = {"skd": skd, "channels": channels}
+        if path.lower().endswith(".tik"):
+            # how many animation files the .tik names: Simulate offers an animation player for a
+            # model that has some (a static weapon's 0, 30 and 60 degrees)
+            try:
+                n_an = len(re.findall(r"\.skc\b", self._tik_text(path.lower()), re.I))
+            except Exception:
+                MC.swallowed()
+                n_an = 0
+            if classname and "turretgun" in classname.lower():
+                tur = _turret_settings(self._tik_text(path.lower()))
+                if tur:
+                    out["tur"] = tur
+            if n_an:
+                out["an"] = n_an
+                # how many bones it has: a one-bone model is an effect's dummy (an emitter's
+                # origin), a real skeleton is a gun or prop that moves
+                out["nb"] = len(skd["bones"])
         if self.fx_wanted and path.lower().endswith(".tik"):
             try:
                 fx = MFX.fx_for_tik(self._tik_text(path.lower()), path.lower(), self.vfs, MFX.resolver_for(self.vfs))

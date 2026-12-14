@@ -55,7 +55,7 @@ MAP_LOG = os.path.join(ML.DATADIR, "output_console_map.log")
 TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 187
+MAP_VIEWER_REV_REQUIRED = 207
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
@@ -1917,16 +1917,23 @@ class MapApp(ML.App):
         return req
 
     def _sim_actor_build(self, body):
-        """Build one human holding one weapon for the page (MOHAA_SIMACTOR)."""
+        """Build one model for the page (MOHAA_SIMACTOR): a human holding one weapon, or any
+        other model with its own animations (a script model, a static weapon), alone."""
         req = self._sim_actor_parse(body, ("k", "m", "w"))
         if req is None:
             return
         k = req["k"]
         try:
             import mohaa_map_actor as MA
-            mp = MA.check_vpath(req["m"], MA.HUMAN_DIR)
-            # no weapon: an unarmed man (SIMULATE on a func_ladder)
-            wp = MA.check_vpath(req["w"], MA.WEAPON_DIR) if req["w"] else None
+            if MA.is_human_vpath(req["m"]):
+                mp = MA.check_vpath(req["m"], MA.HUMAN_DIR)
+                # no weapon: an unarmed man (SIMULATE on a func_ladder)
+                wp = MA.check_vpath(req["w"], MA.WEAPON_DIR) if req["w"] else None
+            else:
+                # any other model (a script model, a static weapon, a prop): posed in its own
+                # animations, no weapon
+                mp = MA.check_model_vpath(req["m"])
+                wp = None
         except ValueError as e:
             self._sim_actor_js("MOHAA_SIMACT_FAIL", k, "", str(e)); return
         vfs, shaders = self._vfs, self._SH
@@ -1941,7 +1948,7 @@ class MapApp(ML.App):
         if not hasattr(self, "_sim_actor_ctx"):
             import collections
             self._sim_actor_ctx = collections.OrderedDict()
-        self._log_line(f"(Simulate: building {mp} {'with ' + wp if wp else 'unarmed'} ...)", "dim")
+        self._log_line(f"(Simulate: building {mp}{(' with ' + wp if wp else ' unarmed') if MA.is_human_vpath(mp) else ''} ...)", "dim")
         threading.Thread(target=self._sim_actor_work, args=(k, mp, wp, vfs, shaders, texsize, self._index_cache),
                          daemon=True).start()
 
@@ -1974,13 +1981,18 @@ class MapApp(ML.App):
                 tik = vfs.read(mp).decode("latin-1", "replace")
                 cat = MTX.build_anim_catalog(tik, vfs, mp)
                 names = MA.catalog_names(cat)
-                bones = mb.skins[mp]["skd"]["bones"]
+                skin = mb.skins.get(mp)
+                if not skin:
+                    raise ValueError("%s has no skeleton, so it has nothing to animate" % mp)
+                bones = skin["skd"]["bones"]
                 ctx = MV.anim_solver_ctx(bones)
+                human = MA.is_human_vpath(mp)
                 meta = {"wg": wg, "tag": MA.ACTOR_TAG, "tagL": MA.ACTOR_TAG_OFF, "mi": mi, "wi": wi,
                         "roles": (MA.roles_available(names, wg) if wp is not None
-                                  else {"ladder": MA.plan_ladder(names)[1]}), "idle": None, "idleWhy": ""}
-                steps, why = MA.plan_role(names, wg, "idle")
-                if wp is None and MA.LADDER_IDLE in names:        # unarmed: his own stand
+                                  else {"ladder": MA.plan_ladder(names)[1]} if human else {}),
+                        "idle": None, "idleWhy": ""}
+                steps, why = MA.plan_role(names, wg, "idle") if human else ([], "")
+                if wp is None and human and MA.LADDER_IDLE in names:        # unarmed: his own stand
                     # unarmed_stand_alert moves the upper body only ("(action)"): the legs come
                     # from unarmed_stand_alert_legs, as an armed idle's from <wg>_stand_alert_legs
                     steps, why = [(MA.LADDER_IDLE, names[MA.LADDER_IDLE], MA.LEGS_ALERT)], ""
@@ -1993,7 +2005,7 @@ class MapApp(ML.App):
                         meta["idleWhy"] = str(e)
                 else:
                     meta["idleWhy"] = why
-                if meta["idleWhy"]:
+                if meta["idleWhy"] and human:
                     self._log_q.put(("warn", f"  (Simulate: no idle clip: {meta['idleWhy']})"))
                 b64, _raw, gz = MMV.pack_payload({"tex": texs.entries, "models": mb.models}, blobs)
                 self._sim_actor_ctx[k] = {"vfs": vfs, "bones": bones, "ctx": ctx, "names": names, "wg": wg, "done": {},
@@ -2001,7 +2013,7 @@ class MapApp(ML.App):
                 self._sim_actor_ctx.move_to_end(k)
                 while len(self._sim_actor_ctx) > self.SIM_ACTOR_KEEP:
                     self._sim_actor_ctx.popitem(last=False)
-                self._log_q.put(("dim", f"  (Simulate: {os.path.basename(mp)} {'with ' + os.path.basename(wp) if wp else 'unarmed'} built, {gz // 1024} KB)"))
+                self._log_q.put(("dim", f"  (Simulate: {os.path.basename(mp)}{(' with ' + os.path.basename(wp) if wp else ' unarmed') if human else ''} built, {gz // 1024} KB)"))
                 self._sim_actor_js("MOHAA_SIMACTOR", k, meta, b64)
             except Exception as e:
                 MC.swallowed()

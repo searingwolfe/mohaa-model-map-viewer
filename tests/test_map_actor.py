@@ -184,6 +184,26 @@ class HandEvents(unittest.TestCase):
 
 
 class Requests(unittest.TestCase):
+    def test_check_model_vpath_takes_any_tik_under_models(self):
+        self.assertEqual(MA.check_model_vpath(" Models\\StatWeapons\\20mmflak.TIK "), "models/statweapons/20mmflak.tik")
+        self.assertEqual(MA.check_model_vpath("models/human/german_x.tik"), "models/human/german_x.tik")
+        for bad in ("textures/x.tik", "models/x.skd", "models/../x.tik", "models/a\x00b.tik", "models/" + "a" * 300 + ".tik", 5):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                MA.check_model_vpath(bad)
+
+    def test_turret_settings_read_from_a_gun_tik(self):
+        import mohaa_map_view as MMV
+        txt = "\n".join([
+            "init", "{", "\tserver", "\t{", "\t\tclassname VehicleTurretGun", "\t\tturnspeed\t38",
+            "\t\tpitchcaps\t\"-30 15 0\"", "\t\t//maxyawoffset 99", "\t\tweapongroup mg42", "\t}", "}"])
+        self.assertEqual(MMV._turret_settings(txt), {"turn": 38.0, "pc": [-30.0, 15.0], "wg": "mg42"})
+        self.assertEqual(MMV._turret_settings("init\n{\n}\n"), {})
+
+    def test_is_human_vpath_is_a_tik_straight_under_models_human(self):
+        self.assertTrue(MA.is_human_vpath("models/human/german_x.tik"))
+        self.assertFalse(MA.is_human_vpath("models/human/sub/x.tik"))
+        self.assertFalse(MA.is_human_vpath("models/statweapons/20mmflak.tik"))
+
     def test_check_vpath_accepts_only_a_tik_directly_in_the_folder(self):
         self.assertEqual(MA.check_vpath(" Models\\Human\\German_X.TIK ", MA.HUMAN_DIR), "models/human/german_x.tik")
         for bad in ("models/human/../x.tik", "models/human/animation/x.tik", "models/weapons/mp40.tik",

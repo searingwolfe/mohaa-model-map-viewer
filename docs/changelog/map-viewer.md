@@ -1433,18 +1433,58 @@ model plumbing). The state is `ACT`, every function `act...`; the launcher side 
 - **Limits.** See Known limits below, and the 1.0.003 entries in
   [CHANGELOG.md](CHANGELOG.md).
 
-### Simulate on an ai_ actor
+### Simulate on a turret gun
+
+A model whose .tik classname contains `turretgun` (the builder writes its `cn` and the turret
+settings it gives, `tur`: turnspeed, pitchspeed, pitchcaps, maxyawoffset, yawcenter, weapongroup)
+shows `#simTur` (`turFocus`, state `TUR`). `turStep` is `TurretGun::AI_DoTargetNone` and
+`AI_SetTargetAngles` (weapturret.cpp): the angles to the target's centroid (`turTargetPos`: the middle of
+its box, a Modify row's origin as edited, the camera for `$player`), pitch capped to pitchcaps, yaw to
+maxyawoffset either side of yawcenter, a step of turnspeed / pitchspeed times the frame. The turret is drawn
+as the animation player's posed model (`ACT.cur`, kept by `turKeep` when something else is selected),
+with its angles from `turPoseSync`; a VehicleTurretGun with a `pitch` bone takes the pitch on that bone
+(`turPitchBone`, as VehicleTurretGun::Think's SetControllerAngles). The gunner (`TUR.gun`) is the human
+built unarmed; `turGunPlace` is `Actor::ThinkHoldGun_TurretGun`: 39 units behind the gun along its forward,
+`71.8` down, the 2D offsets by the crouch weight, then a human-box trace from 18 above his origin to
+72 below (`pgTrace`): he moves there only when it hits floor without starting inside something, else he
+stays (`blocked`, with what blocked it). His pose is `MG42_stand_idle` blended toward `MG42_crouch_idle`
+(weight above 0) or `MG42_high_idle` (below 0), or the shoot clips.
+
+### Simulate on a script_object
+
+A brush entity of the script slave group (`GAME_CLASS` slave, `script_door`, or a class whose
+chain in the class specs reaches ScriptSlave; not `func_door` or `func_rotatingdoor`, which have
+Open door) with geometry shows `#simObj` (`objFocus`). Its commands are ScriptSlave's
+(fgame/scriptslave.cpp): each one sets NewAngles or NewPos from where the entity is now
+(`objOrder`: the `...up` / `...down` forms add to or take from one angle, `...upto` / `...downto` go
+the long way round to an angle, `moveforward` and the other three use its angles plus the `angle`
+key's ForwardDir), and Play moves it there in one even sweep (`objDuration`: `time`, else the
+distance over `speed` (100), at least FRAMETIME 0.05 s, as Mover::LinearInterpolate). `rotatex`,
+`rotatey` and `rotatez` set an angular velocity instead and run until Reset. The pose is `entPose`
+with the entity's origin (the middle of its origin brush) as the pivot, registered in `EXP.mov` as
+an exploder chunk's is, so its box, label and picking follow; `OBJ` keeps each entity's angles and
+place, and a rebuilt scene (`expInit`) puts them home.
+
+### Simulate on an ai_ actor, and on a model
 
 Selecting one `ai_` entity (the map's, one a level script spawns, or one Modify added,
-copied or changed) whose model is a `models/human` .tik shows the Model Viewer's animation
+copied or changed) whose model is a `models/human` .tik, or any other entity drawn with a
+model that names animations (`script_model`, a static weapon or prop: `aiFocus` with
+`gen` set, `aiHasAnims` reading the model's `an`, the number of `.skc` files its .tik
+lists, which the model builder writes), shows the Model Viewer's animation
 player in the SIMULATE section (`#simAi`; `simPanel` picks it by `aiFocus` before a ladder
 or a path node). The state is `AIA`, every function `ai...`; the actor himself is `ACT.cur`
 with an `ai` record, built and drawn as the path node's actor is.
 
 - **Which model.** `aiTik`: the entity's `model` key (as Modify's `modTik` reads it), else
   its class's model from the entity definitions (`ai_german_wehrmact_soldier` is
-  models/human/german_wehrmact_soldier.tik), else the model the map draws it with. Only a
-  .tik straight under models/human can be built (`aiTikOk`, as `check_vpath` allows).
+  models/human/german_wehrmact_soldier.tik), else the model the map draws it with. Any .tik
+  under models/ can be built (`aiTikOk`; the launcher takes a human under models/human as
+  an actor, `check_vpath`, and any other as a model, `check_model_vpath`, with no weapon,
+  no idle clip and no roles). A model entity is posed at its own angles and scale (`c.ang`,
+  `c.scl` in `actPose`), an actor at his yaw. A one-bone effect model (`emFocus`, the
+  model's `nb`) keeps its own player, which also runs for the models a level script spawns; a
+  model with more bones (`aiSkeletal`) gets this player and its tag effects are not played.
 - **Controls.** The list button opens the Model Viewer's drill-down menu (categories with
   counts, a search box over at most 400 hits, Back, arrow keys, Enter and Escape), then
   **Play** / **Pause**, **Loop** (remembered in the browser, `mohaaMapViewerAiLoop`),

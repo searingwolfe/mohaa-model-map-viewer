@@ -671,9 +671,36 @@ function edTexApplySel(tx,tile){
 // On a brush: the face clicked (or picked in Exact values), else every face; on a terrain
 // block: every patch. The eyedropper takes a face's or terrain patch's tiling with its
 // texture and gives both to the selection.
+// the middle of one side of a brush as drawn (the average of its corners), or null
+function edSideCentre(pi,side){
+  const r=SC.prims[pi];if(!r)return null;
+  const c=[0,0,0];let n=0;
+  for(let fc=r.f0;fc<r.f1;fc++){
+    if(SC.faceSide[fc]!==side)continue;
+    const v0=SC.faceV0[fc],vn=SC.faceVN[fc];
+    for(let v=v0;v<v0+vn;v++){c[0]+=SC.pos[v*3];c[1]+=SC.pos[v*3+1];c[2]+=SC.pos[v*3+2];n++;}}
+  return n?[c[0]/n,c[1]/n,c[2]/n]:null;
+}
+// Lays a taken tiling on face f so the picture sits on it as it did on the face it came from.
+// The texture is drawn from the map's own coordinates, so the same shift on a face somewhere else
+// puts a different part of the picture there. The shift is moved by the difference between the two
+// faces' middles, in whole turns of the picture, so a copy of a brush looks the same. Only for
+// faces facing the way the source did; the scale and rotate stay as taken.
+// ctr: the middle of f.
+function edTileAlign(f,dt,tx,ctr){
+  if(ED.tileAlign===false||!dt||!dt.pl||!dt.ctr||!ctr)return;
+  const pl=planeOf(f);if(!pl)return;
+  if(pl[0]*dt.pl[0]+pl[1]*dt.pl[1]+pl[2]*dt.pl[2]<0.999)return;
+  const te=texFor(tx)||{},tw=te.w||64,th=te.h||64;
+  const at=(n,P)=>{const V=texVecs(n,f.sh,f.rot,f.sc);return[(P[0]*V[0]+P[1]*V[1]+P[2]*V[2]+V[3])/tw,(P[0]*V[4]+P[1]*V[5]+P[2]*V[6]+V[7])/th];};
+  const a=at(dt.pl,dt.ctr),b=at(pl,ctr);
+  const fix=(d,m)=>{let x=d*m;x-=Math.round(x/m)*m;return x;};
+  const r3=x=>Math.round(x*1e3)/1e3;
+  f.sh=[r3(f.sh[0]+fix(a[0]-b[0],tw)),r3(f.sh[1]+fix(a[1]-b[1],th))];
+}
 function edTileAt(h){
   const q=edPrimOfHit(h);if(!q)return null;
-  if(q.kind===0){const f=q.pr.d.faces[q.side];if(!f||f.tm)return null;return{kind:'face',sc:f.sc.slice(),rot:f.rot,sh:f.sh.slice()};}
+  if(q.kind===0){const f=q.pr.d.faces[q.side];if(!f||f.tm)return null;return{kind:'face',sc:f.sc.slice(),rot:f.rot,sh:f.sh.slice(),pl:planeOf(f),ctr:edSideCentre(q.pi,q.side)};}
   if(q.kind===2&&h.point){const t=q.pr.d,nx=(t.W-1)/8,ny=(t.H-1)/8;
     const pi=Math.max(0,Math.min(nx-1,Math.floor((h.point[0]-t.org[0])/512))),pj=Math.max(0,Math.min(ny-1,Math.floor((h.point[1]-t.org[1])/512)));
     const c=t.corners[pj*(nx+1)+pi]||t.corners[0];if(!c)return null;return{kind:'terrain',sc:c.sc.slice(),rot:c.rot,sh:c.sh.slice(),tw:c.tw||0,org:t.org.slice()};}
@@ -1278,13 +1305,16 @@ function edJoinHtml(){
   if(typeof MAP==='undefined'||!MAP)return'';
   const P=edJoinPrims();if(!P.length)return'';
   const ents=[];for(const pi of P){const ei=SC.prims[pi].ent;if(!ents.includes(ei))ents.push(ei);}
-  if(ents.length<2&&ents[0]===0)return'';                       // the world's brushes alone: Classname makes an entity
+  // the world's brushes alone: nothing to move them into, but New (or Classname) makes them an entity
+  if(ents.length<2&&ents[0]===0)return'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">Entity the world '+
+    '<button class="sm" id="bEdNewEnt" title="Make the selected brushes and patches a new script_object entity (an entity number of its own). Classname above makes other classes. One Undo.">New</button></div>';
   if(!ents.includes(0))ents.push(0);
   // the first of them that is an entity (the one selected first), as a door built from a brush then its origin
   const def=ents.find(ei=>ei>0)||0;
   const opts=ents.map(ei=>[String(ei),ei===0?'the world':ei+' '+(MAP.ents[ei].kvl.classname||MAP.ents[ei].cls)]);
   return'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">Entity '+edSel('edJoinT',opts,String(def))+
-    '<button class="sm" id="bEdJoin" title="Move the selected brushes and patches into this entity (out of the ones they are in now), as MOHRadiant\'s move into entity: a door\'s origin brush joins its door so, and the world takes brushes back out of an entity. One Undo.&#10;&#10;Select the brushes of both entities (a door and an origin brush, say) to have both in the list.">Move into</button></div>';}
+    '<button class="sm" id="bEdJoin" title="Move the selected brushes and patches into this entity (out of the ones they are in now), as MOHRadiant\'s move into entity: a door\'s origin brush joins its door so, and the world takes brushes back out of an entity. One Undo.&#10;&#10;Select the brushes of both entities (a door and an origin brush, say) to have both in the list.">Move into</button>'+
+    '<button class="sm" id="bEdNewEnt" title="Make the selected brushes and patches a new script_object entity of their own (an entity number of its own, out of the ones they are in now), so a copied origin brush can turn or move a different model than the entity it was copied from. Its targetname is set in the entity\'s own row below. One Undo.">New</button></div>';}
 function edJoin(ti){
   if(!(ti>=0)||!MAP.ents[ti])throw new Error('pick the entity to move them into');
   const P=edJoinPrims().filter(pi=>SC.prims[pi].ent!==ti);
@@ -1314,6 +1344,28 @@ function edJoin(ti){
   if(ti>0)for(const pi of primsOfEnt(ti))SEL.add(edKeyOfPrim(pi));
   else for(let k=0;k<items.length;k++){const pi=SC.prims.findIndex(p=>p.ent===0&&p.bn===nb0+k);if(pi>=0)SEL.add('p'+pi);}
   selectionChanged();lineDirty=true;requestDraw();}
+// New: the brushes selected become a new script_object entity of their own (as Classname does
+// for the world's brushes), taken out of the entities they are in now. A brush copied out of one
+// entity, an origin brush say, then belongs to its own entity instead of joining the first.
+function edNewEnt(){
+  const P=edJoinPrims();if(!P.length)throw new Error('select a brush first');
+  const items=P.map(pi=>{const r=SC.prims[pi];return{ei:r.ent,pr:MAP.ents[r.ent].prims[r.bn]};}).filter(x=>x.pr);
+  if(items.some(x=>x.pr.kind===2))throw new Error('terrain stays in the world: leave the terrain block out of the selection');
+  const took=new Map();for(const x of items)took.set(x.ei,(took.get(x.ei)||0)+1);
+  // an entity other than a group needs a brush to stay one (as Move into says)
+  const group=ei=>/^(detail|func_group)$/i.test(edClsOf(ei));
+  for(const[ei,n]of took)if(ei>0&&n>=MAP.ents[ei].prims.filter(Boolean).length&&!group(ei))
+    throw new Error('entity '+ei+' ('+MAP.ents[ei].cls+') would have no brushes left: delete it in Modify, or leave one of its brushes out');
+  const ops=items.map(x=>({at:x.pr.ts,del:D.srcText.slice(x.pr.ts,x.pr.te),ins:'',sel:null}));
+  const ne=MAP.nMap;
+  const nl=String.fromCharCode(10);
+  let ins=(D.srcText.endsWith(nl)?'':nl)+'// entity '+ne+' (Map Editor: new script_object)'+nl+'{'+nl+'"classname" "script_object"'+nl;
+  items.forEach((x,k)=>{ins+='// '+(x.pr.kind?'patch':'brush')+' '+k+' (Map Editor: from '+(x.ei?'entity '+x.ei:'the world')+')'+nl+D.srcText.slice(x.pr.ts,x.pr.te)+nl;});
+  ins+='}'+nl;
+  ops.push({at:D.srcText.length,del:'',ins:ins,sel:null,ents:1});
+  if(ED.nText0==null)ED.nText0=MAP.nMap;
+  edDoMany(ops,(items.length===1?'The brush is':items.length+' brushes are')+' now entity '+ne+', a new script_object: give it a targetname below, then Move into it');
+  SEL.clear();lastHit=null;if(MAP.ents[ne])for(const pi of primsOfEnt(ne))SEL.add(edKeyOfPrim(pi));selectionChanged();lineDirty=true;requestDraw();}
 // ---- Class specs: the selected brush entity's keys by what its class takes -----------------
 // cspecGroups (the page's, from bin/data/class_specs.json): the class's own keys open, the
 // ones its general parents take (ScriptSlave, Trigger, Entity...) under "more". A key typed
@@ -2543,7 +2595,7 @@ const snapG=()=>((ED.tool==='move'||ED.tool==='resize')&&!GRID.on)?1:gridSize();
 const snapV=v=>Math.round(v/snapG())*snapG();
 const EDTOOLS=[['select','Select','↖','Click to select; the view and Modify work as usual.'],
   ['draw','Draw brush','▭','Drag on a floor, wall or ceiling to draw the brush\'s outline on it; let go, move the mouse to set its height, click to make it (Esc cancels).'],
-  ['resize','Resize','⇕','Drag a face of a brush to pull it out or push it in; drag a corner or an edge (the white crosses) to reshape it; drag a patch\'s control point. Shift+drag: up and down; Ctrl+drag: forward and backward (an edge: across it, level); Alt+drag on an edge: add a corner in its middle and drag it.'],
+  ['resize','Resize','⇕','Drag a face of a brush to pull it out or push it in; drag a corner or an edge (the white crosses) to reshape it; drag a patch\'s control point. Shift+drag: along the edge; Ctrl+drag: across it, either way square to it (the way the mouse goes first picks); Ctrl+Shift+drag: the whole face grows or shrinks, every edge together; Ctrl+drag a face: it and the opposite face together; Alt+drag on an edge: add a corner in its middle and drag it; Alt+Shift+drag: up and down.'],
   ['move','Move','✥','Drag a brush, patch or terrain block to slide it across the floor (a brush in a selection of more: all of them); Shift+click: add to the selection; Shift+drag: up and down; Alt: drag a copy.'],
   ['clip','Clip','✂','Click the brush to cut, then two points: the cut runs through them straight through the brush from the face clicked (or, set below, along the line as you see it). A third point tilts it: the cut then passes through all three. With Grid on, the points snap to the grid on the face clicked. The part that stays is tinted red, the cut face cyan, the part cut away a faint outline. Enter cuts, Shift+Enter splits it in two, Tab swaps the side kept. Ctrl+click picks another brush.'],
   ['texture','Texture','▦','Click a face to select it (Ctrl+click: the whole brush), to fit, turn, flip, shift or scale its texture. Take a texture with the eyedropper or Alt+click (or choose one with Browse or tool textures) and each click lays it, until Let go or Esc. Shift+click adds a face to the selection or takes it out, Ctrl+Shift+click a whole brush; neither lays the texture.'],
@@ -2665,7 +2717,7 @@ function edHelp(){
       B(ED_TURNS[ED.shape]?'It rises toward where the drag ends, along its longer side':'',ED_TURNS[ED.shape]?'Tab: turn it a quarter round (Shift+Tab back)':'',
         any?'Ctrl: draw the first plane square to the face, standing up it':'',any?'Alt: square to the face, along its level line':'',any?'Ctrl+Alt: flat, level with the world':'',
         'Shift+click: select brushes without drawing',sn?sn:'');}
-  if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it.\n'+B('With a patch selected, drag its control points','Shift: up / down','Ctrl: forward / backward (across edge)','Alt: split edge (adds new vertex)','Grid '+g);
+  if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it.\n'+B('With a patch selected, drag its control points','Shift: left / right (along edge)','Ctrl: forward / backward (across edge)','Alt: split edge (adds new vertex)','Ctrl+Shift: the whole face, every edge in or out together','Ctrl on a face: it and the opposite face together','Grid '+g);
   if(t==='texture')return ED.hold?'Click: lay '+ED.hold.tx+' on that face.\n'+B('Ctrl+click: the whole brush (patches and terrain too)','Esc or Let go: stop laying it'):
     'Click: select that face, then fit, turn, flip, shift or scale its texture below.\n'+B('Ctrl+click: the whole brush','Shift+click: add a face or take one out','On terrain a click picks one 512 patch','To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures)');
   if(t==='move')return'Drag a brush, patch or terrain block across the floor.\n'+B('Grid '+g+' (terrain moves in 64s)','Press on one that is in a selection of more and they all move','Shift+drag: up and down','Alt+drag: a copy');
@@ -2720,8 +2772,11 @@ function edToolBind(el){
   for(const[id,op]of[['bTxFit','fit'],['bTxRl','rl'],['bTxRr','rr'],['bTxFh','fh'],['bTxFv','fv'],['bTxUp','up2'],['bTxDn','dn2'],['bTxSl','sl'],['bTxSr','sr'],['bTxSu','su'],['bTxSd','sd'],['bTxNat','nat']])on(id,()=>edFaceTex(op));
   on('bTxStreak',edTerrFixStreaks);
   for(const[id,m]of[['bTxRot','rot'],['bTxSlide','slide']]){const b=$(id);if(b)b.onclick=()=>{
-    ED.txAdj=ED.txAdj===m?null:m;edPanel();
-    flash(ED.txAdj?(m==='rot'?'Rotate on: left-drag on a brush face to turn its texture (Esc or a right click puts it back)':'Slide on: left-drag on a brush face to slide its texture (Esc or a right click puts it back)'):'Rotate / Slide off: a click selects, as before');};}
+    ED.txAdj=ED.txAdj===m?null:m;
+    // one of the three at a time: Rotate and Slide put the Dropper (and the texture it holds) away
+    let letGo='';if(ED.txAdj){if(ED.drop)edDrop(false);if(ED.hold){ED.hold=null;letGo=' (the held texture is let go)';}}
+    edPanel();
+    flash(ED.txAdj?(m==='rot'?'Rotate on: left-drag on a brush face to turn its texture (Esc or a right click puts it back)'+letGo:'Slide on: left-drag on a brush face to slide its texture (Esc or a right click puts it back)'+letGo):'Rotate / Slide off: a click selects, as before');};}
   on('bEdTHideNew',()=>{ED.hideTerrNew=!ED.hideTerrNew;lineDirty=true;requestDraw();edPanel();
     flash(ED.hideTerrNew?'Yellow lines on new and changed terrain hidden (Show changes brings them back)':'New and changed terrain is outlined in yellow again');});
   on('bTxAll',()=>{ED.txPatch=null;ED.tileV=null;edSelFaceShow();edPanel();});
@@ -2813,6 +2868,7 @@ const DROPCUR='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://
 let edDropAt=null;
 function edDrop(on){
   ED.drop=!!on;edDropAt=null;
+  if(ED.drop&&ED.txAdj){ED.txAdj=null;edPanel();}      // the Dropper and Rotate / Slide are never on together
   glcv.style.cursor=ED.drop?DROPCUR:(ED.tool==='select'?'':'crosshair');
   edDropBtn();
   if(ED.drop)flash('Eyedropper: click a surface to take its texture (Esc cancels)');}
@@ -2822,6 +2878,7 @@ function edDropBtn(){const b=$('bEdDrop');if(b)b.classList.toggle('on',!!ED.drop
 // Alt+click, Browse or tool textures. The panel shows it with Let go; Let go, Esc or another
 // tool drops it, and then a click only selects.
 ED.hold=null;
+ED.tileAlign=true;      // a held tiling is moved to sit on the face as it did on the one it was taken from
 // How a terrain patch's texture lay when it was last taken {tx, tile}. It stays in every
 // terrain mode, so new terrain (and paint) lays that texture the same way while the Texture
 // box still names it. Browse, tool textures or taking from another kind of surface drops it.
@@ -2842,6 +2899,7 @@ function edHoldSet(tx,tile){
       (edTerrShiftOff([tx,String(lay.sh[0]),String(lay.sh[1]),String(lay.rot),String(lay.tw||0),String(lay.sc[0]),String(lay.sc[1])])?'. Note: the built-in compiler would lay this shift differently in the game':'');
     flash(say);edPanel();return;}
   ED.hold={tx:tx,tile:tile||null};if(tile)ED.tileV=tile;
+  ED.txAdj=null;                         // a held texture is laid by a click: Rotate / Slide would take that click
   flash('Holding '+tx+(tile&&tile.kind==='face'?' (scale '+tile.sc.map(fmt).join(' ')+', rotate '+fmt(tile.rot)+', shift '+tile.sh.map(fmt).join(' ')+')':'')+
     (ED.tool==='texture'?': click a face to lay it (Ctrl+click: the whole brush); Esc lets it go':': click a terrain patch to lay it'));
   edPanel();}
@@ -2853,7 +2911,8 @@ function edHoldHtml(){
   const t=H.tile&&H.tile.kind==='face'?H.tile:null;
   return'<div class="row" style="gap:6px;align-items:center;margin-top:4px;padding:3px 5px;border:1px solid var(--accent);border-radius:4px"><span>Holding <b>'+esc(H.tx)+'</b>'+
     (t?' <span class="co">scale '+t.sc.map(fmt).join(' ')+' · rotate '+fmt(t.rot)+' · shift '+t.sh.map(fmt).join(' ')+'</span>':'')+
-    '<br><span class="co">Each click lays it on that face (Ctrl+click: the whole brush).</span></span>'+
+    '<br><span class="co">Each click lays it on that face (Ctrl+click: the whole brush).</span>'+
+    (t&&t.ctr?'<br><label class="co" title="On: the picture lies on each face as it did where it was taken (a copy of a brush looks the same). Off: the very same numbers, so faces side by side carry the picture on from one to the next."><input type="checkbox" id="edHoldAl"'+(ED.tileAlign!==false?' checked':'')+'> line up with where it was taken</label>':'')+'</span>'+
     '<button class="sm" id="bEdHoldX" title="Stop laying this texture: clicks only select again (Esc)">Let go</button></div>';}
 // the texture of what a click hit: a brush face, a patch, a terrain patch, or any other
 // surface the page draws (a .bsp's own draw surfaces); null for a model or an entity
@@ -2947,11 +3006,17 @@ function edRzOutlines(pi,skip){
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.hovE);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(he.length?he:[0,0]),gl.DYNAMIC_DRAW);hovEdgeCount=he.length;}
   requestDraw();}
 function edRzRestore(){try{rebuildSelection();refreshHover();}catch(_e){}}
-function edResizeHover(x,y,alt){
+function edResizeHover(x,y,alt,scale){
   const H=[],G=C_GOOD;let key='',pi=-1,skip=null;
   const P=SC.pos,near=(v,q)=>Math.abs(P[v*3]-q[0])<0.05&&Math.abs(P[v*3+1]-q[1])<0.05&&Math.abs(P[v*3+2]-q[2])<0.05;
-  try{const g=edGrabAt(x,y,alt);
-    if(g&&(g.kind==='vert'||g.kind==='edge')){
+  try{const g=edGrabAt(x,y,alt&&!scale);
+    if(scale){
+      // Ctrl+Shift: the whole face that would grow or shrink
+      const hq=g?null:edPrimOfHit(edHit(x,y)),T=edScaleTarget(g,hq);
+      if(T){const sp=T.pl;wEdges(H,T.w,G);pi=hq?hq.pi:SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn);
+        key='s:'+pi+':'+T.k;
+        skip=(a,b)=>{const on=v=>Math.abs(P[v*3]*sp[0]+P[v*3+1]*sp[1]+P[v*3+2]*sp[2]-sp[3])<0.05;return on(a)&&on(b);};}}
+    else if(g&&(g.kind==='vert'||g.kind==='edge')){
       // Alt: the edge that would be split, with a cross where the new corner goes (its middle)
       const marks=alt&&g.kind==='edge'?[{p:vscale(vadd(g.G.V[g.ids[0]],g.G.V[g.ids[1]]),0.5),r:Math.min(edVertR(g.G,g.ids[0]),edVertR(g.G,g.ids[1]))}]:g.ids.map(i=>({p:g.G.V[i],r:edVertR(g.G,i)}));
       for(const m of marks)for(let k=0;k<3;k++){const a=m.p.slice(),b=m.p.slice();a[k]-=m.r;b[k]+=m.r;segPush(H,a,b,G);}
@@ -2972,7 +3037,7 @@ window.addEventListener('mousemove',e=>{
   const now=performance.now();if(now-_edRzT<50)return;_edRzT=now;
   // the corner crosses keep their size on screen: redraw them once the camera has moved a good way
   if(_edMkCam&&Math.hypot(cam.pos[0]-_edMkCam[0],cam.pos[1]-_edMkCam[1],cam.pos[2]-_edMkCam[2])>40){lineDirty=true;requestDraw();}
-  const[x,y]=edXY(e);edResizeHover(x,y,e.altKey);},true);
+  const[x,y]=edXY(e);edResizeHover(x,y,e.altKey,(e.ctrlKey||e.metaKey)&&e.shiftKey);},true);
 // ---- the Dropper and the Texture tool: what the next click takes or paints, in yellow ------
 // a brush face (every face of the brush with Ctrl on the Texture tool), a whole patch, the
 // terrain patch (512 units) under the mouse, or a .bsp surface; where the selection's red
@@ -3709,7 +3774,7 @@ window.addEventListener('mousedown',e=>{
       // Alt turn the first plane on a surface (Draw any axis)
       if(e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey)took=edShiftPick(x,y,e,false,()=>false);
       else{ED.dmod={ctrl:e.ctrlKey||e.metaKey,alt:e.altKey};try{took=edDrawDown(x,y);}finally{ED.dmod=null;}}}
-    else if(ED.tool==='resize')took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(a,b,ev)||edResizeDown(a,b));
+    else if(ED.tool==='resize')took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(a,b,ev)||edResizeDown(a,b,ev));
     else if(ED.tool==='texture')took=edPaintDown(x,y,e);
     else if(ED.tool==='move')took=edMoveDown(x,y,e);
     else if(ED.tool==='clip'){edClipCtrl=e.ctrlKey||e.metaKey;took=(ED.clip&&ED.clip.pts.length)?edClipDown(x,y):edShiftPick(x,y,e,false,(a,b)=>edClipDown(a,b));}
@@ -4518,10 +4583,13 @@ function edDrawMake(){
   edShapeUsed(ED.shape);edPanel();}
 
 // ---- Resize: pull one face of a brush ---------------------------------------------------------
-function edResizeDown(x,y){
+// e: the press (Ctrl+Shift grows or shrinks the whole face, Ctrl pulls it with the opposite one)
+function edResizeDown(x,y,e){
   const h=edHit(x,y),q=edPrimOfHit(h);if(!q)return false;
   edSelectHit(h);
   if(q.kind!==0){flash('Resize pulls brush faces. A patch: drag its control points, or ⇕ Trim makes a pipe or wire longer or shorter; a terrain block: Terrain or Exact values');return true;}
+  const ctrl=!!(e&&(e.ctrlKey||e.metaKey));
+  if(ctrl&&e.shiftKey)return edScaleFaceDown(x,y,null,h,q);
   const faces=edFaces(q.pr),k=q.side,pl=planeOf(faces[k]);if(!pl)return true;
   const n=pl.slice(0,3),P0=h.point||[0,0,0];
   const d={kind:'face',k:k,n:n,P0:P0,faces:faces,dist:0,ok:true};
@@ -4529,14 +4597,20 @@ function edResizeDown(x,y){
   // face on a wall) move with it, or the pull would do nothing
   const twins=faces.map((f,i)=>{const o=planeOf(f);if(i===k)return true;if(!o||vdot(o,pl)<0.99999)return false;
     const m=[0,1,2].map(c=>(f.p[c]+f.p[3+c]+f.p[6+c])/3);return Math.abs(pl[0]*m[0]+pl[1]*m[1]+pl[2]*m[2]-pl[3])<0.1;});
-  const make=v=>{const fs=edFaces(q.pr);fs.forEach((f,j)=>{if(twins[j])for(let i=0;i<9;i++)f.p[i]+=n[i%3]*v;});return fs;};
+  // Ctrl: the face facing the other way across the brush goes out (or in) by the same distance, so the
+  // brush grows or shrinks from its middle; the nearest such face when there are several
+  let opp=-1,no=null;
+  if(ctrl){let gap=1e9;faces.forEach((f,j)=>{if(j===k)return;const o=planeOf(f);if(!o||vdot(o,pl)>-0.99999)return;
+    const gp=Math.abs(o[3]+pl[3]);if(gp<gap){gap=gp;opp=j;no=o.slice(0,3);}});}
+  const make=v=>{const fs=edFaces(q.pr);fs.forEach((f,j)=>{if(twins[j])for(let i=0;i<9;i++)f.p[i]+=n[i%3]*v;
+    if(j===opp)for(let i=0;i<9;i++)f.p[i]+=no[i%3]*v;});return fs;};
   // Like Move, the face is snapped to where it ends up: a face lying off the grid is brought onto it by the
   // first pull and stays on it (only on a face that faces along an axis; a slanted one snaps its pull)
   const ax=[0,1,2].find(i=>Math.abs(n[i])>0.9999),f0=ax!=null?faces[k].p[ax]:0;
   const land=t=>ax==null||!GRID.on?snapV(t):Math.round((snapV(f0+t*n[ax])-f0)*n[ax]*1000)/1000;
   d.move=(mx,my)=>{const t=rayLineT(mx,my,P0,n);d.dist=land(t);d.out=make(d.dist);let ok=true;try{edCheck(d.out);}catch(_e){ok=false;}d.ok=ok;
-    const H=[];facesEdges(H,ok?d.out:faces,ok?C_HOT():C_BAD);edShow(H,null,true);flash(ok?'face '+(d.dist>=0?'out ':'in ')+Math.abs(d.dist):'that would turn the brush inside out');};
-  d.up=()=>{EDDRAG=null;edShow();if(!d.dist||!d.ok)return;edSetFaces(d.out,'Face '+k+(d.dist>0?' pulled out ':' pushed in ')+fmt(Math.abs(d.dist)));};
+    const H=[];facesEdges(H,ok?d.out:faces,ok?C_HOT():C_BAD);edShow(H,null,true);flash(ok?'face '+(opp>=0?'and the opposite face ':'')+(d.dist>=0?'out ':'in ')+Math.abs(d.dist):'that would turn the brush inside out');};
+  d.up=()=>{EDDRAG=null;edShow();if(!d.dist||!d.ok)return;edSetFaces(d.out,'Face '+k+(opp>=0?' and the opposite face':'')+(d.dist>0?' pulled out ':' pushed in ')+fmt(Math.abs(d.dist)));};
   EDDRAG=d;return true;}
 
 // ---- Move: slide a brush, patch or terrain block ----------------------------------------------
@@ -4544,13 +4618,15 @@ function edResizeDown(x,y){
 // with Select; a Shift+drag still moves up and down
 // Resize, Clip and Terrain likewise: Shift+click (no drag) adds what is under the mouse to the
 // selection or takes it out; a Shift+drag is the tool's own (down: the tool's press)
+// With Resize, Ctrl held with Shift reaches the tool, for its Ctrl+Shift drags
 function edShiftPick(x,y,e,terr,down){
+  const keepCtrl=ED.tool==='resize';
   if(!e.shiftKey)return down(x,y,e);
   const h=terr?edTerrHit(x,y):edHit(x,y),q=edPrimOfHit(h);if(!q)return false;
   const k=keyOfHit(h),d={kind:'shiftpick',inner:null};
   d.move=(mx,my,ev)=>{
     if(!d.inner){if(Math.abs(mx-x)+Math.abs(my-y)<5)return;
-      EDDRAG=null;down(x,y,{shiftKey:true,altKey:e.altKey,ctrlKey:false,metaKey:false});d.inner=EDDRAG;EDDRAG=d;if(!d.inner)return;}
+      EDDRAG=null;down(x,y,{shiftKey:true,altKey:e.altKey,ctrlKey:!!keepCtrl&&!!e.ctrlKey,metaKey:!!keepCtrl&&!!e.metaKey});d.inner=EDDRAG;EDDRAG=d;if(!d.inner)return;}
     d.inner.move(mx,my,ev);};
   d.up=(mx,my,ev)=>{
     if(d.inner){EDDRAG=d.inner;return d.inner.up(mx,my,ev);}
@@ -4927,8 +5003,16 @@ function brushGeom(faces){
 // texture of the old face that faced most the same way
 function facesFromCorners(V,old){
   const F=hull3(V);if(!F||F.length<4)throw new Error('the corners don\'t make a solid');
+  // The hull is made of triangles. A face of the old brush whose corners were moved is no longer flat, so its
+  // triangles lie a little off each other's plane. Triangles that nearly share a plane are one face: the
+  // biggest triangle's plane stands for them, when all their corners are within 0.15 of it (a corner of a
+  // far smaller triangle can then be off the face by that much at most). Two planes kept apart must differ by more:
+  // the brush check drops a face whose middle is within 0.02 of an earlier plane that nearly agrees with it, which
+  // left a hole in the brush when two triangles here differed by less than that.
+  const area=f=>vlen3(vcross(vsub(V[f.v[1]],V[f.v[0]]),vsub(V[f.v[2]],V[f.v[0]])));
+  F.sort((a,b)=>area(b)-area(a));
   const groups=[];
-  for(const f of F){let g=groups.find(g=>vdot(g.n,f.n)>1-1e-6&&Math.abs(g.d-f.d)<0.01);if(!g)groups.push({n:f.n,d:f.d,v:f.v});}
+  for(const f of F){let g=groups.find(g=>vdot(g.n,f.n)>0.99999&&f.v.every(i=>Math.abs(vdot(g.n,V[i])-g.d)<0.15));if(!g)groups.push({n:f.n,d:f.d,v:f.v});}
   const opl=old.map(planeOf);
   const out=groups.map(g=>{
     let bi=0,bd=-2;opl.forEach((pl,k)=>{if(!pl)return;const d=vdot(pl,g.n)-(Math.abs(pl[3]-g.d)<0.01?0:1e-3);if(d>bd){bd=d;bi=k;}});
@@ -4981,16 +5065,20 @@ function edGrabAt(x,y,edgeOnly){
 function segDist2(px,py,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy;let t=l2?((px-a[0])*dx+(py-a[1])*dy)/l2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);}
 function edGrabDown(x,y,e){
   let g=edGrabAt(x,y,e.altKey&&!e.shiftKey);if(!g)return false;
+  const ctrl=!!(e.ctrlKey||e.metaKey);
+  // Ctrl+Shift: the whole face the corner or edge belongs to grows or shrinks (a patch point has no face)
+  if(ctrl&&e.shiftKey&&g.kind!=='ppt')return edScaleFaceDown(x,y,g);
   // Alt: split the edge. A brush is the solid through its corners, so the new corner (the middle of
   // the edge) changes nothing until it is dragged: the press starts dragging it
   if(e.altKey&&!e.shiftKey&&g.kind==='edge'){
     const V=g.G.V.concat([vscale(vadd(g.G.V[g.ids[0]],g.G.V[g.ids[1]]),0.5)]);
-    g={kind:'vert',pr:g.pr,G:{V:V,E:g.G.E},ids:[V.length-1],split:true};}
-  // Shift: up and down; Ctrl: forward and backward (level, across an edge)
-  const vert=e.shiftKey,fwd=!vert&&!!(e.ctrlKey||e.metaKey);
+    g={kind:'vert',pr:g.pr,G:{V:V,E:g.G.E},ids:[V.length-1],split:true,
+      along:vnorm(vsub(g.G.V[g.ids[1]],g.G.V[g.ids[0]]))};}
+  // Shift: along the edge (left / right); Ctrl: across it (forward / backward, level); Alt+Shift: up and down
+  const vert=e.altKey&&e.shiftKey&&!ctrl,fwd=ctrl,along=e.shiftKey&&!e.altKey&&!ctrl;
   if(g.kind==='ppt'){const P0=[g.P.pts[g.k*5],g.P.pts[g.k*5+1],g.P.pts[g.k*5+2]];
     const d={kind:'ppt',to:P0};
-    const dir=fwd?edFwdDir(null):null;
+    const dir=fwd?edFwdDir(null):along?edAlongDir(g):null;
     d.move=(mx,my)=>{const q=pointDrag(P0,mx,my,vert,dir);if(!q)return;d.to=q;const P=edPatchData(g.pr);P.pts[g.k*5]=q[0];P.pts[g.k*5+1]=q[1];P.pts[g.k*5+2]=q[2];
       const H=[];edNetEdges(H,P,C_HOT());edShow(H,null);flash('point ( '+q.map(fmt).join(' ')+' )');};
     d.up=()=>{EDDRAG=null;edShow();if(d.to.every((v,k)=>v===P0[k]))return;const P=edPatchData(g.pr);P.pts[g.k*5]=d.to[0];P.pts[g.k*5+1]=d.to[1];P.pts[g.k*5+2]=d.to[2];
@@ -4998,8 +5086,11 @@ function edGrabDown(x,y,e){
     EDDRAG=d;return true;}
   const old=edFaces(g.pr),A=g.G.V[g.ids[0]];
   const d={kind:g.kind,off:[0,0,0],out:null};
-  const dir=fwd?edFwdDir(g.kind==='edge'?vsub(g.G.V[g.ids[1]],g.G.V[g.ids[0]]):null):null;
-  d.move=(mx,my)=>{const q=pointDrag(A,mx,my,vert,dir);if(!q)return;d.off=vsub(q,A);
+  const dir=fwd?edFwdDir(g.kind==='edge'?vsub(g.G.V[g.ids[1]],g.G.V[g.ids[0]]):null):along?edAlongDir(g):null;
+  // Ctrl on an edge: it can go either way square to itself (level across it, or the other way, up and down for
+  // a level edge); the way the mouse takes it first picks which
+  const perp=fwd&&g.kind==='edge'&&!g.split?edPerpAxes(vsub(g.G.V[g.ids[1]],g.G.V[g.ids[0]])):null;
+  d.move=(mx,my)=>{const q=perp?edPerpDrag(A,mx,my,perp,x,y):pointDrag(A,mx,my,vert,dir);if(!q)return;d.off=vsub(q,A);
     const V=g.G.V.map((v,i)=>g.ids.indexOf(i)>=0?vadd(v,d.off):v.slice());
     let ok=true;try{d.out=facesFromCorners(V,old);}catch(_e){ok=false;d.out=null;}
     const H=[];if(ok)facesEdges(H,d.out,C_HOT());else facesEdges(H,old,C_BAD);
@@ -5010,6 +5101,95 @@ function edGrabDown(x,y,e){
     if(still&&g.split)flash('Edge split: the new corner changes nothing until it is dragged (Alt+press the edge, then drag out or in)');
     if(still)return;
     edSetFaces(d.out,(g.split?'Edge split, new corner moved':g.kind==='vert'?'Corner moved':'Edge moved')+' '+d.off.map(fmt).join(' ')+' ('+d.out.length+' faces)');};
+  EDDRAG=d;return true;}
+
+// The two ways square to an edge: a, level across it (the view's, for an upright edge), and b, square to both
+function edPerpAxes(e){
+  const u=vnorm(e);if(!u)return null;
+  const a=edFwdDir(e),b=vnorm(vcross(u,a));if(!b)return null;
+  return{a:a,b:b,lock:null};}
+// Ctrl on an edge. Until the mouse has gone a few pixels nothing moves; then the way it went picks a or b: the
+// one whose line on the screen the mouse followed (an axis pointing into the screen, which shows as a dot,
+// is the pick when the mouse went across it). That way is kept for the rest of the drag; the edge then
+// follows the mouse along it in grid steps.
+function edPerpDrag(P0,mx,my,s,x,y){
+  const gs=snapG(),dx=mx-x,dy=my-y,m=Math.hypot(dx,dy);
+  if(!s.lock){
+    if(m<6)return P0.slice();
+    const o=project(P0),L=50,sc=v=>{const q=project(vadd(P0,vscale(v,L)));return o&&q?[q[0]-o[0],q[1]-o[1]]:null;};
+    const A=sc(s.a),B=sc(s.b);
+    if(!A||!B)s.lock='a';
+    else{const la=Math.hypot(A[0],A[1]),lb=Math.hypot(B[0],B[1]),big=Math.max(la,lb);
+      // a line that shows short beside the other one points into the screen: the mouse crossing it is its way
+      const score=(v,l)=>l<0.3*big?0.5:Math.abs(dx*v[0]+dy*v[1])/(m*l);
+      s.lock=score(A,la)>=score(B,lb)?'a':'b';}}
+  const dir=s.lock==='a'?s.a:s.b,t=Math.round(rayLineT(mx,my,P0,dir)/gs)*gs;
+  return vadd(P0,vscale(dir,t));}
+// Shift's way for a dragged point: along its edge. An edge slides along itself; a corner runs along the
+// one of its edges that lies most across the screen (left / right); a patch point along its row of the
+// patch. Falls back to the level line across the view when the choice has no length.
+function edAlongDir(g){
+  const r=camAxes().r,lev=vnorm([r[0],r[1],0])||[1,0,0];
+  if(g.kind==='edge')return vnorm(vsub(g.G.V[g.ids[1]],g.G.V[g.ids[0]]))||lev;
+  if(g.kind==='ppt'){const h=g.P.h,i=g.k%h,a=i>0?g.k-1:g.k,b=i<h-1?g.k+1:g.k,o=k=>[g.P.pts[k*5],g.P.pts[k*5+1],g.P.pts[k*5+2]];
+    return vnorm(vsub(o(b),o(a)))||lev;}
+  if(g.along)return g.along;
+  const i=g.ids[0];let best=null,bs=-1;
+  for(const e of g.G.E){const o=e[0]===i?e[1]:e[1]===i?e[0]:-1;if(o<0)continue;
+    const u=vnorm(vsub(g.G.V[o],g.G.V[i]));if(!u)continue;const sc=Math.abs(vdot(u,r));if(sc>bs){bs=sc;best=u;}}
+  return best||lev;}
+// Ctrl+Shift: the face a grabbed corner or edge belongs to (the one of them most facing the camera), or the
+// face under the mouse; null when there is none
+function edScaleTarget(g,q){
+  let pr,k=-1;
+  if(g&&g.kind!=='ppt')pr=g.pr;else if(q&&q.kind===0){pr=q.pr;k=q.side;}else return null;
+  const faces=edFaces(pr),c=edCheck(faces);
+  if(k<0){
+    const pts=g.ids.map(i=>g.G.V[i]);
+    const has=(w,p)=>{for(let i=0;i<w.length;i+=3)if(Math.abs(w[i]-p[0])<0.05&&Math.abs(w[i+1]-p[1])<0.05&&Math.abs(w[i+2]-p[2])<0.05)return true;return false;};
+    let best=-1e9;
+    for(const f of c.live){const w=c.ws[f],pl=planeOf(faces[f]);if(!w||!pl||!pts.every(p=>has(w,p)))continue;
+      const m=w.length/3,C=[0,0,0];for(let i=0;i<w.length;i++)C[i%3]+=w[i]/m;
+      const sc=pl[0]*(cam.pos[0]-C[0])+pl[1]*(cam.pos[1]-C[1])+pl[2]*(cam.pos[2]-C[2]);
+      if(sc>best){best=sc;k=f;}}
+    if(k<0)return null;}
+  const w=c.ws[k],pl=planeOf(faces[k]);if(!w||!pl)return null;
+  return{pr:pr,faces:faces,k:k,w:w,pl:pl};}
+// Ctrl+Shift+drag: the whole face grows or shrinks in its own plane, every edge moving out (or in) the same
+// distance, so an octagon stays an octagon; the faces beside it tilt to meet it (the brush is the solid
+// through its corners, as for a corner drag). The mouse moving away from the face's middle grows it, toward the middle shrinks it.
+function edScaleFaceDown(x,y,g,h0,q0){
+  const h=h0||edHit(x,y),q=q0||edPrimOfHit(h);
+  if(!g){if(!q)return false;edSelectHit(h);
+    if(q.kind!==0){flash('Ctrl+Shift grows or shrinks a brush face');return true;}}
+  const T=edScaleTarget(g,q);if(!T)return true;
+  const n=T.pl.slice(0,3),m=T.w.length/3,old=T.faces;
+  let G;try{G=brushGeom(old);}catch(_e){return true;}
+  const V=[],C=[0,0,0];for(let i=0;i<m;i++){const p=[T.w[i*3],T.w[i*3+1],T.w[i*3+2]];V.push(p);for(let k=0;k<3;k++)C[k]+=p[k]/m;}
+  // each edge's outward direction in the face
+  const o=V.map((a,i)=>{const t=vnorm(vcross(vsub(V[(i+1)%m],a),n));if(!t)return null;return vdot(t,vsub(a,C))<0?vscale(t,-1):t;});
+  if(o.some(t=>!t)){flash('That face has an edge with no length');return true;}
+  // the corner of each pair of neighbouring edges, moved so both edges have moved out by dd
+  const grow=dd=>{const out=[];for(let i=0;i<m;i++){const a=o[(i+m-1)%m],b=o[i],den=1+vdot(a,b);if(den<1e-6)return null;
+    out.push(vadd(V[i],vscale(vadd(a,b),dd/den)));}return out;};
+  const ids=V.map(p=>G.V.findIndex(v=>Math.hypot(v[0]-p[0],v[1]-p[1],v[2]-p[2])<0.05));
+  if(ids.some(i=>i<0)){flash('That brush can\'t be reshaped this way');return true;}
+  const P0=g?vscale(g.ids.map(i=>g.G.V[i]).reduce((a,b)=>vadd(a,b)),1/g.ids.length):(h.point||C);
+  const r0=vlen3(vsub(P0,C));      // how far from the middle the press was
+  const d={kind:'facescale',dd:0,ok:true,out:null};
+  d.move=(mx,my)=>{const P=rayPlane(mx,my,n,T.pl[3]);if(!P)return;
+    const dd=snapV(vlen3(vsub(P,C))-r0),nv=dd?grow(dd):null;d.dd=dd;
+    let ok=true;d.out=null;
+    if(dd){
+      ok=!!nv&&nv.every((p,i)=>vdot(vsub(nv[(i+1)%m],p),vsub(V[(i+1)%m],V[i]))>1e-6);
+      if(ok){const A=G.V.map(v=>v.slice());ids.forEach((gi,j)=>{A[gi]=nv[j];});try{d.out=facesFromCorners(A,old);}catch(_e){ok=false;d.out=null;}}}
+    d.ok=ok;
+    const H=[];if(d.out)facesEdges(H,d.out,C_HOT());else facesEdges(H,old,ok?C_HOT():C_BAD);
+    if(ok&&nv)for(let i=0;i<m;i++)segPush(H,nv[i],nv[(i+1)%m],C_GOOD);
+    edShow(H,null,true);
+    flash(ok?'face '+(dd>=0?'out ':'in ')+Math.abs(dd)+' all round':'that would turn the brush inside out');};
+  d.up=()=>{EDDRAG=null;edShow();if(!d.dd||!d.ok||!d.out)return;
+    edSetFaces(d.out,'Face '+T.k+(d.dd>0?' grown ':' shrunk ')+'by '+fmt(Math.abs(d.dd))+' all round ('+d.out.length+' faces)');};
   EDDRAG=d;return true;}
 // the selected brush's corners, shown while Resize is on
 let _edMkCam=null;
@@ -5024,8 +5204,86 @@ function edTexBox(){return edTexOk(($('edTex')&&$('edTex').value||'').trim()||'c
 // Rotate / Slide: drag a brush face's texture freely. The face is selected by the press; while the
 // mouse moves the face's texture follows it (the faces' picture is changed on the card at once), and
 // the release makes it one change (one Undo). Rotate turns about the middle of the face.
+// The faces Rotate or Slide moves together: when the face pressed is one of several selected (on
+// one brush, or on several), all of them; else null and only the pressed face moves.
+function edAdjGroup(q){
+  const M=edMulti();
+  if(M&&M.has('p'+q.pi)&&M.get('p'+q.pi).has(q.side)){
+    const L=[];for(const[kk,set]of M)for(const k of set)L.push({pi:+kk.slice(1),k:k});
+    return L.length>1?L:null;}
+  const S=edFaceSet(),r=SC.prims[q.pi];
+  if(S&&r&&ED.sel&&r.ent===ED.sel.ei&&r.bn===ED.sel.bn&&S.has(q.side))return[...S].map(k=>({pi:q.pi,k:k}));
+  return null;
+}
+// Rotate or Slide on every selected face at once. The drag is measured on the pressed face. Slide
+// moves each face's picture by the same distance in the world. Rotate turns each face's picture by
+// the same angle (the other way on a face turned away from the pressed one) about the middle of the
+// pressed face, so faces side by side stay lined up. One Undo step for all of them.
+function edTexAdjGroup(x,y,h,q,group){
+  const mode=ED.txAdj,B=new Map(),T=[];
+  for(const g of group){
+    let b=B.get(g.pi);
+    if(!b){const r=SC.prims[g.pi],pr=r&&MAP.ents[r.ent].prims[r.bn];if(!pr||pr.kind!==0)continue;b={pi:g.pi,pr:pr,fs:edFaces(pr)};B.set(g.pi,b);}
+    const f=b.fs[g.k];if(!f||f.tm)continue;
+    const pl=planeOf(f);if(!pl)continue;
+    T.push({b:b,k:g.k,f:f,pl:pl,sh:f.sh.slice(),rot:f.rot,sc:f.sc.slice()});}
+  const L=T.find(t=>t.b.pi===q.pi&&t.k===q.side);
+  if(!L||T.length<2)return false;
+  const n=L.pl.slice(0,3),c=edCheck(L.b.fs),w=c.ws[L.k];if(!w)return false;
+  const C=[0,0,0],m=w.length/3;for(let i=0;i<w.length;i++)C[i%3]+=w[i]/m;
+  const P0=rayPlane(x,y,n,L.pl[3])||h.point;if(!P0)return false;
+  const st=(V,p)=>[p[0]*V[0]+p[1]*V[1]+p[2]*V[2]+V[3],p[0]*V[4]+p[1]*V[5]+p[2]*V[6]+V[7]];
+  for(const t of T){t.V0=texVecs(t.pl,t.sh,t.rot,t.sc);t.stC=st(t.V0,C);
+    t.flip=(t.pl[0]*n[0]+t.pl[1]*n[1]+t.pl[2]*n[2])<0?-1:1;}
+  const V0=L.V0,want=st(V0,P0);
+  let e1=vsub(P0,C);e1=vsub(e1,vscale(n,vdot(e1,n)));
+  if(Math.hypot(e1[0],e1[1],e1[2])<1e-3){const a=Math.abs(n[2])<0.9?[0,0,1]:[1,0,0];e1=vsub(a,vscale(n,vdot(a,n)));}
+  e1=vscale(e1,1/Math.hypot(e1[0],e1[1],e1[2]));const e2=vcross(n,e1);
+  const r1=v=>Math.round(v*10)/10;
+  const put=()=>{for(const t of T)edTexPreview({pi:t.b.pi},t.k,t.f);};
+  const d={kind:'texadj',moved:false,out:null};
+  d.move=(mx,my)=>{
+    const P=rayPlane(mx,my,n,L.pl[3]);if(!P)return;
+    let say;
+    if(mode==='slide'){
+      const dd=vsub(P,P0);
+      for(const t of T){const V=t.V0;t.f.sh=[r1(t.sh[0]-(V[0]*dd[0]+V[1]*dd[1]+V[2]*dd[2])),r1(t.sh[1]-(V[4]*dd[0]+V[5]*dd[1]+V[6]*dd[2]))];t.f.rot=t.rot;}
+      say='shift '+L.f.sh.map(fmt).join(' ');}
+    else{
+      const r=vsub(P,C),th=Math.atan2(vdot(r,e2),vdot(r,e1))*180/Math.PI;
+      let best=null;
+      for(const sg of[1,-1]){
+        const rot=((Math.round((L.rot+sg*th)*10)/10)%360+360)%360,V=texVecs(L.pl,[0,0],rot,L.sc);
+        const sh=[L.stC[0]-(C[0]*V[0]+C[1]*V[1]+C[2]*V[2]),L.stC[1]-(C[0]*V[4]+C[1]*V[5]+C[2]*V[6])];
+        const mv=st(texVecs(L.pl,sh,rot,L.sc),P),e=Math.abs(mv[0]-want[0])+Math.abs(mv[1]-want[1]);
+        if(!best||e<best.e)best={e:e,rot:rot};}
+      const delta=best.rot-L.rot;
+      for(const t of T){
+        const rot=(((Math.round((t.rot+t.flip*delta)*10)/10)%360)+360)%360,V=texVecs(t.pl,[0,0],rot,t.sc);
+        t.f.rot=rot;t.f.sh=[r1(t.stC[0]-(C[0]*V[0]+C[1]*V[1]+C[2]*V[2])),r1(t.stC[1]-(C[0]*V[4]+C[1]*V[5]+C[2]*V[6]))];}
+      say='rotate '+fmt(L.f.rot);}
+    d.moved=true;put();
+    flash(T.length+' faces: '+say);};
+  const back=()=>{for(const t of T){t.f.sh=t.sh.slice();t.f.rot=t.rot;}put();};
+  d.cancel=back;
+  d.up=()=>{EDDRAG=null;edShow();
+    if(!d.moved){edPanel();return;}
+    const ops=[];
+    for(const b of B.values()){const was=D.srcText.slice(b.pr.ts,b.pr.te),ins=edBrushText(b.fs);if(ins!==was)ops.push({at:b.pr.ts,del:was,ins:ins,sel:null});}
+    if(!ops.length){back();edPanel();return;}
+    const M=edMulti(),keys=[...SEL],said=T.length+' faces, texture '+(mode==='slide'?'slid':'turned');
+    if(ops.length===1&&!M){
+      const b=[...B.values()][0],set=new Set(T.map(t=>t.k));
+      edSetFaces(b.fs,said);edPickFaces(b.pi,set,q.side);return;}
+    edDoMany(ops,said);
+    SEL.clear();for(const k of keys)SEL.add(k);lastHit=null;selectionChanged();
+    ED.face=-1;ED.faceOnly=true;ED.txBrush=false;ED.faces=null;ED.multi=M;edSelFaceShow();edPanel();};
+  EDDRAG=d;return true;}
 function edTexAdjDown(x,y,h,q){
-  edSelectHit(h);ED.faceOnly=true;ED.txBrush=false;ED.face=q.side;ED.faces=null;ED.multi=null;edSelFaceShow();
+  // pressed on one of several selected faces: they all move (the selection stays as it is)
+  {const G=edAdjGroup(q);if(G&&edTexAdjGroup(x,y,h,q,G))return true;}
+  edSelectHit(h);
+  ED.faceOnly=true;ED.txBrush=false;ED.face=q.side;ED.faces=null;ED.multi=null;edSelFaceShow();
   const faces=edFaces(q.pr),k=q.side,f=faces[k],pl=planeOf(f);
   if(!pl)return true;
   if(f.tm){flash('This face uses brush-primitive texturing: its matrix is kept as it is');return true;}
@@ -5105,9 +5363,9 @@ function edPaintDown(x,y,e,terr){
   if(!terr&&!ED.hold){edPanel();if(onTerr)terrSay();return true;}
   const again=()=>{edTerrReselect(group);return true;};
   const tx=terr?edTexBox():ED.hold.tx,hd=ED.hold&&ED.hold.tx===tx?ED.hold.tile:null,dt=hd||(terr?edTerrTaken(tx):null),tl=dt?', its tiling too':'';
-  const tileF=f=>{if(dt&&dt.kind==='face'&&!f.tm){f.sc=dt.sc.slice();f.rot=dt.rot;f.sh=dt.sh.slice();}};
-  if(q.kind===0){const fs=edFaces(q.pr);if(whole){for(const f of fs){edRetex(f,tx);tileF(f);}edSetFaces(fs,'Every face of the brush: '+tx+tl);}
-    else{const f=fs[q.side];edRetex(f,tx);tileF(f);ED.face=q.side;
+  const tileF=(f,k)=>{if(dt&&dt.kind==='face'&&!f.tm){f.sc=dt.sc.slice();f.rot=dt.rot;f.sh=dt.sh.slice();edTileAlign(f,dt,tx,edSideCentre(q.pi,k));}};
+  if(q.kind===0){const fs=edFaces(q.pr);if(whole){fs.forEach((f,k)=>{edRetex(f,tx);tileF(f,k);});edSetFaces(fs,'Every face of the brush: '+tx+tl);}
+    else{const f=fs[q.side];edRetex(f,tx);tileF(f,q.side);ED.face=q.side;
       if(edBrushText(fs)===D.srcText.slice(q.pr.ts,q.pr.te)){edPanel();return true;}   // already so: just picked
       edSetFaces(fs,'Face '+q.side+': '+tx+tl);ED.face=q.side;}}
   else if(q.kind===1){const P=edPatchData(q.pr);P.tex=tx;edSetPatch(P,'Patch: '+tx);}
@@ -5905,7 +6163,7 @@ function edPanel(){
   on('bEdF',edOpFace);on('bEdPush',edOpPush);on('bEdTall',edOpTexAll);
   edPTBind(on);
   on('bEdSame',edSameFaces);on('bEdApply',()=>edTexApplyAll(($('edTex').value||'').trim()));
-  on('bEdTex',()=>edTexOpen('edTex'));on('bEdCls',edClsOpen);on('bEdJoin',()=>edJoin(+$('edJoinT').value));
+  on('bEdTex',()=>edTexOpen('edTex'));on('bEdCls',edClsOpen);on('bEdJoin',()=>edJoin(+$('edJoinT').value));on('bEdNewEnt',()=>edNewEnt());
   const sc=$('edCont');if(sc)sc.onchange=edRun(()=>edContApply(sc.value));
   const sf=$('edFacePick');if(sf)sf.onchange=edRun(()=>{if(sf.value==='')return;
     selectCardFace(SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn),+sf.value,false);
@@ -5913,6 +6171,7 @@ function edPanel(){
   const ce=$('edCls');if(ce)ce.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();e.stopImmediatePropagation();edRun(()=>edClsApply(ce.value))();});
   const dp=$('bEdDrop');if(dp)dp.onclick=()=>edDrop(!ED.drop);
   on('bEdHoldX',()=>edHoldDrop());
+  const hal=$('edHoldAl');if(hal)hal.onchange=()=>{ED.tileAlign=hal.checked;};
   const tbx=$('edTex');if(tbx)tbx.addEventListener('input',edDropBtn);
   const lk=$('edLock');if(lk)lk.onchange=()=>{ED.lock=lk.checked;};
   on('bEdDelQ',()=>{if(!edDeleteSel())flash('Select a brush, patch or terrain block first');});

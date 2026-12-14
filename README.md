@@ -351,6 +351,9 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   * **Spline paths**: fly a model along an `info_splinepath`.
   * **Path nodes**: stand an armed human on the node, play its spawnflag animations and walk him over the AI's routes.
   * **Actors**: play any animation of an `ai_` entity's model.
+  * **Turrets**: aim an MG42, the 88mm flak, a jeep's 30 cal or a tank turret at an entity or the camera with `setaimtarget`, `turnspeed` and the caps, and stand a gunner behind an MG42 to see where a wall stops him following it.
+  * **Script objects**: move and turn a `script_object` about its origin brush with the game's `rotateyup`, `moveup` and the rest, with a time, to open and close doors such as `$door_bunker_exit`.
+  * **Models**: play any animation of a script model, a static weapon or prop, or one a level script spawns (the 20mm flak's 0, 30 and 60 degrees).
   * **Ladders**: an unarmed human climbs a `func_ladder` as a player does.
 * **Modify**: add, change, move and delete entities.
   * Add any class or model from your paks, in folders with a search.

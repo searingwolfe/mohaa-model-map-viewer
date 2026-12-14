@@ -4799,3 +4799,152 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Draw brush: "in entity" is on a line of its own under the shape for every shape, with a new **radial draw** check box beside it (for the shapes that have no direction of their own; not ramps, stairs, roofs, walls and the like). With it on, the point pressed is the middle and the outline grows out from it on all sides, a square (a circle for the round shapes) as far out as the mouse is; on a flat or sloped surface alike.
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.271;
   the updater finds it by the tag `v1.0.271`.
+
+## 1.0.272 (December 2026)
+
+- Version 1.0.272: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 188 (pages rebuild).
+- Resize, corners, edges and patch points: **Shift** now drags along the edge (an edge slides along itself; a corner runs along the one of its edges that lies most across the screen; a patch point along its row), the partner of **Ctrl**, which drags across it. Up and down moved to **Alt+Shift**.
+- Resize: **Ctrl+Shift** on a face, or on a corner or edge of it (the face most facing the camera), grows or shrinks the whole face in its own plane, every edge moving out or in by the same distance, so an octagon stays an octagon; the mouse moving away from the face's middle grows it. The face is outlined in green while the keys are held.
+- Resize: **Ctrl+drag a face** pulls it and the opposite face together, so the brush grows or shrinks from its middle.
+- Resize's help lists the new keys.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.272;
+  the updater finds it by the tag `v1.0.272`.
+
+## 1.0.273 (December 2026)
+
+- Version 1.0.273: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 189 (pages rebuild).
+- Resize: **Ctrl** on an edge moves it either way square to itself, not only level across it. For a level edge the mouse going up or down takes it up or down, and going across takes it forward or back; the way the mouse first goes (past a few pixels) picks, and holds for the rest of the drag. A corner or patch point still goes forward / backward.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.273;
+  the updater finds it by the tag `v1.0.273`.
+
+## 1.0.274 (December 2026)
+
+- Version 1.0.274: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 190 (pages rebuild).
+- Resize, corners and edges: a drag that made a perfectly good brush was often refused with "that doesn't make a solid", on a brush with slanted faces (a long prism with tilted ends, for one) and for some distances but not others. Moving a corner or edge leaves the faces round it not quite flat, so the brush is the hull of its corners and its triangles lie a hair off each other's plane. The brush check drops a face whose middle is within 0.02 of an earlier plane that nearly agrees with it, which left a hole when two such triangles fell on either side of that limit. Triangles whose corners are all within 0.15 of the biggest one's plane are now one face (a corner can end up at most that far off its dragged place; 0.06 at most in the test brush), so no two planes are left in the gap. Of 760 corner and edge moves on that brush, 2 are refused (an end edge pushed 12 units through the brush), against about a third before.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.274;
+  the updater finds it by the tag `v1.0.274`.
+
+## 1.0.275 (December 2026)
+
+- Version 1.0.275: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 191 (pages rebuild).
+- Map Viewer: **Simulate** on any entity drawn with a model that names animations of its own (a `script_model`, a static weapon such as the 20mm flak with its `00degrees`, `30degrees` and `60degrees`, a prop, one a level script spawns, or one added or changed in Modify) is the same animation player an `ai_` actor has: the drill-down list of every animation its .tik reaches, Play, Loop, Reset, the frame slider and the speed. The model is posed at the entity's own origin, angles and scale with its own model hidden meanwhile, and goes back when the entity is deselected. A model with effects keeps the effect player (which already runs for the models a level script spawns, such as `models/fx/hallfire2.tik`).
+- The model builder writes `an` (how many `.skc` files the .tik lists) into each model, so the section shows only for a model that has animations; the launcher builds any .tik under `models/` for it, without a weapon (`check_model_vpath`).
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.275;
+  the updater finds it by the tag `v1.0.275`.
+
+## 1.0.276 (December 2026)
+
+- Version 1.0.276: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 192 (pages rebuild).
+- Map Viewer: **Simulate** on a `script_object` (also `script_door` and the other script slave brush entities; `func_door` and `func_rotatingdoor` keep Open door). Pick one of the game's ScriptSlave commands (`rotatexup`, `rotateyup`, `rotatezdown`, `rotateyupto`, `rotateto`, `moveup`, `movenorth`, `moveforward`, `moveoffset`, `moveto`, the spins `rotatex`, `rotatey`, `rotatez` ...), type its amount, a time and a speed, and Play: the entity turns about the middle of its origin brush (the pivot a script's rotation swings it round) or moves, in the time given (else distance over speed, at least one server frame), from where it is now. Reset puts it back. `$door_bunker_exit` opens with `rotateyup 90` and closes with `rotateydown 90`. The panel shows the script lines for the command to copy into a `.scr`.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.276;
+  the updater finds it by the tag `v1.0.276`.
+
+## 1.0.277 (December 2026)
+
+- Version 1.0.277: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 193 (pages rebuild).
+- Map Viewer: Simulate on a model that has tag effects and a real skeleton (the 88mm flak, the MG42, a weapon) now shows the animation player, so `fire` moves its barrel, instead of the effect player, which only ran its emitters and moved nothing. The tag effects are left out of that player. A one-bone effect model (an emitter's dummy, such as `fx_mortar_dirt` or `hallfire2`) keeps the effect player, and every model's continuous emitters keep running in the map. The model builder records each model's bone count (`nb`) for the choice.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.277;
+  the updater finds it by the tag `v1.0.277`.
+
+## 1.0.278 (December 2026)
+
+- Version 1.0.278: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 194 (pages rebuild).
+- Map Viewer: **Simulate** on a turret gun (`TurretGun` and `VehicleTurretGun`: the MG42, the 88mm flak, a jeep's 30 cal, a tank's turret) has a Turret part below the player. **Set aim target** (`setaimtarget`) takes the next click on any entity, one the map has or one Modify added, and the turret turns to it and aims, at `turnspeed` and `pitchspeed` degrees a second, within `pitchcaps` and `maxyawoffset` either side of `yawcenter`, as `AI_DoTargetNone` does. The target is read every frame, so moving it in Modify drags the turret round; **$player (camera)** aims it at the camera; **Clear aim target** stops it. The values start from the gun's `.tik` and the entity's keys and can be changed in the panel, which also shows the keys to give the entity. A vehicle turret pitches its `pitch` bone; the turret keeps tracking while the target is selected.
+- **Attach gunner** (an MG42) stands a man behind it as the game's machine gunner holds it, crouching or reaching up with the gun's pitch, and he follows the gun while the place it puts him is free. When a wall or another entity stops him the panel says what, and the gun turns on without him: lower `maxyawoffset` or the pitch caps, or move the gun. **Fire** plays his shooting animation. He goes when the gun is deselected, unless its aim target is selected.
+- The model builder writes the turret settings of a gun's `.tik` (`tur`) into the model.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.278;
+  the updater finds it by the tag `v1.0.278`.
+
+## 1.0.279 (December 2026)
+
+- Version 1.0.279: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 195 (pages rebuild).
+- Map Viewer: a turret gun added or copied in Modify gets the same Turret part in Simulate as the map's and the level script's: aim target, `turnspeed`, the caps, the gunner. Moving the turret in Modify moves the gun and its gunner with it.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.279;
+  the updater finds it by the tag `v1.0.279`.
+
+## 1.0.280 (December 2026)
+
+- Version 1.0.280: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 196 (pages rebuild).
+- Map Viewer: a vehicle turret (the 88mm flak) aims from its pitch bone, the barrel's pivot, instead of the entity's origin on the ground, so it points at the camera instead of above it.
+- Pitch speed, pitchcaps, maxyawoffset and yawcenter belong to a gun that takes a gunner (the MG42): the panel shows them only for it, and the flak and other vehicle turrets only have `turnspeed` (38 for the flak, from its `.tik`; 160 if a vehicle turret's `.tik` gives none) and turn with no caps. The panel says when maxyawoffset 180 means the gun can turn all the way round.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.280;
+  the updater finds it by the tag `v1.0.280`.
+
+## 1.0.281 (December 2026)
+
+- Version 1.0.281: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 197 (pages rebuild).
+- Map Viewer: Simulate on an MG42 starts from the defaults `global/mg42_active.scr` gives the gun when the map's entity doesn't set them: `turnspeed 45`, `pitchcaps -15 15 0` and `maxyawoffset 45` (pitch speed is not set there: 180). Before, it started from the game code's own 180, -45 to 45 and 180, which let the gun turn all the way round.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.281;
+  the updater finds it by the tag `v1.0.281`.
+
+## 1.0.282 (December 2026)
+
+- Version 1.0.282: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 198 (pages rebuild).
+- Map Viewer: an MG42's gunner is drawn even when the gun has no aim target yet (he was drawn only with the gun's own pose on screen), and Attach gunner no longer asks for an aim target first.
+- Turret panel: Clear aim target is now just Clear (its tooltip still says `clearaimtarget`); the model list takes a line of its own, and Attach gunner, Fire and Reset turret share the line below it.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.282;
+  the updater finds it by the tag `v1.0.282`.
+
+## 1.0.283 (December 2026)
+
+- Version 1.0.283: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 199 (pages rebuild).
+- Map Viewer: an MG42's gunner is also stopped by solid entities that have a model rather than brushes (the box their setsize or `.tik` gives, turned with their angles), as the game's trace stops him; before only brushes, patches and terrain did. When one is in his way he stays where he was and the panel names it.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.283;
+  the updater finds it by the tag `v1.0.283`.
+
+## 1.0.284 (December 2026)
+
+- Version 1.0.284: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 200 (pages rebuild).
+- Map Viewer: an MG42's gunner is also stopped by the `script_model` entities the level script spawns (the sandbags of `models/static/sandbag_link_main.tik`, for one), by the box their `.tik` gives, unless the script makes them notsolid.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.284;
+  the updater finds it by the tag `v1.0.284`.
+
+## 1.0.285 (December 2026)
+
+- Version 1.0.285: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 201 (pages rebuild).
+- Map Viewer: an MG42's gunner follows what is hidden or removed as it happens. Hide (Backspace) a brush, patch or entity, or Delete one (a brush in the editor, an entity in Modify), and he can pass where it was; Undo or Show brings it back as a wall. Hidden terrain still blocks him.
+- The gunner now stays while the gun's simulation does (until Remove gunner or Reset turret), so the sandbag in his way can be selected and hidden without sending him away; selecting another turret gives it its own gunner.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.285;
+  the updater finds it by the tag `v1.0.285`.
+
+## 1.0.286 (December 2026)
+
+- Version 1.0.286: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 202 (pages rebuild).
+- Map Editor: the Texture tool's Dropper, Rotate and Slide are never on together. With Rotate or Slide on, a click or drag on a face adjusted its texture and never laid the texture the Dropper held, so the copy came out turned or slid. Taking a texture (the Dropper, Alt+click, Browse, tool textures) now switches Rotate and Slide off; turning Rotate or Slide on puts the Dropper away and lets go of the held texture.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.286;
+  the updater finds it by the tag `v1.0.286`.
+
+## 1.0.287 (December 2026)
+
+- Version 1.0.287: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 203 (pages rebuild).
+- Map Editor: the Dropper's texture now lies on a face as it did where it was taken. The same shift, scale and rotate on a brush somewhere else put a different part of the picture on it (the map draws a texture from world coordinates), so a copy of a brush didn't match. The held tiling's shift is moved by the difference between the two faces' middles, in whole turns of the picture, for faces facing the same way; scale and rotate stay as taken. The Texture panel's "line up with where it was taken" box (on) turns it off, for the very same numbers, which carry a picture on across faces side by side.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.287;
+  the updater finds it by the tag `v1.0.287`.
+
+## 1.0.288 (December 2026)
+
+- Version 1.0.288: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 204 (pages rebuild).
+- Map Editor: Rotate and Slide work on every selected face at once. Press on one of several selected faces (on one brush, or on several) and drag: Slide moves each face's picture by the same distance in the world, Rotate turns each by the same angle about the middle of the pressed face, so faces side by side stay lined up. It is one Undo step and the selection stays. Pressing a face that isn't selected still moves just that face.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.288;
+  the updater finds it by the tag `v1.0.288`.
+
+## 1.0.289 (December 2026)
+
+- Version 1.0.289: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 205 (pages rebuild).
+- Map Viewer, Simulate: a model entity (a script model, a prop, a gun) posed in one of its animations now stays in that pose when it is deselected, instead of going back to its own model. The 20mmflak's 30degrees and 60degrees stay up once they have played. Several can stand at once, each in its own animation; a click on one selects its entity. A clip still playing at the deselect runs on to its last frame and stays there. Select the entity again and Reset (which says so in its tooltip) puts the entity's own model back. Actors are unchanged: they still go when their entity is deselected.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.289;
+  the updater finds it by the tag `v1.0.289`.
+
+## 1.0.290 (December 2026)
+
+- Version 1.0.290: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 206 (pages rebuild).
+- Map Editor: a **New** button beside Entity's Move into makes the selected brushes (and patches) a new `script_object` entity of their own, taken out of the entities they are in now. A copied origin brush no longer has to join the entity it was copied from: make it its own entity, give it a targetname, then Move the model's clip brushes into it. One Undo; terrain stays in the world, and an entity can't be left without a brush.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.290;
+  the updater finds it by the tag `v1.0.290`.
+
+## 1.0.291 (December 2026)
+
+- Version 1.0.291: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 207 (pages rebuild).
+- Map Editor: Entity's **New** button did nothing, because the editor's own header already has a button with the same id. It has its own now. With only the world's brushes selected, the Entity row shows (the world) with New, so a brush in the world can be made a `script_object` of its own directly; it used to vanish there.
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.291;
+  the updater finds it by the tag `v1.0.291`.

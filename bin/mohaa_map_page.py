@@ -456,7 +456,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <div class="row">
          <button id="bAiPlay" style="flex:1" title="Play / pause the animation">&#9654; Play</button>
          <button id="bAiLoop" title="Loop the animation at its last frame. Off = play once and stop: press Play again to start it over. Your choice is remembered.">&#8734; Loop</button>
-         <button id="bAiReset" title="Back to the animation's first frame">&#8635; Reset</button>
+         <button id="bAiReset" title="Back to the animation's first frame. On a model left standing in its pose after it was deselected: puts the entity's own model back">&#8635; Reset</button>
        </div>
        <div class="row"><input type="range" id="aiScrub" min="0" max="0" value="0" style="flex:1;min-width:0" title="Scrub through the frames"><span class="co" id="aiFrLab">frame 0</span></div>
        <div class="row co">speed <input type="range" id="aiSpeed" min="2" max="60" value="20" style="max-width:120px" title="Playback speed in frames per second"> <span id="aiFps">20</span> fps</div>
@@ -472,6 +472,35 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <div class="row"><input type="range" id="fxScrub" min="0" max="0" value="0" style="flex:1;min-width:0" title="The animation's frame"><span class="co" id="fxFrLab">frame 0</span></div>
        <div class="row co">speed <input type="range" id="fxSpeed" min="2" max="60" value="20" style="max-width:120px" title="Playback speed in frames per second"> <span id="fxFps">20</span> fps <button class="sm" id="bFxGem" style="margin-left:auto" title="Hide this model's own mesh (the white gem an effect model is drawn as) so the effect can be seen without it in the way. The game never draws it">hide gem</button></div>
        <div id="fxSum" class="co" style="white-space:pre-line"></div>
+     </div>
+     <div id="simObj" style="display:none">
+       <div class="row"><select id="objCmd" style="flex:1;min-width:0" title="A command of the game's ScriptSlave (fgame/scriptslave.cpp), as a level script gives it to a script_object: it turns about the middle of its origin brush, or moves. Pick one, set its amount, time and speed, then Play"></select></div>
+       <div class="row co" style="align-items:center;gap:4px"><span id="objAmtLab">amount</span> <input type="text" id="objAmt" style="width:90px;padding:1px 3px;font:inherit;font-size:11px" value="90" title="The command's number: degrees, or units; x y z for the ones that take three"> <span id="objUnit" class="co"></span></div>
+       <div class="row co" style="align-items:center;gap:4px">time <input type="text" id="objTime" style="width:46px;padding:1px 3px;font:inherit;font-size:11px" value="1" title="How many seconds the move takes (the script's time command). 0 or empty: the distance over the speed, so a turn on its own is instant, as in the game; at least one server frame (0.05 s)"> s &nbsp;speed <input type="text" id="objSpd" style="width:46px;padding:1px 3px;font:inherit;font-size:11px" value="100" title="Units a second when there is no time (the script's speed command; 100 by default)"></div>
+       <div class="row">
+         <button id="bObjPlay" style="flex:1" title="Give the entity the command, then move it (the script's move): from where it is now, so Play again carries on from there">&#9654; Play</button>
+         <button id="bObjReset" title="Stop it and put it back where the .map has it">&#8635; Reset</button>
+       </div>
+       <div id="objSum" class="co" style="white-space:pre-line"></div>
+     </div>
+     <div id="simTur" style="display:none;margin-top:8px;border-top:1px solid var(--bd,#2a2f3a);padding-top:6px">
+       <div class="row co" style="font-weight:600">Turret</div>
+       <div class="row" style="gap:4px;flex-wrap:wrap">
+         <button class="sm" id="bTurSet" title="Pick the entity the turret aims at (the game's setaimtarget): click a script_origin or any other entity, one the map has or one Modify added. It turns to it and aims; move the entity in Modify and the turret follows. Esc cancels">Set aim target</button>
+         <button class="sm" id="bTurPlayer" title="setaimtarget $player: the turret turns and aims at the camera, wherever you move it">$player (camera)</button>
+         <button class="sm" id="bTurClear" title="clearaimtarget: no target. The turret stops where it is">Clear</button>
+       </div>
+       <div id="turTgt" class="co"></div>
+       <div class="row co" style="align-items:center;gap:4px;flex-wrap:wrap" title="turnspeed: degrees a second it turns left and right (180 unless its .tik or a map key says); pitchspeed: up and down (180)">turnspeed <input type="text" id="turTurn" style="width:42px;padding:1px 3px;font:inherit;font-size:11px"> <span id="turPspdWrap">pitchspeed <input type="text" id="turPspd" style="width:42px;padding:1px 3px;font:inherit;font-size:11px"></span></div>
+       <div class="row co" id="turCapsRow" style="align-items:center;gap:4px;flex-wrap:wrap" title="pitchcaps: how far it may pitch, up (negative) and down. maxyawoffset: how far either side of its centre yaw it may turn (0 to 180). yawcenter: the middle of that arc (the yaw it was placed at)">pitchcaps <input type="text" id="turUp" style="width:38px;padding:1px 3px;font:inherit;font-size:11px"> <input type="text" id="turDown" style="width:38px;padding:1px 3px;font:inherit;font-size:11px"> maxyawoffset <input type="text" id="turMaxYaw" style="width:38px;padding:1px 3px;font:inherit;font-size:11px"> yawcenter <input type="text" id="turYc" style="width:42px;padding:1px 3px;font:inherit;font-size:11px"></div>
+       <div class="row" style="gap:4px" id="turGunRow"><select id="turHum" class="sm" style="width:100%;min-width:0" title="The man who mans the gun"></select></div>
+       <div class="row" style="gap:4px;flex-wrap:wrap;align-items:center" id="turBtnRow">
+         <button class="sm" id="bTurGun" title="Stand a gunner behind the gun, as the game's machine gunner holds it (actor_machinegunner.cpp): he follows the gun as it turns, until a wall or something else in the way stops him following it. He goes when the gun is deselected (unless its aim target is the one selected)">Attach gunner</button>
+         <button class="sm" id="bTurFire" disabled title="Play his shooting animation instead of his idle one">Fire</button>
+         <button class="sm" id="bTurReset" title="Stop the turret and put it back at its placed angles, and send the gunner away">Reset turret</button>
+       </div>
+
+       <div id="turSum" class="co" style="white-space:pre-line"></div>
      </div>
    </div>
    <div class="sect">
@@ -2490,6 +2519,10 @@ function rebuildMarkers(){
 
 // ---- models: one mesh per model, drawn once per entity that uses it --------------
 const MODELS=[];
+// models left standing in the pose of an animation picked for them (see aiKeep): by entity key
+// (map: key -> {R, ...}); hid: the entities whose own model is not drawn meanwhile (the one
+// posed now and those kept); sig: that set as text, to see when it changed
+const AIK={map:new Map(),hid:new Set(),sig:''};
 function instRows(X){
   const e=MAP.ents[X.ei], ax=anglesAxis(entAngles(e.kvl)), s=parseFloat(e.kvl.scale)||1, o=X.origin;
   return [ax[0][0]*s,ax[1][0]*s,ax[2][0]*s,o[0], ax[0][1]*s,ax[1][1]*s,ax[2][1]*s,o[1], ax[0][2]*s,ax[1][2]*s,ax[2][2]*s,o[2]];
@@ -2506,6 +2539,20 @@ function instData(ei){
 function initModels(){
   (D.models||[]).forEach(M=>MODELS.push(modelR(M,D)));
   for(const X of ENTS)if(X.model>=0)MODELS[X.model].inst.push(X.ei);
+}
+// a vertex array for one model: its mesh buffers and, per instance, the buffer given
+function modelVao(R,buf){
+  const st=INST_FLOATS*4,v=gl.createVertexArray();gl.bindVertexArray(v);
+  attr(0,R.vbP,3);attr(1,R.vbT,2);attr(9,R.vbE,1);
+  if(R.vbA2){attr(11,R.vbA2,4);attr(12,R.vbA2M,3);}
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  for(let k=0;k<3;k++){gl.enableVertexAttribArray(3+k);gl.vertexAttribPointer(3+k,4,gl.FLOAT,false,st,k*16);gl.vertexAttribDivisor(3+k,1);}
+  gl.enableVertexAttribArray(6);gl.vertexAttribPointer(6,1,gl.FLOAT,false,st,48);gl.vertexAttribDivisor(6,1);
+  gl.enableVertexAttribArray(10);gl.vertexAttribPointer(10,4,gl.FLOAT,false,st,52);gl.vertexAttribDivisor(10,1);
+  gl.enableVertexAttribArray(15);gl.vertexAttribPointer(15,1,gl.FLOAT,false,st,68);gl.vertexAttribDivisor(15,1);
+  gl.enableVertexAttribArray(13);gl.vertexAttribPointer(13,1,gl.FLOAT,false,st,72);gl.vertexAttribDivisor(13,1);
+  if(R.vbN){gl.bindBuffer(gl.ARRAY_BUFFER,R.vbN);gl.enableVertexAttribArray(14);gl.vertexAttribPointer(14,3,gl.BYTE,true,0,0);}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,R.ib);gl.bindVertexArray(null);return v;
 }
 // one model's mesh on the card, from a packet (A: the page's data, or Simulate's model)
 function modelR(M,A){
@@ -2526,18 +2573,7 @@ function modelR(M,A){
     const a2=R.hasLod?auto2Data(R):null;
     if(a2){R.vbA2=makeBuf(gl.ARRAY_BUFFER,a2.mid);R.vbA2M=makeBuf(gl.ARRAY_BUFFER,a2.axis);}
     R.instBuf=gl.createBuffer();R.selBuf=gl.createBuffer();
-    const st=INST_FLOATS*4;
-    const mk=buf=>{const v=gl.createVertexArray();gl.bindVertexArray(v);attr(0,R.vbP,3);attr(1,R.vbT,2);attr(9,R.vbE,1);
-      if(a2){attr(11,R.vbA2,4);attr(12,R.vbA2M,3);}
-      gl.bindBuffer(gl.ARRAY_BUFFER,buf);
-      for(let k=0;k<3;k++){gl.enableVertexAttribArray(3+k);gl.vertexAttribPointer(3+k,4,gl.FLOAT,false,st,k*16);gl.vertexAttribDivisor(3+k,1);}
-      gl.enableVertexAttribArray(6);gl.vertexAttribPointer(6,1,gl.FLOAT,false,st,48);gl.vertexAttribDivisor(6,1);
-      gl.enableVertexAttribArray(10);gl.vertexAttribPointer(10,4,gl.FLOAT,false,st,52);gl.vertexAttribDivisor(10,1);
-      gl.enableVertexAttribArray(15);gl.vertexAttribPointer(15,1,gl.FLOAT,false,st,68);gl.vertexAttribDivisor(15,1);
-      gl.enableVertexAttribArray(13);gl.vertexAttribPointer(13,1,gl.FLOAT,false,st,72);gl.vertexAttribDivisor(13,1);
-      if(R.vbN){gl.bindBuffer(gl.ARRAY_BUFFER,R.vbN);gl.enableVertexAttribArray(14);gl.vertexAttribPointer(14,3,gl.BYTE,true,0,0);}
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,R.ib);gl.bindVertexArray(null);return v;};
-    R.vao=mk(R.instBuf);R.vaoSel=mk(R.selBuf);
+    R.vao=modelVao(R,R.instBuf);R.vaoSel=modelVao(R,R.selBuf);
     for(const s of R.surfs)if(s.sprite){let c=[0,0,0],n=0,r=0;
       for(let k=s.first;k<s.first+s.count;k++){const v=R.idx[k];c[0]+=R.pos[v*3];c[1]+=R.pos[v*3+1];c[2]+=R.pos[v*3+2];n++;}
       c=c.map(x=>x/Math.max(1,n));
@@ -2550,7 +2586,9 @@ function modelR(M,A){
 function modelsDrawn(mode){
   let L=(mode===0&&SIM.R&&SIM.R.n)?MODELS.concat([SIM.R]):MODELS;
   if(mode===0&&MOD.ents.length){const mr=modModelsInst();if(mr.length)L=L.concat(mr);}
-  if(mode===0&&ACT.cur){const ar=actDrawn();if(ar)L=L.concat(ar);}
+  if(mode===0&&(ACT.cur||TUR.gun)){const ar=actDrawn();if(ar&&ar.length)L=L.concat(ar);}
+  // models left in the pose of the animation picked for them: drawn (and clicked) as the entities they stand for
+  if(AIK.map.size&&(mode===0||mode===1))for(const k of AIK.map.values())L=L.concat([k.R]);
   return L;}
 // Which of a model's surfaces are drawn: never its camera-facing sprites (drawSprites
 // draws those); a tree that has a sprite version shows the sprite alone with Simple models
@@ -6571,6 +6609,7 @@ function expKey(ei,k){                        // a "#" key as the game reads it:
 function expRole(ei){const t=MAP.ents[ei]&&MAP.ents[ei].kvl.targetname;return t&&EXP_TN[t]||'';}
 function expInit(){
   EXP.sets=new Map();EXP.runs.clear();EXP.hid.clear();EXP.mov.clear();EXP.busy.clear();EXP.solid=null;EXP.grid=null;
+  OBJ.st.clear();OBJ.runs.clear();          // the scene was built again: script objects are where the .map has them
   for(let ei=1;ei<MAP.ents.length;ei++){const r=expRole(ei);if(!r)continue;
     const set=expKey(ei,'set');if(set==null)continue;
     let S=EXP.sets.get(set);if(!S){S={set:set,exploder:[],smashed:[],chunk:[],fire:[],trigger:[]};EXP.sets.set(set,S);}
@@ -7358,7 +7397,7 @@ function pgSolids(){
   if(PG)return PG;
   return PG=pgBuild(MASK_PATHSOLID,pgEntSolid);
 }
-function pgBuild(MASK,entSolid){
+function pgBuild(MASK,entSolid,skip){
   const L=[],TC=[];
   const bevel=(pl,mn,mx)=>{pl.push([1,0,0,mx[0]],[-1,0,0,-mn[0]],[0,1,0,mx[1]],[0,-1,0,-mn[1]],[0,0,1,mx[2]],[0,0,-1,-mn[2]]);};
   // a patch triangle: a facet, front side only, with its edges and the axial bevels
@@ -7375,6 +7414,7 @@ function pgBuild(MASK,entSolid){
   const pt=v=>[SC.pos[v*3],SC.pos[v*3+1],SC.pos[v*3+2]];
   for(const p of SC.prims){
     if(!isFinite(p.mins[0])||p.kind===2)continue;
+    if(skip&&skip(p))continue;
     const ent=entSolid(p.ent);if(ent<0)continue;
     const pr=MAP.ents[p.ent].prims[p.bn];if(!pr||!pr.d)continue;
     if(p.kind===0){const faces=pr.d.faces;if(!faces.length)continue;
@@ -8993,8 +9033,10 @@ function loop(t){
   if(moved&&ACT.follow){ACT.follow=false;simPanel();flash('Follow off: the camera was moved by hand');}
   const aiHidCh=aiSyncHide();      // before the draw: it rebuilds buffers, which must not happen mid-draw
   const sims=(SIM.run?simTick(performance.now()):false)||actTick(performance.now())||aiHidCh;
+  const objs=OBJ.runs.size?objTick(performance.now()):false;      // script objects on the move (Simulate)
+  const turs=((TUR.act||TUR.gun)?turTick(performance.now()):false)||(AIK.map.size?aiKeepTick(performance.now()):false);  // a turret turning to its aim target, its gunner; models left in a pose still playing
   if(moved)camChanged();
-  if(moved||doors||exps||wx||sway||sims||_drawReq){_drawReq=false;draw();}
+  if(moved||doors||exps||wx||sway||sims||objs||turs||_drawReq){_drawReq=false;draw();}
 }
 // Turn the view dx degrees right and dy degrees down as seen on the screen. With the camera
 // tilted (Q / E), the screen's right and down are tilted too, so the turn is rotated by the
@@ -9137,6 +9179,7 @@ window.addEventListener('mouseup',e=>{
   if(d.moved)return;
   const r=glcv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
   if(x<0||y<0||x>=W||y>=H)return;
+  if(d.b===0&&TUR.pick){turPickClick(x,y);return;}
   if(d.b===0&&ACT.pick){actPickClick(x,y);return;}
   if(d.b===0&&MOD.linking){modLinkClick(x,y);return;}
   if(d.b===0&&!d.m.shift&&!d.m.ctrl&&!d.m.alt&&!MOD.placing&&leakClick(x,y))return;
@@ -9333,6 +9376,7 @@ function gridStep(kl){const a=camAxes(),g=64;const flat=vnorm([a.f[0],a.f[1],0])
 function escape(){
   if(paCancel())return;
   if($('simOv').style.display!=='none'){simClose();return;}
+  if(TUR.pick){turPickCancel();return;}
   if(ACT.pick){actPickCancel();return;}
   if(MOD.placing){modPlaceCancel();return;}
   if(MOD.linking){modLinkCancel();return;}
@@ -12685,17 +12729,26 @@ function simPanel(){
   const key=simFocus(),nf=(!key&&!SIM.run)?actFocus():null,lf=(!key&&!SIM.run&&!nf)?ladFocus():null;
   const af=(!key&&!SIM.run&&!nf&&!lf)?aiFocus():null;
   // a model with effects (emitters): the effect player
-  const ef=(!key&&!SIM.run&&!nf&&!lf&&!af&&window.emFocus)?emFocus():null,show=!!key||SIM.run||!!nf||!!lf||!!af||!!ef;
+  const ef=(!key&&!SIM.run&&!nf&&!lf&&!af&&window.emFocus)?emFocus():null;
+  // a script_object: its move and rotate commands
+  const of=(!key&&!SIM.run&&!nf&&!lf&&!af&&!ef)?objFocus():null,show=!!key||SIM.run||!!nf||!!lf||!!af||!!ef||!!of;
   $('simSect').style.display=show?'':'none';
   if($('simFx'))$('simFx').style.display=ef?'':'none';
+  if($('simObj'))$('simObj').style.display=of?'':'none';
+  if(of)objPanel(of);
+  // a turret gun (TurretGun / VehicleTurretGun): its aim target, speeds and caps, below the player
+  const tf=(!key&&!SIM.run&&!nf&&!lf)?turFocus():null;
+  turPanel(tf);
+  if(tf&&!show)$('simSect').style.display='';
   if(window.emPanel)emPanel(ef);
   // a path node shows the actor's controls instead of the spline's; a func_ladder the climber's;
   // an ai_ actor the animation player
-  $('simSpl').style.display=nf||lf||af||ef?'none':'';$('simNd').style.display=nf?'':'none';$('simLd').style.display=lf?'':'none';
+  $('simSpl').style.display=nf||lf||af||ef||of||tf?'none':'';$('simNd').style.display=nf?'':'none';$('simLd').style.display=lf?'':'none';
   $('simAi').style.display=af?'':'none';
   if(!af)aiMenuClose();
   if(af)aiPanel(af);else if(lf)ladPanel(lf);else actPanel(nf);
-  if(!show||nf||lf||af||ef){SIM.chain=null;return;}
+  if(!show&&tf){SIM.chain=null;return;}
+  if(!show||nf||lf||af||ef||of){SIM.chain=null;return;}
   if(key&&(!SIM.chain||SIM.chain.key!==key||!SIM.run))SIM.chain=simChain(key);
   const ch=SIM.run?SIM.rc:SIM.chain;
   $('bSim').disabled=SIM.run||!SIM.chain;$('bSimReset').disabled=!SIM.run;
@@ -13169,7 +13222,7 @@ function actGet(hum,wpn){
   b={k:'a'+(++ACT.n),key:key,hum:hum,wpn:wpn,state:'building',why:'',H:null,Wp:null,sk:null,out:null,meta:null,anims:new Map(),tag:-1};
   ACT.built.set(key,b);ACT.byK.set(b.k,b);
   while(ACT.built.size>ACT_KEEP){
-    let drop=null;for(const x of ACT.built.values()){if(!(ACT.cur&&ACT.cur.b===x)&&x!==b){drop=x;break;}}
+    let drop=null;for(const x of ACT.built.values()){if(!(ACT.cur&&ACT.cur.b===x)&&x!==b&&![...AIK.map.values()].some(k=>k.b===x)){drop=x;break;}}
     if(!drop)break;
     ACT.built.delete(drop.key);ACT.byK.delete(drop.k);actFree(drop);}
   if(!simPost('mohaa-sim-actor\n'+JSON.stringify({k:b.k,m:hum,w:wpn}))){b.state='fail';b.why='Actors need the Map Viewer: it builds them from the paks';}
@@ -13183,7 +13236,7 @@ window.MOHAA_SIMACTOR=async function(k,meta,b64){
     const ti=(P.tex||[]).map(t=>simTexIndex(t,P));
     const mk=M=>{if(!M)throw new Error('the build sent no model');return Object.assign({},M,{s:M.s.map(s=>{const c=s.slice();c[2]=ti[s[2]]!=null?ti[s[2]]:0;return c;})});};
     const HM=mk((P.models||[])[meta.mi]),WM=meta.wi>=0?mk((P.models||[])[meta.wi]):null;     // unarmed: no weapon
-    const sk=HM.sk;if(!sk)throw new Error('the human came without skin weights');
+    const sk=HM.sk;if(!sk)throw new Error('the model came without skin weights');
     const prev=gl.getParameter(gl.VERTEX_ARRAY_BINDING);gl.bindVertexArray(null);
     try{b.H=modelR(HM,P);b.Wp=WM?modelR(WM,P):null;}finally{gl.bindVertexArray(prev);}
     b.sk={bn:sk.bn,bp:sk.bp,base:P.f32(sk.base),wc:P.bytes(sk.wc),wb:P.u32(sk.wb),ww:P.f32(sk.ww),wo:P.f32(sk.wo)};
@@ -13647,9 +13700,13 @@ function actPose(now){
   }
   const w=actWorld(b.sk,over);
   if(vp)actCtrl(b.sk,w,vp,cw);
+  if(c.ai&&c.ai.pitch!=null){turPitchBone(b.sk,w,c.ai.pitch);     // a vehicle turret's barrel: its pitch bone
+    if(b.sk.pitB){const k=b.H.M.sc||1,T=w.T[b.sk.pitB.i];c.ai.pivot=[T[0]*k,T[1]*k,T[2]*k];}}
   actSkin(b,w);
   gl.bindBuffer(gl.ARRAY_BUFFER,b.H.vbP);gl.bufferSubData(gl.ARRAY_BUFFER,0,b.out);
-  const ax=anglesAxis([0,yaw,0]),Rn=[ax[0][0],ax[1][0],ax[2][0], ax[0][1],ax[1][1],ax[2][1], ax[0][2],ax[1][2],ax[2][2]];
+  // a model entity (c.ang) is posed at its own angles and scale, as the map draws it; an actor at his yaw
+  const gm=c.ai&&c.ang,ax=anglesAxis(gm?c.ang:[0,yaw,0]),gs=gm?(c.scl||1):1,
+    Rn=[ax[0][0]*gs,ax[1][0]*gs,ax[2][0]*gs, ax[0][1]*gs,ax[1][1]*gs,ax[2][1]*gs, ax[0][2]*gs,ax[1][2]*gs,ax[2][2]*gs];
   // the node moved by what the clip has stepped him (turned to his yaw): he leans out round the corner
   const hs0=b.H.M.sc||1,mw=actMvec(Rn,[mv[0]*hs0,mv[1]*hs0,mv[2]*hs0]),po=[pos[0]+mw[0],pos[1]+mw[1],pos[2]+mw[2]];
   c.at=po.slice();c.cyaw=yaw;                 // where he is now: Fly to and Follow go there
@@ -13726,15 +13783,19 @@ function actTick2(now,c){
   return actPose(now);
 }
 function actDrawn(){
-  const c=ACT.cur;if(!c||!c.b.H)return null;
-  return c.b.Wp&&c.b.Wp.n?[c.b.H,c.b.Wp]:[c.b.H];
+  const c=ACT.cur,r=[];
+  if(c&&c.b.H){r.push(c.b.H);if(c.b.Wp&&c.b.Wp.n)r.push(c.b.Wp);}
+  // a turret's gunner is drawn even before the gun itself is posed (no aim target yet)
+  const g=typeof TUR!=='undefined'&&TUR.gun;
+  if(g&&g.b&&g.b.H&&g.b.H.n&&!r.includes(g.b.H))r.push(g.b.H);
+  return r;
 }
 // ---- the panel ------------------------------------------------------------------------------
 function actPanel(f){
   const host=simHost(),c=ACT.cur;
   if(host&&!ACT.lists&&!ACT.asked){ACT.asked=true;if(!simPost('mohaa-sim-actors'))ACT.asked=false;}
   // a different node (or none) than the actor's: he goes
-  if(c&&(!f||f.key!==c.key)){ACT.cur=null;ACT.want=null;ACT.pick=null;ACT.follow=false;
+  if(c&&(!f||f.key!==c.key)&&!turKeep(c)){aiKeep();ACT.cur=null;ACT.want=null;ACT.pick=null;ACT.follow=false;
     for(const b of ACT.built.values()){if(b.H)b.H.n=0;if(b.Wp)b.Wp.n=0;}requestDraw();}
   const cc=ACT.cur,r=f?actRole(f.sf,f.cls):{role:null,note:''};
   if(cc&&f&&!cc.go&&!cc.moved){cc.o=actPlace(f);cc.yaw=actYaw(f,cc);}   // the node moved: so does he (until he runs)
@@ -13817,6 +13878,595 @@ function actInit(){
   actFill();
   ladInit();
   aiInit();
+  objInit();
+  turInit();
+}
+// ---- SIMULATE on a script_object: ScriptSlave's move and rotate commands ----------------------
+// A brush entity of the script slave group (a script_object such as m3l1b's $door_bunker_exit, a
+// script_door, a script_model with brushes) turns about its origin, the middle of its origin
+// brush, and moves as the game's ScriptSlave does (fgame/scriptslave.cpp, mover.cpp): a level script
+// gives it commands (rotateyup 90, moveup 64, time 2 ...) that only set where it is to go
+// (CheckNewOrders: NewAngles and NewPos start from where it is now), then move / waitmove
+// carries it there in one even sweep (Mover::LinearInterpolate: `time` seconds, else the
+// distance over `speed`, never under a server frame). Angles are pitch, yaw, roll: X is
+// pitch, Y yaw, Z roll. rotatex / y / z are different: they set an angular velocity, a spin that goes on.
+// The pose is entPose's, as an exploder chunk's (EXP.mov), so its box, label and picking follow.
+const OBJ={st:new Map(),runs:new Map(),cmd:'rotateyup',ui:false};
+const OBJ_FRAME=0.05;                          // FRAMETIME: the shortest move
+const OBJ_GROUPS=[
+  {g:'Rotate by',u:'degrees',c:['rotatexup','rotatexdown','rotateyup','rotateydown','rotatezup','rotatezdown']},
+  {g:'Rotate to an angle',u:'degrees',c:['rotatexupto','rotatexdownto','rotateyupto','rotateydownto','rotatezupto','rotatezdownto']},
+  {g:'Rotate to pitch yaw roll',u:'x y z degrees',c:['rotateto']},
+  {g:'Move by',u:'units',c:['moveup','movedown','movenorth','movesouth','moveeast','movewest','moveforward','movebackward','moveleft','moveright']},
+  {g:'Move by an offset',u:'x y z units',c:['moveoffset']},
+  {g:'Move to a place',u:'x y z',c:['moveto']},
+  {g:'Spin (until Reset)',u:'degrees a second',c:['rotatex','rotatey','rotatez']}];
+const OBJ_HELP={rotatexup:'adds to its pitch',rotatexdown:'takes from its pitch',rotateyup:'adds to its yaw: turns it counter-clockwise seen from above',rotateydown:'takes from its yaw',
+  rotatezup:'adds to its roll',rotatezdown:'takes from its roll',rotateto:'sets pitch, yaw and roll',moveoffset:'moves it by the offset',moveto:'moves it to the place',
+  rotatex:'spins it about X (pitch) at that many degrees a second',rotatey:'spins it about Y (yaw)',rotatez:'spins it about Z (roll)'};
+function objUnit(id){for(const G of OBJ_GROUPS)if(G.c.indexOf(id)>=0)return G.u;return '';}
+function objIsVec(id){return id==='rotateto'||id==='moveoffset'||id==='moveto';}
+// a brush entity that is a script slave and has no door of its own: func_door and
+// func_rotatingdoor have Open door (the Selection button)
+function objSlave(cls){
+  if(GAME_CLASS[cls]==='slave'||cls==='script_door')return true;
+  const C=D.cspec;if(!C||!C.classes)return false;
+  let c=cspecClass(cls);const seen=new Set();
+  while(c&&C.classes[c]&&!seen.has(c)){if(c==='ScriptSlave')return true;seen.add(c);c=C.classes[c].p;}
+  return false;
+}
+// the one script slave brush entity selected (alone): {ei, e, X} or null
+function objFocus(){
+  if(!MAP||selAll().n>1)return null;
+  const m=MOD.ents[MOD.sel];if(m&&!modIsMap(m))return null;
+  const ei=m?m.ei:selFocusEnt();
+  if(!(ei>0)||!MAP.ents[ei])return null;
+  const e=MAP.ents[ei],X=ENTS[ei];
+  if(!X||!X.hasGeo||!X.box||e.scr)return null;
+  if(e.cls==='func_door'||e.cls==='func_rotatingdoor')return null;
+  if(!objSlave(e.cls))return null;
+  const mm=MOD.ents.find(x=>x.ei===ei);if(mm&&mm.del)return null;
+  return{ei:ei,e:e,X:X};
+}
+// its place now: angles (pitch yaw roll) and its origin, and the entity record entPose moves
+function objState(ei){
+  let s=OBJ.st.get(ei);if(s)return s;
+  const b=ENTS[ei].box;
+  s={ang:[0,0,0],pos:b.origin.slice(),d:{ei:ei,o:b.origin.slice(),mins:b.mins.slice(),maxs:b.maxs.slice(),gm:null}};
+  OBJ.st.set(ei,s);return s;
+}
+function objHome(s){return s.ang.every(v=>v===0)&&s.pos.every((v,k)=>v===s.d.o[k]);}
+function objPose(s){
+  const d=s.d;
+  if(objHome(s)){EXP.mov.delete(d.ei);entPose(d,null);return;}
+  const ax=anglesAxis(s.ang),X={R:[ax[0][0],ax[1][0],ax[2][0],ax[0][1],ax[1][1],ax[2][1],ax[0][2],ax[1][2],ax[2][2]],
+    o:d.o,t:[s.pos[0]-d.o[0],s.pos[1]-d.o[1],s.pos[2]-d.o[2]],ang:s.ang.slice()};
+  let m=EXP.mov.get(d.ei);if(!m){m={d:d,xf:X};EXP.mov.set(d.ei,m);}else m.xf=X;
+  entPose(d,X);
+}
+// ScriptSlave::ForwardDir (the "angle" key): the way moveforward goes, from its angles
+function objForward(e){
+  const a=parseFloat(e.kvl.angle);
+  if(!isFinite(a))return[0,0,0];
+  return a===-1?[-90,0,0]:a===-2?[90,0,0]:[0,a,0];
+}
+// the angles and place a command orders from where it is now (the game's event, by name); v: its numbers
+function objOrder(s,id,v,e){
+  const A=s.ang.slice(),P=s.pos.slice();let m;
+  if((m=/^rotate([xyz])(up|down)(to)?$/.exec(id))){
+    const i='xyz'.indexOf(m[1]),up=m[2]==='up';
+    if(m[3]){A[i]=v[0];if(up){if(A[i]<s.ang[i])A[i]+=360;}else if(A[i]>s.ang[i])A[i]-=360;}      // upto / downto: the long way round
+    else A[i]=s.ang[i]+(up?v[0]:-v[0]);}
+  else if(id==='rotateto'){for(let i=0;i<3;i++)A[i]=v[i];}
+  else if(id==='moveto'){for(let i=0;i<3;i++)P[i]=v[i];}
+  else if(id==='moveoffset'){for(let i=0;i<3;i++)P[i]+=v[i];}
+  else if((m=/^move(up|down|north|south|east|west|forward|backward|left|right)$/.exec(id))){
+    const d=v[0],fd=objForward(e),ax=anglesAxis([A[0]+fd[0],A[1]+fd[1],A[2]+fd[2]]);
+    switch(m[1]){
+      case 'up':P[2]+=d;break;case 'down':P[2]-=d;break;case 'north':P[1]+=d;break;case 'south':P[1]-=d;break;
+      case 'east':P[0]+=d;break;case 'west':P[0]-=d;break;
+      case 'forward':case 'backward':for(let i=0;i<3;i++)P[i]+=ax[0][i]*d*(m[1]==='forward'?1:-1);break;
+      default:for(let i=0;i<3;i++)P[i]+=ax[1][i]*d*(m[1]==='left'?1:-1);}}      // left; right takes it away
+  return{ang:A,pos:P};
+}
+function objNums(txt,n){
+  const t=String(txt||'').trim().replace(/[()]/g,' ').split(/[\s,]+/).filter(Boolean).map(Number);
+  return t.length===n&&t.every(isFinite)?t:null;
+}
+function objTimeNum(){const t=parseFloat($('objTime').value);return isFinite(t)&&t>0?t:0;}
+function objSpeedNum(){const t=parseFloat($('objSpd').value);return isFinite(t)&&t>0?t:100;}
+// how long the move takes (Mover::LinearInterpolate / ScriptSlave::NewMove)
+function objDuration(from,to){
+  let t=objTimeNum();
+  if(!t){const dd=Math.hypot(to[0]-from[0],to[1]-from[1],to[2]-from[2]);t=dd/objSpeedNum();}
+  return Math.max(OBJ_FRAME,t);
+}
+function objPlay(){
+  const f=objFocus();if(!f)return;
+  const s=objState(f.ei),id=OBJ.cmd,vec=objIsVec(id),v=objNums($('objAmt').value,vec?3:1);
+  if(!v){flash('Type '+(vec?'three numbers (x y z)':'a number')+' for '+id);return;}
+  const now=performance.now();
+  if(/^rotate[xyz]$/.test(id)){                  // a spin: the angular velocity of one axis, going on until Reset
+    const i='xyz'.indexOf(id[6]);let r=OBJ.runs.get(f.ei);
+    if(!r||r.kind!=='spin'){r={kind:'spin',t0:now,a0:s.ang.slice(),av:[0,0,0]};OBJ.runs.set(f.ei,r);}
+    else{r.a0=s.ang.slice();r.t0=now;}
+    r.av[i]=v[0];
+    if(r.av.every(x=>!x))OBJ.runs.delete(f.ei);
+    objPanel(f);requestDraw();return;
+  }
+  const o=objOrder(s,id,v,f.e),dur=objDuration(s.pos,o.pos);
+  OBJ.runs.set(f.ei,{kind:'move',t0:now,dur:dur,a0:s.ang.slice(),a1:o.ang,p0:s.pos.slice(),p1:o.pos});
+  objPanel(f);requestDraw();
+}
+function objReset(){
+  const f=objFocus();if(!f)return;
+  OBJ.runs.delete(f.ei);
+  const s=OBJ.st.get(f.ei);if(s){s.ang=[0,0,0];s.pos=s.d.o.slice();objPose(s);}
+  objPanel(f);requestDraw();
+}
+function objTick(now){
+  let ch=false;
+  for(const[ei,r]of [...OBJ.runs]){
+    const s=OBJ.st.get(ei);if(!s){OBJ.runs.delete(ei);continue;}
+    if(r.kind==='spin'){const t=(now-r.t0)/1000;for(let i=0;i<3;i++)s.ang[i]=r.a0[i]+r.av[i]*t;objPose(s);ch=true;continue;}
+    const u=Math.min(1,Math.max(0,(now-r.t0)/(r.dur*1000)));
+    for(let i=0;i<3;i++){s.ang[i]=u>=1?r.a1[i]:r.a0[i]+(r.a1[i]-r.a0[i])*u;s.pos[i]=u>=1?r.p1[i]:r.p0[i]+(r.p1[i]-r.p0[i])*u;}
+    objPose(s);ch=true;
+    if(u>=1){OBJ.runs.delete(ei);OBJ.ui=true;}
+  }
+  if(OBJ.ui){OBJ.ui=false;const f=objFocus();if(f)objPanel(f);}
+  return ch;
+}
+const _r2=x=>Math.round(x*100)/100;
+function objPanel(f){
+  const sel=$('objCmd');
+  if(!sel.options.length){
+    for(const G of OBJ_GROUPS){const og=document.createElement('optgroup');og.label=G.g;
+      for(const c of G.c){const o=document.createElement('option');o.value=c;o.textContent=c;o.title=OBJ_HELP[c]||'';og.appendChild(o);}sel.appendChild(og);}
+    sel.value=OBJ.cmd;
+  }
+  sel.value=OBJ.cmd;
+  const id=OBJ.cmd,vec=objIsVec(id),spin=/^rotate[xyz]$/.test(id);
+  $('objAmtLab').textContent=spin?'velocity':id.indexOf('rotate')===0?'rotate amount':vec?'place':'distance';
+  $('objUnit').textContent=objUnit(id);
+  const s=OBJ.st.get(f.ei)||objState(f.ei),run=OBJ.runs.get(f.ei),b=f.X.box;
+  const name=f.e.kvl.targetname?'$'+f.e.kvl.targetname:'local.ent';
+  const v=objNums($('objAmt').value,vec?3:1);
+  $('bObjPlay').disabled=!v;
+  $('bObjPlay').innerHTML=run&&run.kind==='spin'&&spin?'&#9654; Play':'&#9654; Play';
+  $('bObjReset').disabled=!run&&objHome(s);
+  const sm=[];
+  sm.push('Turns about ( '+b.origin.map(_r2).join(' ')+' ): '+(b.how||'its origin')+'.');
+  sm.push('Now: angles ( '+s.ang.map(_r2).join(' ')+' ), moved ( '+s.pos.map((x,k)=>_r2(x-s.d.o[k])).join(' ')+' ).');
+  if(run)sm.push(run.kind==='spin'?'Spinning: '+run.av.map((x,k)=>x?'XYZ'[k]+' '+x+'/s':'').filter(Boolean).join(', ')+' (Reset stops it).':'Moving for '+_r2(run.dur)+' s…');
+  else if(v){
+    const note=[];
+    if(spin)note.push(name+' '+id+' '+v[0]);
+    else{const o=objOrder(s,id,v,f.e),dur=objDuration(s.pos,o.pos);
+      note.push(name+' '+id+' '+v.map(_r2).join(' '));
+      if(objTimeNum())note.push(name+' time '+_r2(objTimeNum()));else if(objSpeedNum()!==100)note.push(name+' speed '+_r2(objSpeedNum()));
+      note.push(name+' waitmove');
+      if(!objTimeNum()&&!(Math.hypot(o.pos[0]-s.pos[0],o.pos[1]-s.pos[1],o.pos[2]-s.pos[2])>0))sm.push('No time and no distance: the turn is instant (one server frame). Give it a time.');
+      else sm.push('Takes '+_r2(dur)+' s.');}
+    sm.push('The script lines for it:\n'+note.join('\n'));}
+  if(!b.exact&&b.how)sm.push('No origin brush: it turns about the point above, which the compiler makes its origin.');
+  $('objSum').textContent=sm.join('\n');
+}
+function objInit(){
+  if(!$('objCmd')||$('objCmd')._wired)return;$('objCmd')._wired=true;
+  const upd=()=>{const f=objFocus();if(f)objPanel(f);};
+  $('objCmd').onchange=()=>{OBJ.cmd=$('objCmd').value;
+    const vec=objIsVec(OBJ.cmd);if(vec&&!objNums($('objAmt').value,3))$('objAmt').value='0 0 0';
+    if(!vec&&!objNums($('objAmt').value,1))$('objAmt').value='90';
+    $('objCmd').blur();upd();};
+  for(const id of['objAmt','objTime','objSpd'])$(id).oninput=upd;
+  $('bObjPlay').onclick=objPlay;$('bObjReset').onclick=objReset;
+  $('objAmt').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();objPlay();$('objAmt').blur();}};
+}
+// ---- SIMULATE on a turret gun: aim target, speeds, caps and a gunner ----------------------------
+// A TurretGun or VehicleTurretGun (the MG42, the 88mm flak, the jeep's 30 cal, a tank's turret) aims
+// as fgame/weapturret.cpp does when a script gives it a target (setaimtarget): each server frame
+// AI_DoTargetNone turns it toward the target's centroid (the middle of its box), capped to its
+// pitchcaps (up, down) and to maxyawoffset either side of its yawcenter, at turnspeed degrees a second
+// in yaw and pitchspeed in pitch (AI_SetTargetAngles). setaimtarget $player is the camera. The target is
+// read again every frame, so a target moved in Modify drags the turret round. A gun turns as one model
+// (its angles); a VehicleTurretGun turns by yaw and pitches its "pitch" bone (VehicleTurretGun::Think,
+// SetControllerAngles). The turret is drawn as the posed model of the animation player (ACT.cur), so
+// its animations play as it turns; the state stays when something else (the target) is selected.
+// An MG42's gunner (actor_machinegunner.cpp, Actor::ThinkHoldGun_TurretGun) stands 39 units behind the
+// gun, faces its yaw, and follows it only while the place the gun puts him is free: he is traced down
+// from there with the human box, and when that is inside something he stays where he was.
+const TUR={act:null,pick:false,gun:null,pose:null};
+const TUR_DEF={turn:180,pspd:180,pc:[-45,45],maxyaw:180};
+// an MG42 the maps run with global/mg42_active.scr: it gives the gun these when the map's entity doesn't
+// (turnspeed 45, pitchcaps -15 15 0, maxyawoffset 45), over the code's own above; pitchspeed isn't set there
+const TUR_MG={turn:45,pspd:180,pc:[-15,15],maxyaw:45};
+function turAngSub(a,b){a=((a-b)%360+540)%360-180;return a;}      // AngleSubtract: -180 .. 180
+// the turret selected (alone): the animation player's focus record, with the model
+function turFocus(){
+  if(!MAP||selAll().n>1)return null;
+  const m=MOD.ents[MOD.sel];
+  if(m&&!modIsMap(m)){
+    // a turret added (or copied) in Modify: its own keys, origin and model
+    if(m.del)return null;
+    const tik=modTik(m),R=tik&&MOD.mr?MOD.mr.get(tik):null,M=R&&R.M;
+    if(!M||!/turretgun/i.test(String(M.cn||'')))return null;
+    const kvl=simKvl(m),o=modOrigin(m);if(!o)return null;
+    return{key:'Am'+m.id,hk:'m'+m.id,ei:-1,mid:m.id,cls:modCls(m),kvl:kvl,tik:tik,o:o.slice(),yaw:entAngles(kvl)[1],gen:true,ang:entAngles(kvl),scl:parseFloat(kvl.scale)||1,M:M,e:null};
+  }
+  const ei=m?m.ei:selFocusEnt();if(!(ei>0)||!MAP.ents[ei])return null;
+  const e=MAP.ents[ei],X=ENTS[ei];if(!X||X.model<0||!MODELS[X.model])return null;
+  const M=MODELS[X.model].M;if(!M||!/turretgun/i.test(String(M.cn||'')))return null;
+  const mm=MOD.ents.find(x=>x.ei===ei);if(mm&&mm.del)return null;
+  const ed=!!mm&&modEdited(mm),kvl=ed?simKvl(mm):e.kvl,tik=aiTik(ei,ed?mm:null,String(e.cls||'').toLowerCase(),kvl);
+  const o=ed?modOrigin(mm):(parseVec(kvl.origin,3)||X.origin);if(!o)return null;
+  return{key:'A'+ei,hk:'e'+ei,ei:ei,cls:String(e.cls||'').toLowerCase(),kvl:kvl,tik:tik,o:o.slice(),yaw:entAngles(kvl)[1],gen:true,ang:entAngles(kvl),scl:parseFloat(kvl.scale)||1,M:M,e:e};
+}
+// whether the turret takes a gunner (an MG42: weapongroup mg42, a plain TurretGun). Only it has the pitch speed,
+// pitchcaps, maxyawoffset and yawcenter: the vehicle turrets (the flak, a jeep's 30 cal, a tank's turret) just turn
+function turGunnerOk(M){const t=M&&M.tur;return !!(t&&t.wg==='mg42')&&!/vehicle/i.test(String(M.cn||''));}
+function turNum(kv,k,d){const v=parseFloat(kv[k]);return isFinite(v)?v:d;}
+// the turret's settings, its own .tik's, then the map's keys over them
+function turState(f){
+  if(TUR.act&&TUR.act.key===f.key)return TUR.act;
+  turGunDrop();
+  const t=f.M.tur||{},kv=f.kvl,pcKey=String(kv.pitchcaps||'').trim().split(/\s+/).map(Number),gk=turGunnerOk(f.M);
+  const pc=!gk?[-89,89]:pcKey.length>=2&&pcKey.every(isFinite)?pcKey.slice(0,2):(t.pc||TUR_MG.pc);
+  const s={key:f.key,ei:f.ei,mid:f.mid!=null?f.mid:null,M:f.M,ang:[f.ang[0],f.ang[1]],a0:[f.ang[0],f.ang[1]],
+    gk:gk,turn:turNum(kv,'turnspeed',t.turn!=null?t.turn:(gk?TUR_MG.turn:160)),
+    pspd:gk?turNum(kv,'pitchspeed',t.pspd!=null?t.pspd:TUR_MG.pspd):turNum(kv,'turnspeed',t.turn!=null?t.turn:160),
+    up:Math.min(pc[0],pc[1]),down:Math.max(pc[0],pc[1]),maxyaw:gk?Math.max(0,Math.min(180,turNum(kv,'maxyawoffset',t.maxyaw!=null?t.maxyaw:TUR_MG.maxyaw))):180,
+    yc:gk?turNum(kv,'yawcenter',t.yawc!=null?t.yawc:f.ang[1]):f.ang[1],tgt:null,last:0,pitchBone:-1,wg:t.wg||'',moved:false};
+  TUR.act=s;return s;
+}
+// where an aim target is now (its centroid), or null
+function turTargetPos(t){
+  if(!t)return null;
+  if(t.player)return cam.pos.slice();
+  if(t.m!=null){const m=MOD.ents.find(x=>x.id===t.m);if(!m||m.del)return null;const o=modOrigin(m);return o?o.slice():null;}
+  const ei=t.ei,X=ENTS[ei];if(!X||!MAP.ents[ei])return null;
+  const mm=MOD.ents.find(x=>x.ei===ei);if(mm&&mm.del)return null;
+  const o=(mm&&modEdited(mm))?modOrigin(mm):(X.box?X.box.origin:(parseVec(MAP.ents[ei].kvl.origin,3)||X.origin));if(!o)return null;
+  let c=o.slice();
+  if(X.box){c=[o[0]+(X.box.mins[0]+X.box.maxs[0])/2,o[1]+(X.box.mins[1]+X.box.maxs[1])/2,o[2]+(X.box.mins[2]+X.box.maxs[2])/2];
+    if(X.hasGeo&&!(mm&&modEdited(mm))){const dx=doorXf(ei);if(dx)c=xfP(dx,c);}}
+  return c;
+}
+function turTargetName(t){
+  if(!t)return 'none';
+  if(t.player)return '$player (the camera)';
+  if(t.m!=null){const m=MOD.ents.find(x=>x.id===t.m);return m?modName(m)+' (added in Modify)':'(removed)';}
+  return MAP.ents[t.ei]?entName(t.ei):'?';
+}
+// AI_DoTargetNone then AI_SetTargetAngles, one step of dt seconds
+function turStep(s,dt,from){
+  const tp=turTargetPos(s.tgt);if(!tp)return false;
+  const d=[tp[0]-from[0],tp[1]-from[1],tp[2]-from[2]],hyp=Math.hypot(d[0],d[1]);
+  let pit=-Math.atan2(d[2],hyp)*180/Math.PI,yaw=hyp<1e-6&&Math.abs(d[2])<1e-6?s.ang[1]:Math.atan2(d[1],d[0])*180/Math.PI;
+  pit=pit>180?pit-360:pit<-180?pit+360:pit;
+  pit=Math.max(s.up,Math.min(s.down,pit));                       // the pitch caps
+  const df=turAngSub(yaw,s.yc);
+  if(df>s.maxyaw)yaw=s.yc+s.maxyaw;else if(df<-s.maxyaw)yaw=s.yc-s.maxyaw;       // the yaw arc
+  const yd=turAngSub(yaw,s.ang[1]),pd=turAngSub(pit,s.ang[0]),ys=Math.max(0,s.turn)*dt,ps=Math.max(0,s.pspd)*dt;
+  const n0=s.ang[0],n1=s.ang[1];
+  s.ang[0]=Math.abs(pd)<ps?pit:s.ang[0]+(pd>0?ps:-ps);
+  s.ang[1]=Math.abs(yd)<ys?yaw:s.ang[1]+(yd>0?ys:-ys);
+  s.ang[1]=((s.ang[1]%360)+360)%360;
+  return n0!==s.ang[0]||n1!==s.ang[1];
+}
+// the turret's origin now (the entity's, as Modify has it)
+function turOrigin(s){
+  if(s.mid!=null){const m=MOD.ents.find(x=>x.id===s.mid);return m&&!m.del?modOrigin(m):null;}   // one added in Modify
+  const mm=MOD.ents.find(x=>x.ei===s.ei);
+  return(mm&&modEdited(mm))?modOrigin(mm):(parseVec(MAP.ents[s.ei].kvl.origin,3)||ENTS[s.ei].origin);
+}
+// where a vehicle turret aims from: its pitch bone (the barrel's pivot, well above the entity's origin), turned
+// with its yaw; the origin for a gun with no such bone
+function turPivot(s,o){
+  const c=ACT.cur,pv=c&&c.ai&&c.key===s.key?c.ai.pivot:null;
+  if(!pv)return o;
+  const ax=anglesAxis([0,s.ang[1],0]);
+  return[o[0]+ax[0][0]*pv[0]+ax[1][0]*pv[1]+ax[2][0]*pv[2],o[1]+ax[0][1]*pv[0]+ax[1][1]*pv[1]+ax[2][1]*pv[2],o[2]+ax[0][2]*pv[0]+ax[1][2]*pv[1]+ax[2][2]*pv[2]];
+}
+// the pitch bone of a vehicle turret: turned about the model's own side axis, the bones under it going along
+function turPitchBone(sk,w,deg){
+  if(sk.pitB===undefined){
+    const i=sk.bn.indexOf('pitch');
+    if(i<0)sk.pitB=null;
+    else{const kids=sk.bn.map(()=>[]);sk.bp.forEach((p,k)=>{if(p>=0)kids[p].push(k);});
+      const o=[],st=[i];while(st.length){const k=st.pop();o.push(k);for(const c of kids[k])st.push(c);}
+      sk.pitB={i:i,sub:o};}
+  }
+  const B=sk.pitB;if(!B||!deg)return;
+  const rd=deg*Math.PI/180,c=Math.cos(rd),s2=Math.sin(rd),M=[c,0,s2,0,1,0,-s2,0,c],o=w.T[B.i].slice();
+  for(const d of B.sub){w.R[d]=actMmul(M,w.R[d]);
+    if(d!==B.i){const v=actMvec(M,[w.T[d][0]-o[0],w.T[d][1]-o[1],w.T[d][2]-o[2]]);w.T[d]=[o[0]+v[0],o[1]+v[1],o[2]+v[2]];}}
+}
+// ---- the posed model the turret is drawn as ---------------------------------------------------
+// whether the turret's own pose is the one on screen now
+function turKeep(c){return !!(TUR.act&&c&&c.ai&&c.key===TUR.act.key);}
+function turCurOk(){const c=ACT.cur;return !!(TUR.act&&c&&c.ai&&c.key===TUR.act.key&&c.b&&c.b.state==='ready');}
+// build the model and pose it in its idle animation, so aiming has something to turn
+function turEnsurePose(f){
+  if(turCurOk()||TUR.pose)return;
+  const b=aiEnsure(f);if(!b){if(AIA.note)flash('Simulate: '+AIA.note);return;}
+  TUR.pose={f:f,b:b,i:-1,asked:false};
+  if(b.cat)turCat(b);
+}
+function turCat(b){
+  const P=TUR.pose;if(!P||P.b!==b||!b.cat||P.asked)return;
+  let i=b.cat.a.findIndex(e=>String(e[0]).toLowerCase()==='idle');if(i<0)i=0;
+  if(!b.cat.a[i])return;
+  P.asked=true;P.i=i;
+  if(b.clips&&b.clips.has(i)){turClip(b,i);return;}
+  if(!simPost('mohaa-sim-actor-clip\n'+JSON.stringify({k:b.k,i:String(i)}))){TUR.pose=null;}
+}
+function turClip(b,i){
+  const P=TUR.pose;if(P&&P.b===b&&P.i===i){
+    TUR.pose=null;
+    const f=turFocus()||P.f;
+    if(f&&b.clips.get(i)&&TUR.act&&TUR.act.key===P.f.key&&!turCurOk()){aiSetClip(f,b,i);turPoseSync();turPanelRefresh();}
+  }
+  turGunClip(b,i);
+}
+// put the turret's angles on its posed model
+function turPoseSync(){
+  const s=TUR.act,c=ACT.cur;if(!s||!turCurOk())return false;
+  const b=c.b,hasPitch=b.sk&&b.sk.bn.indexOf('pitch')>=0&&/vehicleturretgun/i.test(String(s.M.cn||''));
+  const ang=hasPitch?[0,s.ang[1],0]:[s.ang[0],s.ang[1],0];
+  c.ang=ang;c.yaw=s.ang[1];c.ai.pitch=hasPitch?s.ang[0]:null;
+  const o=turOrigin(s);if(o)c.o=o.slice();
+  actPose(performance.now());
+  return true;
+}
+// ---- the frame ------------------------------------------------------------------------------
+function turTick(now){
+  const s=TUR.act;let ch=false;
+  if(s){
+    if(!turCurOk()){
+      // the pose was dropped (another actor, a ladder, a node) while it was aiming: the turret stops here
+      if(s.tgt&&!TUR.pose){TUR.act=null;turGunDrop();return true;}
+    }else{
+      const dt=s.last?Math.min(0.1,Math.max(0,(now-s.last)/1000)):0;s.last=now;
+      if(s.tgt){const o=turOrigin(s);if(o&&turStep(s,dt,turPivot(s,o))){s.moved=true;turPoseSync();ch=true;}}
+      else if(!s.synced){s.synced=true;turPoseSync();ch=true;}
+    }
+  }
+  if(TUR.gun&&turGunTick(now))ch=true;
+  if(ch)turPanelRefresh();
+  return ch;
+}
+// ---- the gunner -----------------------------------------------------------------------------
+// the animations he blends (setaimmotionanim: crouch, stand, high): his own idle, or shooting
+const TUR_GUN_CLIPS=['mg42_stand_idle','mg42_crouch_idle','mg42_high_idle','mg42_stand_shoot','mg42_crouch_shoot','mg42_high_shoot'];
+const TUR_MINS=[-15,-15,0],TUR_MAXS=[15,15,72];
+// an animation by its name: exactly, else with 01 after it (the game picks one of a numbered set: MG42_stand_idle01 and 02)
+function turFindAnim(cat,nm){
+  const a=cat.a.map(e=>String(e[0]).toLowerCase());
+  let i=a.indexOf(nm);if(i<0)i=a.indexOf(nm+'01');if(i<0)i=a.indexOf(nm+'1');
+  return i;
+}
+function turGunDrop(){
+  const g=TUR.gun;if(!g)return;
+  if(g.b&&g.b.H)g.b.H.n=0;
+  TUR.gun=null;requestDraw();
+}
+function turGunAttach(f,s){
+  if(!simHost()){flash('A gunner needs the Map Viewer: it builds him from the paks');return;}
+  if(TUR.gun)turGunDrop();
+  const hum=$('turHum').value||ACT_DEF_H;
+  const b=actGet(hum,'');
+  TUR.gun={b:b,ei:s.ei,key:f.key,hum:hum,o:null,ci:{},ask:new Set(),fire:false,blocked:false,why:'',want:null,ang:0,cw:0};
+  if(b.state==='ready'&&!b.cat&&!b.catAsk)aiReady(b);
+  turPanel(f);requestDraw();
+}
+function turGunClip(b,i){if(TUR.gun&&TUR.gun.b===b)TUR.gun.dirty=true;}
+// the place the gun puts him (ThinkHoldGun_TurretGun) and whether the trace lets him go there
+// The boxes of the solid entities that aren't brushes (a script_model or a prop with a model: the
+// game blocks a body by the box its setsize or .tik gives, turned with its angles). Brush entities
+// are already in the game trace.
+let TUR_BOXES=null,TUR_BOXES_MAP=null;
+function turSolidBoxes(){
+  if(TUR_BOXES&&TUR_BOXES_MAP===MAP)return TUR_BOXES;
+  if(!PG_PRE){PG_PRE=new Map();for(const[k,v]of(D.scr&&D.scr.presolid)||[])PG_PRE.set(k,v);}   // the script's solid / notsolid
+  const out=[];
+  for(let ei=1;ei<MAP.ents.length;ei++){
+    try{
+      const R=gameEnts()[ei];if(!R||R.g==='actor'||R.g==='turret'||R.g==='static')continue;
+      if(R.g==='script'){
+        // a model the level script spawns: solid as script_model makes it (its .tik's box), unless the script says notsolid
+        const e=MAP.ents[ei],ps=PG_PRE&&PG_PRE.has(ei)?PG_PRE.get(ei):true;
+        if(e.cls!=='script_model'||!(ENTS[ei].model>=0)||!ps||((parseInt(e.kvl.spawnflags||'0',10)|0)&1))continue;
+      }else if(ENTS[ei].hasGeo||!entSolid(ei))continue;
+      const B=gameBox(ei);if(!B)continue;
+      const bb=ptsBounds(gameBoxPts(B));
+      if(isFinite(bb.mins[0])&&isFinite(bb.maxs[0]))out.push({ei:ei,mn:bb.mins,mx:bb.maxs});
+    }catch(err){}
+  }
+  TUR_BOXES_MAP=MAP;return TUR_BOXES=out;
+}
+// the gunner's box at p against those boxes: the entity it is inside, or null
+function turBoxHit(p,exEi,hid){
+  for(const b of turSolidBoxes()){
+    if(b.ei===exEi||hid.has(b.ei))continue;
+    if(p[0]+TUR_MAXS[0]>b.mn[0]&&p[0]+TUR_MINS[0]<b.mx[0]&&p[1]+TUR_MAXS[1]>b.mn[1]&&p[1]+TUR_MINS[1]<b.mx[1]&&p[2]+TUR_MAXS[2]>b.mn[2]&&p[2]+TUR_MINS[2]<b.mx[2])return b;
+  }
+  return null;
+}
+// What the editor has hidden (Backspace) or removed (Modify's Delete) lets the gunner through:
+// the entities hidden, and the game trace's own solids rebuilt without the hidden brushes. Brushes
+// deleted in the editor are gone from the map itself, which resets the trace's solids.
+let TUR_PG=null;
+function turHidden(){
+  const h=new Set(hidEnt);
+  if(MOD&&MOD.ents)for(const m of MOD.ents)if(modIsMap(m)&&(m.hid||m.del))h.add(m.ei);
+  return h;
+}
+function turSolids(hid){
+  if(!hid.size&&!hidPrim.size)return null;
+  if(!PG){const pm=PG_MODE;PG_MODE='path';try{pgSolids();}finally{PG_MODE=pm;}}
+  const sig=[...hid].join(',')+'|'+[...hidPrim].join(',');
+  if(TUR_PG&&TUR_PG.base===PG&&TUR_PG.sig===sig)return TUR_PG.g;
+  const hp=new Set();for(const i of hidPrim)if(SC.prims[i])hp.add(SC.prims[i]);
+  const g=pgBuild(MASK_PATHSOLID,ei=>hid.has(ei)?-1:pgEntSolid(ei),p=>hp.has(p));
+  TUR_PG={base:PG,sig:sig,g:g};return g;
+}
+function turGunPlace(g,s,o){
+  const D2=Math.PI/180,cp=Math.cos(s.ang[0]*D2),sp=Math.sin(s.ang[0]*D2),cy=Math.cos(s.ang[1]*D2),sy=Math.sin(s.ang[1]*D2);
+  const tf=[cp*cy,cp*sy,-sp],f2=[cy,sy,0],l2=[-sy,cy,0];                      // the gun's forward; his forward and left (yaw only)
+  const hd=71.8;let n=[o[0]-39*tf[0],o[1]-39*tf[1],o[2]-39*tf[2]-hd];
+  const hands=g.o[2]-n[2];let cw;
+  if(hands<0){cw=Math.max(-1,hands/17.1);
+    n[0]+=f2[0]*-(23.4-cw*9.3)+l2[0]*(10.3+cw*2.6);n[1]+=f2[1]*-(23.4-cw*9.3)+l2[1]*(10.3+cw*2.6);}
+  else{cw=Math.min(1,hands/(hd-38.7));
+    n[0]+=f2[0]*-(23.4-cw*3.0)+l2[0]*(10.3-cw*1.6);n[1]+=f2[1]*-(23.4-cw*3.0)+l2[1]*(10.3-cw*1.6);}
+  const from=[n[0],n[1],g.o[2]+18],to=[n[0],n[1],g.o[2]-72];
+  const hid=turHidden(),alt=turSolids(hid);
+  let t;
+  if(alt){const sv=PG,sm=PG_MODE;PG=alt;PG_MODE='path';try{t=pgTrace(from,to,TUR_MINS,TUR_MAXS,true);}finally{PG=sv;PG_MODE=sm;}}
+  else t=pgTrace(from,to,TUR_MINS,TUR_MAXS,true);
+  g.cw=cw;g.want=[n[0],n[1]];
+  // a solid model entity in the way: inside it where the trace starts is startsolid, as in the game
+  const hb=turBoxHit(from,s.ei,hid);
+  if(hb&&!t.startsolid&&!t.allsolid){t.startsolid=true;t.ent=hb.ei;}
+  if(t.f!==1&&!t.startsolid&&!t.allsolid){g.o=t.end.slice();g.blocked=false;g.why='';}
+  else{g.blocked=true;g.why=t.startsolid||t.allsolid?(t.ent>0?entName(t.ent):'the world'):'no floor';}
+}
+function turGunTick(now){
+  const g=TUR.gun,s=TUR.act;
+  if(!g||!s)return false;
+  const b=g.b;
+  if(b.state==='fail'){return false;}
+  if(b.state!=='ready'||!b.H||!b.sk)return false;
+  if(!b.cat){if(!b.catAsk)aiReady(b);return false;}
+  // the clips he needs, asked for once
+  b.clips=b.clips||new Map();
+  for(const nm of TUR_GUN_CLIPS){
+    const i=turFindAnim(b.cat,nm);g.ci[nm]=i;
+    if(i>=0&&!b.clips.has(i)&&!g.ask.has(i)){g.ask.add(i);simPost('mohaa-sim-actor-clip\n'+JSON.stringify({k:b.k,i:String(i)}));}}
+  const need=g.fire?['mg42_stand_shoot','mg42_crouch_shoot','mg42_high_shoot']:['mg42_stand_idle','mg42_crouch_idle','mg42_high_idle'];
+  const rec=nm=>{const i=g.ci[nm];return i>=0?b.clips.get(i):null;};
+  const rs=rec(need[0]);if(!rs)return false;
+  const o=turOrigin(s);if(!o)return false;
+  if(!g.o){g.o=pgDrop([o[0],o[1],o[2]]);}
+  turGunPlace(g,s,o);
+  // his pose: stand, blended toward crouch (cw > 0) or high (cw < 0), at the clip's own time
+  const ft=rs.frameTime||0.05,dur=Math.max(0.05,(rs.frames.length)*ft),t=(now/1000)%dur;
+  let pose=actFrameAt(rs,t);
+  const other=g.cw>0?rec(need[1]):g.cw<0?rec(need[2]):null;
+  if(other)pose=actLerp(pose,actFrameAt(other,t%Math.max(0.05,other.frames.length*(other.frameTime||0.05))),Math.min(1,Math.abs(g.cw)));
+  const w=actWorld(b.sk,pose);
+  actSkin(b,w);
+  gl.bindBuffer(gl.ARRAY_BUFFER,b.H.vbP);gl.bufferSubData(gl.ARRAY_BUFFER,0,b.out);
+  const ax=anglesAxis([0,s.ang[1],0]),Rn=[ax[0][0],ax[1][0],ax[2][0],ax[0][1],ax[1][1],ax[2][1],ax[0][2],ax[1][2],ax[2][2]];
+  actInst(b.H,Rn,g.o,actLight(g.o));
+  return true;
+}
+// ---- the aim target pick ------------------------------------------------------------------------
+function turPickStart(){
+  const f=turFocus();if(!f)return;
+  if(TUR.pick){turPickCancel();return;}
+  TUR.pick=true;flash('Aim target: click an entity (a script_origin, or any other, one Modify added too). Esc cancels');
+  turPanel(f);
+}
+function turPickCancel(){if(!TUR.pick)return;TUR.pick=false;flash('Cancelled');const f=turFocus();turPanel(f);}
+function turPickClick(x,y){
+  TUR.pick=false;
+  const f=turFocus(),s=f?turState(f):TUR.act;if(!s){return true;}
+  let t=null;
+  const mi=modPick(x,y);
+  if(mi>=0){const m=MOD.ents[mi];t=modIsMap(m)?{ei:m.ei}:{m:m.id};}
+  else{const h=hitInfo(pickAt(x,y),x,y);if(h&&h.ent>0&&!isWorldlike(h.ent))t={ei:h.ent};}
+  if(!t){flash('Click an entity to aim at (Esc cancels)');TUR.pick=true;return true;}
+  if((t.ei!=null&&t.ei===s.ei)||(t.m!=null&&t.m===s.mid)){flash('A turret can\'t aim at itself');turPanel(f);return true;}
+  turSetTarget(f,s,t);return true;
+}
+function turSetTarget(f,s,t){
+  s.tgt=t;s.last=0;s.synced=false;
+  if(f)turEnsurePose(f);
+  if(f)turPanel(f);flash('Aim target: '+turTargetName(t));requestDraw();
+}
+function turPanelRefresh(){const f=turFocus();if(f&&$('simTur')&&$('simTur').style.display!=='none')turPanel(f);}
+function turPanel(f){
+  const sec=$('simTur');if(!sec)return;
+  if(!f){sec.style.display='none';
+    // another thing is selected: the gunner goes with the gun, unless it is the aim target (to move it in Modify)
+    if(TUR.gun&&!turGunKeep())turGunDrop();
+    return;}
+  sec.style.display='';
+  const s=turState(f);
+  if(TUR.gun&&TUR.gun.key!==f.key)turGunDrop();      // another gun: its own gunner
+  if(TUR.act!==s)TUR.act=s;
+  const act=document.activeElement;
+  const set=(id,v)=>{const el=$(id);if(el&&act!==el)el.value=String(Math.round(v*100)/100);};
+  set('turTurn',s.turn);set('turPspd',s.pspd);set('turUp',s.up);set('turDown',s.down);set('turMaxYaw',s.maxyaw);set('turYc',s.yc);
+  $('turPspdWrap').style.display=s.gk?'':'none';$('turCapsRow').style.display=s.gk?'':'none';
+  $('turTgt').textContent='aim target: '+turTargetName(s.tgt)+(TUR.pick?'  (click an entity; Esc cancels)':'');
+  $('bTurSet').classList.toggle('on',TUR.pick);$('bTurPlayer').classList.toggle('on',!!(s.tgt&&s.tgt.player));
+  $('bTurClear').disabled=!s.tgt;
+  // the gunner: for a TurretGun with the mg42 weapon group
+  const mg=s.gk;
+  $('turGunRow').style.display=mg?'':'none';$('bTurGun').style.display=mg?'':'none';$('bTurFire').style.display=mg?'':'none';
+  if(mg){
+    const sel=$('turHum');
+    if(ACT.lists&&ACT.lists.h&&sel.options.length!==ACT.lists.h.length){
+      sel.innerHTML='';for(const p of ACT.lists.h){const o=document.createElement('option');o.value=p;o.textContent=actLabel(p);sel.appendChild(o);}
+      sel.value=ACT.lists.h.includes(ACT_DEF_H)?ACT_DEF_H:ACT.lists.h[0];}
+    else if(!sel.options.length){const o=document.createElement('option');o.value=ACT_DEF_H;o.textContent=actLabel(ACT_DEF_H);sel.appendChild(o);}
+    const g=TUR.gun;
+    $('bTurGun').textContent=g?'Remove gunner':'Attach gunner';
+    $('bTurFire').disabled=!g;$('bTurFire').classList.toggle('on',!!(g&&g.fire));
+  }
+  const L=[];
+  const cur=ACT.cur&&ACT.cur.ai&&ACT.cur.key===f.key?'':'';
+  if(s.gk){
+    L.push('Angles now: pitch '+_r2(s.ang[0])+', yaw '+_r2(s.ang[1])+' (centre '+_r2(s.yc)+', '+_r2(turAngSub(s.ang[1],s.yc))+' off it).');
+    L.push('Keys: pitchcaps "'+_r2(s.up)+' '+_r2(s.down)+' 0", maxyawoffset '+_r2(s.maxyaw)+(s.maxyaw>=180?' (180 is no limit: it can turn all the way round)':'')+', yawcenter '+_r2(s.yc)+', turnspeed '+_r2(s.turn));
+  }else{
+    L.push('Angles now: pitch '+_r2(s.ang[0])+', yaw '+_r2(s.ang[1])+'.');
+    L.push('A turret with no gunner just turns: its turnspeed ('+_r2(s.turn)+' here, from its .tik) is all that is set; the pitch caps and yaw arc belong to a gun that takes a gunner.');
+  }
+  if(s.tgt&&!turTargetPos(s.tgt))L.push('The aim target is gone: clear it or pick another.');
+  else if(s.tgt&&!turCurOk())L.push(TUR.pose?'Building the model…':'The model isn\'t posed yet.');
+  const g=TUR.gun;
+  if(g){
+    if(g.b.state==='building')L.push('Building the gunner…');
+    else if(g.b.state==='fail')L.push('Can\'t build the gunner: '+g.b.why);
+    else if(!g.o)L.push('Getting the gunner\'s animations…');
+    else L.push(g.blocked?'THE GUNNER IS BLOCKED by '+g.why+': the gun has turned further than he can follow. Move the gun, or lower maxyawoffset or the pitch caps.':'The gunner follows the gun.');
+  }
+  if(!simHost())L.push('The turret is drawn by the Map Viewer (not a bare browser), which builds its model from the paks.');
+  $('turSum').textContent=L.join('\n');
+}
+// the gunner stays while the gun's aim target is what is selected (it is moved in Modify)
+function turGunKeep(){
+  const s=TUR.act;if(!s)return false;
+  // he stays while the gun's simulation does (until Reset turret or Remove gunner), so what blocks him can be
+  // selected and hidden or deleted without sending him away
+  if(TUR.gun&&TUR.gun.key===s.key)return true;
+  if(!s.tgt||s.tgt.player)return false;
+  const m=MOD.ents[MOD.sel];
+  if(s.tgt.m!=null)return !!m&&m.id===s.tgt.m;
+  const ei=m&&modIsMap(m)?m.ei:selFocusEnt();return ei===s.tgt.ei;
+}
+function turInit(){
+  if(!$('bTurSet')||$('bTurSet')._wired)return;$('bTurSet')._wired=true;
+  $('bTurSet').onclick=turPickStart;
+  $('bTurPlayer').onclick=()=>{const f=turFocus();if(!f)return;const s=turState(f);
+    if(s.tgt&&s.tgt.player){s.tgt=null;turPanel(f);return;}turSetTarget(f,s,{player:true});};
+  $('bTurClear').onclick=()=>{const f=turFocus();if(!f)return;const s=turState(f);s.tgt=null;turPanel(f);flash('clearaimtarget: the turret stays where it is');};
+  const num=(id,fn)=>{$(id).oninput=()=>{const f=turFocus();if(!f)return;const s=turState(f),v=parseFloat($(id).value);if(!isFinite(v))return;fn(s,v);s.synced=false;turPanelRefresh();};};
+  num('turTurn',(s,v)=>{s.turn=Math.max(0,v);if(!s.gk)s.pspd=s.turn;});num('turPspd',(s,v)=>{s.pspd=Math.max(0,v);});
+  num('turUp',(s,v)=>{s.up=Math.min(v,s.down);});num('turDown',(s,v)=>{s.down=Math.max(v,s.up);});
+  num('turMaxYaw',(s,v)=>{s.maxyaw=Math.max(0,Math.min(180,v));});num('turYc',(s,v)=>{s.yc=v;});
+  $('bTurGun').onclick=()=>{const f=turFocus();if(!f)return;const s=turState(f);
+    if(TUR.gun){turGunDrop();turPanel(f);return;}
+    turGunAttach(f,s);turEnsurePose(f);};
+  $('bTurFire').onclick=()=>{if(TUR.gun){TUR.gun.fire=!TUR.gun.fire;const f=turFocus();if(f)turPanel(f);}};
+  $('bTurReset').onclick=()=>{const f=turFocus();if(!f)return;turGunDrop();TUR.pick=false;
+    const s=TUR.act;if(s){s.tgt=null;s.ang=[s.a0[0],s.a0[1]];s.last=0;if(turCurOk())turPoseSync();}
+    TUR.act=null;if(ACT.cur&&ACT.cur.ai&&ACT.cur.key===f.key)aiDrop(true);else requestDraw();
+    turPanel(f);};
 }
 // ---- SIMULATE on an ai_ actor: pose him in any of his animations ---------------------------
 // Select one ai_ entity (an ai_ class whose model is a models/human .tik: the map's own, a
@@ -13840,20 +14490,43 @@ function aiFocus(){
   if(m&&!modIsMap(m)){
     // one Modify added (a copy of an actor, or a new one): its own keys, origin and model
     if(m.del)return null;
-    const cls=modCls(m);if(!/^ai_/.test(cls))return null;
+    const cls=modCls(m),gen=!/^ai_/.test(cls);
+    if(gen&&!aiHasAnims(-1,m,modTik(m)))return null;
+    if(gen&&window.emFocus&&emFocus()&&!aiSkeletal(-1,m,modTik(m)))return null;
     const kvl=simKvl(m),o=modOrigin(m);if(!o)return null;
-    return{key:'Am'+m.id,hk:'m'+m.id,ei:-1,cls:cls,kvl:kvl,tik:modTik(m),o:o.slice(),yaw:entAngles(kvl)[1]};
+    return{key:'Am'+m.id,hk:'m'+m.id,ei:-1,cls:cls,kvl:kvl,tik:modTik(m),o:o.slice(),yaw:entAngles(kvl)[1],gen:gen,ang:entAngles(kvl),scl:parseFloat(kvl.scale)||1};
   }
   if(m)ei=m.ei;else ei=selFocusEnt();
   if(!(ei>0)||!MAP.ents[ei])return null;
   const mm=MOD.ents.find(x=>x.ei===ei);if(mm&&mm.del)return null;
   const ed=!!mm&&modEdited(mm),cls=ed?modCls(mm):String(MAP.ents[ei].cls||MAP.ents[ei].kvl.classname||'').toLowerCase();
-  if(!/^ai_/.test(cls))return null;
-  const kvl=ed?simKvl(mm):MAP.ents[ei].kvl;
+  const kvl=ed?simKvl(mm):MAP.ents[ei].kvl,gen=!/^ai_/.test(cls),tik=aiTik(ei,ed?mm:null,cls,kvl);
+  // any other entity drawn with a model that has animations (a script model, a static weapon, a prop,
+  // one a level script spawns); an effect model has its own player (emFocus)
+  if(gen&&(!aiHasAnims(ei,ed?mm:null,tik)||(window.emFocus&&emFocus()&&!aiSkeletal(ei,ed?mm:null,tik))))return null;
   const o=ed?modOrigin(mm):(parseVec(kvl.origin,3)||(ENTS[ei]&&ENTS[ei].origin));
   if(!o)return null;
-  return{key:'A'+ei,hk:'e'+ei,ei:ei,cls:cls,kvl:kvl,tik:aiTik(ei,ed?mm:null,cls,kvl),o:o.slice(),yaw:entAngles(kvl)[1]};
+  return{key:'A'+ei,hk:'e'+ei,ei:ei,cls:cls,kvl:kvl,tik:tik,o:o.slice(),yaw:entAngles(kvl)[1],gen:gen,ang:entAngles(kvl),scl:parseFloat(kvl.scale)||1};
 }
+// whether the model the entity is drawn with names animations of its own (the build counts the .skc files
+// its .tik lists: "an")
+function aiHasAnims(ei,mm,tik){
+  let R=null;
+  if(mm){R=tik&&MOD.mr?MOD.mr.get(tik):null;}
+  else{const X=ENTS[ei];R=X&&X.model>=0?MODELS[X.model]:null;}
+  return !!(R&&R.M&&R.M.an);
+}
+// a model with more than one bone and animations: a gun or prop that moves, whatever effects its tags
+// carry. Such a model gets this animation player (without the tag effects) instead of the effect player,
+// which only runs a one-bone effect model's emitters.
+function aiSkeletal(ei,mm,tik){
+  let R=null;
+  if(mm){R=tik&&MOD.mr?MOD.mr.get(tik):null;}
+  else{const X=ENTS[ei];R=X&&X.model>=0?MODELS[X.model]:null;}
+  return !!(R&&R.M&&R.M.an&&R.M.nb>1);
+}
+// the name shown for a model: its path without models/ and .tik
+function aiLabel(p){return String(p||'').replace(/^models\//,'').replace(/\.tik$/,'');}
 // his .tik: the "model" key (as Modify's modTik reads it), else his class's (ai_german_wehrmact_soldier
 // is models/human/german_wehrmact_soldier.tik), else the model the map draws him with
 function aiTik(ei,mm,cls,kvl){
@@ -13869,19 +14542,22 @@ function aiTik(ei,mm,cls,kvl){
   return p;
 }
 // only a .tik straight under models/human can be built (mohaa_map_actor.check_vpath)
-function aiTikOk(p){return /^models\/human\/[^\/]+\.tik$/.test(p||'');}
+function aiTikOk(p){return /^models\/[^\0]+\.tik$/.test(p||'')&&p.indexOf('..')<0;}
 function aiBuild(f){return f&&aiTikOk(f.tik)?ACT.built.get(f.tik+'|')||null:null;}
 // the entity whose own model is not drawn while he is posed in its place
 // (MOHAA_AI_HID: 'e'+map entity, or 'm'+id of one Modify added)
-function aiHid(ei){return ei>0&&window.MOHAA_AI_HID==='e'+ei;}
-function aiHidM(m){return modIsMap(m)?aiHid(m.ei):window.MOHAA_AI_HID==='m'+m.id;}
+function aiHid(ei){return ei>0&&AIK.hid.has('e'+ei);}
+function aiHidM(m){return modIsMap(m)?aiHid(m.ei):AIK.hid.has('m'+m.id);}
 // Run from the frame loop, never inside a draw: rebuildSelection binds index buffers, and with a
 // vertex array still bound that would replace the bound one's own (the whole map went blank).
 // No vertex array is bound while they rebuild, and the one before is put back. True when it changed.
 function aiSyncHide(){
-  const c=ACT.cur,want=c&&c.ai?c.ai.hk:'',cur=window.MOHAA_AI_HID==null?'':window.MOHAA_AI_HID;
-  if(want===cur||!gl)return false;
-  window.MOHAA_AI_HID=want;
+  // the entity posed now, and every one left in its pose
+  const c=ACT.cur,ids=new Set(c&&c.ai?[c.ai.hk]:[]);
+  for(const k of AIK.map.values())ids.add(k.hk);
+  const want=[...ids].sort().join(',');
+  if(want===AIK.sig||!gl)return false;
+  AIK.sig=want;AIK.hid=ids;
   const prev=gl.getParameter(gl.VERTEX_ARRAY_BINDING);gl.bindVertexArray(null);
   try{rebuildModels();rebuildSelection();}catch(err){console.error(err);}
   finally{gl.bindVertexArray(prev);}
@@ -13890,15 +14566,94 @@ function aiSyncHide(){
 // where he stands: the entity's own origin, as the editor has it (mappers put actors on the
 // ground already; the scripted animations are made relative to that origin)
 function aiPlace(f){return f.o.slice();}
-function aiDrop(){
+// noKeep: let the pose go for good (a model's pose is otherwise left standing, see aiKeep)
+function aiDrop(noKeep){
+  if(!noKeep)aiKeep();
+  TUR.act=null;turGunDrop();
   ACT.cur=null;ACT.want=null;ACT.pick=null;ACT.follow=false;AIA.want=null;AIA.pend=null;AIA.open=false;
   for(const b of ACT.built.values()){if(b.H)b.H.n=0;if(b.Wp)b.Wp.n=0;}
   requestDraw();
 }
+// ---- a model left in its pose --------------------------------------------------------------------
+// A model entity (a script model, a prop, a gun: not an actor) posed in one of its animations stays in
+// that pose when the entity is deselected, as the map would show it after a script played the
+// animation: the 20mmflak's 30degrees or 60degrees stay up. Several can stand at once, so each
+// keeps its own copy of the skinned mesh (the shared one is drawn for the entity being posed). A
+// clip still playing when it is deselected runs on to its last frame and stays there. Selecting the
+// entity again picks the pose up where it was; its Reset lets it go, back to the entity's own model.
+function aiKeepable(c){
+  return !!(c&&c.ai&&c.ang&&c.ai.rec&&c.ai.pitch==null&&c.b&&c.b.state==='ready'&&c.b.H&&c.b.sk&&c.b.out&&gl&&!(TUR.act&&TUR.act.key===c.key));
+}
+// another copy of a posed model's mesh that has its own skinned positions and its own instance
+function aiCloneR(R){
+  const C=Object.assign({},R);
+  C.inst=[];C.n=0;C.nsel=0;C.all=null;C.sph=null;C.full=0;C.vis=null;C.stage=null;
+  C.vbP=gl.createBuffer();C.instBuf=gl.createBuffer();C.selBuf=gl.createBuffer();
+  C.vao=modelVao(C,C.instBuf);C.vaoSel=modelVao(C,C.selBuf);
+  return C;
+}
+function aiKeepFree(k){
+  const R=k&&k.R;if(!R||!gl)return;
+  for(const n of['vbP','instBuf','selBuf'])if(R[n])gl.deleteBuffer(R[n]);
+  if(R.vao)gl.deleteVertexArray(R.vao);if(R.vaoSel)gl.deleteVertexArray(R.vaoSel);
+  k.R=null;
+}
+// the kept model's mesh at its frame, and where it stands
+function aiKeepPose(k){
+  const b=k.b,R=k.R;if(!R||!b||b.state!=='ready'||!b.sk||!b.out||!b.H)return;
+  const F=k.rec.frames;
+  actSkin(b,actWorld(b.sk,F[Math.max(0,Math.min(F.length-1,k.f|0))]));
+  gl.bindBuffer(gl.ARRAY_BUFFER,R.vbP);gl.bufferData(gl.ARRAY_BUFFER,b.out,gl.DYNAMIC_DRAW);
+  const ax=anglesAxis(k.ang),gs=k.scl||1,lt=actLight(k.o),
+    M=[ax[0][0]*gs,ax[1][0]*gs,ax[2][0]*gs, ax[0][1]*gs,ax[1][1]*gs,ax[2][1]*gs, ax[0][2]*gs,ax[1][2]*gs,ax[2][2]*gs];
+  // the pick id is the entity's, so a click on the model selects it
+  const d=new Float32Array([M[0],M[1],M[2],k.o[0], M[3],M[4],M[5],k.o[1], M[6],M[7],M[8],k.o[2],
+    k.ei>0?NF+1+k.ei:0, lt[0]/255,lt[1]/255,lt[2]/255, -1,-1,0]);
+  gl.bindBuffer(gl.ARRAY_BUFFER,R.instBuf);gl.bufferData(gl.ARRAY_BUFFER,d,gl.DYNAMIC_DRAW);R.n=1;
+}
+// the model posed now goes into the kept ones (called as it is let go of by a deselect)
+function aiKeep(){
+  const c=ACT.cur;if(!aiKeepable(c))return;
+  const a=c.ai,old=AIK.map.get(c.key);if(old){aiKeepFree(old);AIK.map.delete(c.key);}
+  const k={key:c.key,hk:a.hk,ei:a.ei,b:c.b,R:aiCloneR(c.b.H),o:c.o.slice(),ang:c.ang.slice(),scl:c.scl||1,
+    rec:a.rec,i:a.i,f:a.f|0,playing:!!a.playing,acc:a.acc||0,last:performance.now()};
+  AIK.map.set(k.key,k);
+  aiKeepPose(k);requestDraw();
+}
+// the kept clips still playing: whole frames at the speed slider's rate, to the last one (no loop)
+function aiKeepTick(now){
+  let ch=false;
+  for(const k of AIK.map.values()){
+    if(!k.playing)continue;
+    const dt=Math.min(0.05,Math.max(0,(now-k.last)/1000)),NF=k.rec.frames.length,step=1/aiFps();k.last=now;k.acc+=dt;
+    let moved=false;
+    while(k.acc>=step){k.acc-=step;
+      if(k.f+1>=NF){k.playing=false;k.acc=0;break;}
+      k.f++;moved=true;}
+    if(moved||!k.playing){aiKeepPose(k);ch=true;}
+  }
+  return ch;
+}
+// selecting the entity again: its kept pose becomes the one being posed (the copy goes), so the
+// frame slider, Play and Reset work on it; null when nothing was kept for it
+function aiRestore(f){
+  const k=AIK.map.get(f.key);if(!k||ACT.cur)return false;
+  const b=k.b;
+  if(b.state!=='ready'||!b.H||!b.sk){aiKeepFree(k);AIK.map.delete(f.key);return false;}
+  AIK.map.delete(f.key);aiKeepFree(k);
+  ACT.cur={b:b,key:f.key,o:k.o.slice(),yaw:f.yaw,camYaw:0,t0:performance.now(),play:null,wantRole:'',lastIdle:0,go:null,plan:null,moved:false,wantGo:false,kept:true,
+    ai:{ei:f.ei,hk:f.hk,i:k.i,rec:k.rec,f:k.f,playing:k.playing,acc:k.acc,last:performance.now()},ang:k.ang.slice(),scl:k.scl};
+  actPose(performance.now());requestDraw();
+  return true;
+}
+// Reset on a pose that was left standing lets it go: the entity shows its own model again
+function aiRelease(){
+  aiDrop(true);AIA.note='';simPanel();
+}
 // ---- building: the actor, then his catalogue, then each animation picked --------------------
 function aiEnsure(f){
-  if(!simHost()){AIA.note='Posing an actor needs the Map Viewer: it builds him from the paks';AIA.noteErr=true;simPanel();return null;}
-  if(!aiTikOk(f.tik)){AIA.note='Only an actor whose model is a models/human .tik can be posed'+(f.tik?' ('+f.tik+')':'');AIA.noteErr=true;simPanel();return null;}
+  if(!simHost()){AIA.note=f.gen?'Playing a model\'s animations needs the Map Viewer: it builds the model from the paks':'Posing an actor needs the Map Viewer: it builds him from the paks';AIA.noteErr=true;simPanel();return null;}
+  if(!aiTikOk(f.tik)){AIA.note='Only a model that is a .tik under models/ can be posed'+(f.tik?' ('+f.tik+')':'');AIA.noteErr=true;simPanel();return null;}
   let b=ACT.built.get(f.tik+'|');
   if(b&&b.state==='fail'){ACT.built.delete(b.key);ACT.byK.delete(b.k);if(!(ACT.cur&&ACT.cur.b===b))actFree(b);b=null;}     // try again
   if(!b){b=actGet(f.tik,'');AIA.want=b.key;AIA.note='';}
@@ -13917,6 +14672,7 @@ window.MOHAA_SIMACT_CAT=function(k,cat){
   const ok=cat&&Array.isArray(cat.a)&&Array.isArray(cat.n);
   b.cat=ok?{a:cat.a,n:cat.n,r:(cat.r|0)<cat.n.length?cat.r|0:0}:{a:[],n:[['animations',[],[],0]],r:0};
   b.clips=b.clips||new Map();b.cfail=b.cfail||new Map();b.paths=null;
+  turCat(b);
   const f=aiFocus();
   if(f&&aiBuild(f)===b){
     // the entity's own "anim" key (a script's spawn can carry one): posed in it straight away
@@ -13946,6 +14702,7 @@ window.MOHAA_SIMACT_CLIP=function(k,i,rec){
   const b=ACT.byK.get(k);if(!b||!b.clips)return;
   if(!rec||!Array.isArray(rec.frames)||!rec.frames.length){window.MOHAA_SIMACT_CLIPFAIL(k,i,'no frames');return;}
   b.clips.set(i,rec);b.cfail.delete(i);
+  turClip(b,i);
   const f=aiFocus();
   if(AIA.pend&&AIA.pend.i===i&&f&&f.key===AIA.pend.key&&aiBuild(f)===b){AIA.pend=null;AIA.note='';aiSetClip(f,b,i);}
   else if(AIA.el)aiMenuRender();
@@ -13963,8 +14720,9 @@ function aiSetClip(f,b,i){
   let c=ACT.cur;
   if(!c||c.key!==f.key||!c.ai||c.b!==b){
     ACT.cur=c={b:b,key:f.key,o:aiPlace(f),yaw:f.yaw,camYaw:0,t0:performance.now(),play:null,wantRole:'',lastIdle:0,go:null,plan:null,moved:false,wantGo:false,
-      ai:{ei:f.ei,hk:f.hk,i:-1,rec:null,f:0,playing:false,acc:0,last:0}};
+      ai:{ei:f.ei,hk:f.hk,i:-1,rec:null,f:0,playing:false,acc:0,last:0},ang:f.gen?f.ang.slice():null,scl:f.scl||1};
   }
+  c.kept=false;
   const a=c.ai;a.i=i;a.rec=rec;a.f=0;a.acc=0;a.last=performance.now();a.playing=rec.frames.length>1;
   const sc=$('aiScrub');sc.max=String(rec.frames.length-1);sc.value='0';
   actPose(performance.now());simPanel();requestDraw();
@@ -13990,11 +14748,13 @@ function aiPlay(){
   const a=c.ai,NF=a.rec.frames.length;
   if(a.playing){a.playing=false;aiPlayUi();return;}
   if(NF<2)return;
+  c.kept=false;
   if(!AIA.loop&&a.f>=NF-1){a.f=0;actPose(performance.now());aiFrameUi();}    // a finished one starts over
   a.playing=true;a.acc=0;a.last=performance.now();aiPlayUi();requestDraw();
 }
 function aiReset(){
   const c=ACT.cur;if(!c||!c.ai)return;
+  if(c.kept){aiRelease();return;}          // a pose left standing: Reset puts the entity's own model back
   c.ai.f=0;c.ai.acc=0;c.ai.last=performance.now();actPose(performance.now());aiFrameUi();requestDraw();
 }
 function aiSetLoop(v){AIA.loop=!!v;$('bAiLoop').classList.toggle('on',AIA.loop);LS.set(AI_LS_LOOP,AIA.loop?'on':'off');}
@@ -14010,8 +14770,11 @@ function aiFrameUi(){
 function aiPanel(f){
   const c=ACT.cur;
   if(c&&c.key!==f.key){aiDrop();AIA.note='';}           // another actor's, a node's or a ladder's: he goes
+  if(!ACT.cur&&aiRestore(f))AIA.note='';                // a pose left standing for this entity: it is picked up again
   const cc=ACT.cur&&ACT.cur.key===f.key?ACT.cur:null;
-  if(cc){const o=aiPlace(f);if(o.some((v,k)=>v!==cc.o[k])||cc.yaw!==f.yaw){cc.o=o;cc.yaw=f.yaw;actPose(performance.now());requestDraw();}}   // moved in Modify
+  if(cc){const o=aiPlace(f),an=f.gen?f.ang:null;
+    if(!turKeep(cc)&&(o.some((v,k)=>v!==cc.o[k])||cc.yaw!==f.yaw||(an&&(an.some((v,k)=>v!==cc.ang[k])||f.scl!==cc.scl)))){
+      cc.o=o;cc.yaw=f.yaw;if(an){cc.ang=an.slice();cc.scl=f.scl;}actPose(performance.now());requestDraw();}}   // moved in Modify
   const b=aiBuild(f),a=cc&&cc.ai,lbl=$('aiAnimBtn').querySelector('.albl'),path=$('aiAnimPath');
   if(a){const e=b&&b.cat&&b.cat.a[a.i];lbl.textContent=(e?e[0]:'animation')+'  ('+a.rec.frames.length+'f)';
     if(e&&e[1]){path.textContent=e[1];path.style.display='';path.style.color='';}else path.style.display='none';}
@@ -14025,8 +14788,21 @@ function aiPanel(f){
   if(a){$('aiScrub').max=String(a.rec.frames.length-1);}else{$('aiScrub').max='0';}
   aiPlayUi();aiFrameUi();
   let s='';
+  if(f.gen){
+    // a model entity: a script model, a static weapon or prop, one a level script spawns
+    const nm=aiLabel(f.tik);
+    if(!simHost())s='Playing a model\'s animations needs the Map Viewer: it builds the model from the paks';
+    else if(!aiTikOk(f.tik))s='This model ('+(f.tik||'none')+') is not a .tik under models/';
+    else if(b&&b.state==='building')s='Building '+nm+'…';
+    else if(b&&b.catAsk)s='Reading its animations…';
+    else if(b&&b.state==='fail')s='Can\'t build it: '+b.why;
+    else if(!a)s='Choose an animation to play on '+nm+' where the entity stands: at its origin, angles and scale.';
+    else s=nm+', posed at the entity\'s origin and angles ( '+f.ang.map(v=>Math.round(v*100)/100).join(' ')+' )'+(f.scl!==1?', scale '+f.scl:'')+'. The entity\'s own model is hidden meanwhile.';
+    if(f.kvl.anim)s+='\nIts "anim" key: '+f.kvl.anim;
+    if(a)s+=cc.kept?'\nIt has stayed in this pose since it was deselected. Reset puts the entity\'s own model back.':'\nIt stays in this pose when the entity is deselected (once the animation has finished). Select it again and Reset to put the entity\'s own model back.';
+  }else{
   if(!simHost())s='Posing an actor needs the Map Viewer: it builds him from the paks';
-  else if(!aiTikOk(f.tik))s='His model '+(f.tik?'('+f.tik+') ':'')+'is not a models/human .tik: only those can be posed';
+  else if(!aiTikOk(f.tik))s='His model '+(f.tik?'('+f.tik+') ':'')+'is not a .tik under models/: only those can be posed';
   else if(b&&b.state==='building')s='Building '+actLabel(f.tik)+'…';
   else if(b&&b.catAsk)s='Reading his animations…';
   else if(b&&b.state==='fail')s='Can\'t build him: '+b.why;
@@ -14034,6 +14810,7 @@ function aiPanel(f){
   else s=actLabel(f.tik)+', unarmed, posed at the entity\'s origin, facing its angle ('+Math.round(f.yaw)+'). The entity\'s own model is hidden meanwhile.';
   if(f.kvl.anim)s+='\nIts "anim" key: '+f.kvl.anim;
   if(a)s+='\nHe is removed when the entity is deselected.';
+  }
   $('aiSum').textContent=s;
 }
 function aiInit(){
@@ -14042,7 +14819,7 @@ function aiInit(){
   $('bAiPlay').onclick=aiPlay;$('bAiReset').onclick=aiReset;
   $('bAiLoop').onclick=()=>aiSetLoop(!AIA.loop);
   aiSetLoop(LS.get(AI_LS_LOOP)==='on');
-  $('aiScrub').oninput=()=>{const c=ACT.cur;if(!c||!c.ai)return;c.ai.f=+$('aiScrub').value|0;c.ai.acc=0;actPose(performance.now());aiFrameUi();requestDraw();};
+  $('aiScrub').oninput=()=>{const c=ACT.cur;if(!c||!c.ai)return;c.kept=false;c.ai.f=+$('aiScrub').value|0;c.ai.acc=0;actPose(performance.now());aiFrameUi();requestDraw();};
   $('aiScrub').onchange=()=>$('aiScrub').blur();
   $('aiSpeed').oninput=()=>{$('aiFps').textContent=$('aiSpeed').value;};
   $('aiSpeed').onchange=()=>$('aiSpeed').blur();
@@ -14625,7 +15402,7 @@ function ladPanel(f){
   const host=simHost(),c=ACT.cur;
   if(host&&!ACT.lists&&!ACT.asked){ACT.asked=true;if(!simPost('mohaa-sim-actors'))ACT.asked=false;}
   // another ladder (or a node) than the climber's: he goes
-  if(c&&c.key!==f.key){ACT.cur=null;ACT.want=null;ACT.pick=null;ACT.follow=false;LAD.spawn=null;LAD.res=null;LAD.warn='';
+  if(c&&c.key!==f.key){aiKeep();ACT.cur=null;ACT.want=null;ACT.pick=null;ACT.follow=false;LAD.spawn=null;LAD.res=null;LAD.warn='';
     for(const b of ACT.built.values()){if(b.H)b.H.n=0;if(b.Wp)b.Wp.n=0;}requestDraw();}
   const cc=ACT.cur&&ACT.cur.key===f.key?ACT.cur:null,busy=!!LAD.want,L=ladGeom(f.ei);
   const run=!!cc&&!!cc.lad&&!cc.lad.done&&cc.pauseAt==null;

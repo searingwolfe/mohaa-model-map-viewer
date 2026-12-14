@@ -194,6 +194,28 @@ def check_vpath(vp, folder):
     return p
 
 
+def is_human_vpath(vp):
+    """True for a .tik directly under models/human/ (what Simulate builds as an actor)."""
+    try:
+        check_vpath(vp, HUMAN_DIR)
+    except ValueError:
+        return False
+    return True
+
+
+def check_model_vpath(vp):
+    """A model path the page sent for Simulate's animation player, normalised, or ValueError:
+    a .tik anywhere under models/ (a static weapon, a prop, a script model), with no `..`
+    and no control characters."""
+    if not isinstance(vp, str):
+        raise ValueError("the model path is not text")
+    p = vp.strip().replace("\\", "/").lower()
+    if (not p.startswith("models/") or not p.endswith(".tik") or ".." in p or len(p) > MAX_VPATH
+            or any(ord(c) < 32 for c in p)):
+        raise ValueError("not a model under models/")
+    return p
+
+
 # ------------------------------------------------------------------------------
 #  Flags -> role
 # ------------------------------------------------------------------------------
