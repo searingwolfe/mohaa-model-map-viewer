@@ -1,5 +1,9 @@
 # Development workflow
 
+> **1.0.319:** the Python modules are now one file, `bin/mohaa_launcher.py` (`mohaa_envcheck.py` stays
+> separate). Where this page names `mohaa_<part>.py`, look in that part's sections of the file; the part's
+> names carry a prefix (`view_`, `mapv_`, `bsp_`, ...). The section map is in [layout.md](layout.md).
+
 How changes to this project are made and checked. None of it needs special tooling
 beyond Python 3, Node.js and a headless browser.
 
@@ -8,11 +12,10 @@ beyond Python 3, Node.js and a headless browser.
 1. **Static checks.** `python -m py_compile` (or `ast.parse`) on every `bin/*.py` file.
    Extract each `<script>` block from `_HTML_TEMPLATE` in `mohaa_view.py` and from
    `HTML_TEMPLATE` in `mohaa_map_page.py` and run `node --check` on it. Then the
-   hardening checks in `tests/` (they need tkinter): `test_hardening.py`,
-   `check_batch_files.py`, `check_privacy_sync.py`, `check_init_attrs.py`, `test_map_actor.py`
-   (set `MOHAA_GAMEFOLDER` to a folder of the game's files to run its real-data tests) and
-   `fuzz_parsers.py bin 1` and `test_map_editor.py`; each prints OK or what failed, and exits
-   nonzero on failure.
+   harness (it needs tkinter): `python tests/mohaa_harness.py`. It runs every test and check on a
+   throwaway copy of the program, prints what failed and exits nonzero. Set `MOHAA_GAMEFOLDER` to a
+   folder of the game's files to run the real-data tests. After moving code, `--proof OLD NEW` and
+   `--golden OLDBIN --paks DIR` show that nothing else changed.
 2. **Runtime check.** Static checks miss temporal-dead-zone errors (a `const` read before
    its line runs) and most behaviour. Build a real page and load it headlessly
    (Playwright, or jsdom with stubbed canvas/`requestAnimationFrame`); run the launcher
@@ -175,7 +178,7 @@ beyond Python 3, Node.js and a headless browser.
      across the map and to a spot with no path node near it ("Path not found", he stays);
      a walk through a shut wood door (it opens as he reaches its field; a TARGETED door
      stops him); Trace path, Pause / Resume, Fly to and Follow; deselecting the node takes
-     him away. `python tests/test_map_actor.py` with `MOHAA_GAMEFOLDER` set checks the
+     him away. The harness with `MOHAA_GAMEFOLDER` set checks the
      skinning and a solved clip against the Model Viewer's pose.
    - Modify: Delete on one of the map's path nodes marks it DEL and its links go; Save as
      .bsp, then open the copy: the node is gone and the entity count is one less; Restore
@@ -228,7 +231,7 @@ beyond Python 3, Node.js and a headless browser.
    `mohaa_map_view.py` must leave Map Viewer pages the same apart from their output
    folder. The C must build with clang too
    (`--target all` uses it), which refuses undeclared functions.
-   `python tests/test_map_editor.py` (with `MOHAA_GAMEFOLDER`).
+   `python tests/mohaa_harness.py` (with `MOHAA_GAMEFOLDER`).
 
 ## Things that must change together
 
@@ -237,8 +240,8 @@ beyond Python 3, Node.js and a headless browser.
 | Page output or sidecar format | `VIEWER_REV` (mohaa_view.py) and `VIEWER_REV_REQUIRED` (mohaa_launcher.py) to the same number, plus a line in [CHANGELOG.md](CHANGELOG.md) |
 | Map page output (mohaa_map_page.py, or the payload mohaa_map_view.py packs) | `MAP_VIEWER_REV` (mohaa_map_view.py) and `MAP_VIEWER_REV_REQUIRED` (mohaa_map_launcher.py) to the same number, plus a line in [CHANGELOG.md](CHANGELOG.md) |
 | The cached shader / entity-definition index | `INDEX_VERSION` (mohaa_map_view.py) |
-| A release | `VERSION` (mohaa_launcher.py and mohaa_envcheck.py) and `docs/version.txt`, numbered 1.0.N with N = `VIEWER_REV` + `MAP_VIEWER_REV`; tag the release commit `v1.0.N`. Users' update check compares every file with `main` (Git blob SHA-1), so anything pushed to `main` is offered at their next start, version bump or not: push only what is ready. Both viewers ship together. |
-| The privacy notice | `PRIVACY_TEXT` (mohaa_launcher.py), with the date, then `python tests/check_privacy_sync.py --write` to copy it into `docs/PRIVACY.md`; the same check (without `--write`) fails if any left-hand text in `_PRIVACY_SWAPS` (mohaa_map_launcher.py) no longer matches |
+| A release | `VERSION` (mohaa_launcher.py and mohaa_envcheck.py) and `docs/version.txt`, numbered 1.0.N, with N going up by one for every delivered change (page revisions are separate); tag the release commit `v1.0.N`. Users' update check compares every file with `main` (Git blob SHA-1), so anything pushed to `main` is offered at their next start, version bump or not: push only what is ready. Both viewers ship together. |
+| The privacy notice | `PRIVACY_TEXT` (mohaa_launcher.py), with the date, then `python tests/mohaa_harness.py --write-privacy` to copy it into `docs/PRIVACY.md`; the harness's privacy check fails if any left-hand text in `_PRIVACY_SWAPS` (mohaa_map_launcher.py) no longer matches |
 | Viewer hotkeys | One table per viewer feeds both its page's `H` window and the launcher's `F1` window: `VIEWER_KEYS` (mohaa_view.py) and `MAP_VIEWER_KEYS` (mohaa_map_view.py); bump that viewer's page rev so cached pages pick it up. The launchers' own keys are `KEYS_LAUNCHER` (mohaa_launcher.py) and `MAP_KEYS_LAUNCHER` (mohaa_map_launcher.py). `kx_check(table)` (mohaa_view.py) lists any chord that names no key. A new key on a Display or Show button also goes in that button's label or tooltip |
 | The keyboard map's look or behaviour | Both versions: the page's (`KEYS_JS` / `KEYS_CSS`, mohaa_view.py, used by both viewer pages) and the launcher's (`KeyMapWindow`, mohaa_launcher.py), then both viewers' page revs |
 | The Map Viewer's legend | `LEGEND` (mohaa_map_view.py) only: the page and the launcher's Help > Legend both read it |
@@ -249,10 +252,10 @@ beyond Python 3, Node.js and a headless browser.
 | A new `bin/` script Edit map or Edit animations needs | Its name in its viewer's `PROGRAMS["map"]["FILES"]` / `PROGRAMS["model"]["FILES"]` and in that launcher's `_own_pycache`, then regenerate the launchers |
 | Edit map's page code (`bin/mohaa_map_editor.js`) | Nothing else: a page older than it is rebuilt (`EditApp._html_current`). It is in every page, so with the mode off it must change nothing: gate new behaviour on `EON()` |
 | The editor modes' toggle | `App._editor_set` / `_editor_button` / `_menu_items_editor` (mohaa_launcher.py), shown when a subclass sets `EDITOR_LABEL`; the key is `Ctrl+Shift+E` in `KEYS_LAUNCHER` and `MAP_KEYS_LAUNCHER` (`Ctrl+E` is the Map Viewer page's Script ents) |
-| A RUN launcher (.bat or .sh) | The generator template (see [hardening-notes.md](hardening-notes.md)), so the Model and Map files stay twins; then `python tests/check_batch_files.py` |
+| A RUN launcher (.bat or .sh) | The generator template (see [hardening-notes.md](hardening-notes.md)), so the Model and Map files stay twins; then `python tests/mohaa_harness.py` |
 | A file the RUN launchers require | `PROGRAMS` (per program) or `COMMON` (needed before the menu) in `tools/make_launchers.py`, then run it |
 | A WebView2 call the launchers start using (`wv.core...`, `wv.web...`) | The same name on `mohaa_webpane_linux.QtPane` (and an `op` in `mohaa_webpane_qt.py` if the helper must do it), or the Linux pane fails with an AttributeError (logged, and the page opens in the browser) |
-| An attribute set in `App.__init__` | The same in `MapApp.__init__` (it repeats App's start-up); `python tests/check_init_attrs.py` lists any gap |
+| An attribute set in `App.__init__` | The same in `MapApp.__init__` (it repeats App's start-up); the harness's `__init__` twins check lists any gap |
 
 ## Engine references
 
@@ -320,7 +323,7 @@ the window closing instantly; run it from a Command Prompt to see the message.
   `:end`.
 - Version checks, installs and anything with real branching live in Python
   (`mohaa_envcheck.py`); a `.bat` only finds Python, calls it, and pauses.
-- `python tests/check_batch_files.py` checks the first three rules at the byte level.
+- The harness's batch-file check covers the first three rules at the byte level.
 
 ## Handy tools
 

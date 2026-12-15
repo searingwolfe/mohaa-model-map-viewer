@@ -8,14 +8,24 @@ hold where that is comparable without matching them one to one: the shaders used
 their flags, the world's bounds, the brush entities, the entity classes, the surfaces by
 type, the terrain patches, the static models, the light grid's size. Exit code 0.
 """
+#
+#  MAP OF THIS FILE  (search for the [NN] tag to jump)
+#
+#   [01]  FORMAT                lump and surface type names
+#   [02]  SUMMARY AND COMPARE   reading and comparing
+#   [03]  COMMAND LINE          main
 import json
 import os
 import struct
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin"))
-import mohaa_bsp as MB  # noqa: E402
+import mohaa_launcher as APP  # noqa: E402
 
+
+# ==============================================================================
+#  [01] FORMAT
+# ==============================================================================
 # lump number: (name, record size on disk; 1 for byte lumps)
 LUMPS = {
     0: ("shaders", 140), 1: ("planes", 16), 2: ("lightmaps", 128 * 128 * 3), 3: ("surfaces", 108),
@@ -30,6 +40,9 @@ LUMPS = {
 SURF_TYPES = {1: "planar", 2: "patch", 3: "triangles", 4: "flare"}
 
 
+# ==============================================================================
+#  [02] SUMMARY AND COMPARE
+# ==============================================================================
 def lump_table(data):
     """(offset, length) of each of the 28 lumps."""
     return [struct.unpack_from("<ii", data, 12 + 8 * i) for i in range(28)]
@@ -37,7 +50,7 @@ def lump_table(data):
 
 def summary(path):
     data = open(path, "rb").read()
-    b = MB.Bsp(data, os.path.basename(path))
+    b = APP.bsp_Bsp(data, os.path.basename(path))
     lumps = lump_table(data)
     out = {"file": path, "bytes": len(data), "version": b.version, "lumps": {}}
     for n, (name, rec) in LUMPS.items():
@@ -45,11 +58,11 @@ def summary(path):
         out["lumps"][name] = {"bytes": ln, "records": ln // rec if rec > 1 else ln,
                               "odd": bool(rec > 1 and ln % rec)}
     out["shaders"] = {s["name"].lower(): [s["surface"], s["contents"]] for s in b.shaders}
-    ents = MB.parse_entity_string(MB.bsp_entity_text(data))
+    ents = APP.bsp_parse_entity_string(APP.bsp_entity_text(data))
     out["entities"] = len(ents)
     cls = {}
     for e in ents:
-        c = MB.ent_get(e, "classname", "?")
+        c = APP.bsp_ent_get(e, "classname", "?")
         cls[c] = cls.get(c, 0) + 1
     out["classes"] = cls
     st = {}
@@ -100,6 +113,9 @@ def compare(a, b):
     return "\n".join(lines)
 
 
+# ==============================================================================
+#  [03] COMMAND LINE
+# ==============================================================================
 def main(argv):
     if len(argv) < 3:
         print(__doc__)

@@ -7,32 +7,42 @@ passed to it) skips the menu and opens in the program for its kind. The menu its
 bin/mohaa_envcheck.py's "menu" command, so it works the same on every system.
 The .bat is written with CRLF line endings and ASCII only; the .sh with LF and the
 executable bit. Edit the BAT / SH templates or the PROGRAMS list below, never the generated
-files, then run:   python tools/make_launchers.py   and   python tests/check_batch_files.py
+files, then run:   python tools/make_launchers.py   and   python tests/mohaa_harness.py
 Optional argument: the project folder (default: the parent of this tools/ folder)."""
+#
+#  MAP OF THIS FILE  (search for the [NN] tag to jump)
+#
+#   [01]  WHAT GOES IN        programs and their files
+#   [02]  WINDOWS TEMPLATE    the .bat text
+#   [03]  UNIX TEMPLATE       the .sh text
+#   [04]  WRITING THE FILES   filling and writing
 import os
 import sys
 
+
+# ==============================================================================
+#  [01] WHAT GOES IN
+# ==============================================================================
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the launchers of earlier versions (one per program and system, then the first pair's
 # names), which these two replace
 OLD = ["RUN -- Medal of Honor Model Viewer.bat", "RUN -- Medal of Honor Map Viewer.bat",
        "RUN -- Medal of Honor Model Viewer.sh", "RUN -- Medal of Honor Map Viewer.sh",
        "RUN -- Medal of Honor Viewer.bat", "RUN -- Medal of Honor Viewer.sh"]
-COMMON = ["mohaa_common.py", "mohaa_envcheck.py"]          # needed before the menu
+COMMON = ["mohaa_launcher.py", "mohaa_envcheck.py"]        # needed before the menu
 PROGRAMS = {
-    # the Map Viewer, with its map editor (Edit map: mohaa_map_edit.py, the page code, the
-    # compiler's runner)
-    "map": dict(NAME="Map Viewer", EXTS=[".bsp", ".map", ".bak"], LAUNCHER="mohaa_map_launcher.py",
-                FILES=["mohaa_map_launcher.py", "mohaa_map_view.py", "mohaa_map_page.py", "mohaa_bsp.py",
-                       "mohaa_entdefs.py", "mohaa_map_actor.py", "mohaa_launcher.py", "mohaa_view.py",
-                       "mohaa_textures.py", "mohaa_map_edit.py", "mohaa_map_editor.js", "mohaa_compile.py"]),
-    # the Model Viewer, with its animation editor (Edit animations: mohaa_anim_edit.py, the
-    # page's solver, the .skc writer)
-    "model": dict(NAME="Model Viewer", EXTS=[".skd", ".tik"], LAUNCHER="mohaa_launcher.py",
-                  FILES=["mohaa_launcher.py", "mohaa_view.py", "mohaa_textures.py", "mohaa_anim_edit.py",
-                         "mohaa_anim_solver.js", "mohaa_skc_write.py"]),
+    # both viewers are mohaa_launcher.py; MODE picks the Map Viewer. The other files are
+    # the page code each one puts into what it builds.
+    "map": dict(NAME="Map Viewer", EXTS=[".bsp", ".map", ".bak"], LAUNCHER="mohaa_launcher.py", MODE="--map-viewer",
+                FILES=["mohaa_launcher.py", "mohaa_map_editor.js", "mohaa_map_fx.js"]),
+    "model": dict(NAME="Model Viewer", EXTS=[".skd", ".tik"], LAUNCHER="mohaa_launcher.py", MODE="",
+                  FILES=["mohaa_launcher.py", "mohaa_anim_solver.js"]),
 }
 
+
+# ==============================================================================
+#  [02] WINDOWS TEMPLATE
+# ==============================================================================
 BAT = r'''@echo off
 REM ============================================================================
 REM  MOH Model-Map Viewer (Windows x86-x64).bat
@@ -214,11 +224,11 @@ REM ----------------------------------------------------------------------------
 :launch
 echo Starting the !R_NAME! ... ^(this window closes once it is open^)
 if defined FIRST goto launch_with_file
-"!R_PY!" "!BIN!\mohaa_envcheck.py" start !R_LOG! "!BIN!\!R_LAUNCHER!"
+"!R_PY!" "!BIN!\mohaa_envcheck.py" start !R_LOG! "!BIN!\!R_LAUNCHER!" !R_MODE!
 set "EXIT_CODE=!errorlevel!"
 goto end
 :launch_with_file
-"!R_PY!" "!BIN!\mohaa_envcheck.py" start !R_LOG! "!BIN!\!R_LAUNCHER!" "!FIRST!"
+"!R_PY!" "!BIN!\mohaa_envcheck.py" start !R_LOG! "!BIN!\!R_LAUNCHER!" !R_MODE! "!FIRST!"
 set "EXIT_CODE=!errorlevel!"
 goto end
 
@@ -268,6 +278,10 @@ set "R_NOTK=!R_CV!"
 goto :eof
 '''
 
+
+# ==============================================================================
+#  [03] UNIX TEMPLATE
+# ==============================================================================
 SH = r'''#!/usr/bin/env bash
 # ==============================================================================
 #  MOH Model-Map Viewer (Linux - Mac OS).sh   (Linux and macOS)
@@ -405,21 +419,24 @@ echo
 
 # 4. The program.
 echo "Starting the $NAME ..."
-if [ -n "$FIRST" ]; then "$PY" "$BIN/$LAUNCHER" "$FIRST"; else "$PY" "$BIN/$LAUNCHER"; fi
+if [ -n "$FIRST" ]; then "$PY" "$BIN/$LAUNCHER" $MODE "$FIRST"; else "$PY" "$BIN/$LAUNCHER" $MODE; fi
 EXIT_CODE=$?
 finish
 '''
 
 
+# ==============================================================================
+#  [04] WRITING THE FILES
+# ==============================================================================
 def bat_set(p, log):
     """The batch lines that set one program's name, log name, launcher and files."""
-    return ('set "R_NAME=%s"\nset "R_LOG=%s"\nset "R_LAUNCHER=%s"\nset "R_FILES=%s"\n'
-            % (p["NAME"], log, p["LAUNCHER"], " ".join(p["FILES"])))
+    return ('set "R_NAME=%s"\nset "R_LOG=%s"\nset "R_LAUNCHER=%s"\nset "R_MODE=%s"\nset "R_FILES=%s"\n'
+            % (p["NAME"], log, p["LAUNCHER"], p["MODE"], " ".join(p["FILES"])))
 
 
 def sh_set(p):
     """The shell lines that set one program's name, launcher and files."""
-    return ('    NAME="%s"\n    LAUNCHER="%s"\n    FILES="%s"\n' % (p["NAME"], p["LAUNCHER"], " ".join(p["FILES"])))
+    return ('    NAME="%s"\n    LAUNCHER="%s"\n    MODE="%s"\n    FILES="%s"\n' % (p["NAME"], p["LAUNCHER"], p["MODE"], " ".join(p["FILES"])))
 
 
 def main():

@@ -9,12 +9,22 @@ looks for it. Zig builds for the other systems from any one of them: install it 
     python -m pip install ziglang
 Exit code 0 when every build asked for was made.
 """
+#
+#  MAP OF THIS FILE  (search for the [NN] tag to jump)
+#
+#   [01]  PATHS AND TARGETS   sources, outputs, flags
+#   [02]  BUILDING            compiling one target
+#   [03]  COMMAND LINE        main
 import os
 import platform
 import shutil
 import subprocess
 import sys
 
+
+# ==============================================================================
+#  [01] PATHS AND TARGETS
+# ==============================================================================
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "tools", "ommap")
 OUT = os.path.join(ROOT, "bin", "ommap")
@@ -32,6 +42,9 @@ TARGETS = {
 CFLAGS = ["-O2", "-s", "-fcommon", "-w", "-Wno-incompatible-pointer-types", "-Wno-int-conversion"]
 
 
+# ==============================================================================
+#  [02] BUILDING
+# ==============================================================================
 def sources():
     out = []
     for d in (SRC, os.path.join(SRC, "common")):
@@ -77,6 +90,9 @@ def build(target, use_zig):
     return True
 
 
+# ==============================================================================
+#  [03] COMMAND LINE
+# ==============================================================================
 def main(argv):
     target = None
     if "--target" in argv:

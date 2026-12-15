@@ -1,0 +1,4984 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+mohaa_harness.py - the one test harness for the MOHAA Model / Map Viewer.
+
+Run from the project folder:   python3 tests/mohaa_harness.py
+Needs tkinter. Node.js is used by some tests; Pillow comes from bin/libs*.
+
+Options:
+    --skc FILE [FILE ...]   extra .skc / .pk3 files to round-trip through the writer
+    --gui                   only the window test, on a private Xvfb (not from a sandbox)
+    --parity DIR            also compare the page's pose solver with Python's on the
+                            models under DIR/models/
+    --seed N                seed for the parser fuzz (default 1)
+    --write-privacy         rewrite docs/PRIVACY.md from PRIVACY_TEXT, then stop
+    --proof OLD NEW         check that NEW is OLD with code only moved, then stop
+    --golden OLDBIN --paks DIR
+                            build pages with OLDBIN and with bin/, compare byte for byte
+
+Set MOHAA_GAMEFOLDER to a folder of the game's files to run the real-data tests.
+
+Every test runs against a throwaway copy of the program, so the real output/ folder
+is never written. What is simulated is said in each test's docstring.
+"""
+
+# ============================================================================
+#  MAP OF THIS FILE  (one file, by design; search for the [NN] tag to jump)
+#
+#   [01]  CONSTANTS                  paths, allowed commands, what a copy leaves out
+#   [02]  GUARDS                     audit hook: no real commands, deletes or network
+#   [03]  SANDBOX AND PROGRAM        the throwaway copy and the program's modules
+#   [04]  GUARD SELF-TESTS           proof that each guard trips
+#   [05]  LAYOUT CHECK               maps, banners and section order
+#   [06]  MOVE-ONLY PROOF            a restructure changed no code and no page
+#   [07]  HARDENING TESTS            files, settings, updater, builds  (hard_)
+#   [08]  MAP ACTOR TESTS            Simulate's actors  (actor_)
+#   [09]  MAP EDITOR TESTS           Edit map and the compiler  (edit_)
+#   [10]  SKC WRITER TESTS           animation files  (skc_)
+#   [11]  PARSER FUZZ                corrupted input  (fuzz_)
+#   [12]  CONSISTENCY CHECKS         .bat bytes, __init__ twins, privacy text
+#   [13]  SOLVER PARITY              page pose solver against Python's  (par_)
+#   [14]  GUI SMOKE TEST             --gui: both windows on a private X server
+#   [15]  RUNNER AND ENTRY POINT     run order and the final guard check
+# ============================================================================
+
+# --- Vendored dependencies (bin/libs on Windows, bin/libs-linux on Linux, bin/libs-mac on macOS)
+import os
+import sys
+_HARNESS_DIR = os.path.dirname(os.path.abspath(__file__))
+_LIBS_NAME = "libs" if sys.platform.startswith("win") else ("libs-mac" if sys.platform == "darwin" else "libs-linux")
+_libs_dir = os.path.join(os.path.dirname(_HARNESS_DIR), "bin", _LIBS_NAME)
+if os.path.isdir(_libs_dir) and _libs_dir not in sys.path:
+    sys.path.insert(0, _libs_dir)
+
+from unittest import mock
+import argparse
+import ast
+import atexit
+import base64
+import collections
+import ctypes
+import glob
+import gzip
+import hashlib
+import io
+import json
+import logging
+import pathlib
+import random
+import re
+import select
+import shutil
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import tempfile
+import threading
+import types
+import builtins
+import time
+import traceback
+import unittest
+import zipfile
+
+# ============================================================================
+#  [01] CONSTANTS
+# ============================================================================
+
+REAL_ROOT = os.path.dirname(_HARNESS_DIR)
+REAL_TEMP = tempfile.gettempdir()
+# Left out of the throwaway copy: the user's own data, old copies and vendored packages.
+COPY_SKIP_TOP = ("output", "current references", "[0]_Previous Versions")
+COPY_SKIP_DIRS = ("libs", "libs-linux", "libs-mac")
+# Commands that must never start. A stub for each goes first on PATH, for child processes.
+TRIPWIRE_COMMANDS = ("systemctl", "schtasks", "pkexec", "sudo", "xdg-open", "notify-send",
+                     "wl-paste", "wl-copy", "xclip", "powershell", "explorer")
+SESSION_VARS = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS",
+                "XDG_SESSION_TYPE", "SESSION_MANAGER")
+LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
+APP_FILE = "mohaa_launcher.py"         # the whole program
+# The parts of APP_FILE and the prefix their names carry. Tests reach each part under the
+# name it had as a separate module (see PartView).
+PARTS = {"mohaa_common": "com", "mohaa_skc_write": "skc", "mohaa_textures": "tex", "mohaa_bsp": "bsp",
+         "mohaa_entdefs": "ent", "mohaa_view": "view", "mohaa_map_actor": "actor", "mohaa_map_fx": "mfx",
+         "mohaa_map_page": "page", "mohaa_map_view": "mapv", "mohaa_compile": "comp",
+         "mohaa_webpane_qt": "wpq", "mohaa_webpane_linux": "wpl", "mohaa_launcher": "",
+         "mohaa_map_launcher": "map", "mohaa_map_edit": "edit", "mohaa_anim_edit": "anim"}
+# names a part used for another part
+PART_ALIASES = {"MC": "mohaa_common", "ML": "mohaa_launcher", "MM": "mohaa_map_launcher", "MB": "mohaa_bsp",
+                "MTX": "mohaa_textures", "MA": "mohaa_map_actor", "MFX": "mohaa_map_fx", "ME": "mohaa_entdefs",
+                "MCO": "mohaa_compile", "SKW": "mohaa_skc_write", "_SKW": "mohaa_skc_write",
+                "MMV": "mohaa_map_view", "MV": "mohaa_view"}
+PART_NAMES = {("mohaa_map_launcher", "LOG"): "MAP_LOGGER"}
+SHARED_NAMES = ("HERE", "_bin_dir", "_libs_dir", "_LIBS_NAME", "HEADLESS", "HEADLESS_MODES", "WEBPANE")
+GOLDEN_MTIME = 1000000000              # fixed time stamp for unpacked golden inputs
+DELETE_EVENTS = ("os.remove", "os.rmdir", "os.rename", "shutil.rmtree", "os.truncate")
+NO_DIR_FD = (None, -1, -100)
+
+# ============================================================================
+#  [02] GUARDS
+# ============================================================================
+
+GUARD_HITS = []          # every refused action; the run fails if any is left at the end
+_GUARD = {"root": None, "installed": False, "write_allowed": (), "scripts": set(), "modes": set()}
+
+
+def _inside(path, root):
+    """True when path is root or lies under it, links resolved."""
+    real = os.path.realpath(os.fsdecode(path))
+    return real == root or real.startswith(root + os.sep)
+
+
+def _refuse(kind, detail):
+    """Record a refused action and stop it."""
+    GUARD_HITS.append("%s %s" % (kind, detail))
+    raise PermissionError("blocked by the harness guard: %s %s" % (kind, detail))
+
+
+def _write_allowed(real):
+    """True for a file named in write_allowed, or the atomic writer's temp file beside it."""
+    return any(real == t or (os.path.dirname(real) == os.path.dirname(t) and real.endswith(".tmp")
+                             and os.path.basename(real).startswith(".%s." % os.path.basename(t)))
+               for t in _GUARD["write_allowed"])
+
+
+def _delete_guard(event, args):
+    """Refuse a removal, rename or truncate outside the sandbox. A path given relative
+    to a directory handle belongs to an rmtree already checked with its full path."""
+    if event in ("os.remove", "os.rmdir") and len(args) > 1 and args[1] not in NO_DIR_FD:
+        return
+    if event == "os.rename" and len(args) > 3 and (args[2] not in NO_DIR_FD or args[3] not in NO_DIR_FD):
+        return
+    for path in (args[:2] if event == "os.rename" else args[:1]):
+        if path is None or isinstance(path, int):
+            continue
+        if _inside(path, _GUARD["root"]) or _write_allowed(os.path.realpath(os.fsdecode(path))):
+            continue
+        _refuse(event, os.fsdecode(path))
+
+
+def _first_operand(argv):
+    """The first argument that is not an option, or "" if there is none."""
+    for a in argv:
+        if not a.startswith("-"):
+            return a
+    return ""
+
+
+def _split_command_line(line):
+    """Split a Windows command line the way Windows itself does. On Windows the audit
+    event carries the whole command as one string, not a list."""
+    shell32, kernel32 = ctypes.WinDLL("shell32"), ctypes.WinDLL("kernel32")
+    shell32.CommandLineToArgvW.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    shell32.CommandLineToArgvW.argtypes = (ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int))
+    kernel32.LocalFree.argtypes = (ctypes.c_void_p,)
+    count = ctypes.c_int()
+    parts = shell32.CommandLineToArgvW(line, ctypes.byref(count))
+    if not parts:
+        return [line]                  # unreadable: the whole line matches nothing allowed
+    try:
+        return [parts[i] for i in range(count.value)]
+    finally:
+        kernel32.LocalFree(parts)
+
+
+def _popen_argv(executable, command):
+    """The argument list of a process about to start, or None when it names one program
+    to run and passes another as its first argument."""
+    if isinstance(command, (str, bytes)):
+        text = os.fsdecode(command)
+        argv = _split_command_line(text) if sys.platform == "win32" else [text]
+    else:
+        argv = [os.fsdecode(a) for a in command]
+    if not argv or (executable is not None and os.fsdecode(executable) != argv[0]):
+        return None
+    return argv
+
+
+def command_allowed(argv, cwd):
+    """True for the only processes a test may start, all working inside the sandbox.
+    Named exceptions to "never run a real copy of the program", both command-line
+    only (no window, no network) and on temporary files:
+      - the program's map build, APP_FILE --build-map (--golden also allows --build-model
+        and the old separate builders);
+      - the bundled map compiler under bin/ommap.
+    Otherwise: Python with -c, node on a sandbox file, git in a sandbox checkout."""
+    root = _GUARD["root"]
+    exe = os.path.basename(argv[0])
+    if sys.platform == "win32" and exe.lower().endswith(".exe"):
+        exe = exe[:-4].lower()
+    if exe in _GUARD.get("programs", ()):    # only while --gui runs
+        return True
+    where = os.path.abspath(cwd) if cwd else os.getcwd()
+
+    def local(p):
+        return bool(p) and _inside(os.path.join(where, p), root)
+
+    if argv[0] == sys.executable or exe in ("python", "python3"):
+        rest = argv[1:]
+        while rest and rest[0] in ("-I", "-B", "-u", "-E", "-s"):
+            rest = rest[1:]
+        if not rest or rest[0] == "-c":
+            return bool(rest)
+        script = os.path.realpath(os.path.join(where, rest[0]))
+        if script == os.path.join(root, "program", "bin", APP_FILE):
+            return len(rest) > 1 and rest[1] in _GUARD["modes"]      # never a window
+        return script in _GUARD["scripts"]
+    if exe == "node":
+        return local(_first_operand(argv[1:]))
+    if exe == "git":
+        target = argv[argv.index("-C") + 1] if "-C" in argv[:-1] else where
+        return local(target)
+    return os.path.isabs(argv[0]) and _inside(argv[0], os.path.join(root, "program", "bin", "ommap"))
+
+
+def _guard_hook(event, args):
+    """Audit hook: watch process starts, removals, renames and network use."""
+    if _GUARD["root"] is None:
+        return
+    if event in DELETE_EVENTS:
+        _delete_guard(event, args)
+    elif event == "subprocess.Popen":
+        argv = _popen_argv(args[0], args[1])
+        if argv is None or not command_allowed(argv, args[2] and os.fsdecode(args[2])):
+            _refuse(event, ("%s %s" % (args[0], args[1]))[:160])
+    elif event in ("os.system", "os.exec", "os.startfile"):
+        _refuse(event, str(args[0])[:160])
+    elif event in ("socket.connect", "socket.sendto"):
+        address = args[1]
+        if isinstance(address, tuple) and address[0] not in LOOPBACK_HOSTS:
+            _refuse(event, str(address))
+    elif event == "socket.getaddrinfo" and args[0] not in LOOPBACK_HOSTS + (None,):
+        _refuse(event, str(args[0]))
+
+
+def _git_folders(git):
+    """The folders Git for Windows needs on PATH. Without its usr/bin a local clone
+    crashes."""
+    here = os.path.dirname(os.path.abspath(git))
+    found, root = [here], os.path.dirname(here)
+    while root != os.path.dirname(root):
+        if os.path.isdir(os.path.join(root, "usr", "bin")):
+            found += [os.path.join(root, "mingw64", "bin"), os.path.join(root, "usr", "bin")]
+            break
+        root = os.path.dirname(root)
+    return found
+
+
+def install_guards(sandbox):
+    """Strip the session, point every per-user folder into the sandbox, put tripwire
+    stubs first on PATH and install the audit hook."""
+    git = shutil.which("git")            # looked up before PATH is replaced
+    for name in SESSION_VARS:
+        os.environ.pop(name, None)
+    for name, sub in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
+                      ("XDG_CACHE_HOME", "cache"), ("XDG_RUNTIME_DIR", "run"), ("TMPDIR", "tmp"),
+                      ("PATH", "stubs")):
+        path = os.path.join(sandbox, sub)
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        os.environ[name] = path
+    stubs = os.environ["PATH"]
+    log = os.path.join(sandbox, "tripwire.log")
+    for command in TRIPWIRE_COMMANDS:
+        stub = os.path.join(stubs, command)
+        with open(stub, "w", encoding="utf-8") as fh:
+            fh.write('#!/bin/sh\necho "%s $*" >> "%s"\nexit 3\n' % (command, log))
+        os.chmod(stub, 0o755)
+    path = [stubs, "/usr/bin", "/bin"]
+    if sys.platform == "win32":
+        # Windows keeps per-user folders under other names, and git outside /usr/bin
+        for name, sub in (("USERPROFILE", "home"), ("APPDATA", "config"), ("LOCALAPPDATA", "data"),
+                          ("TEMP", "tmp"), ("TMP", "tmp")):
+            os.environ[name] = os.path.join(sandbox, sub)
+        if git:
+            path += _git_folders(git)
+    os.environ["PATH"] = os.pathsep.join(path)
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    sys.dont_write_bytecode = True
+    tempfile.tempdir = os.environ["TMPDIR"]
+    _GUARD["root"] = os.path.realpath(sandbox)
+    _GUARD["scripts"], _GUARD["modes"] = set(), {"--build-map"}
+    if not _GUARD["installed"]:
+        sys.addaudithook(_guard_hook)
+        _GUARD["installed"] = True
+
+
+def tripwire_hits():
+    """Lines the PATH stubs wrote (each one is a failure)."""
+    log = os.path.join(_GUARD["root"], "tripwire.log")
+    if not os.path.isfile(log):
+        return []
+    with open(log, encoding="utf-8") as fh:
+        return fh.read().splitlines()
+
+
+def copy_tree(source, target, skip_top=(), skip_dirs=()):
+    """Copy the regular files of a folder. Links, pipes and device nodes are left
+    behind (os.lstat), so a stray link can never pull a drive into the copy."""
+    count = 0
+    for folder, dirs, files in os.walk(source):
+        rel = os.path.relpath(folder, source)
+        dirs[:] = [d for d in dirs if d != "__pycache__" and not (rel in (".", "bin") and d in skip_dirs)
+                   and not (rel == "." and d in skip_top)]
+        os.makedirs(os.path.join(target, rel), exist_ok=True)
+        for name in files:
+            path = os.path.join(folder, name)
+            if stat.S_ISREG(os.lstat(path).st_mode):
+                shutil.copy2(path, os.path.join(target, rel, name))
+                count += 1
+    return count
+
+
+# ============================================================================
+#  [03] SANDBOX AND PROGRAM
+# ============================================================================
+
+sys.dont_write_bytecode = True
+SANDBOX = tempfile.mkdtemp(prefix="mohaa_harness_", dir=REAL_TEMP)
+atexit.register(shutil.rmtree, SANDBOX, True)    # removed however the run ends
+ROOT = os.path.join(SANDBOX, "program")          # the copy every test works on
+BIN = os.path.join(ROOT, "bin")
+TESTS_DIR = os.path.join(ROOT, "tests")
+copy_tree(REAL_ROOT, ROOT, COPY_SKIP_TOP, COPY_SKIP_DIRS)
+install_guards(SANDBOX)
+if os.path.isdir(_libs_dir):
+    os.environ["PYTHONPATH"] = _libs_dir         # child builds need Pillow too
+sys.path.insert(0, BIN)
+
+import mohaa_launcher as APP                                              # noqa: E402
+
+
+class PartView(types.ModuleType):
+    """One part of the program under its old module name: view.name reads and writes the
+    program's prefixed name. Setting a name the part does not have raises, so a test can
+    never patch a name that is not there and run against the real one."""
+
+    def __init__(self, module):
+        super().__init__(module)
+        object.__setattr__(self, "_part", module)
+        object.__setattr__(self, "__file__", APP.__file__)
+        object.__setattr__(self, "_known", {})
+
+    def _real_name(self, name):
+        part = object.__getattribute__(self, "_part")
+        known = object.__getattribute__(self, "_known")
+        if name in known:
+            return known[name]
+        prefix = PARTS[part]
+        bare = name.lstrip("_")
+        tag = (prefix.upper() if bare.isupper() else prefix) + "_"
+        candidates = [PART_NAMES[(part, name)]] if (part, name) in PART_NAMES else []
+        if prefix:
+            candidates += [name[:len(name) - len(bare)] + tag + bare]
+            if bare.lower().startswith(prefix + "_"):
+                candidates.append(name)
+        for real in candidates:
+            if real in vars(APP):
+                known[name] = real
+                return real
+        if name in vars(APP) and name not in PART_ALIASES:
+            value = vars(APP)[name]
+            if (not prefix or name in SHARED_NAMES or isinstance(value, types.ModuleType)
+                    or getattr(value, "__module__", APP.__name__) != APP.__name__):
+                known[name] = name
+                return name
+        return None
+
+    def __getattr__(self, name):
+        if name in PART_ALIASES:
+            return sys.modules[PART_ALIASES[name]]
+        real = self._real_name(name)
+        if real is None:
+            raise AttributeError("%s has no %s" % (object.__getattribute__(self, "_part"), name))
+        return getattr(APP, real)
+
+    def __setattr__(self, name, value):
+        if name.startswith("__"):
+            return object.__setattr__(self, name, value)
+        real = self._real_name(name)
+        if real is None and hasattr(builtins, name):
+            real = name                  # standing in for a built-in (--parity replaces round)
+        if real is None:
+            raise AttributeError("%s has no %s to replace" % (self._part, name))
+        setattr(APP, real, value)
+
+    def __delattr__(self, name):
+        delattr(APP, self._real_name(name) or name)
+
+
+for _name in PARTS:
+    sys.modules[_name] = PartView(_name)
+
+import mohaa_bsp as MB                                                    # noqa: E402
+import mohaa_common as MC                                                 # noqa: E402
+import mohaa_compile as C                                                 # noqa: E402
+import mohaa_launcher as ML                                               # noqa: E402
+import mohaa_map_actor as MA                                              # noqa: E402
+import mohaa_map_edit as E                                                # noqa: E402
+import mohaa_map_launcher as MM                                           # noqa: E402
+import mohaa_map_view as MV                                               # noqa: E402
+import mohaa_skc_write as W                                               # noqa: E402
+import mohaa_textures as MT                                               # noqa: E402
+import mohaa_view as V                                                    # noqa: E402
+
+# ============================================================================
+#  [04] GUARD SELF-TESTS
+# ============================================================================
+
+
+class GuardTests(unittest.TestCase):
+    """Each guard is tripped on purpose; the hits it records are then removed."""
+
+    def setUp(self):
+        self.before = len(GUARD_HITS)
+
+    def tearDown(self):
+        del GUARD_HITS[self.before:]
+
+    def assert_blocked(self, call, *args):
+        """call(*args) must be refused and recorded."""
+        with self.assertRaises(PermissionError):
+            call(*args)
+        self.assertGreater(len(GUARD_HITS), self.before)
+
+    def test_gui_programs_are_refused_outside_gui_runs(self):
+        for name in ("Xvfb", "journalctl", "dmesg"):
+            self.assertFalse(command_allowed([name], None), name)
+
+    def test_real_command_is_refused(self):
+        self.assert_blocked(subprocess.run, ["systemctl", "--user", "is-active", "x"])
+        self.assert_blocked(os.system, "true")
+
+    def test_python_outside_the_sandbox_is_refused(self):
+        self.assert_blocked(subprocess.run, [sys.executable, os.path.join(REAL_ROOT, "bin", "mohaa_launcher.py")])
+
+    def test_the_program_itself_is_refused(self):
+        for extra in ([], ["--map-viewer"], ["--webpane"], ["model.skd"], ["--build-model", "x.skd"]):
+            self.assert_blocked(subprocess.run, [sys.executable, os.path.join(BIN, APP_FILE)] + extra)
+
+    def test_a_missing_name_cannot_be_patched(self):
+        with self.assertRaises(AttributeError):
+            MC.no_such_name = 1
+        self.assertFalse(hasattr(MB, "run_gui"))        # a launcher name is not a BSP name
+
+    def test_a_program_swapped_in_is_refused(self):
+        self.assert_blocked(lambda: subprocess.run([sys.executable, "-c", "pass"],
+                                                   executable=os.path.join(REAL_ROOT, "no-such-program")))
+
+    def test_shell_command_is_refused(self):
+        self.assert_blocked(lambda: subprocess.run("echo x", shell=True))
+
+    @unittest.skipIf(sys.platform == "win32", "the stubs are shell scripts, which Windows cannot run as commands")
+    def test_path_stub_catches_a_child_process(self):
+        log = os.path.join(_GUARD["root"], "tripwire.log")
+        code = "import subprocess; subprocess.run(['systemctl', 'status'])"
+        subprocess.run([sys.executable, "-c", code], check=False)
+        self.assertEqual(tripwire_hits(), ["systemctl status"])
+        os.remove(log)
+
+    def test_delete_and_rename_outside_the_sandbox_are_refused(self):
+        outside = os.path.join(REAL_ROOT, "no-such-file-for-the-guard-test")
+        self.assert_blocked(os.remove, outside)
+        self.assert_blocked(os.replace, outside, outside + ".moved")
+
+    def test_network_is_refused(self):
+        sock = socket.socket()
+        try:
+            self.assert_blocked(sock.connect, ("192.0.2.1", 9))
+        finally:
+            sock.close()
+        self.assert_blocked(socket.getaddrinfo, "example.invalid", 443)
+
+    def test_session_is_stripped(self):
+        self.assertEqual([n for n in SESSION_VARS if n in os.environ], [])
+        self.assertTrue(_inside(os.environ["XDG_CONFIG_HOME"], _GUARD["root"]))
+        self.assertTrue(_inside(os.environ["XDG_RUNTIME_DIR"], _GUARD["root"]))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "named pipes of this kind are Unix only")
+    def test_copy_skips_what_is_not_a_regular_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "a"))
+            with open(os.path.join(d, "a", "real"), "w", encoding="utf-8") as fh:
+                fh.write("x")
+            os.mkfifo(os.path.join(d, "a", "pipe"))
+            self.assertEqual(copy_tree(os.path.join(d, "a"), os.path.join(d, "b")), 1)
+            self.assertEqual(os.listdir(os.path.join(d, "b")), ["real"])
+
+
+# ============================================================================
+#  [05] LAYOUT CHECK
+# ============================================================================
+
+# Files that have been restructured, each with the "file -> later name" lookups it is
+# allowed to make from inside a function. A new entry needs Jim's go.
+LAYOUT_BASELINE = {
+    "tests/mohaa_harness.py": (),
+    # the map build reaches the compiler below it (they call each other)
+    "bin/mohaa_launcher.py": ("mapv_build -> comp_restore_leafgroups",),
+    "bin/mohaa_envcheck.py": (),
+}
+LAYOUT_DOC = "docs/changelog/layout.md"
+_MAP_LINE = re.compile(r"^#   \[(\d{2,3})\]  (.+?)(?:  +.*)?$")
+_BANNER_LINE = re.compile(r"^#  \[(\d{2,3})\] (.+?)\s*$")
+
+
+def _loads(node):
+    """Names read while node itself runs: function and lambda bodies are left out."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        parts = node.decorator_list + node.args.defaults + [d for d in node.args.kw_defaults if d]
+    elif isinstance(node, ast.Lambda):
+        parts = node.args.defaults
+    elif isinstance(node, ast.Name):
+        return {node.id} if isinstance(node.ctx, ast.Load) else set()
+    else:
+        parts = list(ast.iter_child_nodes(node))
+    found = set()
+    for part in parts:
+        found |= _loads(part)
+    return found
+
+
+def _bound(statement):
+    """Top-level names a module statement creates."""
+    if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return [statement.name]
+    if isinstance(statement, (ast.Import, ast.ImportFrom)):
+        return [(a.asname or a.name).split(".")[0] for a in statement.names]
+    own = {id(n) for c in ast.walk(statement) if isinstance(c, ast.comprehension)
+           for n in ast.walk(c.target)}                  # a comprehension's variables stay inside it
+    return [n.id for n in ast.walk(statement)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store) and id(n) not in own]
+
+
+def layout_problems(source, baseline=()):
+    """Return what is wrong with one file's layout, as a list of strings."""
+    lines = source.split("\n")
+    mapped = [m.groups() for m in (_MAP_LINE.match(x) for x in lines) if m]
+    banners = [(i + 1, _BANNER_LINE.match(x).groups()) for i, x in enumerate(lines)
+               if i and lines[i - 1].startswith("# ====") and _BANNER_LINE.match(x)]
+    problems = []
+    if not mapped:
+        return ["no section map"]
+    if [b[1] for b in banners] != mapped:
+        problems.append("map and banners differ: %s / %s" % (mapped, [b[1] for b in banners]))
+    if [int(n) for n, _t in mapped] != list(range(1, len(mapped) + 1)):
+        problems.append("sections are not numbered 01, 02, ... in order")
+
+    def section_of(line):
+        return sum(1 for start, _b in banners if start <= line)
+
+    tree = ast.parse(source)
+    first = {}
+    for statement in tree.body:
+        for name in _bound(statement):
+            first.setdefault(name, (statement.lineno, section_of(statement.lineno)))
+    seen = set()
+    for statement in tree.body:
+        for name in sorted(_loads(statement) - seen):
+            if name in first and first[name][0] > statement.lineno:
+                problems.append("line %d needs %s before it exists" % (statement.lineno, name))
+        seen.update(_bound(statement))
+    later = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        local = {a.arg for a in ast.walk(node) if isinstance(a, ast.arg)}  # lambdas too
+        local |= {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in first and n.id not in local:
+                if first[n.id][1] > section_of(node.lineno):
+                    later.add("%s -> %s" % (node.name, n.id))
+    problems += ["looks down to a later section: %s" % x for x in sorted(later - set(baseline))]
+    problems += ["stale baseline entry: %s" % x for x in sorted(set(baseline) - later)]
+    return problems
+
+
+# Page code (JavaScript in .js files and in Python strings): (file, string name or None) ->
+# the heading of its part in the layout page. No dependency-order check: see that page.
+SCRIPT_LAYOUT = {
+    ("bin/mohaa_launcher.py", 'PAGE_HTML_TEMPLATE'): "How the map page script is organised",
+    ("bin/mohaa_map_editor.js", None): "How the map editor script is organised",
+    ("bin/mohaa_launcher.py", 'VIEW_ANIM_EDITOR_JS'): "How the animation editor script is organised",
+    ("bin/mohaa_launcher.py", '_VIEW_HTML_TEMPLATE'): "How the model page script is organised",
+    ("bin/mohaa_map_fx.js", None): "How the map emitter script is organised",
+    ("bin/mohaa_anim_solver.js", None): "How the pose solver script is organised",
+}
+_SCRIPT_MAP = re.compile(r"^//   \[(\d\d)\]  (.+?)(?:  +.*)?$")
+_SCRIPT_TAG = re.compile(r"^//  \[(\d\d)\] (.+?)\s*$")
+_RULE = re.compile(r"^// ?[-=]{4,}\s*$")
+_ONE_LINE = re.compile(r"^// ?[-=]{3,} (.*?)(?: ?[-=]{3,})?\s*$")
+
+
+def string_constants(source):
+    """{name: value} of a module's top-level string assignments."""
+    return {t.id: s.value.value for s in ast.parse(source).body
+            if isinstance(s, ast.Assign) and isinstance(s.value, ast.Constant) and isinstance(s.value.value, str)
+            for t in s.targets if isinstance(t, ast.Name)}
+
+
+def script_layout_problems(text):
+    """What is wrong with one script's section map and banners."""
+    lines = text.split("\n")
+    mapped = [m.groups() for m in map(_SCRIPT_MAP.match, lines) if m]
+    banners = [_SCRIPT_TAG.match(x).groups() for i, x in enumerate(lines)
+               if i and lines[i - 1].startswith("// ====") and _SCRIPT_TAG.match(x)]
+    if not mapped:
+        return ["no section map"]
+    problems = [] if banners == mapped else ["map and banners differ: %s / %s" % (mapped, banners)]
+    if [int(n) for n, _t in mapped] != list(range(1, len(mapped) + 1)):
+        problems.append("sections are not numbered 01, 02, ... in order")
+    return problems
+
+
+def banner_only_problems(old, new):
+    """[] when new differs from old only by section banners and map lines. An old
+    heading may be removed, and its words put back as a plain comment line."""
+    a, b = old.split("\n"), new.split("\n")
+
+    def heading(i):
+        """The words of the heading at a[i], or None when a[i] is not a heading."""
+        one = _ONE_LINE.match(a[i])
+        if one:
+            return one.group(1)
+        if a[i].startswith("//") and 0 < i < len(a) - 1 and _RULE.match(a[i - 1]) and _RULE.match(a[i + 1]):
+            return a[i][2:].strip()
+        return None
+
+    words = {heading(i) for i in range(len(a))} - {None}
+
+    def may_add(line):
+        return bool(_RULE.match(line) or _SCRIPT_TAG.match(line) or _SCRIPT_MAP.match(line)
+                    or line in ("//", "//  MAP OF THIS SCRIPT  (search for the [NN] tag to jump)")
+                    or (line.startswith("// ") and line[3:].strip() in words))
+
+    i = j = 0
+    while i < len(a) or j < len(b):
+        if i < len(a) and j < len(b) and a[i] == b[j]:
+            i, j = i + 1, j + 1
+        elif j < len(b) and may_add(b[j]):
+            j += 1
+        elif i < len(a) and (_RULE.match(a[i]) or heading(i) is not None):
+            i += 1
+        else:
+            return ["not a banner change at old line %d / new line %d: %r / %r"
+                    % (i + 1, j + 1, a[i][:80] if i < len(a) else None, b[j][:80] if j < len(b) else None)]
+    return []
+
+
+def node_check(source, label):
+    """Fail when node cannot parse the script."""
+    target = os.path.join(SANDBOX, "check_%s.js" % label)
+    with open(target, "w", encoding="utf-8", errors="surrogateescape") as fh:
+        fh.write(source)
+    run = subprocess.run(["node", "--check", target], capture_output=True, text=True, timeout=120)
+    os.remove(target)
+    if run.returncode:
+        raise AssertionError("%s does not parse: %s" % (label, run.stderr[-600:]))
+
+
+def page_scripts(html):
+    """The inline scripts of a built page (data blocks left out)."""
+    return [body for attrs, body in re.findall(r"<script([^>]*)>(.*?)</script>", html, re.S)
+            if body.strip() and ("type=" not in attrs or "text/javascript" in attrs)]
+
+
+class LayoutTests(unittest.TestCase):
+    """The layout of every restructured file, and the checker itself."""
+
+    def test_page_scripts_layout(self):
+        with open(os.path.join(ROOT, LAYOUT_DOC), encoding="utf-8") as fh:
+            doc = fh.read()
+        for (rel, name), title in SCRIPT_LAYOUT.items():
+            with self.subTest(title):
+                with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+                    text = fh.read()
+                text = string_constants(text)[name] if name else text
+                self.assertEqual(script_layout_problems(text), [])
+                part = doc.split("\n## %s\n" % title)
+                self.assertEqual(len(part), 2, "no '%s' in %s" % (title, LAYOUT_DOC))
+                tags = re.findall(r"\[(\d{2,3})\]", part[1].split("\n## ")[0])
+                self.assertEqual(tags, [m.group(1) for m in map(_SCRIPT_MAP.match, text.split("\n")) if m])
+
+    def test_script_files_parse(self):
+        if not shutil.which("node"):
+            self.skipTest("node is not installed")
+        for name in sorted(os.listdir(BIN)):
+            if name.endswith(".js"):
+                with self.subTest(name):
+                    with open(os.path.join(BIN, name), encoding="utf-8") as fh:
+                        node_check(fh.read(), name[:-3])
+
+    def test_banner_only_catches_changes(self):
+        old = "a=1;\n// ==== things =====\n// an ordinary comment\n// ---- more ----\nb=2;"
+        bar = "// " + "=" * 20
+        new = "a=1;\n%s\n//  [01] THINGS\n%s\n// things\n// an ordinary comment\n// ---- more ----\nb=2;" % (bar, bar)
+        self.assertEqual(banner_only_problems(old, new), [])
+        self.assertTrue(banner_only_problems(old, new.replace("b=2;", "b=3;")))
+        self.assertTrue(banner_only_problems(old, new.replace("ordinary", "edited")))
+        self.assertTrue(banner_only_problems(old, new.replace("a=1;", "a=1;\nc=0;")))
+        self.assertTrue(banner_only_problems(old, new.replace("\nb=2;", "")))
+
+    def test_restructured_files(self):
+        with open(os.path.join(ROOT, LAYOUT_DOC), encoding="utf-8") as fh:
+            doc = fh.read()
+        for rel, baseline in LAYOUT_BASELINE.items():
+            with self.subTest(rel):
+                with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+                    source = fh.read()
+                self.assertEqual(layout_problems(source, baseline), [])
+                part = doc.split("## How `%s` is organised" % rel)
+                self.assertEqual(len(part), 2, "%s has no section in %s" % (rel, LAYOUT_DOC))
+                tags = re.findall(r"\[(\d{2,3})\]", part[1].split("\n## ")[0])
+                mapped = [m.group(1) for m in map(_MAP_LINE.match, source.split("\n")) if m]
+                self.assertEqual(tags, mapped)
+
+    def test_checker_catches_faults(self):
+        bar = "# " + "=" * 20
+        head = "#   [01]  ONE   a\n#   [02]  TWO   b\n"
+        one, two = "%s\n#  [01] ONE\n%s\n" % (bar, bar), "%s\n#  [02] TWO\n%s\n" % (bar, bar)
+        good = head + one + "A = 1\n" + two + "def f():\n    return A\n"
+        self.assertEqual(layout_problems(good), [])
+        down = head + one + "def f():\n    return B\n" + two + "B = 1\n"
+        self.assertEqual(layout_problems(down), ["looks down to a later section: f -> B"])
+        self.assertEqual(layout_problems(down, ("f -> B",)), [])
+        self.assertTrue(layout_problems(good, ("f -> B",)))
+        early = head + one + "def f(x=B):\n    pass\n" + two + "B = 1\n"
+        self.assertTrue(any("before it exists" in p for p in layout_problems(early)))
+        self.assertTrue(layout_problems(good.replace("#  [02] TWO", "#  [02] OTHER")))
+        inner = head + one + "def f():\n    return lambda B: B\n" + two + "B = 1\n"
+        self.assertEqual(layout_problems(inner), [])
+
+
+# ============================================================================
+#  [06] MOVE-ONLY PROOF
+# ============================================================================
+
+_VALUES_CODE = """
+import json, re, sys, types
+sys.path.insert(0, sys.argv[1]); name = sys.argv[2]
+module = __import__(name)
+out = {}
+for key, value in sorted(vars(module).items()):
+    if key.startswith("__") or callable(value) or isinstance(value, types.ModuleType):
+        continue
+    text = repr(sorted(value, key=repr)) if isinstance(value, (set, frozenset)) else repr(value)
+    out[key] = re.sub(r" at 0x[0-9a-f]+", "", text)
+print(json.dumps(out))
+"""
+
+
+def code_shape(source, strings={}):
+    """(definitions by qualified name, other module statements in order). Comments and
+    the order of definitions do not show; anything else does."""
+    defs, statements = {}, []
+
+    def visit(body, prefix, loose):
+        for node in body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                defs.setdefault(prefix + node.name, []).append(ast.dump(node))
+            elif isinstance(node, ast.ClassDef):
+                own = []
+                visit(node.body, prefix + node.name + ".", own)
+                head = [ast.dump(x) for x in node.bases + node.keywords + node.decorator_list]
+                defs.setdefault(prefix + node.name, []).append(repr((head, own)))
+            else:
+                if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
+                    for target in node.targets:
+                        if not prefix and getattr(target, "id", None) in strings:
+                            node.value = ast.Constant(strings[target.id])
+                loose.append(ast.dump(node))
+
+    visit(ast.parse(source).body, "", statements)
+    return defs, statements
+
+
+def banner_strings(old_source, new_source):
+    """{name: old value} of the strings that differ only by banners."""
+    old, new = string_constants(old_source), string_constants(new_source)
+    return {k: old[k] for k in old if k in new and old[k] != new[k] and not banner_only_problems(old[k], new[k])}
+
+
+def proof_code(old_source, new_source):
+    """What differs in the code between two versions of one file."""
+    (old_defs, old_rest), (new_defs, new_rest) = code_shape(old_source), code_shape(new_source, banner_strings(old_source, new_source))
+    out = ["removed: " + k for k in sorted(set(old_defs) - set(new_defs))]
+    out += ["added: " + k for k in sorted(set(new_defs) - set(old_defs))]
+    out += ["changed: " + k for k in sorted(set(old_defs) & set(new_defs)) if old_defs[k] != new_defs[k]]
+    if old_rest != new_rest:
+        out.append("module-level statements changed or changed order")
+    return out
+
+
+def module_values(path):
+    """repr of every plain module-level value of the .py file at path, taken by
+    importing it in a child process from the sandbox copy's bin/."""
+    name = os.path.splitext(os.path.basename(path))[0]
+    target = os.path.join(BIN, name + ".py")
+    with open(path, "rb") as fh:
+        data = fh.read()
+    with open(target, "wb") as fh:
+        fh.write(data)
+    run = subprocess.run([sys.executable, "-c", _VALUES_CODE, BIN, name], capture_output=True,
+                         text=True, encoding="utf-8", env=MC.child_env(), check=True, timeout=300)
+    return json.loads(run.stdout.splitlines()[-1])
+
+
+def run_proof(old_path, new_path):
+    """--proof: print every difference; return the exit code."""
+    with open(old_path, encoding="utf-8") as fh:
+        old = fh.read()
+    with open(new_path, encoding="utf-8") as fh:
+        new = fh.read()
+    if old_path.endswith(".js"):
+        problems = banner_only_problems(old, new)
+        for p in problems:
+            print(p)
+        print("banner-only proof: %s" % ("FAILED" if problems else "OK"))
+        return 1 if problems else 0
+    problems = proof_code(old, new)
+    banners_only = set(banner_strings(old, new))
+    before, after = module_values(old_path), module_values(new_path)
+    problems += ["value differs: " + k for k in sorted(set(before) | set(after))
+                 if before.get(k) != after.get(k) and k not in banners_only]
+    for p in problems:
+        print(p)
+    print("move-only proof: %s (%d values compared)" % ("FAILED" if problems else "OK", len(before)))
+    return 1 if problems else 0
+
+
+def stable_bytes(data):
+    """A built page with its one clock-dependent value blanked: the "built" time in
+    the header of the gzipped data block. The block is unpacked so the rest of it is
+    still compared byte for byte."""
+    def unpack(match):
+        raw = gzip.decompress(base64.b64decode(match.group(0)))
+        return re.sub(rb'"built":"[^"]*"', b'"built":""', raw, count=1)
+
+    return re.sub(rb"H4sI[A-Za-z0-9+/]+={0,2}", unpack, data)
+
+
+def _build_pages(bin_dir, inputs, out):
+    """Build one map page and one model page with the scripts in bin_dir; return
+    {relative path: sha256} of everything written under out."""
+    def program(old_name, mode):
+        old = os.path.join(bin_dir, old_name)
+        return [old] if os.path.isfile(old) else [os.path.join(bin_dir, APP_FILE), mode]
+
+    for argv in (program("mohaa_map_view.py", "--build-map") + [inputs["bsp"], "--no-open",
+                  "--outdir=" + os.path.join(out, "map"), "--cache=" + os.path.join(out, "cache")]
+                 + ["--pak=" + p for p in inputs["paks"]],
+                 program("mohaa_view.py", "--build-model") + [inputs["skd"], "--no-open"],
+                 program("mohaa_view.py", "--build-model") + [inputs["tik"], "--no-open"]):
+        subprocess.run([sys.executable] + argv, env=MC.child_env(), check=True, timeout=900,
+                       capture_output=True)
+    found = {}
+    for base in (os.path.join(out, "map"), os.path.dirname(inputs["skd"]), os.path.dirname(inputs["tik"])):
+        for folder, _dirs, files in os.walk(base):
+            for name in files:
+                path = os.path.join(folder, name)
+                with open(path, "rb") as fh:
+                    data = fh.read()
+                if name.lower().endswith(".html"):
+                    data = stable_bytes(data)
+                found[os.path.relpath(path, out)] = data
+    return found
+
+
+def run_golden(old_bin, pak_dir):
+    """--golden: build with the old scripts twice and the current ones once. Both use
+    the same input and output paths, so only the code differs."""
+    paks = sorted(os.path.join(pak_dir, n) for n in os.listdir(pak_dir) if n.lower().endswith(".pk3"))
+    if not paks:
+        print("no .pk3 files in " + pak_dir)
+        return 1
+    old_copy = os.path.join(SANDBOX, "old", "bin")
+    copy_tree(old_bin, old_copy, skip_dirs=COPY_SKIP_DIRS)
+    out = os.path.join(SANDBOX, "golden")
+    _GUARD["modes"].add("--build-model")
+    _GUARD["scripts"].update(os.path.realpath(os.path.join(BIN, n))
+                             for n in ("mohaa_view.py", "mohaa_map_view.py"))
+    results = []
+    for label, bin_dir, dest in (("old", old_copy, BIN), ("old again", old_copy, BIN), ("new", None, BIN)):
+        if label == "old":
+            os.rename(dest, dest + ".current")
+        if label != "new":
+            copy_tree(bin_dir, dest)
+        shutil.rmtree(out, ignore_errors=True)
+        inputs = _golden_inputs(paks, out)
+        results.append(_build_pages(dest, inputs, out))
+        print("built (%s): %d files" % (label, len(results[-1])))
+        if label != "new":
+            shutil.rmtree(dest)
+        if label == "old again":
+            os.rename(dest + ".current", dest)
+    if results[0] != results[1]:
+        print("golden pages: NOT REPEATABLE on the old code: %s"
+              % sorted(k for k in results[0] if results[0][k] != results[1].get(k)))
+        return 1
+    differ, banners = [], []
+    for k in sorted(set(results[0]) | set(results[2])):
+        a, b = results[0].get(k), results[2].get(k)
+        if a == b:
+            continue
+        if k.endswith(".html") and a and b and not banner_only_problems(a.decode("latin-1"), b.decode("latin-1")):
+            banners.append(k)
+        else:
+            differ.append(k)
+    if shutil.which("node"):
+        for k, data in results[2].items():
+            if k.endswith(".html"):
+                for number, script in enumerate(page_scripts(data.decode("utf-8", "surrogateescape"))):
+                    node_check(script, "%s_%d" % (re.sub(r"\W", "_", k), number))
+        print("page scripts parse")
+    print("golden pages: %s" % ("DIFFER: %s" % differ if differ else
+                                "identical but for banners: %s" % banners if banners else "identical"))
+    return 1 if differ else 0
+
+
+def _golden_inputs(paks, out):
+    """Unpack the first multiplayer map, one player model and one animated weapon
+    (its .tik with the mesh and clips beside it) from the paks."""
+    wanted = {"bsp": None, "skd": None}
+    os.makedirs(os.path.join(out, "model"), exist_ok=True)
+    for pak in paks:
+        with zipfile.ZipFile(pak) as z:
+            for entry in z.namelist():
+                low = entry.lower()
+                kind = ("bsp" if low.startswith("maps/dm/") and low.endswith(".bsp") else
+                        "skd" if low == "models/human/allied_pilot/allied_pilot.skd" else None)
+                if kind and not wanted[kind]:
+                    folder = out if kind == "bsp" else os.path.join(out, "model")
+                    wanted[kind] = os.path.join(folder, os.path.basename(entry))
+                    with z.open(entry) as src, open(wanted[kind], "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    os.utime(wanted[kind], (GOLDEN_MTIME, GOLDEN_MTIME))  # pages record it
+    missing = [k for k, v in wanted.items() if not v]
+    if missing:
+        raise ValueError("the paks hold no test input for: %s" % ", ".join(missing))
+    wanted["tik"] = _golden_tik(paks, os.path.join(out, "tik"))
+    wanted["paks"] = paks
+    return wanted
+
+
+def _golden_tik(paks, folder, name="models/weapons/bar.tik"):
+    """Unpack one .tik and every file of the folder its `path` line names."""
+    os.makedirs(folder, exist_ok=True)
+    for pak in paks:
+        with zipfile.ZipFile(pak) as z:
+            names = {n.lower(): n for n in z.namelist() if not n.endswith("/")}
+            if name not in names:
+                continue
+            path = re.search(r"(?im)^\s*path\s+(\S+)", z.read(names[name]).decode("latin-1"))
+            if not path:
+                break
+            beside = path.group(1).lower().strip("/")
+            for low in [name] + sorted(n for n in names if n.rsplit("/", 1)[0] == beside):
+                target = os.path.join(folder, os.path.basename(names[low]))  # the pak's spelling
+                with open(target, "wb") as dst:
+                    dst.write(z.read(names[low]))
+                os.utime(target, (GOLDEN_MTIME, GOLDEN_MTIME))
+            return os.path.join(folder, os.path.basename(names[name]))
+    raise ValueError("the paks hold no test input for: tik")
+
+
+class ProofTests(unittest.TestCase):
+    """The move-only proof accepts a move and rejects a change."""
+
+    def test_stable_bytes_blanks_only_the_build_time(self):
+        def page(built, name):
+            raw = b'{"built":"%s","name":"%s"}' % (built, name)
+            return b"<p>" + base64.b64encode(gzip.compress(raw, mtime=0)) + b"</p>"
+
+        self.assertEqual(stable_bytes(page(b"2026-01-01 10:00", b"a")), stable_bytes(page(b"2026-02-02 11:11", b"a")))
+        self.assertNotEqual(stable_bytes(page(b"x", b"a")), stable_bytes(page(b"x", b"b")))
+
+    def test_move_passes_and_change_fails(self):
+        old = "import os\nA = 1\ndef f():\n    return A\ndef g():\n    pass\nclass K:\n    x = 1\n    def a(self):\n        pass\n"
+        moved = "import os\nA = 1\n# banner\ndef g():\n    pass\ndef f():\n    return A\nclass K:\n    x = 1\n    def a(self):\n        pass\n"
+        self.assertEqual(proof_code(old, moved), [])
+        self.assertEqual(proof_code(old, moved.replace("return A", "return 2")), ["changed: f"])
+        self.assertEqual(proof_code(old, moved.replace("x = 1", "x = 2")), ["changed: K"])
+        self.assertEqual(proof_code("A = 1\nB = A\n", "B = A\nA = 1\n"),
+                         ["module-level statements changed or changed order"])
+
+
+# ============================================================================
+#  [07] HARDENING TESTS
+# ============================================================================
+
+
+#  Regression tests for the 1.0.001 hardening pass (stdlib unittest; no pytest needed).
+#
+#  Run from the project folder:   python tests/test_hardening.py
+#  Needs tkinter (the launcher modules import it). Pillow is used if bin/libs* has it.
+#
+#  What is real and what is simulated:
+#    * file writes, zips, settings files, .bsp files and child processes are all REAL
+#      (temp folders, the real code paths);
+#    * three failures are SIMULATED, because they can't be caused on demand: a crash in the
+#      middle of a write (os.replace / a read raising), a file that can't be written during
+#      an update, and the network (the updater's download is served from a local zip by
+#      replacing mohaa_common.http_get). Each such test says so in its docstring.
+
+
+def hard_bsp_seed(ver=19):
+    """A tiny but valid .bsp: one 6-sided brush in worldspawn plus one path node."""
+    lumps = [b""] * 29
+    lumps[0] = b"common/caulk".ljust(64, b"\0") + struct.pack("<3i", 0, 1, 0) + b"\0" * 64
+    lumps[1] = b"".join(struct.pack("<4f", *p) for p in
+                        ((1, 0, 0, 64), (-1, 0, 0, 64), (0, 1, 0, 64), (0, -1, 0, 64), (0, 0, 1, 64), (0, 0, -1, 64)))
+    lumps[11] = b"".join(struct.pack("<3i", i, 0, 0) for i in range(6))
+    lumps[12] = struct.pack("<3i", 0, 6, 0)
+    mi = 13 + (1 if ver <= 18 else 0)
+    ei = 14 + (1 if ver <= 18 else 0)
+    lumps[mi] = struct.pack("<6f4i", -64, -64, -64, 64, 64, 64, 0, 0, 0, 1)
+    lumps[ei] = b'{\n"classname" "worldspawn"\n}\n{\n"classname" "info_pathnode"\n"origin" "0 0 0"\n}\n\0'
+    hdr = b"2015" + struct.pack("<ii", ver, 0)
+    ofs = 12 + 8 * 29
+    body = b""
+    dirs = b""
+    for lump in lumps:
+        dirs += struct.pack("<ii", ofs + len(body), len(lump))
+        body += lump
+        body += b"\0" * ((-len(body)) % 4)
+    return hdr + dirs + body
+
+
+class hard_TempDirCase(unittest.TestCase):
+    """Gives each test a fresh temp folder in self.d."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="mohaa_test_")
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def p(self, *parts):
+        return os.path.join(self.d, *parts)
+
+
+class hard_AtomicWrites(hard_TempDirCase):
+    def test_write_and_backup(self):
+        f = self.p("a.json")
+        MC.atomic_write_bytes(f, b"one")
+        MC.atomic_write_bytes(f, b"two", backup=True)
+        self.assertEqual(open(f, "rb").read(), b"two")
+        self.assertEqual(open(f + ".bak", "rb").read(), b"one")
+        self.assertEqual([n for n in os.listdir(self.d) if n.endswith(".tmp")], [])
+
+    def test_crash_during_replace_keeps_original(self):
+        """SIMULATED crash: os.replace raises; the original must be untouched, no temp left."""
+        f = self.p("a.txt")
+        MC.atomic_write_bytes(f, b"original")
+        with mock.patch.object(MC.os, "replace", side_effect=OSError("simulated crash")):
+            with self.assertRaises(OSError):
+                MC.atomic_write_bytes(f, b"new data that must not land")
+        self.assertEqual(open(f, "rb").read(), b"original")
+        self.assertEqual(sorted(os.listdir(self.d)), ["a.txt"])
+
+    def test_stream_short_copy_never_lands(self):
+        f = self.p("x.skd")
+        with self.assertRaises(OSError):
+            MC.atomic_write_stream(f, io.BytesIO(b"12345"), expected_size=10)
+        self.assertFalse(os.path.exists(f))
+        self.assertEqual(os.listdir(self.d), [])
+
+    def test_text_newlines_match_open_w(self):
+        f = self.p("t.txt")
+        MC.atomic_write_text(f, "a\nb\n")
+        self.assertEqual(open(f, "rb").read(), ("a" + os.linesep + "b" + os.linesep).encode())
+        MC.atomic_write_text(f, "a\nb\n", newline="\n")
+        self.assertEqual(open(f, "rb").read(), b"a\nb\n")
+
+    def test_json_writes_forward_slashes(self):
+        f = self.p("c.json")
+        MC.atomic_write_json(f, {"pk3s": ["E:\\Games\\MOHAA\\main\\Pak0.pk3"], "n": 3})
+        self.assertIn("E:/Games/MOHAA/main/Pak0.pk3", open(f, encoding="utf-8").read())
+
+
+class hard_Settings(hard_TempDirCase):
+    def test_hand_typed_backslashes_are_repaired(self):
+        f = self.p("cfg.json")
+        with open(f, "w", encoding="utf-8") as h:     # how a user types it in Notepad
+            h.write('{"outdir": "E:\\Files\\new\\maps", "theme": "dark"}')
+        cfg, notice = MC.load_settings(f)
+        self.assertEqual(cfg["outdir"], "E:/Files/new/maps")
+        self.assertIsNotNone(notice)
+        self.assertTrue(os.path.isfile(f + ".bak"))
+        self.assertEqual(json.load(open(f, encoding="utf-8"))["outdir"], "E:/Files/new/maps")
+
+    def test_control_char_corruption_is_repaired(self):
+        f = self.p("cfg.json")
+        with open(f, "w", encoding="utf-8") as h:     # parses, but \n and \t become control chars
+            h.write('{"outdir": "C:\\new\\tex"}')
+        cfg, notice = MC.load_settings(f)
+        self.assertEqual(cfg["outdir"], "C:/new/tex")
+        self.assertIsNotNone(notice)
+
+    def test_damaged_file_restored_from_bak(self):
+        f = self.p("cfg.json")
+        MC.atomic_write_json(f, {"pk3s": ["a.pk3"]}, backup=False)
+        MC.atomic_write_json(f, {"pk3s": ["a.pk3", "b.pk3"]}, backup=True)
+        with open(f, "w", encoding="utf-8") as h:
+            h.write('{"pk3s": ["a.pk3", "b.p')        # truncated by a crash
+        cfg, notice = MC.load_settings(f)
+        self.assertEqual(cfg, {"pk3s": ["a.pk3"]})
+        self.assertIn("restored", notice)
+        self.assertTrue(any(".corrupt-" in n for n in os.listdir(self.d)))
+
+    def test_damaged_file_without_bak_is_kept_aside(self):
+        f = self.p("cfg.json")
+        with open(f, "w", encoding="utf-8") as h:
+            h.write("\x00\x00garbage")
+        cfg, notice = MC.load_settings(f)
+        self.assertEqual(cfg, {})
+        self.assertIn("damaged", notice)
+        self.assertFalse(os.path.exists(f))
+        self.assertTrue(any(".corrupt-" in n for n in os.listdir(self.d)))
+
+    def test_missing_file_is_first_run(self):
+        self.assertEqual(MC.load_settings(self.p("none.json")), ({}, None))
+
+
+class hard_Logging(hard_TempDirCase):
+    def test_swallowed_logs_traceback_then_counts(self):
+        lg = logging.getLogger("mohaa")
+        stream = io.StringIO()
+        h = logging.StreamHandler(stream)
+        h.setLevel(logging.DEBUG)
+        lg.addHandler(h)
+        old = lg.level
+        lg.setLevel(logging.DEBUG)
+        try:
+            for _ in range(MC.SWALLOW_LOG_LIMIT + 3):
+                try:
+                    raise ValueError("boom")
+                except ValueError:
+                    MC.swallowed()
+        finally:
+            lg.removeHandler(h)
+            lg.setLevel(old)
+        out = stream.getvalue()
+        self.assertEqual(out.count("Traceback"), MC.SWALLOW_LOG_LIMIT)
+        self.assertIn("counted, not logged", out)
+
+    def test_swallowed_outside_except_is_a_no_op(self):
+        MC.swallowed()
+
+
+class hard_PillowGuard(unittest.TestCase):
+    def setUp(self):
+        try:
+            self.Image = MC.pil_image()
+        except ImportError as e:
+            self.skipTest("Pillow not available: %s" % e)
+
+    def test_floor_and_limit(self):
+        ok, why = MC.pil_status()
+        self.assertTrue(ok, why)
+        self.assertEqual(self.Image.MAX_IMAGE_PIXELS, MC.IMAGE_MAX_PIXELS)
+
+    def test_oversized_image_is_refused(self):
+        """A 9000 x 9000 image (81 Mpx > the 67 Mpx limit) must raise, not decode."""
+        buf = io.BytesIO()
+        old = self.Image.MAX_IMAGE_PIXELS
+        self.Image.MAX_IMAGE_PIXELS = None              # allow building the test file itself
+        try:
+            self.Image.new("1", (9000, 9000)).save(buf, "PNG")
+        finally:
+            self.Image.MAX_IMAGE_PIXELS = old
+        buf.seek(0)
+        with self.assertRaises((self.Image.DecompressionBombError, self.Image.DecompressionBombWarning)):
+            self.Image.open(buf).load()
+
+    def test_old_pillow_is_refused(self):
+        saved = dict(MC._pil_state)
+        MC._pil_state.clear()
+        try:
+            import PIL
+            with mock.patch.object(PIL, "__version__", "10.2.0"):
+                with self.assertRaises(ImportError) as cm:
+                    MC.pil_image()
+            self.assertIn("older than", str(cm.exception))
+        finally:
+            MC._pil_state.clear()
+            MC._pil_state.update(saved)
+
+
+class hard_LauncherPieces(hard_TempDirCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import tkinter  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest("tkinter missing")
+        import mohaa_launcher as ML
+        cls.ML = ML
+
+    def stub(self):
+        """An object with just what App._extract_one / _safe_target use."""
+        import queue
+        ML = self.ML
+
+        class Stub:
+            _EXTRACT_OK = ML.App._EXTRACT_OK
+            _WIN_RESERVED = ML.App._WIN_RESERVED
+            _safe_target = ML.App._safe_target
+            _extract_one = ML.App._extract_one
+        s = Stub()
+        s._tmp = self.p("ws")
+        os.makedirs(s._tmp)
+        s._log_q = queue.Queue()
+        return s
+
+    def pak(self, entries):
+        z = self.p("test.pk3")
+        with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+            for n, d in entries.items():
+                zf.writestr(n, d)
+        return z
+
+    def test_truncated_cache_is_extracted_again(self):
+        """Bug 1: a short file left by an earlier crash used to be reused forever."""
+        s = self.stub()
+        data = os.urandom(50000)
+        z = self.pak({"models/a/b.skd": data})
+        target = os.path.join(s._tmp, "models", "a", "b.skd")
+        os.makedirs(os.path.dirname(target))
+        with open(target, "wb") as f:
+            f.write(data[:1234])                         # what an interrupted extract left
+        with zipfile.ZipFile(z) as zf:
+            self.assertEqual(s._extract_one(zf, "models/a/b.skd"), target)
+        self.assertEqual(open(target, "rb").read(), data)
+
+    def test_interrupted_extract_leaves_nothing(self):
+        """SIMULATED crash mid-extract: the read fails part-way; no file may appear."""
+        s = self.stub()
+        z = self.pak({"models/a/c.tga": os.urandom(300000)})
+
+        class Dying(io.RawIOBase):
+            def __init__(self, inner):
+                self.inner, self.n = inner, 0
+
+            def read(self, k=-1):
+                self.n += 1
+                if self.n > 1:
+                    raise OSError("simulated crash")
+                return self.inner.read(1000)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+        with zipfile.ZipFile(z) as zf:
+            real_open = zf.open
+            with mock.patch.object(zf, "open", side_effect=lambda n: Dying(real_open(n))):
+                with self.assertRaises(OSError):
+                    s._extract_one(zf, "models/a/c.tga")
+        self.assertFalse(os.path.exists(os.path.join(s._tmp, "models", "a", "c.tga")))
+
+    def test_unsafe_entries_still_refused(self):
+        s = self.stub()
+        for bad in ("../x.tga", "models/../../x.tga", "C:/x.tga", "models/con.tga", "models/a.exe", "a/b:c.tga"):
+            self.assertIsNone(s._safe_target(bad), bad)
+
+    def test_import_has_no_side_effects(self):
+        """Importing mohaa_launcher (as the Map Viewer does) must not create output/."""
+        root = self.p("inst")
+        shutil.copytree(BIN, os.path.join(root, "bin"),
+                        ignore=shutil.ignore_patterns("libs*", "__pycache__"))
+        code = ("import sys; sys.path.insert(0, %r); import mohaa_launcher, os; "
+                "print(os.path.isdir(%r))" % (os.path.join(root, "bin"), os.path.join(root, "output")))
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "False")
+
+
+class hard_Updater(hard_TempDirCase):
+    """The update check and installer, against a fake GitHub.
+    SIMULATED: the network (mohaa_common.http_get answers from a dict of files: the ref
+    and tree API calls, the raw version file, and the commit zip)."""
+
+    COMMIT = "c" * 40
+    HEAD_DATE = "2100-01-01T00:00:00Z"   # when GitHub's commit was made (far ahead: nothing is "newer here")
+    FILE_DATES = {}                      # path: when GitHub last committed it (else HEAD_DATE)
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import tkinter  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest("tkinter missing")
+        import mohaa_launcher as ML
+        cls.ML = ML
+
+    def make_install(self):
+        self.lookups = []
+        root = self.p("install")
+        for rp, txt in (("bin/mohaa_launcher.py", b"old launcher"), ("bin/mohaa_view.py", b"same view\n"),
+                        ("docs/version.txt", b"1.0.000\n"), ("output/keep.json", b"user data"),
+                        ("README.md", b"line one\r\nline two\r\n")):     # CRLF checkout of an LF file
+            f = os.path.join(root, rp)
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, "wb") as h:
+                h.write(txt)
+        return root
+
+    def github(self, extra=None):
+        """The files on the fake GitHub (bytes as Git stores them)."""
+        files = {"bin/mohaa_launcher.py": b"new launcher", "bin/mohaa_view.py": b"same view\n",
+                 "bin/mohaa_common.py": b"new module", "docs/version.txt": b"1.0.001\n",
+                 "README.md": b"line one\nline two\n", "output/evil.json": b"must never be written",
+                 "bin/libs/evil.py": b"must never be written", "../evil.txt": b"must never be written"}
+        files.update(extra or {})
+        return files
+
+    def fake_get(self, files, zip_override=None, offline=False):
+        ML = self.ML
+        sha = self.COMMIT
+
+        def get(url, ua, timeout=None, dest=None, max_bytes=None, attempts=3):
+            if offline:
+                import urllib.error
+                raise urllib.error.URLError("no route to host")
+            if url == ML.UPDATE_REF_URL:
+                return json.dumps({"object": {"sha": sha}}).encode()
+            if url == ML.UPDATE_TREE_FMT.format(sha=sha):
+                tree = [{"path": rp, "type": "blob", "mode": "100644", "sha": ML._git_blob_sha(b), "size": len(b)}
+                        for rp, b in files.items()]
+                tree.append({"path": "bin", "type": "tree", "mode": "040000", "sha": "d" * 40})
+                return json.dumps({"sha": sha, "tree": tree, "truncated": False}).encode()
+            if url == ML.UPDATE_COMMIT_FMT.format(sha=sha):
+                self.lookups.append("head")
+                return json.dumps({"sha": sha, "committer": {"date": self.HEAD_DATE}}).encode()
+            if url.startswith(ML.UPDATE_API + "/commits?sha=" + sha + "&path="):
+                import urllib.parse
+                rp = urllib.parse.unquote(url.split("&path=", 1)[1].split("&", 1)[0])
+                self.lookups.append(rp)
+                return json.dumps([{"commit": {"committer": {"date": self.FILE_DATES.get(rp, self.HEAD_DATE)}}}]).encode()
+            if url == ML.UPDATE_RAW_FMT.format(sha=sha, path="docs/version.txt"):
+                return files["docs/version.txt"]
+            if url == ML.UPDATE_ZIP_FMT.format(sha=sha):
+                z = zip_override or self.make_zip(files)
+                shutil.copyfile(z, dest)
+                return dest
+            raise AssertionError("unexpected URL " + url)
+        return get
+
+    def make_zip(self, files):
+        z = self.p("release.zip")
+        with zipfile.ZipFile(z, "w") as zf:
+            for rp, b in files.items():
+                if ".." not in rp:
+                    zf.writestr("mohaa-model-map-viewer-" + self.COMMIT + "/" + rp, b)
+        return z
+
+    def env(self, root, get, fail_on=None):
+        ML = self.ML
+        real_write = MC.atomic_write_bytes
+
+        def maybe_fail(path, data, backup=False):
+            if fail_on and path.endswith(fail_on + ".new"):
+                raise OSError("simulated write failure")
+            return real_write(path, data, backup=backup)
+        stack = [mock.patch.object(ML, "_install_root", return_value=root),
+                 mock.patch.object(ML, "DATADIR", os.path.join(root, "output")),
+                 mock.patch.object(MC, "http_get", side_effect=get),
+                 mock.patch.object(MC, "atomic_write_bytes", side_effect=maybe_fail)]
+        for s in stack:
+            s.start()
+        self.addCleanup(lambda: [s.stop() for s in reversed(stack)])
+
+    def check(self, root, files, **kw):
+        self.env(root, self.fake_get(files, **kw))
+        return self.ML.update_check()
+
+    def install(self, res, paths=None):
+        app = self.ML.App.__new__(self.ML.App)
+        return app._update_download_and_apply(res, paths)
+
+    def read(self, root, rp):
+        with open(os.path.join(root, rp), "rb") as f:
+            return f.read()
+
+    def test_check_finds_new_and_changed_files(self):
+        root = self.make_install()
+        res = self.check(root, self.github())
+        self.assertTrue(res["ok"], res)
+        got = {f["path"]: f["status"] for f in res["files"]}
+        self.assertEqual(got, {"bin/mohaa_common.py": "new", "bin/mohaa_launcher.py": "changed",
+                               "docs/version.txt": "changed"})       # README differs only in CRLF
+        self.assertEqual(res["version"], "1.0.001")
+
+    def test_offline_check_is_quiet(self):
+        root = self.make_install()
+        res = self.check(root, self.github(), offline=True)
+        self.assertFalse(res["ok"])
+        self.assertTrue(res["offline"])
+
+    def test_install_then_up_to_date(self):
+        root = self.make_install()
+        files = self.github()
+        res = self.check(root, files)
+        out = self.install(res)
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(self.read(root, "bin/mohaa_launcher.py"), b"new launcher")
+        self.assertEqual(self.read(root, "bin/mohaa_common.py"), b"new module")
+        self.assertEqual(self.read(root, "output/keep.json"), b"user data")
+        self.assertFalse(os.path.exists(os.path.join(root, "output", "evil.json")))
+        self.assertFalse(os.path.exists(os.path.join(root, "bin", "libs")))
+        self.assertEqual({rp for rp, _s, _d in out["installed"]},
+                         {"bin/mohaa_common.py", "bin/mohaa_launcher.py", "docs/version.txt"})
+        bak = os.path.join(root, "output", "previous-versions", "1")
+        self.assertEqual(self.read(bak, "bin/mohaa_launcher.py"), b"old launcher")
+        log = self.read(os.path.join(root, "output", "previous-versions"), "changelog.txt").decode()
+        self.assertTrue(log.startswith("1 - version "), log)
+        again = self.ML.update_check()
+        self.assertTrue(again["ok"])
+        self.assertEqual(again["files"], [])
+
+    def test_local_edit_after_an_update_is_kept(self):
+        root = self.make_install()
+        files = self.github()
+        self.install(self.check(root, files))
+        with open(os.path.join(root, "bin", "mohaa_common.py"), "wb") as f:
+            f.write(b"my own edit")
+        res = self.ML.update_check()
+        self.assertEqual(res["files"], [])
+        self.assertEqual(res["kept"], ["bin/mohaa_common.py"])
+
+    def _age(self, root, rp, when):
+        os.utime(os.path.join(root, rp), (when, when))
+
+    def test_newer_here_than_github_is_not_offered(self):
+        """A file that differs from GitHub's, with nothing in the manifest to say which side
+        changed it, is kept when it was saved here after GitHub committed its copy (work not
+        pushed yet), and offered when GitHub's copy is the newer."""
+        import time as _t
+        root = self.make_install()
+        self.HEAD_DATE = "2026-11-10T12:00:00Z"
+        head = self.ML._github_time(self.HEAD_DATE)
+        self._age(root, "bin/mohaa_launcher.py", head + 3600)          # saved here after GitHub's commit
+        self._age(root, "docs/version.txt", head - 86400)              # older than GitHub's
+        res = self.check(root, self.github())
+        got = {f["path"]: f["status"] for f in res["files"]}
+        self.assertEqual(got, {"bin/mohaa_common.py": "new", "docs/version.txt": "changed"})
+        self.assertEqual(res["newer"], ["bin/mohaa_launcher.py"])
+        # the launcher needed no per-file lookup (newer than GitHub's newest commit); the
+        # version file was looked up once, and the answer is kept for the next check
+        self.assertEqual(self.lookups, ["head", "docs/version.txt"])
+        self.lookups.clear()
+        self.ML.update_check()
+        self.assertEqual(self.lookups, ["head"])
+
+    def test_file_older_than_the_head_but_newer_than_its_own_commit(self):
+        root = self.make_install()
+        self.HEAD_DATE = "2026-11-10T12:00:00Z"
+        self.FILE_DATES = {"docs/version.txt": "2026-11-01T00:00:00Z"}
+        head = self.ML._github_time(self.HEAD_DATE)
+        self._age(root, "docs/version.txt", head - 86400)              # after its own commit, before the head
+        self._age(root, "bin/mohaa_launcher.py", head - 86400 * 30)
+        res = self.check(root, self.github())
+        self.assertEqual(res["newer"], ["docs/version.txt"])
+        self.assertIn("bin/mohaa_launcher.py", {f["path"] for f in res["files"]})
+
+    def test_installed_copy_is_updated_whatever_the_times(self):
+        """A file still as the updater installed it is offered when GitHub changes it, even
+        if GitHub's new commit is dated before the install (committed, pushed later)."""
+        root = self.make_install()
+        files = self.github()
+        self.install(self.check(root, files))
+        self.HEAD_DATE = "2000-01-01T00:00:00Z"
+        self.env(root, self.fake_get(dict(files, **{"bin/mohaa_common.py": b"newer module"})))
+        res = self.ML.update_check()
+        self.assertEqual([f["path"] for f in res["files"]], ["bin/mohaa_common.py"])
+        self.assertEqual(res["newer"], [])
+
+    def test_unticked_files_are_left_alone(self):
+        root = self.make_install()
+        res = self.check(root, self.github())
+        out = self.install(res, {"bin/mohaa_common.py"})
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(self.read(root, "bin/mohaa_launcher.py"), b"old launcher")
+        self.assertEqual(self.read(root, "bin/mohaa_common.py"), b"new module")
+
+    def test_failed_file_rolls_everything_back(self):
+        """SIMULATED: one file can't be written; every file already replaced must come back."""
+        root = self.make_install()
+        files = self.github()
+        self.env(root, self.fake_get(files), fail_on="version.txt")
+        res = self.ML.update_check()
+        out = self.ML.App.__new__(self.ML.App)._update_download_and_apply(res)
+        self.assertFalse(out["ok"])
+        self.assertIn("undone", out["error"])
+        self.assertEqual(self.read(root, "bin/mohaa_launcher.py"), b"old launcher")
+        self.assertEqual(self.read(root, "docs/version.txt"), b"1.0.000\n")
+        self.assertFalse(os.path.exists(os.path.join(root, "bin", "mohaa_common.py")))
+
+    def test_damaged_zip_is_refused(self):
+        root = self.make_install()
+        files = self.github()
+        z = self.make_zip(files)
+        b = bytearray(open(z, "rb").read())
+        i = b.find(b"new launcher")
+        b[i:i + 3] = b"XXX"                             # CRC no longer matches
+        with open(z, "wb") as f:
+            f.write(b)
+        res = self.check(root, files, zip_override=z)
+        out = self.install(res)
+        self.assertFalse(out["ok"])
+        self.assertEqual(self.read(root, "bin/mohaa_launcher.py"), b"old launcher")
+
+    def test_download_not_matching_the_list_is_refused(self):
+        root = self.make_install()
+        files = self.github()
+        z = self.make_zip(dict(files, **{"bin/mohaa_common.py": b"something else"}))
+        res = self.check(root, files, zip_override=z)
+        out = self.install(res)
+        self.assertFalse(out["ok"])
+        self.assertIn("doesn't match", out["error"])
+        self.assertFalse(os.path.exists(os.path.join(root, "bin", "mohaa_common.py")))
+
+    def test_startup_choice_is_shared_and_kept(self):
+        """Both programs read one startup choice; saving file fingerprints keeps it."""
+        root = self.make_install()
+        files = self.github()
+        self.env(root, self.fake_get(files))
+        ML = self.ML
+        self.assertTrue(ML.update_check_at_startup())
+        ML._update_manifest_save(startup=False)
+        ML.update_check()                                 # writes fingerprints
+        self.assertFalse(ML.update_check_at_startup())
+        ML._update_manifest_save(startup=True)
+        self.assertTrue(ML.update_check_at_startup())
+
+    def test_other_systems_files_are_not_added(self):
+        """A one-system download isn't offered the other system's missing files. One that
+        is here is still updated, and a Git checkout is offered everything."""
+        windows = {"Start.bat": b"bat", "bin/ommap/windows-x86_64/ommap.exe": b"exe"}
+        unix = {"Start.sh": b"sh", "bin/ommap/linux-x86_64/ommap": b"elf", "bin/ommap/macos-arm64/ommap": b"mac"}
+        files = self.github(dict(windows, **unix))
+        for platform, own, other in (("win32", windows, unix), ("linux", unix, windows), ("darwin", unix, windows)):
+            with self.subTest(platform=platform), mock.patch.object(self.ML.sys, "platform", platform):
+                root = self.make_install()
+                shutil.rmtree(os.path.join(root, ".git"), ignore_errors=True)
+                got = {f["path"] for f in self.check(root, files)["files"]}
+                self.assertTrue(set(own) <= got, got)
+                self.assertFalse(set(other) & got, got)
+                here = sorted(other)[0]
+                full = os.path.join(root, *here.split("/"))
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "wb") as f:
+                    f.write(b"old copy")
+                os.utime(full, (0, 0))
+                status = {f["path"]: f["status"] for f in self.ML.update_check()["files"]}
+                self.assertEqual(status.get(here), "changed")
+                os.remove(full)
+                os.mkdir(os.path.join(root, ".git"))
+                got = {f["path"] for f in self.ML.update_check()["files"]}
+                self.assertTrue(set(other) <= got, got)
+                shutil.rmtree(root)
+
+    def test_unsafe_paths(self):
+        ok = self.ML._update_path_ok
+        for rp in ("bin/mohaa_view.py", "README.md", "docs/changelog/CHANGELOG.md"):
+            self.assertTrue(ok(rp), rp)
+        for rp in ("output/x.json", "bin/libs/PIL/x.py", "../x", "a/./b", "/etc/x", "C:/x", "a\\b",
+                   "bin/__pycache__/x.pyc", ".git/config", "", "a//b",
+                   ".notes/notes.diff", ".local/x.md", ".editor/settings.local.json"):
+            self.assertFalse(ok(rp), rp)
+
+
+class hard_UpdaterGit(hard_TempDirCase):
+    """_update_git_sync against real Git repositories: a bare "origin" standing in for
+    GitHub and a clone whose files the updater has just replaced. Skipped without git."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("git"):
+            raise unittest.SkipTest("git missing")
+        try:
+            import tkinter  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest("tkinter missing")
+        import mohaa_launcher as ML
+        cls.ML = ML
+
+    def git(self, cwd, *a):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
+                   GIT_COMMITTER_EMAIL="t@t", GIT_CONFIG_NOSYSTEM="1", HOME=self.d)
+        r = subprocess.run(["git", "-C", cwd] + list(a), capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def setup_repos(self):
+        """origin with commit A, a clone at A ("here"), then commit B pushed to origin from
+        another clone ("laptop"). Returns (here, sha of B)."""
+        origin, laptop, here = self.p("origin.git"), self.p("laptop"), self.p("here")
+        self.git(self.d, "init", "-q", "--bare", "-b", "main", origin)
+        self.git(self.d, "clone", "-q", origin, laptop)
+        with open(os.path.join(laptop, "a.txt"), "w") as f: f.write("one\n")
+        self.git(laptop, "add", "a.txt"); self.git(laptop, "commit", "-q", "-m", "A")
+        self.git(laptop, "push", "-q", "origin", "HEAD:main")
+        self.git(self.d, "clone", "-q", origin, here)
+        with open(os.path.join(laptop, "a.txt"), "w") as f: f.write("two\n")
+        self.git(laptop, "commit", "-q", "-am", "B"); self.git(laptop, "push", "-q", "origin", "HEAD:main")
+        return here, self.git(laptop, "rev-parse", "HEAD")
+
+    def test_branch_moves_to_the_installed_commit(self):
+        here, b = self.setup_repos()
+        with open(os.path.join(here, "a.txt"), "w") as f: f.write("two\n")    # what the updater wrote
+        msg = self.ML._update_git_sync(here, b)
+        self.assertIn("now points at", msg)
+        self.assertEqual(self.git(here, "rev-parse", "HEAD"), b)
+        self.assertEqual(self.git(here, "status", "--porcelain"), "")         # nothing to commit, push is clean
+
+    def test_a_file_kept_here_stays_a_local_change(self):
+        here, b = self.setup_repos()
+        with open(os.path.join(here, "a.txt"), "w") as f: f.write("mine\n")   # unticked: the file here kept
+        self.ML._update_git_sync(here, b)
+        self.assertEqual(self.git(here, "rev-parse", "HEAD"), b)
+        self.assertIn("a.txt", self.git(here, "status", "--porcelain"))
+        with open(os.path.join(here, "a.txt")) as f: self.assertEqual(f.read(), "mine\n")
+
+    def test_commits_made_here_leave_the_branch_alone(self):
+        here, b = self.setup_repos()
+        with open(os.path.join(here, "c.txt"), "w") as f: f.write("local\n")
+        self.git(here, "add", "c.txt"); self.git(here, "commit", "-q", "-m", "local")
+        head = self.git(here, "rev-parse", "HEAD")
+        msg = self.ML._update_git_sync(here, b)
+        self.assertIn("git pull", msg)
+        self.assertEqual(self.git(here, "rev-parse", "HEAD"), head)
+
+    def test_not_a_checkout(self):
+        self.assertIsNone(self.ML._update_git_sync(self.d, "c" * 40))
+
+
+class hard_ShaderTexMods(unittest.TestCase):
+    """Base-stage tcmods the model page animates (scripts/opel.shader)."""
+    def test_rotate_coef_and_scroll(self):
+        import mohaa_textures as MTX
+        props = MTX.parse_shader_props_file(
+            "opelhub\n{\n{\nmap a.tga\ntcmod rotate 5 0 -20\n}\n}\n"
+            "opeltread\n{\n{\nmap b.tga\ntcmod scroll 0.2 0\n}\n}\n"
+            "prop\n{\n{\nclampmap c.tga\ntcmod rotate 5000\n}\n}\n")
+        self.assertEqual(props["opelhub"]["texrotate"], -100.0)   # speed * coef (tr_shade_calc.c:1608)
+        self.assertEqual(props["opeltread"]["texscroll"], [0.2, 0.0])
+        self.assertEqual(props["prop"]["texrotate"], 5000.0)
+        self.assertTrue(props["prop"].get("clamp"))
+
+    def test_beam_bundle_and_dot(self):
+        import mohaa_textures as MTX
+        props = MTX.parse_shader_props_file(
+            "opellights\n{\n{\nmap textures/common/airdust.tga\ntcmod scroll 0 0.15\n"
+            "nextbundle\nclampmap textures/models/items/beam.tga\nrgbGen dot 0 1.5\nblendfunc add\n}\n}\n"
+            "glanternglass\n{\n{\nmap a.tga\nalphagen oneminusdot 0.2 1.2\nblendfunc blend\n}\n}\n"
+            "addbundle\n{\n{\nmap a.tga\nnextbundle add\nmap b.tga\n}\n}\n")
+        p = props["opellights"]
+        self.assertTrue(p["additive"])
+        self.assertEqual(p["texscroll"], [0.0, 0.15])          # the base (dust) scroll only
+        self.assertEqual(p["bundle"]["map"], "textures/models/items/beam.tga")
+        self.assertTrue(p["bundle"].get("clamp"))
+        self.assertNotIn("scroll", p["bundle"])
+        self.assertEqual(p["rgbdot"], [0.0, 1.5, 0])
+        self.assertEqual(props["glanternglass"]["adot"], [0.2, 1.2, 1])
+        self.assertEqual(props["addbundle"]["bundle"].get("env"), "add")
+
+
+class hard_WaterAndScriptStart(unittest.TestCase):
+    """m3l1a's water: flap keeps its spread, tCoord alpha, and what the level script hides
+    and sets as the level starts."""
+    def test_flap_and_tcoord(self):
+        import mohaa_map_view as MV
+        d = MV._fx_deform("flap t 10 sin 0 10 0 .10 0 10".split())
+        self.assertEqual(d[0], 5)                               # along t
+        self.assertEqual(d[-3:], [0.0, 10.0, 0.1])              # min, max, 1 / div (the spread)
+        self.assertEqual(MV._fx_alpha(["tcoord", "1.8", "-0.01"], ["c"]), ["tc", 1.8, -0.01, 0.0, 1.0])
+        self.assertEqual(MV._fx_rgb(["scoord", "0", "1", "0.2", "0.9"], False), ["sc", 0.0, 1.0, 0.2, 0.9])
+
+    def _read(self, text, names):
+        import mohaa_map_view as MV
+        ents = [{"kvd": {}}] + [{"kvd": {"targetname": n}} for n in names]
+        ls = MV.LevelScript(lambda p: (text, "x") if p.endswith("t.scr") else (None, None), ents)
+        ls.read("maps/t.scr")
+        return ls
+
+    def test_start_hide_and_fog(self):
+        ls = self._read(
+            "main:\nlevel waittill prespawn\n$world farplane 3500\n$world farplane_color (.62 .62 .61)\n"
+            "$world farplane local.x\nthread prep\nlevel waittill spawn\nthread later\nend\n"
+            "prep:\n$wavy hide\n$calm show\nwait 2\n$calm hide\nend\n"
+            "later:\nwait 1\n$wavy show\nend\n"
+            "event:\n$calm hide\nend\n", ["wavy", "calm"])
+        self.assertEqual({k: v[0] for k, v in ls.prehide.items()}, {1: 1, 2: 0})
+        out = ls.payload(3)
+        self.assertEqual([h[0] for h in out["prehide"]], [1])
+        self.assertEqual(out["prewld"]["farplane"][0], "3500")     # local.x isn't a value
+        self.assertEqual(out["prewld"]["farplane_color"][0], ".62 .62 .61")
+
+
+class hard_BspSave(hard_TempDirCase):
+    def test_save_verifies_then_keeps_bak(self):
+        out = self.p("m_mod.bsp")
+        node = '{\n"classname" "info_pathnode"\n"origin" "8 8 8"\n}\n'
+        MB.write_bsp_entities(hard_bsp_seed(), node, out)
+        first = open(out, "rb").read()
+        MB.write_bsp_entities(hard_bsp_seed(), node + node, out)
+        self.assertEqual(open(out + ".bak", "rb").read(), first)
+        self.assertEqual(len(MB.parse_entity_string(MB.bsp_entity_text(open(out, "rb").read()))), 4)
+
+    def test_lumps_stay_in_header_order(self):
+        """Inside a .pk3 the game can't seek back to a lump ("CM_LoadLump: Error seeking to
+        lump."): a saved .bsp keeps its lumps in the header's order, the new entities in place."""
+        out = self.p("m_order.bsp")
+        node = '{\n"classname" "info_pathnode"\n"origin" "8 8 8"\n}\n'
+        MB.write_bsp_entities(hard_bsp_seed(), node, out)
+        d = open(out, "rb").read()
+        self.assertTrue(MB.lumps_in_order(d))
+        # a shuffled .bsp (entities and planes moved to the end) is put back in order, every lump kept
+        src = bytearray(hard_bsp_seed())
+        _v, lumps, _le = MB._bsp_header(bytes(src))
+        for i in (14, 1):
+            o, n = lumps[i]
+            while len(src) % 4:
+                src.append(0)
+            struct.pack_into("<ii", src, 12 + 8 * i, len(src), n)
+            src += bytes(src[o:o + n])
+        src = bytes(src)
+        self.assertFalse(MB.lumps_in_order(src))
+        fixed = MB.canonical_layout(src)
+        self.assertTrue(MB.lumps_in_order(fixed))
+        _v, l1, _le = MB._bsp_header(src)
+        _v, l2, _le = MB._bsp_header(fixed)
+        for (a, n), (b, m) in zip(l1, l2):
+            self.assertEqual(src[a:a + n], fixed[b:b + m])
+
+    def test_failed_check_never_reaches_destination(self):
+        """SIMULATED: the read-back check fails; the destination must not be created."""
+        out = self.p("bad.bsp")
+        with mock.patch.object(MB, "parse_entity_string", side_effect=[[], [], []]):
+            with self.assertRaises(MB.BspError):
+                MB.write_bsp_entities(hard_bsp_seed(), '{\n"classname" "info_pathnode"\n}\n', out)
+        self.assertFalse(os.path.exists(out))
+        self.assertEqual(os.listdir(self.d), [])
+
+
+class hard_ChildBuilds(hard_TempDirCase):
+    def test_map_build_end_to_end(self):
+        """Build a real page from a synthetic .bsp with the real child process and env."""
+        src = self.p("tiny.bsp")
+        with open(src, "wb") as f:
+            f.write(hard_bsp_seed())
+        out = self.p("out")
+        r = subprocess.run([sys.executable, os.path.join(BIN, APP_FILE), "--build-map", src,
+                            "--outdir=" + out, "--no-open"],
+                           capture_output=True, text=True, encoding="utf-8", env=MC.child_env())
+        self.assertEqual(r.returncode, 0, r.stdout[-800:] + r.stderr[-800:])
+        names = os.listdir(out)
+        self.assertTrue(any(n.endswith(".html") for n in names), names)
+        self.assertTrue(any(n.endswith(".map") for n in names), names)
+        self.assertFalse(any(n.endswith(".tmp") for n in names), names)
+
+    def test_non_ascii_name_builds(self):
+        """Bug 5: a file name outside the Windows code page must not crash the build.
+        SIMULATED Windows console: the child's stdout is forced to cp1252, which is what a
+        Windows child gets when its output is piped. Old behaviour (no PYTHONIOENCODING)
+        is run first to show the failure, then the launcher's env (MC.child_env)."""
+        src = self.p("карта_地图.bsp")
+        with open(src, "wb") as f:
+            f.write(hard_bsp_seed())
+        cmd = [sys.executable, os.path.join(BIN, APP_FILE), "--build-map", src,
+               "--outdir=" + self.p("out2"), "--no-open"]
+        old_env = dict(os.environ, PYTHONIOENCODING="cp1252")
+        r_old = subprocess.run(cmd, capture_output=True, env=old_env)
+        r_new = subprocess.run(cmd, capture_output=True, env=MC.child_env())
+        self.assertNotEqual(r_old.returncode, 0, "expected the cp1252 child to fail on this name")
+        self.assertEqual(r_new.returncode, 0, r_new.stderr[-800:])
+
+
+class hard_OneFileProgram(unittest.TestCase):
+    """What the single-file program has to get right about starting itself again."""
+
+    def restart(self, window_class, staged=None):
+        """SIMULATED: the window and the process start. Returns (command, finisher settings)."""
+        window = mock.MagicMock()
+        window._launcher_path.return_value = "program.py"
+        window._launcher_args.return_value = window_class._launcher_args(None)
+        settings = None
+        with mock.patch.object(ML.subprocess, "Popen") as popen, mock.patch.object(ML.os, "_exit"), \
+                mock.patch.object(ML.logging, "shutdown"):
+            ML.App._restart_program(window, staged)
+        command = popen.call_args[0][0]
+        if staged:
+            with open(command[2], encoding="utf-8") as fh:
+                settings = json.load(fh)
+        return command, settings
+
+    def test_a_map_viewer_restart_asks_for_the_map_viewer(self):
+        self.assertEqual(self.restart(MM.MapApp)[0][1:], ["program.py", "--map-viewer"])
+        self.assertEqual(self.restart(ML.App)[0][1:], ["program.py"])
+        self.assertEqual(self.restart(MM.MapApp, ["x"])[1]["args"], ["--map-viewer"])
+        self.assertIn('[cfg["exe"], cfg["launcher"]] + cfg.get("args", [])', ML.UPDATE_FINISHER_SRC)
+
+    def test_the_run_checks_log_beside_the_program(self):
+        """mohaa_envcheck.py has its own copy of the logs folder rule."""
+        import mohaa_envcheck as EC
+        self.assertEqual(EC.logs_dir(), MC.logs_dir())
+
+
+class hard_AnimEditorPosingAndFace(unittest.TestCase):
+    """Animation Editor: undo / redo keys, Shift / Ctrl drags, snap to origin, the
+    face track, eye look, blinks, .lip import, head turn and movement fields."""
+    @classmethod
+    def setUpClass(cls):
+        import mohaa_view as V
+        cls.V = V
+        cls.js = V.editor_js()
+
+    def test_page_code_parses(self):
+        """The inlined code (with '</' escaped as on the page) is valid JavaScript."""
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "ed.js")
+            with open(f, "w", encoding="utf-8") as h:
+                h.write(self.js)
+            r = subprocess.run(["node", "--check", f], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr[:600])
+
+    def test_hooks_present(self):
+        js = self.V.ANIM_EDITOR_JS
+        for frag in ("k==='z'&&!e.shiftKey", "k==='y'||(k==='z'&&e.shiftKey)", "snapOrigin(e.shiftKey)",
+                     "startDrag(m,e.shiftKey?'body':'part')", "function partOf(h)", "function keepWorldRot(i)",
+                     "function applyLegSwing(G)", "fk:cloneFk(doc.fk)", "if(isMorphChan(n)&&(n in out))continue;",
+                     "BAKE.amt[curAnim]", "function importLip(", "function headTurn(", "function setMove("):
+            self.assertIn(frag, js)
+
+    def test_shortcuts_listed(self):
+        keys = {b[0] for col in self.V.VIEWER_KEYS["cols"] for r in col["rows"] for b in r.get("b", [])}
+        for k in ("Ctrl+Z", "Ctrl+Y", "Shift+Drag", "Ctrl+Drag", "O", "Shift+O"):
+            self.assertIn(k, keys)
+        self.assertEqual(self.V.kx_check(self.V.VIEWER_KEYS), [])
+
+    def test_lip_parse_and_face_curve(self):
+        """parseLip reads the dialogue .lip layout (CRLF, '$' names); faceInterp draws a
+        shape's own keys in straight lines and holds them at the ends."""
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        import re
+        js = self.V.ANIM_EDITOR_JS
+        def fn(name):
+            m = re.search(r"\nfunction " + name + r"\(.*?\n(?=function |const |\$\(|//|for\()", js, re.S)
+            self.assertIsNotNone(m, name)
+            return m.group(0)
+        prog = (fn("parseLip") + fn("faceV") + fn("faceInterp") +
+                "let doc={frames:[{},{},{},{},{}],fk:{}};\n"
+                "const P=parseLip('<Num channels> 2\\r\\n<Num samples> 3\\r\\n<Channel> EYES_up_$\\r\\n0\\r\\n50\\r\\n100\\r\\n"
+                "<Channel> EYE_blink\\r\\n0\\r\\n0\\r\\n100\\r\\n');\n"
+                "for(const r of doc.frames)r.S=[0,0,0,0];doc.frames[1].S=[40,0,0,0];doc.frames[3].S=[80,0,0,0];doc.fk.S=new Set([1,3]);\n"
+                "faceInterp('S');console.log(JSON.stringify([P.samples,P.channels.map(c=>[c.name,c.v]),doc.frames.map(r=>r.S[0])]));")
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "t.js")
+            with open(f, "w", encoding="utf-8") as h:
+                h.write(prog)
+            r = subprocess.run(["node", f], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[:600])
+        out = json.loads(r.stdout)
+        self.assertEqual(out[0], 3)
+        self.assertEqual(out[1], [["EYES_up_$", [0, 50, 100]], ["EYE_blink", [0, 0, 100]]])
+        self.assertEqual(out[2], [40, 40, 60, 80, 80])
+
+
+class hard_MapEditorUndoAndCopyTurn(unittest.TestCase):
+    """Ctrl+Z for every step, DEL rows restored from their tag, Undo selecting again,
+    Alt+R turning a copy that follows the mouse."""
+    def test_fragments(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function ctrlUndo()", "if(combo==='ctrl+z'){ctrlUndo();", "o.seq=++ACT_SEQ",
+                     "function modRestoreRow(i)", "function modTurn(dy)", "function modUsesAngle(m)", "if(kl==='c'){modCopySel();", "window.__edDrawPlane&&window.__edDrawPlane()", "function ladEye(pos,yaw,pitch)", "function ladViewScan(L,dir)", "function ladViewAdvice(L,dir,P)", "ladder:lf<1&&lf<wf", "function brushCont(ent,bn,faces)", "const c=brushCont(p.ent,p.bn,faces);", "function patchCont(d)", "for(const up of[4,16,32,56,80])", "function modCopyEnts()", "$('bModDup').onclick=()=>modCopyEnts();", "function ctrlRedo()", "function redoHide()", "function modNothingMsg(d)", "combo==='ctrl+y'", "const info=modUsesAngle(x)", "id=\"bModTurn\"", "kl==='q'){modTurn(", "e.target.closest('.mdel')", "function modDelNote()"):
+            self.assertIn(frag, page)
+        for frag in ("C_NEWBR=1<<26, C_NEWENT=1<<27", "const LOOK_NEW={game:0,edit:0};", "hiddenMask=GAME_LOOK|LOOK_NEW.game",
+                     "function modNewHid(m)", "lookNew:LOOK_NEW"):
+            self.assertIn(frag, page)
+        self.assertIn("!(hiddenMask&C_NEWBR)&&", ed)
+        for frag in ("s.esel=[...SEL]", "function edCarryTurn(dy)", "edCarryTurn(e.shiftKey?-90:90)", "function edCarryYaw(dy)", "function edEditRow()", "window.__edDrawPlane=()=>", "on('bEdDel',", "e.key!=='Delete'||!e.altKey", "modTurn=function(dy)", "C.yaw&&/^angle$/i"):
+            self.assertIn(frag, ed)
+
+    def test_shortcuts(self):
+        import mohaa_map_view as M, mohaa_view as V
+        tabs = [v for n, v in vars(APP).items()                       # the Map Viewer part's tables
+                if n.lstrip("_").lower().startswith("mapv_") and isinstance(v, dict) and "cols" in v]
+        self.assertTrue(tabs)
+        for t in tabs:
+            self.assertEqual(V.kx_check(t), [])
+
+
+class hard_MapSimulateAiActor(unittest.TestCase):
+    """SIMULATE on an ai_ actor: the Model Viewer's animation player, posed in place, the
+    entity's own model hidden between frames, and actors Modify added."""
+    def test_fragments(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        for frag in ('id="simAi"', 'id="aiAnimBtn"', 'id="bAiPlay"', 'id="bAiLoop"', 'id="bAiReset"', 'id="aiScrub"',
+                     'id="aiSpeed" min="2" max="60" value="20"', "function aiFocus()", "return{key:'Am'+m.id,hk:'m'+m.id",
+                     "function aiTikOk(p)", "function aiSyncHide()", "gl.bindVertexArray(null);",
+                     "const aiHidCh=aiSyncHide();", "function aiPlace(f){return f.o.slice();}",
+                     "entShown(ei)&&!aiHid(ei)", "if(!modDrawn(i)||aiHidM(m))return;", "if(c.ai)return aiTick(now,c);",
+                     "window.MOHAA_SIMACT_CAT=function(k,cat)", "window.MOHAA_SIMACT_CLIP=function(k,i,rec)",
+                     "'mohaa-sim-actor-cat\\n'", "'mohaa-sim-actor-clip\\n'", "if(af)aiPanel(af);"):
+            self.assertIn(frag, page)
+        # posed where he stands: no drop to the floor
+        i = page.index("function aiPlace(f)")
+        self.assertNotIn("pgDrop", page[i:i + 200])
+
+    def test_launcher(self):
+        src = open(os.path.join(BIN, APP_FILE), encoding="utf-8").read()
+        for frag in ('elif m.startswith("mohaa-sim-actor-cat\\n"):', 'elif m.startswith("mohaa-sim-actor-clip\\n"):',
+                     "def _sim_actor_cat(self, body):", "def _sim_actor_clip(self, body):",
+                     "if not (0 <= i < len(anims)):", 'rec.pop("dl", None)', '"cat": cat, "clips": {}'):
+            self.assertIn(frag, src)
+
+    def test_catalog_compact(self):
+        import mohaa_map_actor as MA
+        cat = {"anims": [{"n": "idle", "s": "models/human/a/idle.skc"}, {"n": "sleep_lowerbunk", "s": "x.skc"}],
+               "nodes": [{"n": "all", "a": [0, 1], "k": [1], "c": 2}, {"n": "bunk", "a": [1], "k": [], "c": 1}],
+               "root": 0}
+        out = MA.catalog_compact(cat)
+        self.assertEqual(out["a"], [["idle", "models/human/a/idle.skc"], ["sleep_lowerbunk", "x.skc"]])
+        self.assertEqual(out["n"][1], ["bunk", [1], [], 1])
+        self.assertEqual(out["r"], 0)
+        self.assertEqual(MA.catalog_compact({"anims": [], "nodes": [], "root": 9})["r"], 0)
+        flat = MA.catalog_compact({"anims": [{"n": "a"}, {"n": "b"}]})
+        self.assertEqual(flat["n"], [["animations", [0, 1], [], 2]])
+        self.assertEqual(MA.catalog_compact(None), {"a": [], "n": [["animations", [], [], 0]], "r": 0})
+
+
+class hard_MapRoutesWorkedOutHere(unittest.TestCase):
+    """Alt+I works the AI routes out in the page even where the map has a .pth, Alt+Shift+I
+    goes back to the .pth's, and the Map Editor's brush changes rework them."""
+    def test_fragments(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function paUsePth(){return pathsOk()&&!PA_OWN;}", "function paRework()", "function paToggle()", "function paCancel()",
+                     "function paGeoChanged()", "kl==='i'){if(e.shiftKey)paRework();else paToggle();",
+                     "if(paUsePth()){const P=D.paths;return{n:P.n", "if(PA_JOB||PA_GEN||paUsePth())return;",
+                     "if(!paUsePth()&&!PA_GEN){", "if(PA_GEN.ms>2500)", "Alt+Shift+I: work the viewer's out again.",
+                     "function pgCreateJob(org,flags,prog,done)", "function pgCreateInit(org,flags,only)", "if(paCancel())return;",
+                     "'mohaa-paths-save\\n'", "'mohaa-paths-load\\n'", "window.MOHAA_VIEWER_PATHS=function(d,file)", "if(d.fp!==paFp())",
+                     "setTimeout(paLoadAsk,700);"):
+            self.assertIn(frag, page)
+        self.assertIn("try{paDirty();paGeoChanged();}catch(_e){}", ed)
+        src = open(os.path.join(BIN, APP_FILE), encoding="utf-8").read()
+        for frag in ('elif m.startswith("mohaa-paths-save\\n"):', 'elif m.startswith("mohaa-paths-load\\n"):',
+                     "def _paths_file(self, info):", '"%s_%s_viewer.pth.json"'):
+            self.assertIn(frag, src)
+        # Ctrl+I stays the rain filter
+        self.assertIn("'ctrl+i':C_RAIN", page)
+
+
+class hard_MapEditorTerrainCellsAndPicking(unittest.TestCase):
+    """Shift+click picking in more Editor tools, Esc after a panel control, filling a
+    terrain cell's holes, and new terrain cells in empty squares."""
+    def test_fragments(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        self.assertIn("a.blur();e.preventDefault();if(txt)return;}", page)
+        for frag in ("function edShiftPick(x,y,e,terr,down)", "else if(e.shiftKey)took=edTerrPick(x,y);", "function edTexToggle(q,whole)", "const edTerrWhole=e=>edCtrl(e);", "took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(",
+                     "/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName))a.blur();", "function terrSolve(known,unk,z0,budget)",
+                     "function terrFillCell(T,ci,cj,reshape,known)", "function edTerrFillHolesSel()", "function edTerrFillGaps()",
+                     "function edTerrFillDown(x,y)", "function edTerrAddCells(spots,z0,what)", "function terrTexLine(c,x,y)",
+                     "['fill','fill holes in cells']", "ED.terr==='fill'?edTerrFillDown(x,y)", "on('bEdTHoles',edTerrFillHolesSel);on('bEdTGaps',edTerrFillGaps);",
+                     "if(whole){T.pi=q.pi;nf=terrFillCell(", "if(whole&&!ED.drop)for(let j=j0;j<j1;j++)",
+                     "function edNewHidNote()", "flash(what);edNewHidNote();}"):
+            self.assertIn(frag, ed)
+
+    def test_solver(self):
+        """A slope through a gap comes out exact; a bowl within a hundredth."""
+        import json, shutil, subprocess, tempfile
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        i = ed.index("function terrSolve("); j = ed.index("{", i); d = 0
+        for k in range(j, len(ed)):
+            d += {"{": 1, "}": -1}.get(ed[k], 0)
+            if d == 0: break
+        js = ("const TER_STEP=64;" + ed[i:k + 1] + r"""
+const out={};
+for(const[name,f]of[['slope',(x,y)=>0.1*x-0.05*y+40],['bowl',(x,y)=>((x-3000)**2+(y-3000)**2)/40000]]){
+  const known=new Map(),unk=new Set(),hole=(a,b)=>a>=5&&a<=6&&b>=5&&b<=6;
+  for(let cy=0;cy<12;cy++)for(let cx=0;cx<12;cx++){if(hole(cx,cy))continue;
+    for(let j=0;j<9;j++)for(let i=0;i<9;i++){const x=cx*512+i*64,y=cy*512+j*64;known.set(x+','+y,f(x,y));}}
+  for(let cy=5;cy<=6;cy++)for(let cx=5;cx<=6;cx++)for(let j=0;j<9;j++)for(let i=0;i<9;i++){const x=cx*512+i*64,y=cy*512+j*64;if(!known.has(x+','+y))unk.add(x+','+y);}
+  const Z=terrSolve(known,unk,0);let w=0;for(const[k,z]of Z){const[x,y]=k.split(',').map(Number);w=Math.max(w,Math.abs(z-f(x,y)));}
+  out[name]=[unk.size,w];}
+console.log(JSON.stringify(out));""")
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "solve.js")
+            with open(p, "w", encoding="utf-8") as f: f.write(js)
+            out = json.loads(subprocess.run([node, p], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out["slope"][0], 225)
+        self.assertLess(out["slope"][1], 0.01)
+        self.assertLess(out["bowl"][1], 0.05)
+
+
+class hard_MapEditorTerrainNewBlock(unittest.TestCase):
+    """Draw a new block: lattice-snapped cells, Shift for height, a triangle preview, solved joins."""
+    def test_fragments(self):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edTerrNewDown(x,y,e)", "function edTerrLatAt(p,cells)", "Z=heights(B,40)", "const Z=heights(B,2500)",
+                     "EDDRAG.kind==='tnew'&&!e.repeat)EDDRAG.key(true)", "function edTerrCell(org,hs,tl)", "txt+=edTerrCellText(C.T,nb0+n);n++;",
+                     "if(ED.tool==='terrain'&&ED.terr!=='new'&&ED.terr!=='paint'&&e.target===glcv)",
+                     "function terrSolve(known,unk,z0,budget)", "function edTerrReach(t,C,whole)", "function edTerrReachLines(A,t,reach,lift,sides)", "function edTerrGroup(pi)", "function edDropHtml()", "function edTerrUnstreak(c,pi,pj)", "on('bTxStreak',edTerrFixStreaks);", "function edTerrLayTaken(c,tx,org,base)", "if(!edTerrLayTaken(tl,tex,org,B.org))", "(ED.tool==='terrain'?edDropHtml():'')", "function edTerrShape(group,parts,fn,what)", "if(!many)edSelectHit(h);", "function edTerrTexOp(c,op,pi,pj)", "if(ED.hideTerrNew){", "on('bEdTHideNew',", "function edTerrFaceTex(op)", "if(edTerr())return edTerrFaceTex(op);", "function edTerrFillGaps()", "function edTerrAddCells(spots,z0,what)"):
+            self.assertIn(frag, ed)
+
+
+class hard_MapEditorTerrainHolesAndFill(unittest.TestCase):
+    """Holes picked through every triangle, whole cells filled together, Join edges reporting."""
+    def test_fragments(self):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edTerrRayAll(x,y,onlyPi)", "function edTerrHolesDown(x,y)", "if(ED.terr==='holes')return edTerrHolesDown(x,y);",
+                     "function edTerrFillCellsJoint(cells,reshape,what)", "function edTerrHoleLines(L,t,col,ci,cj)", "onEdge(t,i,j)&&S.has(key(t,i,j))",
+                     "['fill','fill holes in cells']", "edges already meet the neighbouring blocks", "id=\"edTfShape\""):
+            self.assertIn(frag, ed)
+        self.assertNotIn("function edTerrFillDown(x,y){\n  const h=edHit(x,y);const z=h&&h.point", ed)
+
+
+class hard_MapEditorTerrainTiling(unittest.TestCase):
+    """Terrain tilings carry the texture size and the block's origin; new blocks the image's width."""
+    def test_fragments(self):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edTerrTileApply(c,tile,org,tx)", "tw:c.tw||0,org:t.org.slice()", "if(tt)edTerrTileApply(c,dt,T.org,tx);",
+                     "for(const c of T.cl){c[0]=tx;edTerrTileApply(c,tile,T.org,tx);}", "edField('edTlW'", "String(edTexSize(tex)[0])"):
+            self.assertIn(frag, ed)
+        self.assertNotIn("'0.00','256','1','1'", ed)
+
+
+class hard_MapEditorMoreShapes(unittest.TestCase):
+    """Draw brush's added shapes: built from corners as convex hulls, several-brush shapes in
+    one step, per-shape settings, Tab to turn."""
+    def test_fragments(self):
+        import re
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edLoc(mn,mx,ax,opt)", "function edHullB(F,pts,tex)", "function edShapeMore(mn,mx,ax,opt,tex)",
+                     "function edAddBrushes(ei,list,what)", "const ED_SP={", "function spv(id)", "function edShapeSelHtml()",
+                     "function edShapeOpen()", "edShapeParamsBind(el);", "edAddBrushes(ent,f.brushes,",
+                     "e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&ED_TURNS[ED.shape]", "return edShapeMore(mn,mx,ax,opt,tex);",
+                     "function edShapeAdded(F,tex,net)", "function edShapeRows(q)", "function edStairsRemake()", "['rise','rises along'", "mohaa_recent_shapes", "edShapeUsed(ED.shape)"):
+            self.assertIn(frag, ed)
+        ids = re.findall(r"^  \['([a-z0-9]+)','", ed[ed.index("const ED_SHAPES=["):ed.index("const ED_SIDED=")], re.M)
+        for sh in ("frustum", "bipyramid", "spike", "bevel", "ramp3", "cornerout", "cornerin", "stairs", "spiral", "gable", "hip",
+                   "gambrel", "mansard", "arch", "window", "ring", "lwall", "twall", "xwall", "torus", "vault", "bevelp", "trench", "scurve", "tarp",
+                   "chamfer", "capsule", "twisted", "pipe", "btorus", "star", "curvramp", "sawtooth", "curvstairs", "pyrstairs",
+                   "shed", "spire", "dormer", "sawroof", "uwall", "nroom", "porthole", "garch", "pillar", "ibeam", "buttress",
+                   "crenel", "cornice", "mound", "crater", "tgrid", "funnel", "corner3", "endcap", "spiralpatch"):
+            self.assertIn(sh, ids)
+            self.assertIn("sh==='" + sh + "'", ed)
+
+
+class hard_MapShowNotesNameWhat(unittest.TestCase):
+    """Notes about what a Show button hides are plain lines naming the entity and brush."""
+    def test_fragments(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function whoEnts(eis,max)", "function whoPrims(pis,max)", "still=' - but ('+whoEnts(L)+') '+fb", "  flash((step.all?'Undo Show all: '"):
+            self.assertIn(frag, page)
+        self.assertIn("setTimeout(()=>flash(n+' saved brush'", ed)
+        self.assertNotIn("flashWarn(n+' saved brush'", ed)
+        self.assertIn("what you just changed ('+whoPrims([...EDNEW])+')", ed)
+
+
+class hard_MapEditorBrushRows(unittest.TestCase):
+    """Split, top / base narrower or wider, and mirror, on every selected brush."""
+    def test_fragments(self):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edSelBrushPis()", "function edBrushRun(fn,what)", "function edCutAxis(faces,k,v)", "function edSplitFaces(faces,axes)",
+                     "function edTaperFaces(faces,top,grow)", "function edMirrorFaces(faces,k)", "const edCornerSnap=",
+                     "if(['select','resize','clip','move'].indexOf(ED.tool)>=0)h+=edBrushToolsHtml();", "edShapeParamsBind(el);edBrushToolsBind();",
+                     "!pr.d.faces.every(f=>/(^|\\/)common\\/origin$/i.test(f.tex))"):
+            self.assertIn(frag, ed)
+
+
+hard_CASES = (hard_OneFileProgram, hard_AtomicWrites, hard_Settings, hard_Logging, hard_PillowGuard, hard_LauncherPieces, hard_Updater, hard_UpdaterGit, hard_ShaderTexMods, hard_WaterAndScriptStart, hard_BspSave, hard_ChildBuilds, hard_AnimEditorPosingAndFace, hard_MapEditorUndoAndCopyTurn, hard_MapSimulateAiActor, hard_MapRoutesWorkedOutHere, hard_MapEditorTerrainCellsAndPicking, hard_MapEditorTerrainNewBlock, hard_MapEditorTerrainHolesAndFill, hard_MapEditorTerrainTiling, hard_MapEditorMoreShapes, hard_MapShowNotesNameWhat, hard_MapEditorBrushRows,)
+
+
+# ============================================================================
+#  [08] MAP ACTOR TESTS
+# ============================================================================
+
+
+#  Tests for SIMULATE's actors on path nodes (bin/mohaa_map_actor.py), stdlib unittest.
+#
+#  Run from the project folder:   python tests/test_map_actor.py
+#
+#  Two groups:
+#    * always run: the flag -> role rules, the weapon-hand commands, the clip-name resolver (against a catalogue made
+#      up like the real one), the path checks the launcher applies to the page's requests,
+#      and the .tik readers (human / weapon lists);
+#    * run only when MOHAA_GAMEFOLDER names a folder of the game's files (models/, anim/ ...:
+#      an extracted pak, or the game's main folder): the real catalogue of a human and
+#      every weapon group, a human built with its skin weights, and one animation solved
+#      against its skeleton, checked against the Model Viewer's own pose. Skipped otherwise.
+
+
+actor_GAME = os.environ.get("MOHAA_GAMEFOLDER", "")
+
+
+def actor_fake_names(groups=("rifle", "mp40")):
+    """A catalogue's {name: entry} with the clips a weapon group usually has."""
+    base = ["stand_alert01", "stand_alert_legs", "wall_alert_left", "wall_left_shoot_intro", "wall_left_shoot",
+            "wall_left_shoot_outro", "wall_alert_right", "wall_right_shoot_intro", "wall_right_shoot",
+            "wall_right_shoot_outro", "crate_standtocrouch", "crate_alert", "crate_crouchtostand", "crate_shoot",
+            "aim", "shoot", "crouch_alert"]
+    out = {}
+    for g in groups:
+        for b in base:
+            out["%s_%s" % (g, b)] = {"n": "%s_%s" % (g, b), "s": "models/human/animation/%s_%s.skc" % (g, b)}
+    return out
+
+
+class actor_FlagRoles(unittest.TestCase):
+    def role(self, sf):
+        return MA.flags_role(sf)[0]
+
+    def test_no_flags_is_idle_only(self):
+        self.assertIsNone(self.role(0))
+        self.assertIsNone(self.role(1))                    # DONT_LINK alone
+
+    def test_single_flags(self):
+        self.assertEqual(self.role(16), "left")
+        self.assertEqual(self.role(32), "right")
+        self.assertEqual(self.role(128), "crate")
+        self.assertEqual(self.role(64), "sniper")
+        self.assertEqual(self.role(2), "duck")
+
+    def test_dont_link_does_not_change_the_role(self):
+        self.assertEqual(self.role(16 | 1), "left")
+
+    def test_cover_and_concealment_have_no_animation(self):
+        for sf in (4, 8):
+            role, note = MA.flags_role(sf)
+            self.assertIsNone(role)
+            self.assertIn("only stands", note)
+
+    def test_black_nodes_keep_the_role_the_game_still_plays(self):
+        """IsValidPathnode only colours the node: GetSpecialAttack still picks the corners, then CRATE."""
+        self.assertEqual(self.role(2 | 128), "crate")      # DUCK + CRATE: DUCK is ignored
+        self.assertEqual(self.role(16 | 32), "left")
+        self.assertEqual(self.role(16 | 128), "left")
+        self.assertEqual(self.role(32 | 128), "right")
+        self.assertEqual(self.role(2 | 16), "left")
+        self.assertIn("can't combine", MA.flags_role(2 | 128)[1])
+
+    def test_black_node_still_plays_duck(self):
+        self.assertEqual(self.role(2 | 4 | 8), "duck")     # duck + concealment is black
+
+    def test_cover_with_concealment_has_nothing_to_play(self):
+        self.assertIsNone(self.role(4 | 8))
+
+    def test_combinations_the_ai_allows(self):
+        self.assertEqual(self.role(16 | 4), "left")        # corner + cover
+        self.assertEqual(self.role(128 | 4), "crate")      # crate + cover (crate + concealment is refused)
+        self.assertEqual(self.role(2 | 4), "duck")         # duck + cover
+
+    def test_matches_the_pages_nodeFlagsBad(self):
+        """The page's own copy of IsValidPathnode (nodeFlagsBad) and this one agree on every combination."""
+        def page_bad(sf):
+            v = sf & 0xfe
+            return bool(((v & 2) and (v & ~0x06)) or ((v & 8) and (v & ~0x8a)) or ((v & 16) and (v & ~0x14))
+                        or ((v & 32) and (v & ~0x24)) or ((v & 64) and (v & ~0x40)) or ((v & 128) and (v & ~0x84)))
+        for sf in range(256):
+            note = MA.flags_role(sf)[1]
+            self.assertEqual("can't combine" in note, page_bad(sf), sf)
+
+
+class actor_ClipNames(unittest.TestCase):
+    def test_exact_then_01_then_numbered(self):
+        names = {"mp40_crate_shoot01": {"n": "a"}, "bar_wall_shoot_left03": {"n": "b"}, "bar_wall_shoot_left02": {"n": "c"},
+                 "rifle_crate_shoot": {"n": "d"}, "rifle_crate_shoot01": {"n": "e"}}
+        self.assertEqual(MA.resolve_clip(names, "mp40", "crate_shoot")[0], "mp40_crate_shoot01")
+        self.assertEqual(MA.resolve_clip(names, "bar", "wall_shoot_left")[0], "bar_wall_shoot_left02")
+        self.assertEqual(MA.resolve_clip(names, "rifle", "crate_shoot")[0], "rifle_crate_shoot")
+        self.assertEqual(MA.resolve_clip(names, "pistol", "crate_shoot"), (None, None))
+
+    def test_a_numbered_name_is_not_a_longer_name(self):
+        self.assertEqual(MA.resolve_clip({"rifle_aim_up": {}}, "rifle", "aim"), (None, None))
+
+    def test_corner_left_plays_the_scripts_order(self):
+        steps, why = MA.plan_role(actor_fake_names(), "rifle", "left")
+        self.assertEqual(why, "")
+        self.assertEqual([s[0] for s in steps], ["rifle_wall_alert_left", "rifle_wall_left_shoot_intro",
+                                                 "rifle_wall_left_shoot", "rifle_wall_left_shoot_outro"])
+
+    def test_crate_plays_overattack_scrs_order(self):
+        steps, _ = MA.plan_role(actor_fake_names(), "mp40", "crate")
+        self.assertEqual([s[0] for s in steps], ["mp40_crate_standtocrouch", "mp40_crate_alert",
+                                                 "mp40_crate_crouchtostand", "mp40_crate_shoot",
+                                                 "mp40_crate_standtocrouch"])
+
+    def test_idle_has_legs_from_stand_alert_legs(self):
+        steps, _ = MA.plan_role(actor_fake_names(), "rifle", "idle")
+        self.assertEqual(steps[0][0], "rifle_stand_alert01")
+        self.assertEqual(steps[0][2], "stand_alert_legs")
+
+    def test_a_group_without_the_key_clip_cannot_play(self):
+        names = actor_fake_names(("bazooka",))
+        for k in [k for k in names if "wall" in k or "crate" in k]:
+            del names[k]
+        steps, why = MA.plan_role(names, "bazooka", "left")
+        self.assertEqual(steps, [])
+        self.assertIn("bazooka_wall_left_shoot", why)
+        self.assertNotEqual(MA.roles_available(names, "bazooka")["left"], "")
+        self.assertEqual(MA.roles_available(names, "bazooka")["sniper"], "")
+
+    def test_an_optional_step_may_be_missing(self):
+        names = actor_fake_names()
+        del names["rifle_wall_left_shoot_intro"]
+        steps, why = MA.plan_role(names, "rifle", "left")
+        self.assertEqual(why, "")
+        self.assertNotIn("rifle_wall_left_shoot_intro", [s[0] for s in steps])
+
+    def test_unknown_role_is_refused(self):
+        with self.assertRaises(ValueError):
+            MA.plan_role(actor_fake_names(), "rifle", "../x")
+
+
+class actor_LadderClips(unittest.TestCase):
+    """SIMULATE on a func_ladder: the human's ladder clips (the player's aliases' .skc files)."""
+    def test_every_climbing_clip_is_needed_the_run_is_not(self):
+        names = {n: {"n": n} for n in MA.LADDER_CLIPS}
+        steps, why = MA.plan_ladder(names)
+        self.assertEqual(why, "")
+        self.assertEqual([s[0] for s in steps], list(MA.LADDER_CLIPS))
+        del names["unarmed_run_forward"]
+        steps, why = MA.plan_ladder(names)
+        self.assertEqual(why, "")
+        self.assertNotIn("unarmed_run_forward", [s[0] for s in steps])
+        del names["ladder_up_getoff"]
+        steps, why = MA.plan_ladder(names)
+        self.assertEqual(steps, [])
+        self.assertIn("ladder_up_getoff", why)
+
+
+class actor_HandEvents(unittest.TestCase):
+    """The weapon changes hands in some clips' server commands (the right corner's)."""
+
+    def test_entry_numbers_and_last(self):
+        block = ("entry\tweaponcommand mainhand attachtohand mainhand\n10\tweaponcommand mainhand attachtohand offhand\n"
+                 "last\tweaponcommand mainhand attachtohand mainhand\n2\tfire\n")
+        self.assertEqual(MA.hand_events(block), [[0, 0], [10, 1], [-1, 0]])
+
+    def test_the_right_corner_holds_the_weapon_in_the_other_hand(self):
+        self.assertEqual(MA.hand_events("entry\tweaponcommand mainhand attachtohand offhand\n2\tfire"), [[0, 1]])
+        self.assertEqual(MA.hand_events("first weaponcommand mainhand attachtohand offhand"), [[0, 1]])
+        self.assertEqual(MA.hand_events("exit\tweaponcommand mainhand attachtohand offhand"), [[-1, 1]])
+
+    def test_other_commands_and_junk_are_ignored(self):
+        for b in (None, "", "0 fire", "entry weaponcommand mainhand fire", "bogus weaponcommand mainhand attachtohand offhand",
+                  "99999 weaponcommand mainhand attachtohand offhand", "// 3 weaponcommand mainhand attachtohand offhand"):
+            self.assertEqual(MA.hand_events(b), [], b)
+
+
+class actor_Requests(unittest.TestCase):
+    def test_check_model_vpath_takes_any_tik_under_models(self):
+        self.assertEqual(MA.check_model_vpath(" Models\\StatWeapons\\20mmflak.TIK "), "models/statweapons/20mmflak.tik")
+        self.assertEqual(MA.check_model_vpath("models/human/german_x.tik"), "models/human/german_x.tik")
+        for bad in ("textures/x.tik", "models/x.skd", "models/../x.tik", "models/a\x00b.tik", "models/" + "a" * 300 + ".tik", 5):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                MA.check_model_vpath(bad)
+
+    def test_turret_settings_read_from_a_gun_tik(self):
+        import mohaa_map_view as MMV
+        txt = "\n".join([
+            "init", "{", "\tserver", "\t{", "\t\tclassname VehicleTurretGun", "\t\tturnspeed\t38",
+            "\t\tpitchcaps\t\"-30 15 0\"", "\t\t//maxyawoffset 99", "\t\tweapongroup mg42", "\t}", "}"])
+        self.assertEqual(MMV._turret_settings(txt), {"turn": 38.0, "pc": [-30.0, 15.0], "wg": "mg42"})
+        self.assertEqual(MMV._turret_settings("init\n{\n}\n"), {})
+
+    def test_is_human_vpath_is_a_tik_straight_under_models_human(self):
+        self.assertTrue(MA.is_human_vpath("models/human/german_x.tik"))
+        self.assertFalse(MA.is_human_vpath("models/human/sub/x.tik"))
+        self.assertFalse(MA.is_human_vpath("models/statweapons/20mmflak.tik"))
+
+    def test_check_vpath_accepts_only_a_tik_directly_in_the_folder(self):
+        self.assertEqual(MA.check_vpath(" Models\\Human\\German_X.TIK ", MA.HUMAN_DIR), "models/human/german_x.tik")
+        for bad in ("models/human/../x.tik", "models/human/animation/x.tik", "models/weapons/mp40.tik",
+                    "models/human/x.skd", "models/human/x\n.tik", "", None, 5, "models/human/" + "a" * 300 + ".tik"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                MA.check_vpath(bad, MA.HUMAN_DIR)
+        with self.assertRaises(ValueError):
+            MA.check_vpath("models/human/x.tik", MA.WEAPON_DIR)
+
+    def test_tik_readers(self):
+        self.assertTrue(MA.is_actor_tik("init\n{\n\tserver\n\t{\n\t\tclassname Actor\n\t}\n}"))
+        self.assertFalse(MA.is_actor_tik("//classname Actor\nsetup\n{\n}"))
+        self.assertFalse(MA.is_actor_tik("classname Weapon"))
+        self.assertEqual(MA.weapon_group("classname\tWeapon\nweapongroup rifle //TODO: shotgun group\n"), "rifle")
+        self.assertIsNone(MA.weapon_group("weapongroup rifle"))                    # not a Weapon
+        self.assertIsNone(MA.weapon_group("classname Weapon\nammotype x"))         # no group (grenade)
+        self.assertEqual(MA.weapon_name('classname Weapon\nname "StG 44"\n'), "StG 44")
+        with self.assertRaises(ValueError):
+            MA.is_actor_tik(b"bytes")
+
+    def test_list_models_reads_only_the_two_folders(self):
+        files = {
+            "models/human/a.tik": b"classname Actor", "models/human/b.tik": b"setup\n{\n}",
+            "models/human/animation/c.tik": b"classname Actor",
+            "models/weapons/w.tik": b"classname Weapon\nweapongroup mp40", "models/weapons/g.tik": b"classname Weapon",
+            "models/weapons/x.skd": b"weapongroup rifle", "models/other/o.tik": b"classname Actor"}
+
+        class V:
+            def names(self):
+                return files.keys()
+
+            def read(self, n):
+                return files.get(n)
+        humans, weapons = MA.list_models(V())
+        self.assertEqual(humans, ["models/human/a.tik"])
+        self.assertEqual(weapons, [["models/weapons/w.tik", "mp40"]])
+
+
+@unittest.skipUnless(actor_GAME and os.path.isdir(actor_GAME), "set MOHAA_GAMEFOLDER to a folder of the game's files")
+class actor_RealData(unittest.TestCase):
+    """Against the game's own files (see the module docstring)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import mohaa_textures as MTX
+        import mohaa_view as MV
+        import mohaa_map_view as MMV
+        cls.MTX, cls.MV, cls.MMV = MTX, MV, MMV
+
+        class Dir(MTX.Vfs):
+            """A Vfs over a folder instead of .pk3 files (the builders only read through it)."""
+            def __init__(self, root):
+                super().__init__([])
+                for dp, _dn, fn in os.walk(root):
+                    for f in fn:
+                        full = os.path.join(dp, f)
+                        self.index[os.path.relpath(full, root).replace("\\", "/").lower()] = (None, full)
+
+            def read(self, p):
+                e = self.index.get(self._k(p))
+                if not e:
+                    return None
+                with open(e[1], "rb") as fh:
+                    return fh.read()
+        cls.vfs = Dir(actor_GAME)
+        cls.hum = "models/human/german_wehrmact_soldier.tik"
+        if not cls.vfs.exists(cls.hum):
+            raise unittest.SkipTest("%s is not in the game folder" % cls.hum)
+
+    def test_lists_and_roles(self):
+        humans, weapons = MA.list_models(self.vfs)
+        self.assertIn(self.hum, humans)
+        groups = {g for _p, g in weapons}
+        self.assertTrue({"rifle", "mp40", "pistol"} <= groups)
+        self.assertFalse([p for p, _g in weapons if "grenade" in p or "granate" in p or "static_" in p])
+        raw = self.vfs.read(self.hum).decode("latin-1")
+        names = MA.catalog_names(self.MTX.build_anim_catalog(raw, self.vfs, self.hum))
+        for g in ("rifle", "mp40", "pistol", "bar", "thompson", "mp44"):
+            self.assertEqual(MA.roles_available(names, g)["left"], "", g)
+            self.assertEqual(MA.roles_available(names, g)["crate"], "", g)
+        self.assertNotEqual(MA.roles_available(names, "bazooka")["left"], "")
+
+    def test_skin_and_a_solved_clip_match_the_viewers_pose(self):
+        """The skin weights reproduce ModelBuilder's own mesh, and a solved clip frame
+        skinned from them equals compute_world's pose of the same .skc frame."""
+        class T:
+            def __init__(self):
+                self.entries = []
+
+            def add(self, name, model=False):
+                self.entries.append({"n": name, "f": 0})
+                return len(self.entries) - 1
+        blobs = self.MMV.Blobs()
+        mb = self.MMV.ModelBuilder(self.vfs, T(), blobs, say=lambda *a: None)
+        mb.skin_wanted = True
+        mi = mb.get(self.hum)
+        self.assertGreaterEqual(mi, 0, mb.failed)
+        m, sk = mb.models[mi], mb.models[mi]["sk"]
+        chunks = b"".join(blobs.chunks)
+
+        def blob(i):
+            o, n = blobs.table[i]
+            return chunks[o:o + n]
+        wc = list(blob(sk["wc"]))
+        wb = struct.unpack("<%dI" % (len(blob(sk["wb"])) // 4), blob(sk["wb"]))
+        self.assertEqual(len(wc), m["nv"])
+        self.assertEqual(sum(wc), len(wb))
+        self.assertIn(MA.ACTOR_TAG, sk["bn"])
+        raw = self.vfs.read(self.hum).decode("latin-1")
+        names = MA.catalog_names(self.MTX.build_anim_catalog(raw, self.vfs, self.hum))
+        bones = mb.skins[self.hum]["skd"]["bones"]
+        steps, why = MA.plan_role(names, "rifle", "crate")
+        self.assertEqual(why, "")
+        nm, ent, _legs = steps[-1]
+        rec = MA.solve_clip(self.vfs, bones, nm, ent, None)
+        self.assertEqual(rec["name"], nm)
+        self.assertGreater(len(rec["frames"]), 1)
+        self.assertIn(MA.ACTOR_TAG_OFF, sk["bn"])
+        right = MA.plan_role(names, "rifle", "right")[0]
+        shoot = next(s for s in right if s[0] == "rifle_wall_right_shoot")
+        self.assertEqual(MA.solve_clip(self.vfs, bones, shoot[0], shoot[1], None)["hand"][0], [0, 1])
+        with self.assertRaises(ValueError):
+            MA.solve_clip(self.vfs, bones, "nope", {"s": "models/human/animation/none.skc"}, None)
+
+
+actor_CASES = (actor_FlagRoles, actor_ClipNames, actor_LadderClips, actor_HandEvents, actor_Requests, actor_RealData,)
+
+
+# ============================================================================
+#  [09] MAP EDITOR TESTS
+# ============================================================================
+
+
+#  Tests for the Map Viewer's map editor (Edit map): bin/mohaa_map_edit.py (New map's starter room and
+#  its check), the editor's code dormant in every map page and switched in place, page
+#  names, and the page's messages. Needs tkinter (the launcher modules import it).
+#  Run: python3 tests/test_map_editor.py
+
+
+class edit_StarterMap(unittest.TestCase):
+    def test_checks_out(self):
+        ok, why, counts = E.check_map_text(E.starter_map("room"))
+        self.assertTrue(ok, why)
+        self.assertEqual(counts, {"entities": 4, "brushes": 6})
+
+    def test_textured_faces_face_the_room(self):
+        """Every textured (not caulk) face's plane looks into the room and lies on its
+        inside: floor up at z 0, ceiling down at the room's height, walls inward."""
+        h, top = E.ROOM_HALF, E.ROOM_HEIGHT
+        want = {((0, 0, 1), 0), ((0, 0, -1), -top), ((1, 0, 0), -h), ((-1, 0, 0), -h),
+                ((0, 1, 0), -h), ((0, -1, 0), -h)}
+        got = set()
+        for ln in E.starter_map("room").splitlines():
+            m = E._FACE_RE.match(ln.strip())
+            if m and m.group(10) != E.CAULK:
+                v = [float(x) for x in m.groups()[:9]]
+                n, d = MB.plane_from_points(v[0:3], v[3:6], v[6:9])
+                got.add((tuple(int(round(c)) for c in n), int(round(d))))
+        self.assertEqual(got, want)
+
+    def test_title_cannot_break_out_of_its_value(self):
+        t = E.starter_map('a"b}{c\nd')
+        self.assertIn('"message" "abcd"', t)
+        self.assertTrue(E.check_map_text(t)[0])
+
+    def test_bad_text_is_refused(self):
+        flat = "{\n{\n( 0 0 0 ) ( 1 0 0 ) ( 2 0 0 ) a 0 0 0 1 1 0 0 0\n}\n}\n"
+        self.assertFalse(E.check_map_text(flat)[0])
+        self.assertFalse(E.check_map_text("{\n")[0])
+        self.assertFalse(E.check_map_text("}\n")[0])
+        self.assertFalse(E.check_map_text("{\n{\nnot a face\n}\n}\n")[0])
+        # an open brush: a box with one side missing doesn't close
+        lines = E.starter_map("room").splitlines()
+        i = next(k for k, ln in enumerate(lines) if ln.startswith("( "))
+        self.assertFalse(E.check_map_text("\n".join(lines[:i] + lines[i + 1:]))[0])
+
+
+class edit__PropPaks:
+    """Paks holding one model's collision .map: a 16 unit box."""
+    def read(self, name):
+        return edit__box_map((-8, -8, 0), (8, 8, 16)).encode("latin-1") if name == "models/static/box.map" else None
+
+
+def edit__box_map(lo, hi, texture="common/woodclip"):
+    return "{\n{\n%s\n}\n}\n" % edit__box_faces(lo, hi, texture)
+
+
+def edit__box_faces(lo, hi, texture):
+    (x, y, z), (X, Y, Z) = lo, hi
+    faces = (((x, y, z), (x, y, Z), (x, Y, z)), ((X, y, z), (X, Y, z), (X, y, Z)),
+             ((x, y, z), (X, y, z), (x, y, Z)), ((x, Y, z), (x, Y, Z), (X, Y, z)),
+             ((x, y, z), (x, Y, z), (X, y, z)), ((x, y, Z), (X, y, Z), (x, Y, Z)))
+    return "\n".join(" ".join("( %s %s %s )" % p for p in reversed(f)) + " %s 0 0 0 1 1 0 0 0" % texture for f in faces)
+
+
+class edit_PropCollision(unittest.TestCase):
+    """A decompiled map holds its props' collision brushes; compiling mustn't add more."""
+    PROP = '{\n"classname" "static_box"\n"model" "static/box.tik"\n"origin" "100 0 0"\n}\n'
+
+    def _map(self, world_brushes, prop=True):
+        body = "".join("// brush %d\n{\n%s\n}\n" % (i, b) for i, b in enumerate(world_brushes))
+        return '{\n"classname" "worldspawn"\n%s}\n%s' % (body, self.PROP if prop else "")
+
+    def _count(self, text):
+        a, b = C._top_blocks(text)[0]
+        return len(C._top_blocks(text[a + 1:b]))
+
+    def _prepare(self, text, **kw):
+        return C.ea_prepare(text, edit__PropPaks(), log=lambda *_: None, **kw)
+
+    def test_preparing_again_adds_nothing(self):
+        wall = edit__box_faces((-64, -64, -16), (64, 64, 0), "common/caulk")
+        once = self._prepare(self._map([wall]))
+        self.assertEqual(self._count(once), 2)
+        self.assertEqual(self._count(self._prepare(once)), 2)
+
+    def test_piled_up_copies_become_one(self):
+        copy = edit__box_faces((92, -8, 0), (108, 8, 16.2), "common/woodclip")   # a little off, as decompiled
+        self.assertEqual(self._count(self._prepare(self._map([copy] * 8))), 1)
+
+    def test_other_brushes_stay(self):
+        other_texture = edit__box_faces((92, -8, 0), (108, 8, 16), "common/metalclip")
+        other_size = edit__box_faces((92, -8, 0), (108, 8, 32), "common/woodclip")
+        self.assertEqual(self._count(self._prepare(self._map([other_texture, other_size]))), 3)
+
+    def test_a_scripted_prop_keeps_its_clip(self):
+        clip = edit__box_faces((92, -8, 0), (108, 8, 16), "common/woodclip")
+        text = (self._map([clip]).replace('"100 0 0"', '"200 0 0"')
+                + self.PROP.replace("static_box", "nonstatic_box"))
+        out = self._prepare(text)
+        self.assertEqual(self._count(out), 2)           # the kept clip and the static prop's
+        self.assertIn(clip, out)
+
+
+class edit__On:
+    """Edit map's on/off variable, for a window made without __init__."""
+    def __init__(self, v): self.v = v
+    def get(self): return self.v
+    def set(self, v): self.v = v
+
+
+def edit__editor(on=True):
+    app = E.EditApp.__new__(E.EditApp)
+    app._editor_on = edit__On(on)
+    return app
+
+
+class edit_Pages(unittest.TestCase):
+    def test_page_names(self):
+        # one page whether Edit map is on or off: the editor is in every page, dormant
+        self.assertEqual(MV.page_name("mohdm6.bsp"), "mohdm6_bsp_view.html")
+        self.assertEqual(MV.page_name("mohdm6.bsp", True), "mohdm6_bsp_view.html")
+        for on in (True, False):
+            app = edit__editor(on)
+            self.assertEqual(app._viewer_html_name("x/obj_team2.map"), "obj_team2_map_view.html")
+            self.assertEqual(app._builder_extra_args(), [])
+            self.assertEqual(app._editor_hash(), "&edit=1" if on else "")
+        # the older editor's pages are still cleared as built files
+        self.assertTrue(MM.MapApp._is_built_file("/o/obj_team2_map_edit_view.html"))
+        self.assertFalse(MM.MapApp._is_built_file("/o/obj_team2_edit.html"))
+
+    def test_args(self):
+        self.assertTrue(MV.parse_args(["m.bsp", "--editor"])[1]["editor"])
+        self.assertFalse(MV.parse_args(["m.bsp"])[1]["editor"])
+
+    def _page(self, editor):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "p.html")
+            MV.write_html(p, "t", "", {"name": "t"}, None, editor)
+            with open(p, encoding="utf-8") as f:
+                return f.read()
+
+    def test_every_page_has_the_editor_dormant(self):
+        for editor in (False, True):
+            page = self._page(editor)
+            self.assertNotIn("__EDITOR_JS__", page)
+            i, j = page.find("window.MOHAA_EDITOR=true"), page.rfind("\nmain();")
+            self.assertTrue(0 < i < j)
+            # nothing in the inlined code can close the page's <script> early
+            body = page[page.find("try{gridLoad();}catch(_e){}"):j]
+            self.assertIsNone(re.search(r"</script", body, re.I))
+            # the mode comes from the URL (#edit=1) and setEditorMode, in the page head
+            head = page[:page.find("</head>")]
+            self.assertIn("window.__EDITON__=", head)
+            self.assertIn("window.setEditorMode=", head)
+
+    def test_editor_set_switches_in_place(self):
+        app = edit__editor(False)
+        app._cfg = {}; app._save_config = lambda: None; app._editor_btn_show = lambda: None
+        app._log_line = lambda *a, **k: None
+        sent = []
+        app._embed_js = sent.append
+        app._embed_url = "file:///o/m_bsp_view.html#embed&theme=dark"
+        app._load = lambda *a: self.fail("toggling must not rebuild or reload the page")
+        app._close_viewer = lambda: self.fail("toggling must not close the page")
+        app._editor_set(True)
+        self.assertTrue(app._cfg["editor_mode"])
+        self.assertEqual(app._embed_url, "file:///o/m_bsp_view.html#embed&theme=dark&edit=1")
+        self.assertIn("setEditorMode(true)", sent[-1])
+        app._editor_set(False)
+        self.assertEqual(app._embed_url, "file:///o/m_bsp_view.html#embed&theme=dark")
+        self.assertIn("setEditorMode(false)", sent[-1])
+
+    def test_messages(self):
+        app = edit__editor()
+        app._page_requests = []
+        self.assertTrue(app._page_message("mohaa-edit-new"))
+        self.assertEqual(len(app._page_requests), 1)
+        self.assertIsNone(app._page_message("mohaa-edit-new extra"))
+        self.assertIsNone(app._page_message("mohaa-something-else"))
+
+
+class edit_LevelScript(unittest.TestCase):
+    """Which .scr the page may read and write: only beside the map the launcher has open,
+    from disk (not a pak's copy in the workspace), a .bsp or .map."""
+    def _app(self, d, opened):
+        app = edit__editor()
+        app._tmp = os.path.join(d, "ws"); os.makedirs(app._tmp)
+        app._last_build = (opened, None, None, None, None)
+        return app
+
+    def test_target(self):
+        with tempfile.TemporaryDirectory() as d:
+            m = os.path.join(d, "x.bsp"); open(m, "wb").close()
+            app = self._app(d, m)
+            self.assertEqual(app._edit_scr_target({"src": m}), (m, os.path.join(d, "x.scr")))
+            other = os.path.join(d, "y.map"); open(other, "w").close()
+            self.assertIsNone(app._edit_scr_target({"src": other})[0])        # not the open map
+            pak = os.path.join(app._tmp, "z.bsp"); open(pak, "wb").close()
+            app._last_build = (pak, None, None, None, None)
+            self.assertIsNone(app._edit_scr_target({"src": pak})[0])          # a pak's copy
+            bak = os.path.join(d, "x.bak"); open(bak, "wb").close()
+            app._last_build = (bak, None, None, None, None)
+            self.assertIsNone(app._edit_scr_target({"src": bak})[0])
+            self.assertIsNone(app._edit_scr_target({"src": os.path.join(d, "none.bsp")})[0])
+
+    def test_start_script(self):
+        s = E.SCR_START.replace("{name}", "50%_map")
+        self.assertTrue(s.startswith("// 50%_map.scr") and "main:" in s and s.rstrip().endswith("end"))
+
+
+class edit_Pane(unittest.TestCase):
+    """The Linux pane keeps a page's messages that come before the launcher's handler."""
+    def test_early_messages(self):
+        try:
+            import mohaa_webpane_linux as WL
+        except Exception:
+            self.skipTest("the Linux pane module can't be loaded here")
+        got = []
+        ev = WL._Event("pane")
+        ev.early += ["a", "b"]
+        ev += (lambda s, a: got.append((s, a.TryGetWebMessageAsString())))
+        self.assertEqual(got, [("pane", "a"), ("pane", "b")])
+        self.assertEqual(ev.early, [])
+
+
+class edit_BspBrushModel(unittest.TestCase):
+    """A changed brush entity written into a .bsp keeps its "model" "*N" (the page's keys
+    come from the decompiled .map, which has none). Needs MOHAA_GAMEFOLDER (main/Pak5.pk3)."""
+    def test_door_keeps_model(self):
+        gf = os.environ.get("MOHAA_GAMEFOLDER", "")
+        pk = next((os.path.join(gf, "main", n) for n in ("Pak5.pk3", "pak5.pk3") if gf and os.path.isfile(os.path.join(gf, "main", n))), None)
+        if not pk: self.skipTest("set MOHAA_GAMEFOLDER to the game folder")
+        import zipfile
+        with zipfile.ZipFile(pk) as z:
+            n = next((x for x in z.namelist() if x.lower() == "maps/m4l0.bsp"), None)
+            if not n: self.skipTest("no maps/m4l0.bsp in Pak5")
+            data = z.read(n)
+        ents = MB.parse_entity_string(MB.bsp_entity_text(data))
+        ei = next(i for i, e in enumerate(ents) if MB._ent_class(e) == "func_rotatingdoor")
+        kv = [(k, v) for k, v in ents[ei] if k.lower() != "model"]
+        o = [float(x) for x in MB.ent_get(ents[ei], "origin").split()]
+        kv = [(k, ("%g %g %g" % (o[0] + 48, o[1], o[2] + 8)) if k.lower() == "origin" else v) for k, v in kv]
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "m.bsp")
+            MB.write_bsp_entities(data, "", out, None, replace=[{"ei": ei, "cls": "func_rotatingdoor", "origin": o, "kv": kv}])
+            back = MB.parse_entity_string(MB.load(out).entity_text)[ei]
+        self.assertEqual(MB.ent_get(back, "model"), MB.ent_get(ents[ei], "model"))
+        self.assertEqual(MB.ent_get(back, "origin"), "%g %g %g" % (o[0] + 48, o[1], o[2] + 8))
+
+
+class edit_TooltipLines(unittest.TestCase):
+    """Tooltips a line each: tip_lines (launchers) and its twin tipLines in TIP_JS (both
+    viewer pages) put hotkeys and per-setting descriptions on lines of their own, agree, and
+    change nothing the second time."""
+    CASES = [
+        ("Areaportal brushes (Ctrl+P) - click to show / hide", "Areaportal brushes - click to show / hide\nHotkey: Ctrl+P"),
+        ("Hide the selection (Backspace). Shift+H shows everything again.", "Hide the selection.\nShift+H shows everything again.\nHotkey: Backspace"),
+        ("Click a face to give it the texture in the Texture box (Shift+click: the whole brush); Alt+click takes a texture from the view; Ctrl+click picks a face.",
+         "Click a face to give it the texture in the Texture box\nShift+click: the whole brush\nAlt+click takes a texture from the view\nCtrl+click picks a face."),
+        ("Simple Sky (K). On: the sky brushes solid. Off: the game's sky box.", "Simple Sky.\nOn: the sky brushes solid.\nOff: the game's sky box.\nHotkey: K"),
+        ("Which plane (click for the next): Draw any axis - the surface; Draw XY - flat; Draw XZ - upright",
+         "Which plane (click for the next):\nDraw any axis - the surface\nDraw XY - flat\nDraw XZ - upright"),
+        ("Undo the last change (3 to undo)\n\nHotkey: Alt+Z", "Undo the last change (3 to undo)\nHotkey: Alt+Z"),
+        ("A plain tooltip with nothing to split.", "A plain tooltip with nothing to split."),
+    ]
+
+    def test_python(self):
+        import mohaa_common as MC
+        for src, want in self.CASES:
+            got = MC.tip_lines(src)
+            self.assertEqual(got, want, src)
+            self.assertEqual(MC.tip_lines(got), got, src)
+
+    def test_js_agrees(self):
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        import mohaa_common as MC
+        with tempfile.TemporaryDirectory() as d:
+            js = os.path.join(d, "t.js")
+            with open(js, "w", encoding="utf-8") as f:
+                import mohaa_view as MVW
+                f.write("global.window={};global.document={body:null,addEventListener(){}};\n" + MVW.TIP_JS +
+                        "\nconst T=JSON.parse(require('fs').readFileSync(process.argv[2],'utf8'));"
+                        "process.stdout.write(JSON.stringify(T.map(t=>window.tipLines(t))));")
+            src = os.path.join(d, "t.json")
+            with open(src, "w", encoding="utf-8") as f: json.dump([c[0] for c in self.CASES], f)
+            out = json.loads(subprocess.run([node, js, src], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, [MC.tip_lines(c[0]) for c in self.CASES])
+
+
+class edit_EditToggleKeyboard(unittest.TestCase):
+    """Edit map's toggle gives the keyboard back to the page (the click took it to the
+    launcher), so the selection carried over takes Alt+C, Trim's keys, Delete at once."""
+    def test_focus(self):
+        import mohaa_launcher as ML
+        app = edit__editor()
+        got = []
+        class Web:
+            def Focus(self): got.append("focus")
+        class Pane: web = Web()
+        app._webview = Pane()
+        app._give_view_keyboard()
+        self.assertEqual(got, ["focus"])
+        app._webview = None
+        app._give_view_keyboard()                 # no page: nothing
+        self.assertEqual(got, ["focus"])
+
+
+class edit_DrawShapes(unittest.TestCase):
+    """Draw brush's shapes (mohaa_map_editor.js): every prism, pyramid, wedge and brush sphere
+    is a closed brush, each face keeping a polygon, inside the box drawn, on any axis and drawn
+    up or down."""
+    def test_brushes_close(self):
+        import shutil, subprocess, re
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        src = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        def fn(name):
+            i = src.index("function " + name + "("); j = src.index("{", i); d = 0
+            for k in range(j, len(src)):
+                d += {"{": 1, "}": -1}.get(src[k], 0)
+                if d == 0: return src[i:k + 1]
+        js = ("const vsub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],vdot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],"
+              "vcross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];\n"
+              + "\n".join(fn(n) for n in ("edBoxFaces", "edPolyUV", "edFace3", "edPrismFaces", "edPyramidFaces",
+                                          "edWedgeFaces", "edSphereFaces")) +
+              "\nconst out={},mn=[0,0,0],mx=[128,96,64];"
+              "for(const ax of [0,1,2])for(const up of [1,-1])for(const n of [3,4,8,16]){"
+              "out['prism'+n+ax]=edPrismFaces(mn,mx,ax,n,'t');out['pyr'+n+ax+up]=edPyramidFaces(mn,mx,ax,n,up,'t');"
+              "out['sph'+n+ax]=edSphereFaces(mn,mx,ax,n,'t');"
+              "for(const k of [0,1])for(const s of [1,-1])out['wedge'+ax+up+k+s]=edWedgeFaces(mn,mx,ax,{up:up,hi:{k:k,s:s}},'t');}"
+              "process.stdout.write(JSON.stringify(out));")
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "s.js")
+            with open(f, "w", encoding="utf-8") as fh: fh.write(js)
+            out = json.loads(subprocess.run([node, f], capture_output=True, text=True, check=True).stdout)
+        import mohaa_bsp as MB
+        for name, faces in out.items():
+            planes = [MB.plane_from_points(x["p"][0:3], x["p"][3:6], x["p"][6:9]) for x in faces]
+            wind = MB.brush_windings(planes)
+            self.assertTrue(all(w and len(w) >= 3 for w in wind), name)
+            pts = [q for w in wind for q in w]
+            for k, hi in enumerate((128, 96, 64)):
+                self.assertGreaterEqual(min(q[k] for q in pts), -0.6, name)
+                self.assertLessEqual(max(q[k] for q in pts), hi + 0.6, name)
+
+
+class edit_SpawnflagClasses(unittest.TestCase):
+    """Which classes have spawnflags of their own (mohaa_entdefs.sf_capable, from OpenMoHAA's
+    code): the game's own classes, header flags, and a .tik's game class from its init."""
+    def test_classes(self):
+        import mohaa_entdefs as ME
+        ed = ME.EntityDefs()
+        for c in ("trigger_multiple", "trigger_vehicle", "script_origin", "script_model", "func_door",
+                  "func_rotatingdoor", "light", "info_pathnode", "func_crate"):
+            self.assertTrue(ed.sf_capable(c), c)
+        for c in ("info_player_start", "func_ladder", "info_waypoint", "static_furniture_loveseat", "ai_actor"):
+            self.assertFalse(ed.sf_capable(c), c)
+
+    def test_tik_game_class(self):
+        import mohaa_entdefs as ME
+        ed = ME.EntityDefs()
+        ed.add_text("TIKI\ninit\n{\n server\n {\n  classname Health\n }\n}\n/*QUAKED item_health_x (0 0 1) (-8 -8 0) (8 8 16)\n*/\n", "x.tik", "items/x.tik")
+        ed.add_text("TIKI\ninit\n{\n server\n {\n  classname Actor\n }\n}\n/*QUAKED ai_x (0 0 1) (-8 -8 0) (8 8 16)\n*/\n", "y.tik", "human/y.tik")
+        self.assertEqual(ed.get("item_health_x")["game"], "Health")
+        self.assertTrue(ed.sf_capable("item_health_x"))
+        self.assertFalse(ed.sf_capable("ai_x"))
+
+
+class edit_RebuildShown(unittest.TestCase):
+    """The details pane's Rebuild rebuilds the map on show: mohdm1 built, mohdm2 built, then
+    mohdm1 opened from its saved page (no build, so _last_build still names mohdm2)."""
+    def test_cached_pak_map(self):
+        app = edit__editor()
+        calls = []
+        app._viewer_open_busy = lambda: False
+        app._close_viewer = lambda: calls.append("close")
+        app._open_pk3_model = lambda entry, loose_path=None: calls.append(("pk3", entry, dict(app._run_opts)))
+        app._last_build = ("/tmp/x/maps/DM/mohdm2.bsp", None, None, None, "dm")
+        app._shown = ("pk3", "maps/DM/mohdm1.bsp")
+        app._rebuild_shown()
+        self.assertEqual(calls, ["close", ("pk3", "maps/DM/mohdm1.bsp", {"force": True})])
+
+    def test_built_map(self):
+        app = edit__editor()
+        got = []
+        app._viewer_open_busy = lambda: False
+        app._close_viewer = lambda: None
+        app._load = lambda *a: got.append(a)
+        app._log_line = lambda *a, **k: None
+        app._last_build = ("/maps/a.bsp", None, None, None, None)
+        app._shown = None
+        app._rebuild_shown()
+        self.assertEqual(got, [("/maps/a.bsp", None, None, None, None)])
+
+
+class edit_BspStaticProps(unittest.TestCase):
+    """Save as .bsp with a static prop moved in Modify (Edit map on): its record in the static
+    model lump gets the new origin, angles and scale in place; the entity lump and every
+    other lump stay; deleting one, other keys or another model are refused."""
+    @staticmethod
+    def _bsp():
+        import struct
+        lumps = [b""] * 29
+        lumps[0] = b"common/caulk".ljust(64, b"\0") + struct.pack("<3i", 0, 1, 0) + b"\0" * 64
+        lumps[1] = b"".join(struct.pack("<4f", *p) for p in
+                            ((1, 0, 0, 64), (-1, 0, 0, 64), (0, 1, 0, 64), (0, -1, 0, 64), (0, 0, 1, 64), (0, 0, -1, 64)))
+        lumps[11] = b"".join(struct.pack("<3i", i, 0, 0) for i in range(6))
+        lumps[12] = struct.pack("<3i", 0, 6, 0)
+        lumps[13] = struct.pack("<6f4i", -64, -64, -64, 64, 64, 64, 0, 0, 0, 1)
+        lumps[14] = b'{\n"classname" "worldspawn"\n}\n\0'
+        rec = lambda m, o, a, sc, fv, nv: m.ljust(128, b"\0") + struct.pack("<3f3ffih", *o, *a, sc, fv, nv) + b"\0\0"
+        lumps[MB.LUMP_STATICMODELDEF] = rec(b"static/chair.tik", (8, 16, 0), (0, 90, 0), 1, 0, 10) + rec(b"static/table.tik", (40, 0, 0), (0, 0, 0), 1, 30, 12)
+        hdr = b"2015" + struct.pack("<ii", 19, 0)
+        ofs, body, dirs = 12 + 8 * 29, b"", b""
+        for lump in lumps:
+            dirs += struct.pack("<ii", ofs + len(body), len(lump))
+            body += lump + b"\0" * ((-len(body + lump)) % 4)
+        return hdr + dirs + body
+
+    def _set(self, **kw):
+        s = {"ei": 2, "cls": "static_table", "origin": [40, 0, 0], "st": 1, "model": "static/table.tik",
+             "kv": [["classname", "static_table"], ["model", "static/table.tik"], ["origin", "48 -8 4"], ["angles", "0 45 0"], ["scale", "1.25"]]}
+        s.update(kw)
+        return s
+
+    def test_moved(self):
+        data = self._bsp()
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "m.bsp")
+            MB.write_bsp_entities(data, "", out, None, replace=[self._set()])
+            b = MB.load(out)
+        self.assertEqual(b.static_models[1]["origin"], (48.0, -8.0, 4.0))
+        self.assertEqual(b.static_models[1]["angles"], (0.0, 45.0, 0.0))
+        self.assertEqual(b.static_models[1]["scale"], 1.25)
+        self.assertEqual((b.static_models[1]["firstVertexData"], b.static_models[1]["numVertexData"]), (30, 12))
+        self.assertEqual(b.static_models[0], MB.Bsp(data, "a.bsp").static_models[0])
+
+    def test_refused(self):
+        data = self._bsp()
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "m.bsp")
+            for bad in (self._set(**{"del": True}),
+                        self._set(kv=[["classname", "static_table"], ["targetname", "t"]]),
+                        self._set(kv=[["classname", "static_table"], ["model", "static/chair.tik"]]),
+                        self._set(origin=[0, 0, 0]),
+                        self._set(st=5)):
+                with self.assertRaises(MB.BspError):
+                    MB.write_bsp_entities(data, "", out, None, replace=[bad])
+            self.assertFalse(os.path.exists(out))
+
+
+class edit_EscAsksFirst(unittest.TestCase):
+    """Both viewer pages ask before an Esc closes the file."""
+    def test_both_pages_ask(self):
+        import mohaa_view as MV
+        import mohaa_map_page as MP
+        self.assertIn("window.askClose=function(note,yes)", MV.KEYS_JS)
+        self.assertIn("closeViewer);\n    break;", MV._HTML_TEMPLATE)
+        self.assertIn("askClose('',()=>closeViewer())", MP.HTML_TEMPLATE)
+
+
+class edit_Brushes(unittest.TestCase):
+    """The launcher's side of brush editing: the recovery copy, texture names, the close question."""
+    def _app(self, d):
+        app = edit__editor()
+        app._js = []; app._page_js = app._js.append
+        app._modify_backup_path = lambda info: os.path.join(d, "rec", "%s.json" % info.get("map"))
+        app._log_line = lambda *a, **k: None
+        return app
+
+    def test_backup_keeps_brush_only_work(self):
+        with tempfile.TemporaryDirectory() as d:
+            app = self._app(d)
+            good = {"map": "m", "mt": "1", "ents": [], "brush": {"ops": [{"at": 10, "del": "a", "ins": "b"}]}}
+            app._modify_backup(json.dumps(good))
+            p = os.path.join(d, "rec", "m.json")
+            with open(p) as f: self.assertEqual(json.load(f)["brush"]["ops"][0]["ins"], "b")
+            for bad in ({"ops": [{"at": "x", "del": "", "ins": ""}]}, {"ops": []}, {"ops": "no"}, ["x"]):
+                info = dict(good, brush=bad)
+                app._modify_backup(json.dumps(info))
+                self.assertFalse(os.path.isfile(p), bad)     # no entities and no valid brush work
+
+    def test_clear_unsaved_geometry(self):
+        with tempfile.TemporaryDirectory() as d:
+            app = self._app(d)
+            app._modify_backup_dir = lambda: d
+            app._webview = None; app._page_requests = []
+            app._confirm_dialog = lambda *a, **k: True
+            op = {"at": 10, "del": "( 0 0 0 )", "ins": "( 8 0 0 )"}
+            same = {"ei": 3, "kv": [["a", "1"]], "orig": [["a", "1"]]}
+            new = {"ei": None, "kv": [["classname", "info_null"]]}
+            changed = {"ei": 4, "kv": [["a", "2"]], "orig": [["a", "1"]]}
+            def put(name, text):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f: f.write(text)
+            def got(name):
+                with open(os.path.join(d, name), encoding="utf-8") as f: return json.load(f)
+            put("only.json", json.dumps({"map": "only", "ents": [same], "brush": {"ops": [op]}}))
+            put("both.json", json.dumps({"map": "both", "ents": [same, new, changed], "brush": {"ops": [op]}}))
+            keyed = dict(op, ins='"classname" "func_group"')
+            put("keys.json", json.dumps({"map": "keys", "ents": [new, changed], "brush": {"ops": [keyed]}}))
+            kept = {"modify.json": json.dumps({"map": "m", "ents": [changed]}), "bad.json": '{"brush":',
+                    "note.txt": '{"brush":{"ops":[1]}}'}
+            for k, v in kept.items(): put(k, v)
+            self.assertTrue(app._geometry_any())
+            app._clear_unsaved_geometry()
+            self.assertFalse(os.path.exists(os.path.join(d, "only.json")))
+            self.assertEqual(got("both.json")["ents"], [new, changed])
+            self.assertNotIn("brush", got("both.json"))
+            self.assertEqual(got("keys.json")["ents"], [new])     # the map entity's number may have moved
+            for k, v in kept.items():
+                with open(os.path.join(d, k), encoding="utf-8") as f: self.assertEqual(f.read(), v, k)
+            self.assertEqual(app._geometry_scan(), [])
+
+    def test_texture_names(self):
+        app = self._app("")
+        app._vfs = None; app._tex_ready = False
+        for n in ("../etc/passwd", "textures/a/../../b", "models/x", 'textures/a"b', "textures/" + "x" * 300):
+            app._js.clear(); app._edit_tex(n)
+            self.assertIn("not a texture name", app._js[-1], n)
+        app._js.clear(); app._edit_tex("textures/ok/name")
+        self.assertIn("still loading", app._js[-1])
+
+    def test_close_ask_names_brushes(self):
+        app = self._app("")
+        seen = []
+        for choice, want in (("map", "modSaveThenClose('map')"), ("discard", "modDiscardClose()"), ("cancel", None)):
+            app._js.clear()
+            app._unsaved_dialog = lambda *a, c=choice: (seen.append(a), c)[1]
+            app._close_ask({"new": 1, "changed": 0, "brushes": 3, "isBsp": False, "name": "room"})
+            if want: self.assertIn(want, app._js[-1])
+            else: self.assertEqual(app._js, [])
+        self.assertIn("3 geometry changes (brushes, patches, terrain) and 1 new entity", seen[0][1])
+        self.assertEqual([c[0] for c in seen[0][3]], ["map", "discard", "cancel"])
+
+    def test_open_asks_the_page_first(self):
+        """Opening another map with one in the pane asks that page (as Esc does) instead of
+        navigating away, so the browser's own "Leave site?" never comes up; the new map opens
+        when the page lets go, and not at all after Cancel."""
+        app = self._app("")
+        loaded = []
+        class WV:
+            def load_url(self, u): loaded.append(u)
+        app._webview = WV(); app._embed_url = "file:///o/old_map_view.html#embed"
+        app._ensure_webview = lambda: True
+        app._set_status = lambda *a: None
+        app.after = lambda ms, fn: None
+        app._embed_merge_ui = lambda: None
+        app._editor_hash = lambda: ""; app._theme = "dark"
+        app._open_file("/o/new_bsp_view.html")
+        self.assertEqual(loaded, [])
+        self.assertIn("closeViewer()", app._js[-1])
+        self.assertEqual(app._open_after, "/o/new_bsp_view.html")
+        # unsaved: the question names the map waiting; Cancel keeps the old page
+        seen = []
+        app._unsaved_dialog = lambda *a: (seen.append(a), "cancel")[1]
+        app._close_ask({"new": 0, "changed": 0, "brushes": 2, "isBsp": False, "name": "room"})
+        self.assertIn("before opening new_bsp_view.html", seen[0][2])
+        self.assertIsNone(app._open_after)
+        app._open_file("/o/new_bsp_view.html")
+        # saved / discarded / nothing unsaved: the page's close opens the new map
+        app._close_viewer()
+        self.assertEqual(len(loaded), 1)
+        # the address this system gives that path (Windows adds the drive letter)
+        page = pathlib.Path(os.path.abspath("/o/new_bsp_view.html")).as_uri()
+        self.assertTrue(loaded[0].startswith(page + "#embed"))
+        self.assertIsNone(app._open_after)
+
+
+class edit_Compile(unittest.TestCase):
+    """The compiler: this system's ommap build compiles New map's room, and a room with its
+    floor taken away leaks, with the trail read back."""
+    class _Vfs:
+        def __init__(self, files): self.files = files
+        def names(self): return self.files.keys()
+        def exists(self, n): return n in self.files
+        def read(self, n): return self.files.get(n)
+
+    def setUp(self):
+        import mohaa_compile as MCO
+        self.MCO = MCO
+        if not MCO.ommap_path():
+            self.skipTest("no ommap build for " + MCO.platform_dir())
+
+    def _compile(self, d, text, name="room", extra=None):
+        src = os.path.join(d, name + ".map")
+        with open(src, "w", newline="\n") as f: f.write(text)
+        files = {"scripts/common.shader": b"textures/common/caulk\n{\n\tsurfaceparm nodraw\n}\n",
+                 "scripts/../evil.shader": b"x", "models/x.tik": b"x"}
+        files.update(extra or {})
+        vfs = self._Vfs(files)
+        work = os.path.join(d, "ws"); os.makedirs(work)
+        return src, self.MCO.compile_map(src, vfs, work, ("bsp",), log=lambda line: None), work
+
+    def test_room(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, res, work = self._compile(d, E.starter_map("room"))
+            self.assertTrue(res["ok"], res.get("why"))
+            self.assertIsNone(res["leak"])
+            with open(res["bsp"], "rb") as f: b = MB.Bsp(f.read())
+            self.assertGreater(len(b.surfaces), 0)
+            # only the shader scripts went into the compiler's folder, and none outside it
+            self.assertEqual(sorted(os.listdir(os.path.join(work, "ommap_game", "main", "scripts"))), ["common.shader"])
+
+    def test_caulk_not_drawn(self):
+        """The room's outer faces are caulk: their sides keep caulk's no-draw flag, but no
+        drawn surface uses a shader record carrying it."""
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            src, res, work = self._compile(d, E.starter_map("room"))
+            self.assertTrue(res["ok"], res.get("why"))
+            with open(res["bsp"], "rb") as f: data = f.read()
+            lump = lambda n: struct.unpack_from("<ii", data, 12 + 8 * n)
+            so, sl = lump(0)
+            flags = [struct.unpack_from("<i", data, so + i * 140 + 64)[0] for i in range(sl // 140)]
+            so, sl = lump(3)
+            drawn = {struct.unpack_from("<i", data, so + i * 108)[0] for i in range(sl // 108)}
+            so, sl = lump(11)
+            sides = {struct.unpack_from("<i", data, so + i * 12 + 4)[0] for i in range(sl // 12)}
+            self.assertTrue(drawn)
+            self.assertFalse([i for i in drawn if flags[i] & 0x80])
+            self.assertTrue([i for i in sides if flags[i] & 0x80])
+
+    def test_room_light(self):
+        """bsp then light: lightmaps and the light grid in the game's form."""
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "lit.map")
+            with open(src, "w", newline="\n") as f: f.write(E.starter_map("lit"))
+            work = os.path.join(d, "ws"); os.makedirs(work)
+            res = self.MCO.compile_map(src, self._Vfs({}), work, ("bsp", "light"), log=lambda line: None)
+            self.assertTrue(res["ok"], res.get("why"))
+            with open(res["bsp"], "rb") as f: data = f.read()
+            lump = lambda n: struct.unpack_from("<ii", data, 12 + 8 * n)
+            self.assertGreater(lump(2)[1], 0)                 # lightmaps
+            # texels stored to 127 at most, as the game's are (the ceiling over the light
+            # is brighter than that)
+            lo, ll = lump(2)
+            self.assertEqual(max(data[lo:lo + ll]), 127)
+            self.assertEqual(lump(16)[1], 768)                # the grid's palette
+            off, ln = lump(17); doff, dln = lump(18)
+            self.assertGreater(ln, 0); self.assertGreater(dln, 0)
+            self.assertTrue(any(data[doff:doff + dln]))       # some light somewhere
+            # the room's light as a light for models, listed by the leaves it reaches
+            so, sl = lump(19)
+            self.assertEqual(sl, 56)
+            self.assertEqual(struct.unpack_from("<f", data, so + 24)[0], 400.0)
+            vo, vl = lump(20)
+            vis = struct.unpack_from("<%di" % (vl // 4), data, vo)
+            self.assertEqual(vis.count(-1), lump(8)[1] // 64)  # one list per leaf
+            self.assertIn(0, vis)
+            # no static models: no vertex light
+            self.assertEqual(lump(24)[1], 0)
+
+    def test_entities_only(self):
+        """-onlyents (MBuilder's Entities only): the entities of the .bsp compiled before are
+        replaced, every other lump kept; vis skipped; no .bsp before: refused."""
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "ents.map")
+            with open(src, "w", newline="\n") as f: f.write(E.starter_map("ents"))
+            work = os.path.join(d, "ws"); os.makedirs(work)
+            res = self.MCO.compile_map(src, self._Vfs({}), work, ("bsp", "vis"), log=lambda line: None,
+                                       options={"bsp": ["-onlyents"]})
+            self.assertFalse(res["ok"]); self.assertIn("Entities only", res["why"])
+            res = self.MCO.compile_map(src, self._Vfs({}), work, ("bsp",), log=lambda line: None)
+            self.assertTrue(res["ok"], res.get("why"))
+            with open(res["bsp"], "rb") as f: before = self.MCO._bsp_lumps(f.read())
+            with open(src) as f: text = f.read()
+            with open(src, "w", newline="\n") as f:
+                f.write(text.replace('"classname" "worldspawn"', '"classname" "worldspawn"\n"message" "only ents"', 1))
+            logged = []
+            res = self.MCO.compile_map(src, self._Vfs({}), work, ("bsp", "vis"), log=logged.append,
+                                       options={"bsp": ["-onlyents"]})
+            self.assertTrue(res["ok"], res.get("why"))
+            self.assertEqual(res["steps"], ["bsp"])
+            self.assertTrue(any("entities only keeps" in l for l in logged), logged[-5:])
+            with open(res["bsp"], "rb") as f: after = self.MCO._bsp_lumps(f.read())
+            self.assertIn(b'"only ents"', after[14])
+            self.assertEqual([i for i in range(28) if before[i] != after[i]], [14])
+
+    def test_static_model_light(self):
+        """A static model under the room's light, lit as the game lights a model: the
+        vertex facing the light takes it, the ones facing away only the light on the whole
+        model (here the grid's at its centre, the room having no ambient light), all alike."""
+        import struct
+        from unittest import mock
+        c = (0.0, 0.0, 64.0)
+        dirs = [(0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0)]
+        smv = b"SMV1" + struct.pack("<ii", 1, len(dirs)) + b"".join(
+            struct.pack("<6f", c[0] + 8 * x, c[1] + 8 * y, c[2] + 8 * z, x, y, z) for x, y, z in dirs)
+        text = E.starter_map("lit") + ('{\n"classname" "static_box"\n"model" "static/box.tik"\n'
+                                       '"origin" "0 0 64"\n}\n')
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "lit.map")
+            with open(src, "w", newline="\n") as f: f.write(text)
+            work = os.path.join(d, "ws"); os.makedirs(work)
+            with mock.patch.object(self.MCO, "static_model_vertices", lambda vfs, data, log=None: (smv, 0)):
+                res = self.MCO.compile_map(src, self._Vfs({}), work, ("bsp", "light"), log=lambda line: None)
+            self.assertTrue(res["ok"], res.get("why"))
+            with open(res["bsp"], "rb") as f: data = f.read()
+            lump = lambda n: struct.unpack_from("<ii", data, 12 + 8 * n)
+            vo, vl = lump(24)
+            self.assertEqual(vl, 3 * len(dirs))
+            v = [sum(data[vo + 3 * i:vo + 3 * i + 3]) for i in range(len(dirs))]
+            up, away = v[0], v[1:]
+            self.assertEqual(len(set(away)), 1, v)
+            self.assertGreater(away[0], 0)
+            self.assertGreater(up, away[0] + 30)
+
+    def test_terrain_flags(self):
+        """A terrain patch on the room's floor: nodraw and invisible triangles are holes,
+        only nodraw and maxdetail ones force the land round them to split (0x8000)."""
+        import struct
+        rows = []
+        for j in range(9):
+            for i in range(9):
+                a = b = ""
+                if (i, j) == (1, 1): a = b = "nodraw"
+                if (i, j) == (6, 6): a = "invisible"
+                if (i, j) == (3, 6): a = "maxdetail"
+                rows.append("   0.000000 ( %s ) ( %s )" % (a, b))
+        ter = "\n".join(["// terrain", "{", " terrainDef", " {", "  9 9 0", "  -256 -256 16", "  {",
+                         "   0 0 ( textures/common/caulk 0 0 0.00 256 1 1 0 0 0 )", "  }", "  {"]
+                        + rows + ["  }", " }", "}"])
+        text = E.starter_map("ter").replace("\n}\n// entity 1", "\n" + ter + "\n}\n// entity 1", 1)
+        with tempfile.TemporaryDirectory() as d:
+            src, res, work = self._compile(d, text, "ter")
+            self.assertTrue(res["ok"], res.get("why"))
+            with open(res["bsp"], "rb") as f: data = f.read()
+            to, tl = struct.unpack_from("<ii", data, 12 + 8 * 22)
+            self.assertEqual(tl, 388)                          # the one patch
+            var = struct.unpack_from("<126H", data, to + 52)
+            deep = [v for t in range(2) for v in var[t * 63 + 31:t * 63 + 63]]
+            holes = sum(bool(v & 0x2000) + bool(v & 0x1000) for v in deep)
+            self.assertEqual(holes, 3)                         # 2 nodraw, 1 invisible
+            self.assertTrue(any(v & 0x8000 for v in var))
+            self.assertFalse(any(v & 0x4000 for v in var))
+
+    def test_terrain_texcoords(self):
+        """A terrain patch's texture turns and shifts as a floor brush face's does (EA's
+        compiler; m4l0's and m3l1b's terrain match the game's .bsp so), and a right-angle
+        turn is exact: a corner at -1e-8 sent a clamped texture past its edge in the game."""
+        import struct
+        rows = ["   0.000000 ( ) ( )"] * 81
+        def tc(texline):
+            ter = "\n".join(["// terrain", "{", " terrainDef", " {", "  9 9 0", "  -256 -256 16", "  {",
+                             "   0 0 ( " + texline + " )", "  }", "  {"] + rows + ["  }", " }", "}"])
+            text = E.starter_map("ter").replace("\n}\n// entity 1", "\n" + ter + "\n}\n// entity 1", 1)
+            with tempfile.TemporaryDirectory() as d:
+                _src, res, _work = self._compile(d, text, "ter")
+                self.assertTrue(res["ok"], res.get("why"))
+                with open(res["bsp"], "rb") as f: data = f.read()
+            to, _tl = struct.unpack_from("<ii", data, 12 + 8 * 22)
+            v = struct.unpack_from("<8f", data, to + 4)
+            return [(v[0], v[1]), (v[2], v[3]), (v[4], v[5]), (v[6], v[7])]    # [0][0] [0][1] [1][0] [1][1]
+        self.assertEqual(tc("common/caulk 0 0 270 512 1 1 0 0 0"), [(0, 0), (-1, 0), (0, -1), (-1, -1)])
+        self.assertEqual(tc("common/caulk 0 0 90 512 1 1 0 0 0"), [(0, 0), (1, 0), (0, 1), (1, 1)])
+        self.assertEqual(tc("common/caulk 0 256 0 512 1 1 0 0 0"), [(0, .5), (0, -.5), (1, .5), (1, -.5)])
+
+    def test_fence(self):
+        """A gate (a fence face, nodraw round it): its brush is a fence to the game, its
+        face carries the texture equation the game finds a shot's texel by (in repeats of
+        its 64 by 128 image), nodraw is passed through ("ignore"); and the floor's .jpg
+        texture is laid out by the .jpg's own size."""
+        import struct
+        def box(a, b, tex):
+            (x0, y0, z0), (x1, y1, z1) = a, b
+            pts = [((x0, y0, z0), (x0, y1, z0), (x0, y0, z1)), ((x1, y0, z1), (x1, y1, z0), (x1, y0, z0)),
+                   ((x0, y0, z1), (x1, y0, z0), (x0, y0, z0)), ((x0, y1, z0), (x1, y1, z0), (x0, y1, z1)),
+                   ((x0, y0, z0), (x1, y0, z0), (x0, y1, z0)), ((x0, y1, z1), (x1, y0, z1), (x0, y0, z1))]
+            return "{\n" + "".join("( %d %d %d ) ( %d %d %d ) ( %d %d %d ) %s 0 0 0 1 1 0 0 0\n"
+                                   % (p[0] + p[1] + p[2] + (t,)) for p, t in zip(pts, tex)) + "}\n"
+        gate = box((-8, -64, 0), (8, 64, 128), ["common/nodraw", "mohcommon/irongate1"] + ["common/nodraw"] * 4)
+        text = E.starter_map("gate").replace("\n}\n// entity 1", "\n" + gate + "}\n// entity 1", 1)
+        text = text.replace("general_structure/jh_conc512b 0 0 0 0.5 0.5", "general_structure/jh_conc512b 40 0 0 0.5 0.5")
+        tga = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, 64, 128, 32, 8) + b"\xff" * (64 * 128 * 4)
+        jpg = b"\xff\xd8\xff\xe0\x00\x04\x00\x00\xff\xc0\x00\x11\x08\x02\x00\x02\x00\x03" + b"\x00" * 9 + b"\xff\xd9"
+        extra = {"scripts/common.shader": b"textures/common/caulk\n{\n\tsurfaceparm nodraw\n}\n"
+                 b"textures/common/nodraw\n{\n\tqer_editorimage textures/common/nodraw.tga\n"
+                 b"\tsurfaceparm nodraw\n\tsurfaceparm nonsolid\n\tsurfaceparm trans\n}\n",
+                 "scripts/mohcommon.shader": b"textures/mohcommon/irongate1\n{\n\tqer_editorimage "
+                 b"textures/mohcommon/irongate_1.tga\n\tsurfaceparm fence\n\tsurfaceparm alphashadow\n"
+                 b"\tsurfaceparm playerclip\n\tsurfaceparm nonsolid\n\tcull none\n\t{\n\t\tmap "
+                 b"textures/mohcommon/irongate_1.tga\n\t\talphaFunc GE128\n\t}\n}\n",
+                 "textures/mohcommon/irongate_1.tga": tga,
+                 "textures/general_structure/jh_conc512b.jpg": jpg}
+        with tempfile.TemporaryDirectory() as d:
+            src, res, work = self._compile(d, text, "gate", extra)
+            self.assertTrue(res["ok"], res.get("why"))
+            with open(res["bsp"], "rb") as f: data = f.read()
+            L = [struct.unpack_from("<ii", data, 12 + i * 8) for i in range(28)]
+            o, l = L[0]
+            sh = [(data[o + i * 140:o + i * 140 + 64].split(b"\0")[0].decode(),
+                   struct.unpack_from("<i", data, o + i * 140 + 68)[0],
+                   data[o + i * 140 + 76:o + i * 140 + 140].split(b"\0")[0].decode()) for i in range(l // 140)]
+            o, l = L[10]; eqs = [struct.unpack_from("<8f", data, o + i * 32) for i in range(l // 32)]
+            o, l = L[11]; sides = [struct.unpack_from("<3i", data, o + i * 12) for i in range(l // 12)]
+            o, l = L[12]; brushes = [struct.unpack_from("<3i", data, o + i * 12) for i in range(l // 12)]
+            fences = [b for b in brushes if sh[b[2]][1] & 0x2000]
+            self.assertEqual(len(fences), 1)                   # the gate, and only it
+            fs, ns, _ = fences[0]
+            gate_sides = [sides[k] for k in range(fs, fs + ns) if sh[sides[k][1]][0] == "textures/mohcommon/irongate1"]
+            self.assertEqual(len(gate_sides), 1)
+            self.assertEqual(sh[gate_sides[0][1]][2], "textures/mohcommon/irongate_1.tga")
+            e = eqs[gate_sides[0][2]]
+            for got, want in zip(e, (0, 1 / 64, 0, 0, 0, 0, -1 / 128, 0)):   # +X face: s along y, t down z
+                self.assertAlmostEqual(got, want, places=6)
+            self.assertFalse(any(e0 for e0 in eqs[0]))           # equation 0 is the empty one
+            for k in range(fs, fs + ns):
+                if sh[sides[k][1]][0] == "textures/common/nodraw":
+                    self.assertEqual((sh[sides[k][1]][2], sides[k][2]), ("ignore", 0))
+            # the floor: 0.5 scale and a 40 shift on a 512-wide .jpg, so its edges (x +-256)
+            # are s (+-512 + 40) / 512, .078125 past a whole repeat (ommap shifts coordinates
+            # by whole repeats); 64 wide, as when the image went unread, gives .625
+            vo, vl = L[4]; so, sl = L[3]
+            floor_s = set()
+            for i in range(sl // 108):
+                t = struct.unpack_from("<12i", data, so + i * 108)
+                if sh[t[0]][0] != "textures/general_structure/jh_conc512b":
+                    continue
+                for k in range(t[4]):
+                    p = struct.unpack_from("<5f", data, vo + (t[3] + k) * 44)
+                    if abs(abs(p[0]) - 256) < 0.1:
+                        floor_s.add(round(p[3] % 1, 6))
+            self.assertEqual(floor_s, {0.078125})
+
+    def test_static_model_axis(self):
+        """The static models' turn (AngleVectorsLeft): yaw 90 points forward along +y, left
+        along -x."""
+        fwd, left, up = self.MCO._axis((0.0, 90.0, 0.0))
+        for got, want in ((fwd, (0, 1, 0)), (left, (-1, 0, 0)), (up, (0, 0, 1))):
+            self.assertTrue(all(abs(a - b) < 1e-6 for a, b in zip(got, want)), (got, want))
+
+    def test_alpha_shadow_images(self):
+        """Only the map's alphashadow shaders' .tga images go into the game folder, by the
+        lightimage, then the editor image; anything else in the scripts is left alone."""
+        class Paks:
+            files = {"textures/a/fence.tga": b"T1", "textures/a/edit.tga": b"T2",
+                     "textures/a/solid.tga": b"T3"}
+            def exists(self, p): return p in self.files
+            def read(self, p): return self.files.get(p)
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "scripts"))
+            with open(os.path.join(d, "scripts", "a.shader"), "w") as f:
+                f.write("// x\ntextures/a/fence\n{\n surfaceparm alphashadow\n q3map_lightimage "
+                        "textures/a/fence.tga\n qer_editorimage textures/a/edit.tga\n { map x }\n}\n"
+                        "textures/a/solid\n{\n qer_editorimage textures/a/solid.tga\n}\n"
+                        "textures/a/unused\n{\n surfaceparm alphashadow\n}\n"
+                        "textures/a/bad\n{\n surfaceparm alphashadow\n qer_editorimage ../x.tga\n}\n")
+            used = {"textures/a/fence", "textures/a/solid", "textures/a/bad"}
+            n = self.MCO.alpha_shadow_images(Paks(), d, used, log=lambda line: None)
+            self.assertEqual(n, 1)
+            with open(os.path.join(d, "textures", "a", "fence.tga"), "rb") as f:
+                self.assertEqual(f.read(), b"T1")
+            self.assertFalse(os.path.exists(os.path.join(d, "textures", "a", "solid.tga")))
+            self.assertFalse(os.path.exists(os.path.join(os.path.dirname(d), "x.tga")))
+
+    def test_leak(self):
+        t = E.starter_map("leaky")
+        i = t.index("{", t.index("{") + 1); j = t.index("}", i) + 1
+        with tempfile.TemporaryDirectory() as d:
+            src, res, _w = self._compile(d, t[:i] + t[j:], "leaky")
+            self.assertTrue(res["ok"], res.get("why"))
+            self.assertTrue(res["leak"] and all(len(p) == 3 for p in res["leak"]))
+            self.assertTrue(os.path.isfile(os.path.join(d, "leaky.lin")))
+
+    def test_side_files(self):
+        """What Q3map leaves beside the map: a sealed room gets its .prt and .vis; the same
+        map leaking gets a .lin and loses the .prt; sealed again, the stale .lin goes. The
+        .vis is the .bsp's visibility lump alone, with Com_BlockChecksum in its header."""
+        import struct
+        room = E.starter_map("side")
+        i = room.index("{", room.index("{") + 1); j = room.index("}", i) + 1
+        with tempfile.TemporaryDirectory() as d:
+            src, res, work = self._compile(d, room, "side")
+            self.assertTrue(res["ok"], res.get("why"))
+            have = lambda ext: os.path.isfile(os.path.join(d, "side" + ext))
+            self.assertTrue(have(".prt")); self.assertTrue(have(".vis")); self.assertFalse(have(".lin"))
+            with open(res["bsp"], "rb") as f: bsp = f.read()
+            with open(os.path.join(d, "side.vis"), "rb") as f: vis = f.read()
+            self.assertEqual(vis[:4], b"2015")
+            self.assertEqual(struct.unpack_from("<i", vis, 4)[0], 19)
+            head = bytearray(vis[:236]); ck = struct.unpack_from("<I", head, 8)[0]; struct.pack_into("<I", head, 8, 0)
+            self.assertEqual(ck, self.MCO.block_checksum(bytes(head)))
+            lumps = [struct.unpack_from("<ii", vis, 12 + 8 * n) for n in range(28)]
+            self.assertEqual([n for n in range(28) if lumps[n] != (0, 0)], [15])
+            bo, bl = struct.unpack_from("<ii", bsp, 12 + 15 * 8)
+            vo, vl = lumps[15]
+            self.assertEqual(vis[vo:vo + vl], bsp[bo:bo + bl])
+            # the same map, leaking: its .lin, no .prt
+            with open(src, "w", newline="\n") as f: f.write(room[:i] + room[j:])
+            res = self.MCO.compile_map(src, self._Vfs({}), work, ("bsp",), log=lambda line: None)
+            self.assertTrue(res["ok"] and res["leak"])
+            self.assertTrue(have(".lin")); self.assertFalse(have(".prt"))
+            # sealed again: the old trail goes
+            with open(src, "w", newline="\n") as f: f.write(room)
+            res = self.MCO.compile_map(src, self._Vfs({}), work, ("bsp",), log=lambda line: None)
+            self.assertTrue(res["ok"]); self.assertIsNone(res["leak"])
+            self.assertFalse(have(".lin")); self.assertTrue(have(".prt"))
+
+    def test_md4(self):
+        """RFC 1320's test strings."""
+        md4 = lambda b: self.MCO._md4(b).hex()
+        self.assertEqual(md4(b""), "31d6cfe0d16ae931b73c59d7e0c089c0")
+        self.assertEqual(md4(b"abc"), "a448017aaf21d8525fc10ae87aa6729d")
+        self.assertEqual(md4(b"message digest"), "d9130a8164549fe818874806e1c7014b")
+        self.assertEqual(md4(b"1234567890" * 8), "e33b4ddc9c38f2199c3e7b164fcc0536")
+
+    def test_bad_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                self.MCO.prepare(self._Vfs({}), d, os.path.join(d, "a b.map"))
+
+
+class edit_CompileFlow(unittest.TestCase):
+    """Compile from a .bsp's page: the page's text is written beside the .bsp picked as
+    <name>.map and compiled there; the page is told its changes are in it; a .map not
+    written by Compile is only replaced when the user says so."""
+    def setUp(self):
+        import mohaa_compile as MCO
+        self.MCO = MCO
+        if not MCO.ommap_path():
+            self.skipTest("no ommap build for " + MCO.platform_dir())
+
+    def _wait(self, app):
+        import time
+        for _ in range(600):
+            if app._page_requests: break
+            time.sleep(0.05)
+        app._page_requests.pop(0)()
+
+    def test_from_a_bsp_page(self):
+        import queue
+        real_save = E.filedialog.asksaveasfilename
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                src = os.path.join(d, "opened", "m3l1b.bsp"); os.makedirs(os.path.dirname(src))
+                open(src, "wb").close()
+                out = os.path.join(d, "game", "maps"); os.makedirs(out)
+                app = E.EditApp.__new__(E.EditApp)
+                app.tk = None                   # no window: Tk's attribute lookup stops here
+                app._compiling, app._pk3_paths = False, []
+                logged, js, answers = [], [], []
+                app._last_build = (src, None, None, None, "")
+                app._tmp = os.path.join(d, "ws"); os.makedirs(app._tmp)
+                app._vfs, app._tex_ready = edit_Compile._Vfs({"scripts/common.shader": b"textures/common/caulk\n{\n}\n"}), True
+                app._cfg = {}
+                app._log_q, app._page_requests, app._webview = queue.Queue(), [], None
+                app._log_line = lambda m, tag="": logged.append(m)
+                app._save_config = lambda: None
+                app._page_js = js.append
+                app._unsaved_dialog = lambda title, head, body, buttons: answers.pop(0) if answers else "cancel"
+                app._tip = lambda *a: None
+                chosen = []
+                app._compile_dialog = lambda what, game, world=None: (chosen.append(what), dict(steps="bsp", where="ask", manvis=True,
+                                                                                    bsp_v=True, light_extra=True))[1]
+                E.filedialog.asksaveasfilename = lambda **k: os.path.join(out, "m3l1b.bsp")
+                body = json.dumps({"changed": True, "unsaved": 2, "edN": 3, "modKey": "k", "isBsp": True,
+                                   "mapText": E.starter_map("m3l1b")})
+                # an m3l1b.map already there that Compile didn't write: asked, and Cancel keeps it
+                with open(os.path.join(out, "m3l1b.map"), "w") as f: f.write("mine")
+                answers[:] = ["cancel"]
+                app._edit_compile(body)
+                with open(os.path.join(out, "m3l1b.map")) as f: self.assertEqual(f.read(), "mine")
+                self.assertFalse(app._compiling)
+                answers[:] = ["yes", "stay"]
+                app._edit_compile(body)
+                self._wait(app)
+                self.assertTrue(os.path.isfile(os.path.join(out, "m3l1b.bsp")), logged)
+                with open(os.path.join(out, "m3l1b.map.bak")) as f: self.assertEqual(f.read(), "mine")
+                with open(os.path.join(out, "m3l1b.map")) as f: self.assertIn("worldspawn", f.read())
+                self.assertTrue(any("edCompiledSaved(3" in j for j in js), js)
+                self.assertEqual(app._compile_switches(app._cfg.get("compile_opts") or {"steps": "bsp", "bsp_v": True,
+                                 "light_extra": True, "manvis": True, "viscap": False}),
+                                 {"bsp": ["-v"], "vis": [], "light": ["-extra", "-sunscale", "0.82"]})
+                self.assertIn("as you see it here", chosen[0])
+                # the .map it wrote is replaced next time without asking
+                answers[:] = ["stay"]
+                app._edit_compile(body)
+                self._wait(app)
+                self.assertEqual(answers, [])
+                # a .bsp page that sent no text can't be compiled
+                app._edit_compile(json.dumps({"changed": False}))
+                self.assertIn("didn't send the map's text", logged[-1])
+                # the opened .bsp moved away after a compile: the page's text still compiles
+                os.remove(src)
+                answers[:] = ["stay"]
+                app._edit_compile(body)
+                self.assertTrue(app._compiling, logged)
+                self.assertTrue(any("isn't there any more" in m for m in logged), logged)
+                self._wait(app)
+                self.assertTrue(any("Compile: wrote" in m for m in logged[-3:]), logged)
+                app._edit_compile(json.dumps({"changed": False}))
+                self.assertIn("open the map again", logged[-1])
+                # the launcher forgot the map but the page says which it is
+                app._last_build = None
+                answers[:] = ["stay"]
+                app._edit_compile(json.dumps(dict(json.loads(body), src=os.path.join(out, "m3l1b.map"))))
+                self._wait(app)
+                self.assertTrue(any("Compile: wrote" in m for m in logged[-3:]), logged)
+                app._edit_compile(None)
+                self.assertEqual(logged[-1], "Compile: open a map first.")
+        finally:
+            E.filedialog.asksaveasfilename = real_save
+
+    def test_over_the_open_map(self):
+        """Compiled to the same folder and name as the .map the viewer has open, with text that
+        differs from it (the page's changes were "saved" into a .map compiled elsewhere): asked,
+        close / re-open write it (the old one kept as .bak) and close or re-open the map once
+        compiled; "bak" leaves it as it is and writes the new text as .map.bak, which the .bsp
+        is built from; Cancel writes nothing; the same text asks nothing."""
+        import queue
+        real_save = E.filedialog.asksaveasfilename
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                src = os.path.join(d, "rev4.map")
+                orig = E.starter_map("rev4")
+                with open(src, "w", newline="") as f: f.write(orig)
+                new = orig.replace('"classname" "worldspawn"', '"classname" "worldspawn"\n"message" "CHANGED"', 1)
+                app = E.EditApp.__new__(E.EditApp)
+                app.tk = None
+                app._compiling, app._pk3_paths = False, []
+                logged, js, answers, asked, did = [], [], [], [], []
+                app._last_build = (src, None, None, None, "")
+                app._tmp = os.path.join(d, "ws"); os.makedirs(app._tmp)
+                app._vfs, app._tex_ready = edit_Compile._Vfs({}), True
+                app._cfg = {}
+                app._log_q, app._page_requests, app._webview = queue.Queue(), [], None
+                app._log_line = lambda m, tag="": logged.append(m)
+                app._save_config = lambda: None
+                app._page_js = js.append
+                def dlg(title, head, body, buttons):
+                    asked.append([b[0] for b in buttons]); return answers.pop(0) if answers else "cancel"
+                app._unsaved_dialog = dlg
+                app._close_file_ask = lambda: did.append("close")
+                app._path_var = type("V", (), {"set": lambda self, v: None})()
+                app._load = lambda p: did.append(("load", p))
+                app._compile_dialog = lambda what, game, world=None: dict(steps="bsp", where="ask")
+                E.filedialog.asksaveasfilename = lambda **k: os.path.join(d, "rev4.bsp")
+                body = lambda t: json.dumps({"changed": False, "edN": 3, "modKey": "k", "isBsp": False,
+                                             "mapText": t, "src": src})
+                def read(p):
+                    with open(p) as f: return f.read()
+                # Cancel: nothing written, nothing compiled
+                answers[:] = ["cancel"]; app._edit_compile(body(new))
+                self.assertEqual(asked[-1], ["close", "reopen", "bak", "cancel"])
+                self.assertFalse(app._compiling); self.assertEqual(read(src), orig)
+                # bak: the open .map as it was, the new text in .map.bak, the .bsp built from it
+                answers[:] = ["bak", "stay"]; app._edit_compile(body(new)); self._wait(app)
+                self.assertEqual(read(src), orig)
+                self.assertIn("CHANGED", read(src + ".bak"))
+                with open(os.path.join(d, "rev4.bsp"), "rb") as f: self.assertIn(b"CHANGED", f.read())
+                self.assertFalse(any("edCompiledSaved" in j for j in js))     # the page's changes aren't saved
+                # re-open: written over (the old kept as .bak), then the .map opened again
+                answers[:] = ["reopen"]; app._edit_compile(body(new)); self._wait(app)
+                self.assertIn("CHANGED", read(src)); self.assertEqual(read(src + ".bak"), orig)
+                self.assertEqual(did[-1], ("load", src))
+                # the same text as the file: nothing asked
+                n = len(asked); answers[:] = ["stay"]; app._edit_compile(body(new)); self._wait(app)
+                self.assertEqual(len(asked), n + 1)                           # only "Compiled"
+                # close: written, then the map closed (and the .bsp offered)
+                answers[:] = ["close", "stay"]; app._edit_compile(body(new.replace("CHANGED", "AGAIN"))); self._wait(app)
+                self.assertIn("AGAIN", read(src)); self.assertEqual(did[-1], "close")
+        finally:
+            E.filedialog.asksaveasfilename = real_save
+
+    def test_stop_puts_back(self):
+        """A compile stopped (Shift+Esc) before it finishes writes no .bsp, and the .map it wrote
+        beside it is put back: removed when it made it, its old bytes again when it replaced
+        one (and the .bak that made); the .map the viewer has open is never touched."""
+        import queue
+        real_save = E.filedialog.asksaveasfilename
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                src = os.path.join(d, "open", "room.map"); os.makedirs(os.path.dirname(src))
+                text = E.starter_map("room")
+                with open(src, "w", newline="") as f: f.write(text)
+                out = os.path.join(d, "out"); os.makedirs(out)
+                app = E.EditApp.__new__(E.EditApp)
+                app.tk = None
+                app._compiling, app._pk3_paths = False, []
+                logged = []
+                app._last_build = (src, None, None, None, "")
+                app._tmp = os.path.join(d, "ws"); os.makedirs(app._tmp)
+                app._vfs, app._tex_ready = edit_Compile._Vfs({}), True
+                app._cfg = {}
+                app._log_q, app._page_requests, app._webview = queue.Queue(), [], None
+                app._log_line = lambda m, tag="": logged.append(m)
+                app._save_config = lambda: None
+                app._page_js = lambda j: None
+                app._unsaved_dialog = lambda *a: "yes"
+                app._compile_dialog = lambda what, game, world=None: dict(steps="all", where="ask")
+                E.filedialog.asksaveasfilename = lambda **k: os.path.join(out, "room.bsp")
+                body = json.dumps({"changed": True, "edN": 1, "modKey": "k", "mapText": text + "// changed\n", "src": src})
+                def run():
+                    app._edit_compile(body)
+                    self.assertTrue(app._compiling)
+                    app._edit_compile_stop(ask=False)
+                    self._wait(app)
+                # made here: removed
+                run()
+                self.assertEqual(sorted(os.listdir(out)), [])
+                self.assertTrue(any("stopped" in m for m in logged), logged)
+                # one that was there (Compile didn't write it): its bytes again, no .bak left
+                with open(os.path.join(out, "room.map"), "w") as f: f.write("mine")
+                run()
+                with open(os.path.join(out, "room.map")) as f: self.assertEqual(f.read(), "mine")
+                self.assertEqual(sorted(os.listdir(out)), ["room.map"])
+                with open(src, newline="") as f: self.assertEqual(f.read(), text)
+                app._edit_compile_stop(ask=False)
+                self.assertIn("no compile is running", logged[-1])
+        finally:
+            E.filedialog.asksaveasfilename = real_save
+
+    def test_map_only_over_the_open_map(self):
+        """"map file only" over the .map the viewer has open: the same question as Compile
+        asks (the save window's own replace question is off); "bak" writes the new text as
+        .map.bak and leaves the open one; re-open / close write it (the old kept as .bak), then
+        open it again or close it; another .map already there: "Replace it?"."""
+        import queue
+        real_save = E.filedialog.asksaveasfilename
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                src = os.path.join(d, "m.map"); orig = E.starter_map("m")
+                with open(src, "w", newline="") as f: f.write(orig)
+                new = orig.replace('"classname" "worldspawn"', '"classname" "worldspawn"\n"message" "NEW"', 1)
+                app = E.EditApp.__new__(E.EditApp)
+                app.tk = None
+                app._compiling, app._pk3_paths = False, []
+                logged, asked, answers, did, kw = [], [], [], [], []
+                app._last_build = (src, None, None, None, "")
+                app._tmp = os.path.join(d, "ws"); os.makedirs(app._tmp)
+                app._vfs, app._tex_ready = edit_Compile._Vfs({}), True
+                app._cfg = {}
+                app._log_q, app._page_requests, app._webview = queue.Queue(), [], None
+                app._log_line = lambda m, tag="": logged.append(m)
+                app._save_config = lambda: None
+                app._page_js = lambda j: None
+                def dlg(title, head, body, buttons):
+                    asked.append([b[1] for b in buttons]); return answers.pop(0) if answers else "cancel"
+                app._unsaved_dialog = dlg
+                app._close_file_ask = lambda: did.append("close")
+                app._path_var = type("V", (), {"set": lambda self, v: None})()
+                app._load = lambda p: did.append(("load", p))
+                app._compile_dialog = lambda what, game, world=None: dict(steps="map", where="ask")
+                def save(**k): kw.append(k); return dest[0]
+                E.filedialog.asksaveasfilename = save
+                dest = [src]
+                def read(p):
+                    with open(p) as f: return f.read()
+                body = json.dumps({"changed": True, "edN": 1, "modKey": "k", "mapText": new, "src": src})
+                answers[:] = ["bak"]; app._edit_compile(body)
+                self.assertIs(kw[-1].get("confirmoverwrite"), False)
+                self.assertEqual(asked[-1], ["Yes, and close map", "Yes, and re-open map", "No, write as m.map.bak", "Cancel"])
+                self.assertEqual(read(src), orig); self.assertIn("NEW", read(src + ".bak"))
+                answers[:] = ["reopen"]; app._edit_compile(body)
+                self.assertIn("NEW", read(src)); self.assertEqual(read(src + ".bak"), orig); self.assertEqual(did[-1], ("load", src))
+                answers[:] = ["close"]; app._edit_compile(json.dumps(dict(json.loads(body), mapText=new + "// 2\n")))
+                self.assertIn("// 2", read(src)); self.assertEqual(did[-1], "close")
+                # another .map already there
+                dest[0] = os.path.join(d, "other.map")
+                with open(dest[0], "w") as f: f.write("x")
+                answers[:] = ["cancel"]; app._edit_compile(body)
+                self.assertEqual(asked[-1], ["Replace it", "Cancel"]); self.assertEqual(read(dest[0]), "x")
+        finally:
+            E.filedialog.asksaveasfilename = real_save
+
+    def test_map_only_with_world_keys(self):
+        """"map file only": the .map is written with the MAP box's worldspawn keys (its brushes
+        kept), nothing compiled; the MAP box is given the map's own keys."""
+        import queue
+        real_save = E.filedialog.asksaveasfilename
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                src = os.path.join(d, "m.map")
+                with open(src, "w", newline="") as f: f.write(E.starter_map("m"))
+                app = E.EditApp.__new__(E.EditApp)
+                app.tk = None
+                app._compiling, app._pk3_paths = False, []
+                logged, js, got = [], [], []
+                app._last_build = (src, None, None, None, "")
+                app._tmp = os.path.join(d, "ws"); os.makedirs(app._tmp)
+                app._vfs, app._tex_ready = edit_Compile._Vfs({}), True
+                app._cfg = {}
+                app._log_q, app._page_requests, app._webview = queue.Queue(), [], None
+                app._log_line = lambda m, tag="": logged.append(m)
+                app._save_config = lambda: None
+                app._page_js = js.append
+                app._unsaved_dialog = lambda *a: "yes"
+                def dlg(what, game, world=None):
+                    got.append(world)
+                    kv = [kv for kv in world if kv[0] != "sundiffuse"] + [("sundiffuse", "1")]
+                    return dict(steps="map", where="ask", world=kv)
+                app._compile_dialog = dlg
+                out = os.path.join(d, "out.map")
+                E.filedialog.asksaveasfilename = lambda **k: out
+                app._edit_compile(json.dumps({"changed": False}))
+                self.assertEqual(app._page_requests, [])            # nothing compiled
+                self.assertIn(("classname", "worldspawn"), got[0])
+                with open(out) as f: t = f.read()
+                self.assertEqual(self.MCO.worldspawn_keys(t)[-1], ("sundiffuse", "1"))
+                with open(src) as f: t0 = f.read()
+                self.assertEqual(t.count("{"), t0.count("{"))           # every brush kept
+                self.assertTrue(any("wrote" in m and "nothing compiled" in m for m in logged), logged)
+        finally:
+            E.filedialog.asksaveasfilename = real_save
+
+    def test_world_keys(self):
+        t = '// x\r\n{\r\n"classname" "worldspawn"\r\n"sundiffuse" "3"\r\n// brush 0\r\n{\r\n( 0 0 0 ) a\r\n}\r\n}\r\n'
+        self.assertEqual(self.MCO.worldspawn_keys(t), [("classname", "worldspawn"), ("sundiffuse", "3")])
+        t2 = self.MCO.set_worldspawn_keys(t, [("classname", "worldspawn"), ("farplane", "2000")])
+        self.assertEqual(self.MCO.worldspawn_keys(t2), [("classname", "worldspawn"), ("farplane", "2000")])
+        self.assertIn('"farplane" "2000"\r\n// brush 0\r\n{', t2)
+        with self.assertRaises(ValueError):
+            self.MCO.set_worldspawn_keys(t, [("farplane", "1")])
+        self.assertEqual(self.MCO.parse_key_lines('"a" "1"\n\n// c\n"b" ""'), [("a", "1"), ("b", "")])
+        for bad in ('"a" 1', '"a" "x{"', '"" "1"'):
+            with self.assertRaises(ValueError):
+                self.MCO.parse_key_lines(bad)
+
+
+class edit_AsEaBuildsIt(unittest.TestCase):
+    """What the compile does to the map first, as EA's Q3map does: worldspawn's map_time set
+    to the compile's time, and each static prop given its model's collision brushes, turned,
+    scaled and moved with it (the planes checked against Q3map.exe's own output)."""
+    MASK = (b'{\r\n"classname" "worldspawn"\r\n// brush 0\r\n{\r\n'
+            b"( 4 10 0 ) ( -3 10 0 ) ( -3 -9 0 ) common/metalclip 0 0 0.00 1 1 327680 32928 0 +surfaceparm detail \r\n"
+            b"( -3 -9 13 ) ( -3 10 13 ) ( 4 10 13 ) common/metalclip 0 0 0.00 1 1 327680 32928 0 +surfaceparm detail \r\n"
+            b"( -3 -9 16 ) ( 4 -9 16 ) ( 4 -9 0 ) common/metalclip 0 0 0.00 1 1 327680 32928 0 +surfaceparm detail \r\n"
+            b"( 4 -9 16 ) ( 4 10 16 ) ( 4 10 0 ) common/metalclip 0 0 0.00 1 1 327680 32928 0 +surfaceparm detail \r\n"
+            b"( 4 10 16 ) ( -3 10 16 ) ( -3 10 0 ) common/metalclip 0 0 0.00 1 1 327680 32928 0 +surfaceparm detail \r\n"
+            b"( -3 10 16 ) ( -3 -9 16 ) ( -3 -9 0 ) common/metalclip 0 0 0.00 1 1 327680 32928 0 +surfaceparm detail \r\n}\r\n}\r\n")
+
+    def setUp(self):
+        import mohaa_compile as MCO
+        self.MCO = MCO
+
+    def _planes(self, text):
+        out = []
+        for ln in text.splitlines():
+            m = E._FACE_RE.match(ln.strip())
+            if m:
+                v = [float(x) for x in m.groups()[:9]]
+                n, d = MB.plane_from_points(v[0:3], v[3:6], v[6:9])
+                out.append(tuple(round(c, 2) for c in n) + (round(d, 2),))
+        return out
+
+    def test_stamp_and_collision(self):
+        room = E.starter_map("r")
+        props = ('\n{\n"classname" "static_item_crate"\n"model" "static//30cal_crate.tik"\n"origin" "100 50 0"\n'
+                 '"angles" "10 30 20"\n"scale" "2"\n}\n{\n"classname" "static_none"\n"model" "static/nothing.tik"\n}\n')
+        vfs = edit_Compile._Vfs({"models/static/30cal_crate.map": self.MASK})
+        lines = []
+        out = self.MCO.ea_prepare(room + props, vfs, lines.append, now=0)
+        world = out[:out.index("}\n", out.index("collision of"))]
+        self.assertRegex(out.splitlines()[3] + out, r'"map_time" "\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d 19\d\d"')
+        self.assertIn("1 given their collision brushes from the paks, 1 without any", lines[-1])
+        got = sorted(self._planes(world[world.index("collision of"):]))
+        # Q3map.exe's planes for this crate placed so (its brush's six sides)
+        want = sorted([(-0.85, -0.49, 0.17, -103.91), (0.85, 0.49, -0.17, 117.91), (0.42, -0.84, -0.34, 17.67),
+                       (-0.42, 0.84, 0.34, 20.33), (-0.31, 0.21, -0.93, -20.5), (0.31, -0.21, 0.93, 46.5)])
+        self.assertEqual(len(got), 6)
+        for g, w in zip(got, want):
+            for a, b in zip(g, w):
+                self.assertAlmostEqual(a, b, delta=0.02)
+        # an existing map_time is replaced, not doubled
+        again = self.MCO.ea_prepare(out, vfs, lambda l: None, now=86400 * 400)
+        self.assertEqual(again.count('"map_time"'), 1)
+        ok, why, _c = E.check_map_text(out)
+        self.assertTrue(ok, why)
+
+
+class edit__NoPaks:
+    """Paks with nothing in them."""
+    def read(self, name):
+        return None
+
+    def names(self):
+        return []
+
+    index = {}
+
+
+class edit_CompileOptions(unittest.TestCase):
+    """The switches Compile passes on, and a .bsp's vis groups written into the .map made
+    from it."""
+    def setUp(self):
+        import mohaa_compile as MCO
+        self.MCO = MCO
+
+    def test_switches_checked(self):
+        ok = self.MCO.check_options
+        self.assertEqual(ok(["-v", "-samplesize", "32", "", "-passageOnly"])[0], ["-v", "-samplesize", "32", "-passageOnly"])
+        for bad in (["-gamedir"], ["C:/x"], ["-v;rm"], ["../x"], ["-tmpout"]):
+            self.assertIsNone(ok(bad)[0], bad)
+        app = E.EditApp.__new__(E.EditApp)
+        app.tk = None
+        sw = app._compile_switches({"bsp_nocurves": True, "vis_passage": True, "manvis": False,
+                                    "light_extra": True, "vis_more": "-level 3"})
+        self.assertEqual(sw, {"bsp": ["-nocurves", "-nomanvis"], "vis": ["-passageOnly", "-nomanvis", "-cap",
+                                                                       str(E.EditApp.VIS_CAP), "-level", "3"],
+                              "light": ["-extra", "-sunscale", "0.82"]})
+        # the sun scale: 0.82 by default, as typed, none at 1, the default for a bad one
+        sun = lambda v: app._compile_switches({"sunscale": v, "viscap": False})["light"]
+        self.assertEqual(sun("1"), [])
+        self.assertEqual(sun("0,9"), ["-sunscale", "0.9"])
+        self.assertEqual(sun("x"), ["-sunscale", "0.82"])
+        self.assertEqual(app._compile_switches({"sunscale": "0.5", "light_sunon": False, "viscap": False})["light"], [])
+        # the vis work cap: on by default, its number as typed, the default for a bad one, off when unticked
+        cap = lambda o: app._compile_switches(o)["vis"]
+        self.assertEqual(cap({"viscap_n": "250,000"}), ["-cap", "250000"])
+        self.assertEqual(cap({"viscap_n": "lots"}), ["-cap", str(E.EditApp.VIS_CAP)])
+        self.assertEqual(cap({"viscap": False, "viscap_n": "5"}), [])
+        self.assertEqual(app._compile_switches({"bsp_nohint": True})["bsp"], ["-nohint"])
+
+    def _bsp(self, vis_brush, clusters, rows):
+        """A tiny .bsp: one world vis brush per entry of vis_brush (its planes), leafs in the
+        given clusters listing those brushes, and the vis rows."""
+        import struct
+        lumps = [b""] * 28
+        lumps[0] = (b"textures/common/vis".ljust(64, b"\0") + struct.pack("<ii", 0, 0)).ljust(140, b"\0")
+        planes, sides, brushes = [], [], []
+        for pl in vis_brush:
+            brushes.append(struct.pack("<iii", len(sides), len(pl), 0))
+            for n in pl:
+                sides.append(struct.pack("<iii", len(planes), 0, 0)); planes.append(struct.pack("<4f", *n))
+        lumps[1] = b"".join(planes); lumps[11] = b"".join(sides); lumps[12] = b"".join(brushes)
+        lumps[13] = struct.pack("<6f4i", 0, 0, 0, 0, 0, 0, 0, 0, 0, len(brushes))
+        leafs, lb = [], []
+        for c, b in clusters:
+            leafs.append(struct.pack("<16i", c, 0, 0, 0, 0, 0, 0, 0, 0, 0, len(lb), 1, 0, 0, 0, 0)); lb.append(b)
+        lumps[8] = b"".join(leafs); lumps[6] = struct.pack("<%di" % len(lb), *lb)
+        ncl = len(rows)
+        lumps[15] = struct.pack("<ii", ncl, 1) + bytes(rows)
+        head = b"2015" + struct.pack("<ii", 19, 0)
+        off = 12 + 8 * 28
+        table, data = b"", b""
+        for l in lumps:
+            table += struct.pack("<ii", off + len(data), len(l)); data += l
+        return head + table + data
+
+    def test_restore_leafgroups(self):
+        box = lambda x0, x1: [(-1, 0, 0, -x0), (1, 0, 0, x1), (0, -1, 0, 0), (0, 1, 0, 64), (0, 0, -1, 0), (0, 0, 1, 64)]
+        # clusters 0 and 1 in brush 0, 2 in brush 1; 0 and 1 see each other, nothing sees 2,
+        # and 2 sees 0: so group 0 blocks group 1, and group 1 doesn't block group 0
+        data = self._bsp([box(0, 64), box(128, 192)], [(0, 0), (1, 0), (2, 1)], [0b011, 0b011, 0b101])
+        groups, blocks = self.MCO.bsp_leafgroups(data)
+        self.assertEqual([g[1] for g in groups], [{0, 1}, {2}])
+        self.assertEqual(blocks, [(0, 1)])
+        face = lambda a, b, c: "( %s ) ( %s ) ( %s ) common/vis 0 0 0 0.5 0.5 268435456 1073809808 0" % (a, b, c)
+        def brush(x0, x1):
+            return "\n".join([face("%d 0 0" % x0, "%d 64 0" % x0, "%d 0 64" % x0), face("%d 0 64" % x1, "%d 64 0" % x1, "%d 0 0" % x1),
+                              face("%d 0 64" % x0, "%d 0 0" % x1, "%d 0 0" % x0), face("%d 64 0" % x0, "%d 64 0" % x1, "%d 64 64" % x0),
+                              face("%d 0 0" % x0, "%d 0 0" % x1, "%d 64 0" % x0), face("%d 64 64" % x0, "%d 0 64" % x1, "%d 0 64" % x0)])
+        text = ('// MOHAA map source rebuilt from t.bsp (.bsp version 19)\n{\n"classname" "worldspawn"\n'
+                "// brush 0\n{\n" + brush(0, 64) + "\n}\n// brush 1\n{\n" + brush(128, 192) + "\n}\n}\n")
+        out = self.MCO.restore_leafgroups(text, data, lambda l: None)
+        self.assertEqual(out.count('"classname" "vis_leafgroup"'), 2)
+        self.assertIn('"targetname" "mv1"\n"target" "mv2"', out)
+        self.assertNotIn("common/vis", out[:out.index("vis_leafgroup")])
+        ok, why, _c = E.check_map_text(out)
+        self.assertTrue(ok, why)
+        self.assertEqual(self.MCO.restore_leafgroups(out, data, lambda l: None), out)   # once only
+        self.assertEqual(self.MCO.loose_vis_brushes(text), 2)
+        self.assertEqual(self.MCO.loose_vis_brushes(out), 0)
+        # written beside an opened .bsp, every line the page counts stays where it was
+        kept = self.MCO.restore_leafgroups(text, data, lambda l: None, keep_lines=True)
+        before = kept[:kept.index("// vis_leafgroup")]
+        self.assertEqual(before.rstrip().count(chr(10)), text.rstrip().count(chr(10)))
+        # a group added by hand doesn't cost the .bsp's own, and keeps its name to itself
+        own = text + '{\n"classname" "vis_leafgroup"\n"targetname" "mv1"\n{\n' + brush(256, 320) + "\n}\n}\n"
+        both = self.MCO.restore_leafgroups(own, data, lambda l: None)
+        self.assertEqual(both.count('"classname" "vis_leafgroup"'), 3)
+        self.assertEqual(sorted(re.findall(r'"targetname" "(mv\d+)"', both)), ["mv1", "mv2", "mv3"])
+        self.assertIn('"targetname" "mv2"\n"target" "mv3"', both)
+        # from the .bsp's file; anything else leaves the text as it was
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "t.bsp")
+            with open(p, "wb") as f:
+                f.write(data)
+            self.assertEqual(self.MCO.keep_vis_groups(text, p, lambda l: None), out)
+            self.assertEqual(self.MCO.keep_vis_groups(text, p + ".map", lambda l: None), text)
+            with open(p, "wb") as f:
+                f.write(b"not a bsp")
+            self.assertEqual(self.MCO.keep_vis_groups(text, p, lambda l: None), text)
+            # compiling never looks for a .bsp: with one right beside the map, a vis brush
+            # that is in no group stays that way
+            with open(p, "wb") as f:
+                f.write(data)
+            copy = os.path.join(d, "t.map")
+            with open(copy, "w", encoding="latin-1", newline="") as f:
+                f.write(text)
+            said = []
+            self.MCO.prepare_ea(edit__NoPaks(), copy, said.append)
+            with open(copy, encoding="latin-1", newline="") as f:
+                self.assertNotIn("vis_leafgroup\"", f.read())
+            self.assertTrue(any("in no vis_leafgroup" in line for line in said), said)
+
+    def test_long_leafgroup_target_is_split(self):
+        # a group can block hundreds of others; the compiler's map reader takes 1023
+        # characters a value, so the names go over target, target2, target3...
+        names = ["mv%d" % i for i in range(1, 400)]
+        keys = self.MCO._target_keys(names)
+        vals = re.findall(r'"(target\d*)" "([^"]*)"', keys)
+        self.assertEqual([k for k, _v in vals][:3], ["target", "target2", "target3"])
+        self.assertTrue(all(len(v) <= 1000 for _k, v in vals))
+        self.assertEqual(" ".join(v for _k, v in vals).split(), names)
+        self.assertEqual(self.MCO._target_keys(["mv2"]), '"target" "mv2"\n')
+        self.assertEqual(self.MCO._target_keys([]), "")
+
+
+class edit_TerrainStreaks(unittest.TestCase):
+    """Terrain on a clampmap texture that reaches past its picture once the game has moved
+    it back by whole repeats."""
+    @staticmethod
+    def _patch(s0, s1, t0, t1):
+        return {"texCoord": [[(s0, t0), (s0, t1)], [(s1, t0), (s1, t1)]]}
+
+    def test_share_past_the_picture(self):
+        import mohaa_bsp as MB
+        # m3l1b's grass border, shift 504: starts 8 units short of a repeat
+        self.assertGreater(MB.terrain_past_picture(self._patch(-0.015625, 0.984375, 0, 1), 3), 0.9)
+        self.assertEqual(MB.terrain_past_picture(self._patch(0, 1, 0, 1), 3), 0)
+        # whole repeats make no difference, and a picture that repeats that way can't streak
+        self.assertEqual(MB.terrain_past_picture(self._patch(-13, -12, -5, -4), 3), 0)
+        self.assertEqual(MB.terrain_past_picture(self._patch(-0.015625, 0.984375, 0, 1), 2), 0)
+
+    def test_clampmap_is_read_from_the_picture_stage(self):
+        import mohaa_map_view as MMV
+        out = {}
+        def shader(name, *lines):
+            return ["textures/t/" + name, "{", "{"] + list(lines) + ["}", "}"]
+        text = (shader("a", "clampmap textures/t/a.tga", "nextbundle", "map $lightmap")
+                + shader("b", "clampmapx textures/t/b.tga") + shader("c", "map textures/t/c.tga"))
+        MMV.parse_shaders(chr(10).join(text), out)
+        self.assertEqual([out["textures/t/" + n].get("clamp") for n in "abc"], [3, 1, 0])
+
+
+class edit_PickerLists(unittest.TestCase):
+    """The texture browser's names from the page, and what Modify's Add list reads from
+    the paks."""
+
+    def test_texture_names_from_the_page_are_checked(self):
+        ok = E.EditApp._tex_name
+        self.assertEqual(ok(" Textures\\Common\\Caulk "), "textures/common/caulk")
+        for bad in ("", None, "models/x", "textures/../secret", 'textures/a"b', "textures/a\nb",
+                    "textures/a{b", "textures/" + "x" * 300):
+            self.assertEqual(ok(bad), "", repr(bad))
+
+    def test_catalog_lists_models_with_a_mesh_and_their_classes(self):
+        files = {
+            "models/furniture/chair.tik": b"TIKI\nsetup\n{\n skelmodel chair.skd\n}\ninit\n{\n server\n {\n"
+                                          b"  classname Animate\n }\n}\n/* classname Ignored */\n",
+            "models/human/lines.tik": b"TIKI\nanimations\n{\n idle idle.skc\n}\n",
+            "textures/a.tga": b"x",
+        }
+
+        class Paks:
+            def names(self):
+                return files.keys()
+
+            def read(self, name):
+                return files.get(name)
+
+        class Defs:
+            defs = {"static_chair": {"name": "static_chair", "box": ((-1, -1, -1), (1, 1, 1)),
+                                     "tik": "furniture/chair.tik"}}
+            class_for_tik = {"furniture/chair.tik": "static_chair"}
+
+        got = MV.pak_catalog(Paks(), Defs())
+        self.assertEqual(got["models"], [["furniture/chair.tik", "static_chair", "Animate"]])
+        self.assertEqual(got["defs"]["static_chair"]["t"], "furniture/chair.tik")
+        self.assertFalse(got["defs"]["static_chair"]["br"])
+
+
+edit_CASES = (edit_StarterMap, edit_PropCollision, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompileFlow, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
+
+
+# ============================================================================
+#  [10] SKC WRITER TESTS
+# ============================================================================
+
+
+#  Tests for bin/mohaa_skc_write.py.  Run: python3 tests/test_skc_write.py [extra .skc/.pk3 ...]
+
+
+# OpenMOHAA's own test animations (build/main/models/omtests) - set MOHAA_OMTESTS to their folder
+skc_OMTESTS = os.environ.get("MOHAA_OMTESTS", "")
+
+
+skc_EXTRA = []
+
+
+def skc_sample_files():
+    out = sorted(glob.glob(os.path.join(skc_OMTESTS, "**", "*.skc"), recursive=True)) if skc_OMTESTS else []
+    return out
+
+
+def skc_make_anim():
+    names = ["Bip01 pos", "Bip01 rot", "Bip01 Spine rot", "Bip01 Spine1 rot", "VISEME_Bump"]
+    frames = []
+    for i in range(5):
+        t = i / 4.0
+        frames.append([[0.0, 0.0, 40.0 + t, 0.0],
+                       [0.0, 0.0, 0.0, 1.0],
+                       [0.0, 0.2 * t, 0.0, (1 - (0.2 * t) ** 2) ** 0.5],
+                       [0.1, 0.0, 0.0, 0.99498744],
+                       [t, 0.0, 0.0, 0.0]])
+    a = W.new_anim(names, frames, frameTime=0.05)
+    a["frames"][2]["delta"] = [3.0, 0.0, 0.0]
+    return a
+
+
+class skc_TestChannelType(unittest.TestCase):
+    def test_suffixes(self):
+        self.assertEqual(W.channel_type("Bip01 Spine rot"), "rot")
+        self.assertEqual(W.channel_type("Bip01 pos"), "pos")
+        self.assertEqual(W.channel_type("Bip01 L Thigh rotFK"), "none")
+        self.assertEqual(W.channel_type("VISEME_Bump"), "value")
+        self.assertEqual(W.channel_type("rot"), "value")      # len < 4 handled like the engine
+
+
+class skc_TestNewAnim(unittest.TestCase):
+    def test_layout_matches_engine_reader(self):
+        a = skc_make_anim()
+        b = W.write_skc(a)
+        nc, nf = 5, 5
+        hdr = struct.unpack_from("<4siiif3ffiii", b, 0)
+        self.assertEqual(hdr[0], b"SKAN")
+        self.assertEqual(hdr[1], 13)
+        self.assertEqual(hdr[3], len(b))                       # nBytesUsed = file size
+        self.assertEqual(hdr[-3], nc)
+        self.assertEqual(hdr[-1], nf)
+        self.assertEqual(hdr[-2], 48 + 48 * nf + 16 * nc * nf)  # names right after the data
+        for i in range(nf):                                     # ConvertSkelFileToGame's fixed offsets
+            base = 96 + 48 * (nf - 1) + 16 * nc * i
+            self.assertEqual(struct.unpack_from("<i", b, 48 + 48 * i + 44)[0], base)
+            got = struct.unpack_from("<4f", b, base + 16 * 4)  # VISEME_Bump
+            self.assertAlmostEqual(got[0], i / 4.0, places=6)
+        self.assertEqual(len(b), hdr[-2] + 32 * nc)
+
+    def test_viewer_parser_reads_it(self):
+        a = skc_make_anim()
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "new.skc")
+            W.save_skc(p, a, backup=False)
+            s = V.parse_skc(p)
+        self.assertEqual(s["names"], a["names"])
+        self.assertEqual(s["numFrames"], 5)
+        self.assertAlmostEqual(s["frameTime"], 0.05, places=6)
+        self.assertAlmostEqual(s["frames"][4]["Bip01 pos"][2], 41.0, places=5)
+        self.assertEqual(list(s["fdelta"][2]), [3.0, 0.0, 0.0])
+
+    def test_rewrite_is_stable(self):
+        b = W.write_skc(skc_make_anim())
+        self.assertEqual(W.write_skc(W.read_skc_bytes(b)), b)
+
+    def test_rejects_bad_input(self):
+        a = skc_make_anim()
+        a["names"][1] = "Bip01 pos"
+        self.assertRaises(W.SkcError, W.write_skc, a)                    # duplicate channel
+        a = skc_make_anim(); a["names"][0] = "x" * 32
+        self.assertRaises(W.SkcError, W.write_skc, a)                    # name too long
+        a = skc_make_anim(); a["frames"][1]["values"].pop()
+        self.assertRaises(W.SkcError, W.write_skc, a)                    # ragged frame
+        a = skc_make_anim(); a["frames"][3]["values"][0][1] = float("nan")
+        self.assertRaises(W.SkcError, W.write_skc, a)                    # NaN
+        a = skc_make_anim(); a["frames"] = []
+        self.assertRaises(W.SkcError, W.write_skc, a)                    # engine rejects 0 frames
+
+    def test_duplicates_allowed_only_on_request(self):
+        a = skc_make_anim(); a["names"][4] = "Bip01 pos"           # like the shipping dialogue clips
+        b = W.write_skc(a, allow_duplicates=True)
+        self.assertEqual(W.read_skc_bytes(b)["names"].count("Bip01 pos"), 2)
+        self.assertEqual(W.roundtrip_bytes(b, "dup")[0], "identical")
+
+    def test_recompute_totals(self):
+        a = skc_make_anim(); a["frames"][4]["delta"] = [1.0, -2.0, 0.5]; a["frames"][1]["angleDelta"] = 4.0
+        W.recompute_totals(a)
+        self.assertEqual(a["totalDelta"], [4.0, -2.0, 0.5])
+        self.assertEqual(a["totalAngleDelta"], 4.0)
+
+    def test_name_limit_31(self):
+        a = skc_make_anim(); a["names"][4] = "y" * 31
+        self.assertEqual(W.read_skc_bytes(W.write_skc(a))["names"][4], "y" * 31)
+
+
+class skc_TestPaddedBoneNames(unittest.TestCase):
+    """opel.skd's bone "tire_tilt_back_right  " (2 trailing spaces) has channels
+    "tire_tilt_back_right   pos/rot"; the viewer strips bone names, so the channels must be
+    keyed the same way or the back-right wheel stays at the bind pose."""
+    def test_keys(self):
+        self.assertEqual(W.chan_key("tire_tilt_back_right   pos"), "tire_tilt_back_right pos")
+        self.assertEqual(W.chan_key("Bip01 L Thigh rotFK"), "Bip01 L Thigh rotFK")
+        self.assertEqual(W.chan_key("EYE_blink"), "EYE_blink")
+        # opel_opening.skc: two exhaust bones whose keys would clash: the second stays exact
+        self.assertEqual(W.chan_keys(["exhaust   pos", "exhaust  pos"]), ["exhaust pos", "exhaust  pos"])
+
+    def test_viewer_and_writer(self):
+        names = ["tire_tilt_back_right   pos", "tire_tilt_back_right   rot"]
+        a = W.new_anim(names, [[[1, 2, 3, 0], [0, 0, 0, 1]]], frameTime=0.05)
+        data = W.write_skc(a)
+        r = W.read_skc_bytes(data)
+        self.assertEqual(r["names"], ["tire_tilt_back_right pos", "tire_tilt_back_right rot"])
+        self.assertEqual(W.write_skc(r), data)            # exact spelling kept on rewrite
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "t.skc"); open(f, "wb").write(data)
+            self.assertIn("tire_tilt_back_right pos", V.parse_skc(f)["frames"][0])
+
+
+class skc_TestBakedIn(unittest.TestCase):
+    """The Baked in panel's groups (eye look, blinks, lip sync, brows and mouth, head turn,
+    body turn, movement): found by channel name, scaled, taken out."""
+    def _anim(self):
+        import math
+        names = ["Bip01 rot", "Bip01 Head rot", "Bip01 pos", "EYES_left", "EYE_blink", "VISEME_Ox", "BROW_frown"]
+        frames = []
+        for f in range(5):
+            y = math.radians(10 * f); h = math.radians(15 * f)
+            frames.append([[0.0, 0.0, math.sin(y / 2), math.cos(y / 2)], [0.0, math.sin(h / 2), 0.0, math.cos(h / 2)],
+                           [0.0, 0.0, 90.0, 0.0], [20.0 * f, 0, 0, 0], [50.0, 0, 0, 0], [10.0, 0, 0, 0], [0.0, 0, 0, 0]])
+        a = W.new_anim(names, frames)
+        for i, fr in enumerate(a["frames"]):
+            fr["delta"] = [2.0, 0.0, 0.0]; fr["angleDelta"] = 5.0
+        return W.recompute_totals(a)
+
+    def test_groups(self):
+        self.assertEqual([W.bake_group(n) for n in ("EYES_up_", "EYES_smile", "EYE_blink", "VISME_Cage_", "JAW_open-open",
+                                                    "Bip01 Neck rot", "Bip01 rot", "Bip01 Spine rot", "eyes bone rot")],
+                         ["eyes", "face", "blink", "lips", "face", "head", "body", None, None])
+
+    def test_features_and_removal(self):
+        import copy
+        a = self._anim()
+        f = W.baked_features(a)
+        self.assertEqual(set(f), {"eyes", "blink", "lips", "head", "body", "move"})   # BROW_frown is 0 throughout
+        self.assertAlmostEqual(f["head"]["deg"], 60.0, places=1)
+        self.assertAlmostEqual(f["body"]["yaw"], 40.0, places=1)
+        self.assertAlmostEqual(f["body"]["turn"], 25.0, places=3)
+        self.assertAlmostEqual(f["move"]["dist"], 10.0, places=3)
+        b = W.apply_baked(copy.deepcopy(a), {"eyes": 0, "head": 0, "body": 0, "move": 0, "lips": 0.5})
+        self.assertEqual(set(W.baked_features(b)), {"blink", "lips"})
+        self.assertEqual(b["frames"][3]["values"][5][0], 5.0)
+        self.assertEqual(b["totalDelta"], [0.0, 0.0, 0.0])
+        self.assertEqual(b["totalAngleDelta"], 0.0)
+        # the untouched channels keep their values; the file still round-trips
+        self.assertEqual([fr["values"][2] for fr in b["frames"]], [fr["values"][2] for fr in a["frames"]])
+        self.assertEqual(W.read_skc_bytes(W.write_skc(b))["names"], a["names"])
+        # 100% changes nothing; out of range is refused
+        c = W.apply_baked(copy.deepcopy(a), {"head": 1, "eyes": 1})
+        self.assertEqual([fr["values"] for fr in c["frames"]], [fr["values"] for fr in a["frames"]])
+        with self.assertRaises(ValueError): W.apply_baked(copy.deepcopy(a), {"eyes": 9})
+
+
+class skc_TestRoundTrip(unittest.TestCase):
+    def check(self, name, data):
+        st, detail = W.roundtrip_bytes(data, name)
+        self.assertIn(st, ("identical", "equivalent"), detail)
+        return st
+
+    def test_reader_rejects_other_versions(self):
+        b = bytearray(W.write_skc(skc_make_anim()))
+        struct.pack_into("<i", b, 4, 14)
+        self.assertRaises(W.SkcError, W.read_skc_bytes, bytes(b))
+
+    def test_stale_frame_offsets_kept_or_cleaned(self):
+        b = bytearray(W.write_skc(skc_make_anim()))
+        struct.pack_into("<i", b, 48 + 44, 0)          # engine ignores this field
+        st, _ = W.roundtrip_bytes(bytes(b), "stale")
+        self.assertEqual(st, "identical")               # kept as-is when keep_raw
+        clean = W.write_skc(W.read_skc_bytes(bytes(b)), keep_raw=False)
+        self.assertEqual(struct.unpack_from("<i", clean, 48 + 44)[0], 48 + 48 * 5)
+
+    def test_space_padded_names_preserved(self):
+        b = bytearray(W.write_skc(skc_make_anim()))
+        ofs = struct.unpack_from("<i", b, 0x28)[0]
+        b[ofs + 9: ofs + 32] = b" " * 23                # "Bip01 pos" then spaces, no NUL
+        self.assertEqual(W.read_skc_bytes(bytes(b))["names"][0], "Bip01 pos")
+        self.assertEqual(self.check("spaces", bytes(b)), "identical")
+
+    def test_sample_files(self):
+        files = skc_sample_files()
+        if not files:
+            self.skipTest("set MOHAA_OMTESTS to OpenMOHAA build/main/models/omtests")
+        for p in files:
+            with open(p, "rb") as fh:
+                data = fh.read()
+            self.assertEqual(self.check(p, data), "identical", p)
+            with tempfile.TemporaryDirectory() as d:   # viewer sees the same values after a rewrite
+                q = os.path.join(d, "rt.skc")
+                W.save_skc(q, W.read_skc(p), backup=False)
+                a, b = V.parse_skc(p), V.parse_skc(q)
+                self.assertEqual(a["frames"], b["frames"])
+                self.assertEqual(a["fbounds"], b["fbounds"])
+
+    def test_extra_files(self):
+        if not skc_EXTRA:
+            self.skipTest("pass real game .skc/.pk3 paths on the command line")
+        n = 0
+        for name, data in W._iter_sources(skc_EXTRA):
+            try:
+                W.read_skc_bytes(data, name)
+            except W.SkcError:
+                continue                                 # proto/other-version files: viewer skips them too
+            self.check(name, data); n += 1
+            a = W.read_skc_bytes(data, name)
+            td = list(a["totalDelta"]); tad = a["totalAngleDelta"]
+            W.recompute_totals(a)
+            junk = abs(tad) >= 1e5 or any(abs(f["angleDelta"]) >= 1e5 for f in a["frames"])
+            if not junk and "/dialogue/" not in name:          # skip exporter junk values
+                self.assertAlmostEqual(a["totalAngleDelta"], tad, places=2, msg=name)
+            for x, y in zip(a["totalDelta"], td):
+                self.assertAlmostEqual(x, y, places=2, msg=name)
+        self.assertGreater(n, 0)
+
+
+skc_CASES = (skc_TestChannelType, skc_TestNewAnim, skc_TestPaddedBoneNames, skc_TestBakedIn, skc_TestRoundTrip,)
+
+
+# ============================================================================
+#  [11] PARSER FUZZ
+# ============================================================================
+
+
+#  Mutation fuzz of the file parsers (.bsp decompiler, .pth, LZ77, .skd/.skb/.skc, .tik,
+#  .shader). Builds minimal structurally valid seeds, corrupts them at random, and reports any
+#  exception type that ISN'T one the parser declares (BspError, ValueError, struct.error ...)
+#  and any case that runs past its time budget. A clean run lists only "ok" / "expected"
+#  counts and no samples under "unexpected outcomes".
+#
+#  Usage (POSIX only: the time budget uses SIGALRM):  python tests/fuzz_parsers.py bin [seed]
+#  Limit: the .skd / .skb seeds have no bones or surfaces, so the deeper mesh code is only
+#  reached by mutations; real-model fuzzing needs game files, which can't ship here.
+
+
+def fuzz_time_limit(seconds, error):
+    """Raise `error` in this thread if it is still busy after `seconds`. Returns stop(),
+    which ends the limit and says whether the time ran out. A call stuck inside C code
+    is interrupted only once it returns to Python."""
+    thread = ctypes.c_ulong(threading.get_ident())
+    lock, state = threading.Lock(), {"live": True, "late": False}
+
+    def expire():
+        with lock:
+            if state["live"]:
+                state["late"] = True
+                ctypes.pythonapi.PyThreadState_SetAsyncExc(thread, ctypes.py_object(error))
+
+    timer = threading.Timer(seconds, expire)
+    timer.daemon = True
+    timer.start()
+
+    def stop():
+        with lock:
+            state["live"] = False
+            ctypes.pythonapi.PyThreadState_SetAsyncExc(thread, None)   # drop one not yet raised
+        timer.cancel()
+        return state["late"]
+
+    return stop
+
+
+def fuzz_main(seed=1):
+    """Run every fuzz case; return how many unexpected outcomes were seen."""
+    sys.setrecursionlimit(5000)
+
+
+    random.seed(seed)
+
+
+    class Hang(Exception): pass
+
+
+    def _alarm(*a): raise Hang()
+
+
+    alarms = hasattr(signal, "SIGALRM")        # not on Windows: a timer thread stands in
+    if alarms:
+        signal.signal(signal.SIGALRM, _alarm)
+
+
+    res=collections.defaultdict(collections.Counter); samples={}
+
+
+    def run(name, fn, data, expected, budget=3):
+        stop = fuzz_time_limit(budget, Hang) if not alarms else None
+        if alarms: signal.alarm(budget)
+        try: fn(data)
+        except Hang: res[name]["HANG"]+=1; samples.setdefault((name,"HANG"),data[:64])
+        except expected: res[name]["expected"]+=1
+        except MemoryError: res[name]["MemoryError"]+=1
+        except Exception as e:
+            k=type(e).__name__; res[name][k]+=1
+            if (name,k) not in samples: samples[(name,k)]=traceback.format_exc().strip().splitlines()[-3:]
+        else: res[name]["ok"]+=1
+        finally:
+            if alarms: signal.alarm(0)
+            elif stop() and not res[name]["HANG"]: res[name]["HANG"]+=1; samples.setdefault((name,"HANG"),data[:64])
+
+
+    def mutate(b):
+        b=bytearray(b)
+        for _ in range(random.randint(1,12)):
+            r=random.random()
+            if r<0.5 and b: i=random.randrange(len(b)); b[i]=random.randrange(256)
+            elif r<0.7 and len(b)>8: i=random.randrange(0,len(b)-4); b[i:i+4]=struct.pack("<i",random.choice([-1,0x7fffffff,-0x80000000,random.randrange(-1000,100000)]))
+            elif r<0.85: b=b[:random.randrange(len(b)+1)]
+            else: b+=os.urandom(random.randrange(64))
+        return bytes(b)
+
+
+    # --- BSP seed: header + small lumps
+    def bsp_seed(ver=19):
+        lumps=[b""]*29
+        lumps[0]=b"common/caulk".ljust(64,b"\0")+struct.pack("<3i",0,1,0)+b"\0"*64
+        lumps[1]=struct.pack("<4f",1,0,0,64)+struct.pack("<4f",-1,0,0,64)+struct.pack("<4f",0,1,0,64)+struct.pack("<4f",0,-1,0,64)+struct.pack("<4f",0,0,1,64)+struct.pack("<4f",0,0,-1,64)
+        lumps[11]=b"".join(struct.pack("<3i",i,0,0) for i in range(6))
+        br=12 if ver>18 else 12
+        lumps[12]=struct.pack("<3i",0,6,0)
+        mi=13 + (1 if ver<=18 else 0); ei=14+(1 if ver<=18 else 0)
+        lumps[mi]=struct.pack("<6f4i",-64,-64,-64,64,64,64,0,0,0,1)
+        lumps[ei]=b'{\n"classname" "worldspawn"\n}\n{\n"classname" "info_pathnode"\n"origin" "0 0 0"\n}\n\0'
+        hdr=b"2015"+struct.pack("<ii",ver,0); ofs=12+8*29; body=b""; dirs=b""
+        for l in lumps: dirs+=struct.pack("<ii",ofs+len(body),len(l)); body+=l; body+=b"\0"*((-len(body))%4)
+        return hdr+dirs+body
+
+
+    def bsp_full(d):
+        b=MB.Bsp(d,"f.bsp"); MB.decompile(b); MB.static_model_light(b)
+
+
+    for ver in (17,19,21):
+        s=bsp_seed(ver); run("bsp:seed%d"%ver,bsp_full,s,(MB.BspError,))
+        for _ in range(600): run("bsp.decompile",bsp_full,mutate(s),(MB.BspError,struct.error,IndexError))
+
+
+    ent=bsp_seed()[12+8*29:]
+
+
+    for _ in range(400): run("parse_entity_string",lambda d:MB.parse_entity_string(d.decode("latin-1")),mutate(ent),(MB.BspError,ValueError))
+
+
+    for _ in range(400): run("lz77",lambda d:MB._lz77_unpack(d,4096),os.urandom(random.randrange(1,200)),(MB.BspError,ValueError,IndexError))
+
+
+    for _ in range(400): run("read_path_file",MB.read_path_file,os.urandom(random.randrange(0,300)),(MB.BspError,ValueError,struct.error))
+
+
+    # write_bsp_entities on a mutated bsp (round trip)
+    td=tempfile.mkdtemp()
+
+
+    for _ in range(150): run("write_bsp_entities",lambda d:MB.write_bsp_entities(d,'{\n"classname" "info_pathnode"\n"origin" "8 8 8"\n}\n',os.path.join(td,"o.bsp")),mutate(bsp_seed()),(MB.BspError,))
+
+
+    # --- SKD/SKB/SKC via files
+    def as_file(fn,suffix):
+        def f(d):
+            p=os.path.join(td,"x"+suffix); open(p,"wb").write(d); fn(p)
+        return f
+
+
+    skd=b"SKMD"+struct.pack("<i",6)+b"\0"*0x200
+
+
+    skb=b"SKL "+struct.pack("<i",4)+b"\0"*0x200
+
+
+    skc=b"SKAN"+struct.pack("<i",13)+b"\0"*0x300
+
+
+    for seed,nm in ((skd,"skd"),(skb,"skb")):
+        for _ in range(500): run("parse_skd:"+nm,as_file(V.parse_skd,".skd"),mutate(seed),(ValueError,struct.error))
+
+
+    for _ in range(500): run("parse_skc",as_file(V.parse_skc,".skc"),mutate(skc),(ValueError,struct.error))
+
+
+    # --- text parsers
+    tik=b'''TIKI\nsetup\n{\n scale 1.0\n path models/x\n skelmodel x.skd\n surface all shader x\n}\ninit\n{\n server { classname Item }\n client { tagspawn "tag_x" ( spawnrate 10 model fx.spr ) }\n}\nanimations\n{\n idle idle.skc\n {\n  client { first { sound x } }\n }\n}\n$include models/a.tik\n'''
+
+
+    txtp=[("tik_emitters",V.parse_tik_emitters),("tik_anims",V.parse_tik_animations),("tik_skelmodels",V.parse_tik_skelmodels),
+          ("tik_setsize",V.parse_tik_setsize),("tik_static_nodraw",V.parse_tik_static_nodraw),("tik_setup",MT.parse_tik_setup),
+          ("shader_file",MT.parse_shader_file),("shader_props",MT.parse_shader_props_file)]
+
+
+    shader=b"textures/x\n{\n qer_editorimage textures/x.tga\n surfaceparm nonsolid\n {\n map $lightmap\n rgbGen wave sin 0 1 0 1\n tcMod scroll 1 1\n }\n}\n"
+
+
+    for nm,fn in txtp:
+        seed=shader if nm.startswith("shader") else tik
+        for _ in range(400): run(nm,lambda d,fn=fn:fn(d.decode("latin-1")),mutate(seed),(ValueError,))
+
+
+    for k in sorted(res): print(f"{k:24s}", dict(res[k]))
+
+
+    print("\n--- samples of unexpected outcomes")
+
+
+    for k,v in samples.items(): print(k, v)
+    return len(samples)
+
+
+# ============================================================================
+#  [12] CONSISTENCY CHECKS
+# ============================================================================
+
+
+#  Byte-level checks for every .bat file in the project (hardened coding practices):
+#    * CRLF on every line (no lone LF), ASCII only;
+#    * no '>' inside a double-quoted string (cmd can still treat it as redirection),
+#      unless escaped as ^>;
+#    * exactly one 'pause' and no 'timeout' (single pause at the very end).
+#  Exit 0 = all pass. Usage: python tests/check_batch_files.py
+
+
+def bat_quoted_gt(line):
+    """Columns of unescaped '>' characters inside double quotes on one line."""
+    out, inq, prev = [], False, ""
+    for i, ch in enumerate(line):
+        if ch == '"':
+            inq = not inq
+        elif ch == ">" and inq and prev != "^":
+            out.append(i)
+        prev = ch
+    return out
+
+
+def bat_check(path):
+    """Return a list of problems found in one .bat file."""
+    b = open(path, "rb").read()
+    probs = []
+    crlf = b.count(b"\r\n")
+    lone = b.count(b"\n") - crlf
+    if lone:
+        probs.append("%d lone LF line ending(s)" % lone)
+    try:
+        text = b.decode("ascii")
+    except UnicodeDecodeError as e:
+        probs.append("non-ASCII byte: %s" % e)
+        text = b.decode("latin-1")
+    pauses = 0
+    for n, line in enumerate(text.split("\r\n"), 1):
+        s = line.strip()
+        if re.match(r"(?i)rem\b|::", s):
+            continue
+        if re.match(r"(?i)pause\b", s):
+            pauses += 1
+        if re.search(r"(?i)\btimeout\b", s):
+            probs.append("line %d: timeout" % n)
+        for col in bat_quoted_gt(line):
+            probs.append("line %d col %d: '>' inside quotes" % (n, col + 1))
+    if pauses != 1:
+        probs.append("%d pause commands (want exactly 1)" % pauses)
+    return probs, crlf
+
+
+def bat_main():
+    """Check every .bat; print a report; return the exit code."""
+    bad = 0
+    for dp, _dn, fs in os.walk(ROOT):
+        if ".git" in dp or "libs" in os.path.basename(dp):
+            continue
+        for f in sorted(fs):
+            if f.lower().endswith(".bat"):
+                p = os.path.join(dp, f)
+                probs, crlf = bat_check(p)
+                print("%-45s %4d CRLF  %s" % (os.path.relpath(p, ROOT), crlf, "OK" if not probs else "FAIL"))
+                for x in probs:
+                    print("    " + x)
+                bad += bool(probs)
+    return 1 if bad else 0
+
+
+#  Check that MapApp.__init__ (mohaa_map_launcher.py) sets every attribute that
+#  App.__init__ (mohaa_launcher.py) sets. MapApp repeats App's start-up instead of calling it,
+#  so an attribute added to one and not the other shows up only as an AttributeError at run
+#  time. Exit code 0 = in step, 1 = attributes missing (listed).
+#
+#  Usage: python tests/check_init_attrs.py
+
+
+def init_init_attrs(path, cls):
+    """Return the set of self.<name> attributes assigned in cls.__init__ in path."""
+    with open(path, encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and node.name == cls:
+            for fn in node.body:
+                if isinstance(fn, ast.FunctionDef) and fn.name == "__init__":
+                    return {x.attr for x in ast.walk(fn)
+                            if isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name)
+                            and x.value.id == "self" and isinstance(x.ctx, ast.Store)}
+    raise SystemExit("class %s.__init__ not found in %s" % (cls, path))
+
+
+def init_main():
+    """Compare the two constructors; print the result; return the exit code."""
+    a = init_init_attrs(os.path.join(BIN, APP_FILE), "App")
+    b = init_init_attrs(os.path.join(BIN, APP_FILE), "map_MapApp")
+    missing = sorted(a - b)
+    if missing:
+        print("MapApp.__init__ is missing: " + ", ".join(missing))
+        return 1
+    print("OK: MapApp.__init__ sets all %d attributes App.__init__ sets" % len(a))
+    return 0
+
+
+#  Check the privacy notice is the same everywhere it appears:
+#    * docs/PRIVACY.md's code block must equal PRIVACY_TEXT in bin/mohaa_launcher.py;
+#    * every left-hand text in _PRIVACY_SWAPS (bin/mohaa_map_launcher.py) must occur in
+#      PRIVACY_TEXT, or the Map Viewer silently shows the Model Viewer's wording.
+#  --write regenerates the code block in docs/PRIVACY.md from PRIVACY_TEXT.
+#  Needs tkinter (the launcher modules import it). Exit 0 = in sync.
+
+
+priv_MD = os.path.join(ROOT, "docs", "PRIVACY.md")
+
+
+priv_BLOCK = re.compile(r"```\n(.*?)```", re.S)
+
+
+def priv_main(argv):
+    """Compare (or with --write, regenerate); print the result; return the exit code."""
+    text = open(priv_MD, encoding="utf-8").read()
+    m = priv_BLOCK.search(text)
+    if not m:
+        print("no code block in docs/PRIVACY.md")
+        return 1
+    if "--write" in argv:
+        new = text[:m.start(1)] + ML.PRIVACY_TEXT + text[m.end(1):]
+        import mohaa_common as MC
+        MC.atomic_write_text(priv_MD, new, newline="\n")
+        print("docs/PRIVACY.md regenerated from PRIVACY_TEXT")
+        text, m = new, priv_BLOCK.search(new)
+    bad = 0
+    if m.group(1) != ML.PRIVACY_TEXT:
+        print("docs/PRIVACY.md differs from PRIVACY_TEXT (run with --write)")
+        bad = 1
+    missing = [a for a, _b in MM._PRIVACY_SWAPS if a not in ML.PRIVACY_TEXT]
+    for a in missing:
+        print("_PRIVACY_SWAPS text not found in PRIVACY_TEXT: %r" % a[:70])
+    if not bad and not missing:
+        print("OK: PRIVACY.md, PRIVACY_TEXT and all %d _PRIVACY_SWAPS agree" % len(MM._PRIVACY_SWAPS))
+    return 1 if (bad or missing) else 0
+
+
+# ============================================================================
+#  [13] SOLVER PARITY
+# ============================================================================
+
+
+#  Parity check: bin/mohaa_anim_solver.js against mohaa_view.py's solver.
+#
+#  Python solves each animation with solve_anim (rounding switched off), dumps rig + raw
+#  frames + expected per-frame records to JSONL, then tests/anim_solver_parity.js re-solves
+#  them in Node and reports the largest difference.
+#
+#  Usage:
+#    python3 tests/anim_solver_parity.py --models <folder holding models/> [--limit N] [--tol 1e-9]
+#      Human clips (models/human/animation/**) are solved on several human rigs; every other
+#      folder's .skc are solved on the .skd beside them. Needs `node` on PATH.
+
+
+par_RIG_KEYS = ("name", "parentIdx", "boneType", "bindOffset", "refIdx", "solvable",
+            "bendRatio", "bendMax", "spinRatio", "avWeight", "hoseType")
+
+
+par_HUMAN_RIGS = [  # player rig, soldier with leg helpers, French Resistance cullpants, officer, merged body+head
+    ["human/allied_pilot/allied_pilot.skd"],
+    ["human/german_wehrmact_soldier/heerprivate.skd"],
+    ["human/french_resistance/resistance.skd"],
+    ["human/german_wehrmact_officer/*.skd"],
+    ["human/german_wehrmact_soldier/heerprivate.skd", "human/heads/head1.skd"],
+]
+
+
+par_MOVE_RIG = "human/german_wehrmact_soldier/heerprivate.skd ["
+
+
+par_MOVE_CLIP = "human/animation/walks_runs/rifle_walk_forward.skc"    # movement donor (frame 0, like the viewer)
+
+
+def par_rig_json(bones):
+    return [{k: b.get(k) for k in par_RIG_KEYS if b.get(k) is not None} for b in bones]
+
+
+def par_load_rig(mroot, parts):
+    paths = []
+    for p in parts:
+        hits = sorted(glob.glob(os.path.join(mroot, "models", p)))
+        if not hits:
+            return None, None
+        paths.append(hits[0])
+    skds = [V.parse_skd(p) for p in paths]
+    skd = skds[0] if len(skds) == 1 else V.merge_skds(skds)
+    return skd, "+".join(os.path.relpath(p, os.path.join(mroot, "models")) for p in paths)
+
+
+def par_cases(mroot, limit):
+    models = os.path.join(mroot, "models")
+    human = sorted(glob.glob(os.path.join(models, "human", "animation", "**", "*.skc"), recursive=True))
+    if limit:
+        human = human[:limit]
+    for parts in par_HUMAN_RIGS:
+        skd, label = par_load_rig(mroot, parts)
+        if skd:
+            yield label + " [human clips]", skd, human
+    # co-located: each folder's own .skd and .skc (vehicles, weapons, props, ...)
+    for d in sorted({os.path.dirname(p) for p in glob.glob(os.path.join(models, "**", "*.skc"), recursive=True)}):
+        if os.sep + "animation" in d:
+            continue
+        skds = sorted(glob.glob(os.path.join(d, "*.skd")))
+        if not skds:
+            continue
+        try:
+            skd = V.parse_skd(skds[0])
+        except Exception:
+            continue
+        skcs = sorted(glob.glob(os.path.join(d, "*.skc")))
+        yield os.path.relpath(skds[0], models), skd, skcs[:limit] if limit else skcs
+
+
+def par__run(a):
+    """Dump the Python results and have Node re-solve them; return Node's exit code."""
+    out = a.keep or os.path.join(tempfile.mkdtemp(), "parity.jsonl")
+    n_cases = n_frames = n_skip = 0
+    mvp = os.path.join(a.models, "models", par_MOVE_CLIP)
+    mv = V.parse_skc(mvp)["frames"][0] if os.path.isfile(mvp) else None
+    t0 = time.time()
+    with open(out, "w") as fh:
+        for label, skd, skcs in par_cases(a.models, a.limit):
+            bones = skd["bones"]
+            names = {b["name"] for b in bones}
+            hi, lc = V.anim_solver_ctx(bones)
+            fh.write(json.dumps({"rig": label, "bones": par_rig_json(bones)}) + "\n")
+            for p in skcs:
+                try:
+                    d = V.parse_skc(p)
+                except Exception:
+                    n_skip += 1
+                    continue
+                if not ({n.rsplit(" ", 1)[0] for n in d["names"]} & names):
+                    continue                     # drives nothing on this rig
+                rec = V.solve_anim(bones, {"name": "x", "data": d}, hi, lc)
+                exp = [{str(k): v for k, v in fr.items()} for fr in rec["frames"]]
+                fh.write(json.dumps({"case": os.path.relpath(p, a.models), "names": d["names"],
+                                     "frames": d["frames"], "expect": exp}) + "\n")
+                n_cases += 1
+                n_frames += len(exp)
+                # movement-slot overlay (action over movement): upper-body clips on the soldier rig
+                if mv is not None and label.startswith(par_MOVE_RIG) and "Bip01 pos" not in d["names"]:
+                    rec = V.solve_anim(bones, {"name": "x", "data": d}, hi, lc, mv)
+                    exp = [{str(k): v for k, v in fr.items()} for fr in rec["frames"]]
+                    fh.write(json.dumps({"case": os.path.relpath(p, a.models) + " +movement",
+                                         "names": d["names"], "frames": d["frames"],
+                                         "movement": mv, "expect": exp}) + "\n")
+                    n_cases += 1
+                    n_frames += len(exp)
+    print(f"python: {n_cases} clip/rig cases, {n_frames} frames, {n_skip} unreadable .skc "
+          f"skipped, {time.time() - t0:.0f}s")
+    if not n_cases:
+        print("FAILED: no clips to compare under %s" % a.models)
+        return 1
+    r = subprocess.run(["node", os.path.join(TESTS_DIR, "anim_solver_parity.js"), out, str(a.tol)])
+    if not a.keep:
+        os.remove(out)
+    return r.returncode
+
+
+def par_main(models, limit=0, tol=1e-9, keep=None):
+    """Run the parity check with solve_anim's rounding switched off for its duration."""
+    V.round = lambda x, n=None: x          # compare at full precision
+    try:
+        return par__run(argparse.Namespace(models=models, limit=limit, tol=tol, keep=keep))
+    finally:
+        del V.round
+
+# ============================================================================
+#  [14] GUI SMOKE TEST
+# ============================================================================
+# --gui: opens both viewers' windows on a private X server with no GPU, works through
+# their menus, themes and dialogs, and closes them. Run it from a normal terminal, not
+# from a sandbox. It refuses rather than touching the real desktop or the graphics card.
+GPU_DEVICES = ("/dev/nvidia", "/dev/dri/")
+GL_ENV = {"__GLX_VENDOR_LIBRARY_NAME": "mesa", "LIBGL_ALWAYS_SOFTWARE": "1", "GALLIUM_DRIVER": "llvmpipe",
+          "__EGL_VENDOR_LIBRARY_FILENAMES": "/usr/share/glvnd/egl_vendor.d/50_mesa.json"}
+
+# The window process has no harness around it, so it gets its own audit hook, installed
+# before any program code: nothing may be started, nothing outside 127.0.0.1 reached and
+# nothing outside the sandbox (argv[3]) removed or renamed.
+_GUI_GUARD = r"""
+import os, sys
+_root = os.path.realpath(sys.argv[3])
+refused, breaches = [], []
+
+def _outside(path):
+    real = os.path.realpath(os.fsdecode(path))
+    return real != _root and not real.startswith(_root + os.sep)
+
+def _refuse(list_, text):
+    list_.append(text)
+    raise PermissionError("refused in the window test: " + text)
+
+def _hook(event, args):
+    if event in ("subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.startfile"):
+        _refuse(refused, "%s %s" % (event, str(args[:2])[:160]))
+    elif event in ("socket.connect", "socket.sendto"):
+        address = args[1]
+        if isinstance(address, tuple) and address[0] not in ("127.0.0.1", "::1", "localhost"):
+            _refuse(breaches, "network %s" % (address,))
+    elif event == "socket.getaddrinfo" and args[0] not in ("127.0.0.1", "::1", "localhost", None):
+        _refuse(breaches, "name lookup %s" % (args[0],))
+    elif event in ("os.remove", "os.rmdir", "os.rename", "shutil.rmtree", "os.truncate"):
+        if event in ("os.remove", "os.rmdir") and len(args) > 1 and args[1] not in (None, -1, -100):
+            return
+        if event == "os.rename" and len(args) > 3 and (args[2] not in (None, -1, -100) or args[3] not in (None, -1, -100)):
+            return
+        for path in (args[:2] if event == "os.rename" else args[:1]):
+            if path is not None and not isinstance(path, int) and _outside(path):
+                _refuse(breaches, "%s %s" % (event, os.fsdecode(path)))
+
+sys.addaudithook(_hook)
+"""
+
+_GUI_CODE = _GUI_GUARD + r"""
+import time, tkinter as tk
+from tkinter import messagebox
+sys.path.insert(0, sys.argv[1]); which = sys.argv[2]
+for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "TMPDIR"):
+    if not os.environ.get(name) or _outside(os.environ[name]):
+        sys.exit("REFUSED: %s points outside the sandbox" % name)
+errors = []
+tk.Tk.report_callback_exception = lambda self, kind, value, tb: errors.append("%s: %s" % (kind.__name__, value))
+for name in ("showinfo", "showwarning", "showerror"):
+    setattr(messagebox, name, lambda *a, **k: print("message box:", a[:2]))
+for name in ("askyesno", "askokcancel", "askyesnocancel", "askretrycancel"):
+    setattr(messagebox, name, lambda *a, **k: False)
+import webbrowser
+webbrowser.open = lambda *a, **k: False
+import mohaa_launcher as ML
+def patch(module, name, value):
+    if not hasattr(module, name):
+        raise AttributeError("%s has no %s to replace" % (module.__name__, name))
+    setattr(module, name, value)
+def no_network(*a, **k):
+    raise OSError("no network in tests")
+patch(ML, "com_http_get", no_network)
+patch(ML, "update_check_at_startup", lambda: False)
+patch(ML, "WEBVIEW2", None)        # no embedded pane: its helper is a browser process
+if which == "model":
+    make = ML.anim_AnimApp
+else:
+    make = ML.edit_EditApp
+
+def pump(seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        app.update()
+        time.sleep(0.02)
+
+def close_dialogs():
+    for child in list(app.winfo_children()):
+        if isinstance(child, tk.Toplevel):
+            child.destroy()
+
+def step(label, action):
+    print("step:", label, flush=True)
+    try:
+        action()
+        pump(0.6)
+        close_dialogs()
+        pump(0.2)
+    except Exception as e:
+        errors.append("%s: %s: %s" % (label, type(e).__name__, e))
+
+ML.init_runtime("gui_smoke")
+app = make()
+pump(2.0)
+for name in sorted(n for n in dir(app) if n.startswith("_menu_items_")):
+    step(name, getattr(app, name))
+step("other theme", app._toggle_theme)
+step("first theme", app._toggle_theme)
+step("privacy", app._show_privacy)
+step("about", app._show_about)
+step("keyboard shortcuts", app._show_hotkeys)
+if which == "map":
+    step("legend", app._show_legend)
+step("close", lambda: None)
+try:
+    app._on_close()
+except Exception as e:
+    errors.append("close: %s: %s" % (type(e).__name__, e))
+for line in refused:
+    print("refused to start:", line)
+errors += breaches
+for line in errors:
+    print("ERROR:", line)
+print("window test %s: %s" % (which, "FAILED" if errors else "OK"))
+sys.exit(1 if errors else 0)
+"""
+
+
+def kernel_gpu_lines():
+    """How many NVRM / Xid lines this boot's kernel log holds, or None if unreadable."""
+    for argv in (["journalctl", "-k", "-b", "--no-pager", "-q"], ["dmesg"]):
+        try:
+            run = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=60)
+        except OSError:
+            continue
+        if not run.returncode and run.stdout.strip():
+            return sum(1 for line in run.stdout.splitlines() if "NVRM" in line or "Xid" in line)
+    return None
+
+
+def gpu_handles(pid):
+    """GPU device files the process has open."""
+    found = []
+    folder = "/proc/%d/fd" % pid
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return found
+    for name in names:
+        try:
+            target = os.readlink(os.path.join(folder, name))
+        except OSError:
+            continue
+        if target.startswith(GPU_DEVICES):
+            found.append(target)
+    return found
+
+
+def process_tree(pid):
+    """pid and every process below it."""
+    found, queue = [], [pid]
+    while queue:
+        current = queue.pop()
+        found.append(current)
+        try:
+            for task in os.listdir("/proc/%d/task" % current):
+                with open("/proc/%d/task/%s/children" % (current, task)) as fh:
+                    queue += [int(c) for c in fh.read().split() if int(c) not in found]
+        except OSError:
+            continue
+    return found
+
+
+def stop_process(process):
+    """Stop a process this harness started, by its own handle."""
+    process.terminate()
+    try:
+        process.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=30)
+
+
+def start_xvfb():
+    """Start a private X server; return (process, display number)."""
+    read_end, write_end = os.pipe()
+    env = dict(os.environ, **GL_ENV)
+    server = subprocess.Popen(["Xvfb", "-displayfd", str(write_end), "-extension", "GLX", "-nolisten", "tcp",
+                               "-screen", "0", "1600x1000x24"], pass_fds=(write_end,), env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.close(write_end)
+    number = b""
+    if select.select([read_end], [], [], 30)[0]:
+        number = os.read(read_end, 32).strip()
+    os.close(read_end)
+    if not number.isdigit() or int(number) == 0:
+        server.terminate()
+        server.wait(timeout=10)
+        raise RuntimeError("Xvfb gave no usable display number (%r)" % number)
+    return server, int(number)
+
+
+def gui_main():
+    """--gui: return an exit code. Refuses when it cannot check what it must."""
+    leaked = [name for name in SESSION_VARS if os.environ.get(name)]
+    if leaked:
+        print("REFUSED: the desktop session is still visible to the test (%s)" % ", ".join(leaked))
+        return 1
+    if not os.path.isfile(GL_ENV["__EGL_VENDOR_LIBRARY_FILENAMES"]):
+        print("REFUSED: the Mesa EGL vendor file is missing, so the graphics card could be used")
+        return 1
+    _GUARD["programs"] = ("Xvfb", "journalctl", "dmesg")
+    before = kernel_gpu_lines()
+    if before is None:
+        print("REFUSED: the kernel log can't be read, so a graphics fault could not be noticed")
+        return 1
+    print("kernel NVRM / Xid lines at the start: %d" % before)
+    server, number = start_xvfb()
+    failed = []
+    try:
+        print("private display :%d (Xvfb pid %d)" % (number, server.pid))
+        if gpu_handles(server.pid):
+            raise RuntimeError("Xvfb opened a GPU device: %s" % gpu_handles(server.pid))
+        env = dict(MC.child_env(), DISPLAY=":%d" % number, **GL_ENV)
+        for which in ("model", "map"):
+            report = os.path.join(SANDBOX, "gui_%s.log" % which)
+            with open(report, "w", encoding="utf-8") as out:
+                child = subprocess.Popen([sys.executable, "-c", _GUI_CODE, BIN, which, SANDBOX], env=env,
+                                         stdout=out, stderr=subprocess.STDOUT)
+                handles, end = set(), time.time() + 180
+                while child.poll() is None and time.time() < end and not handles:
+                    for pid in [server.pid] + process_tree(child.pid):
+                        handles.update(gpu_handles(pid))
+                    time.sleep(0.05)
+                stopped = child.poll() is None
+                if stopped:
+                    stop_process(child)
+            with open(report, encoding="utf-8", errors="replace") as fh:
+                print(fh.read().rstrip())
+            if handles:
+                failed.append("GPU devices were open: %s" % sorted(handles))
+                break
+            if stopped:
+                failed.append("%s window timed out" % which)
+            elif child.returncode:
+                failed.append("%s window" % which)
+    finally:
+        stop_process(server)
+    logs = os.path.join(ROOT, "output", "logs")
+    if os.path.isdir(logs):
+        for name in sorted(os.listdir(logs)):
+            with open(os.path.join(logs, name), encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    if " ERROR " in line or " CRITICAL " in line or line.startswith("Traceback"):
+                        print("log %s: %s" % (name, line.rstrip()[:200]))
+    after = kernel_gpu_lines()
+    print("kernel NVRM / Xid lines at the end: %s" % after)
+    if after != before:
+        failed.append("new NVRM / Xid kernel lines")
+    hits = GUARD_HITS + tripwire_hits()
+    if hits:
+        failed.append("guards: %s" % hits[:10])
+    print("\n%s" % ("GUI SMOKE FAILED: " + "; ".join(failed) if failed else "GUI SMOKE PASSED"))
+    return 1 if failed else 0
+
+
+class GuiCodeTests(unittest.TestCase):
+    """What can be checked about --gui without a display."""
+
+    def test_child_code_compiles(self):
+        compile(_GUI_CODE, "gui", "exec")
+
+    def test_child_guard_refuses(self):
+        probe = _GUI_GUARD + r"""
+import socket, subprocess
+for label, call in (("start", lambda: subprocess.run(["true"])),
+                    ("network", lambda: socket.socket().connect(("192.0.2.1", 9))),
+                    ("delete", lambda: os.remove(os.path.join(os.path.dirname(_root), "not-there")))):
+    try:
+        call()
+        print(label, "ALLOWED")
+    except PermissionError:
+        print(label, "refused")
+    except OSError:
+        print(label, "ALLOWED")
+"""
+        run = subprocess.run([sys.executable, "-c", probe, BIN, "none", SANDBOX],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(run.stdout.split("\n")[:3], ["start refused", "network refused", "delete refused"],
+                         run.stderr)
+
+
+# ============================================================================
+#  [15] RUNNER AND ENTRY POINT
+# ============================================================================
+
+
+def run_tests(args):
+    """Every test in order, then the checks, then the final guard check."""
+    loader = unittest.TestLoader()
+    suite = unittest.TestSuite()
+    for case in (GuardTests, LayoutTests, ProofTests, GuiCodeTests) + hard_CASES + actor_CASES + edit_CASES + skc_CASES:
+        suite.addTests(loader.loadTestsFromTestCase(case))
+    failed = []
+    if not unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful():
+        failed.append("unit tests")
+    checks = [("parser fuzz", lambda: fuzz_main(args.seed)), ("batch files", bat_main),
+              ("__init__ twins", init_main), ("privacy text", lambda: priv_main([]))]
+    if args.parity:
+        checks.append(("solver parity", lambda: par_main(args.parity)))
+    for label, check in checks:
+        print("\n== %s" % label)
+        if check():
+            failed.append(label)
+    left = GUARD_HITS + tripwire_hits()
+    if left:
+        failed.append("guards")
+        print("\nGUARD HITS:\n  " + "\n  ".join(left[:20]))
+    print("\n%s" % ("FAILED: " + ", ".join(failed) if failed else "ALL PASSED (no guard hits)"))
+    return 1 if failed else 0
+
+
+def write_privacy():
+    """--write-privacy: rebuild the notice in the copy, then put that one file back."""
+    code = priv_main(["priv", "--write"])
+    source = os.path.join(ROOT, "docs", "PRIVACY.md")
+    target = os.path.join(REAL_ROOT, "docs", "PRIVACY.md")
+    with open(source, "rb") as fh:
+        data = fh.read()
+    _GUARD["write_allowed"] = (os.path.realpath(target),)
+    try:
+        MC.atomic_write_bytes(target, data)
+    finally:
+        _GUARD["write_allowed"] = ()
+    return code
+
+
+def main(argv=None):
+    """Parse the options and run what was asked; return the exit code."""
+    ap = argparse.ArgumentParser(description="Test harness for the MOHAA Model / Map Viewer.")
+    ap.add_argument("--skc", nargs="*", default=[])
+    ap.add_argument("--parity")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--write-privacy", action="store_true")
+    ap.add_argument("--proof", nargs=2, metavar=("OLD", "NEW"))
+    ap.add_argument("--golden", metavar="OLDBIN")
+    ap.add_argument("--paks")
+    ap.add_argument("--gui", action="store_true")
+    args = ap.parse_args(argv)
+    skc_EXTRA.extend(os.path.abspath(p) for p in args.skc)
+    if args.proof:
+        return run_proof(*args.proof)
+    if args.golden:
+        if not args.paks:
+            ap.error("--golden needs --paks")
+        return run_golden(os.path.abspath(args.golden), os.path.abspath(args.paks))
+    if args.gui:
+        return gui_main()
+    if args.write_privacy:
+        return write_privacy()
+    return run_tests(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

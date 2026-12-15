@@ -50,7 +50,7 @@ goto argloop
 :argdone
 setlocal EnableDelayedExpansion
 
-for %%F in (mohaa_common.py mohaa_envcheck.py) do (
+for %%F in (mohaa_launcher.py mohaa_envcheck.py) do (
     if not exist "!BIN!\%%F" (
         echo [ERROR] %%F was not found in the bin folder next to this file.
         echo         Download the program again from https://github.com/searingwolfe/mohaa-model-map-viewer
@@ -150,13 +150,15 @@ if /i "!MODE!"=="map" goto mode_map
 set "R_NAME=Model Viewer"
 set "R_LOG=model"
 set "R_LAUNCHER=mohaa_launcher.py"
-set "R_FILES=mohaa_launcher.py mohaa_view.py mohaa_textures.py mohaa_anim_edit.py mohaa_anim_solver.js mohaa_skc_write.py"
+set "R_MODE="
+set "R_FILES=mohaa_launcher.py mohaa_anim_solver.js"
 goto mode_done
 :mode_map
 set "R_NAME=Map Viewer"
 set "R_LOG=map"
-set "R_LAUNCHER=mohaa_map_launcher.py"
-set "R_FILES=mohaa_map_launcher.py mohaa_map_view.py mohaa_map_page.py mohaa_bsp.py mohaa_entdefs.py mohaa_map_actor.py mohaa_launcher.py mohaa_view.py mohaa_textures.py mohaa_map_edit.py mohaa_map_editor.js mohaa_compile.py"
+set "R_LAUNCHER=mohaa_launcher.py"
+set "R_MODE=--map-viewer"
+set "R_FILES=mohaa_launcher.py mohaa_map_editor.js mohaa_map_fx.js"
 :mode_done
 title MOHAA !R_NAME!
 echo [OK] Python !R_VER!: !R_PY!
@@ -192,11 +194,11 @@ REM ----------------------------------------------------------------------------
 :launch
 echo Starting the !R_NAME! ... ^(this window closes once it is open^)
 if defined FIRST goto launch_with_file
-"!R_PY!" "!BIN!\mohaa_envcheck.py" start !R_LOG! "!BIN!\!R_LAUNCHER!"
+"!R_PY!" "!BIN!\mohaa_envcheck.py" start !R_LOG! "!BIN!\!R_LAUNCHER!" !R_MODE!
 set "EXIT_CODE=!errorlevel!"
 goto end
 :launch_with_file
-"!R_PY!" "!BIN!\mohaa_envcheck.py" start !R_LOG! "!BIN!\!R_LAUNCHER!" "!FIRST!"
+"!R_PY!" "!BIN!\mohaa_envcheck.py" start !R_LOG! "!BIN!\!R_LAUNCHER!" !R_MODE! "!FIRST!"
 set "EXIT_CODE=!errorlevel!"
 goto end
 

@@ -67,7 +67,7 @@ if [ ! -t 0 ] && [ -z "${MOHAA_IN_TERMINAL:-}" ]; then
     fi
 fi
 
-for f in mohaa_common.py mohaa_envcheck.py; do
+for f in mohaa_launcher.py mohaa_envcheck.py; do
     if [ ! -f "$BIN/$f" ]; then
         echo "[ERROR] $f was not found in $BIN." >&2
         echo "        Download the program again from https://github.com/searingwolfe/mohaa-model-map-viewer" >&2
@@ -112,12 +112,14 @@ if [ -z "$MODE" ]; then
 fi
 if [ "$MODE" = "map" ]; then
     NAME="Map Viewer"
-    LAUNCHER="mohaa_map_launcher.py"
-    FILES="mohaa_map_launcher.py mohaa_map_view.py mohaa_map_page.py mohaa_bsp.py mohaa_entdefs.py mohaa_map_actor.py mohaa_launcher.py mohaa_view.py mohaa_textures.py mohaa_map_edit.py mohaa_map_editor.js mohaa_compile.py"
+    LAUNCHER="mohaa_launcher.py"
+    MODE="--map-viewer"
+    FILES="mohaa_launcher.py mohaa_map_editor.js mohaa_map_fx.js"
 else
     NAME="Model Viewer"
     LAUNCHER="mohaa_launcher.py"
-    FILES="mohaa_launcher.py mohaa_view.py mohaa_textures.py mohaa_anim_edit.py mohaa_anim_solver.js mohaa_skc_write.py"
+    MODE=""
+    FILES="mohaa_launcher.py mohaa_anim_solver.js"
 fi
 printf '\033]0;MOHAA %s\007' "$NAME"
 echo "[OK] $("$PY" -c 'import sys; print("Python %d.%d" % sys.version_info[:2])'): $PY"
@@ -141,6 +143,6 @@ echo
 
 # 4. The program.
 echo "Starting the $NAME ..."
-if [ -n "$FIRST" ]; then "$PY" "$BIN/$LAUNCHER" "$FIRST"; else "$PY" "$BIN/$LAUNCHER"; fi
+if [ -n "$FIRST" ]; then "$PY" "$BIN/$LAUNCHER" $MODE "$FIRST"; else "$PY" "$BIN/$LAUNCHER" $MODE; fi
 EXIT_CODE=$?
 finish

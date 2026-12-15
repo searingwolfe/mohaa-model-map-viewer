@@ -17,6 +17,13 @@ comments don't say.
 
     python tools/make_class_specs.py <openmohaa>/code/fgame [g_allclasses.html]
 """
+#
+#  MAP OF THIS FILE  (search for the [NN] tag to jump)
+#
+#   [01]  PATHS AND PATTERNS    output file, tokenizer
+#   [02]  READING THE SOURCES   events and classes
+#   [03]  CHOOSING KEYS         which keys a class takes
+#   [04]  COMMAND LINE          main
 import glob
 import html
 import json
@@ -24,12 +31,19 @@ import os
 import re
 import sys
 
+
+# ==============================================================================
+#  [01] PATHS AND PATTERNS
+# ==============================================================================
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "bin", "data", "class_specs.json")
 
 _TOK = re.compile(r'"((?:[^"\\]|\\.)*)"|([A-Za-z_][A-Za-z0-9_|]*)|(-?\d+)|([,()])|(\s+)|(//[^\n]*)|(/\*.*?\*/)', re.S)
 
 
+# ==============================================================================
+#  [02] READING THE SOURCES
+# ==============================================================================
 def _args(text):
     """The comma-separated arguments of an Event(...) definition (adjacent strings joined)."""
     out, cur, depth = [], None, 0
@@ -113,6 +127,9 @@ def read_aa_dump(path):
     return out
 
 
+# ==============================================================================
+#  [03] CHOOSING KEYS
+# ==============================================================================
 _ARGTYPE = {"s": "string", "f": "float", "i": "integer", "b": "boolean", "v": "vector", "e": "entity"}
 
 
@@ -125,6 +142,9 @@ def key_ok(e):
     return "e" not in fmt and "l" not in fmt
 
 
+# ==============================================================================
+#  [04] COMMAND LINE
+# ==============================================================================
 def main(argv):
     if len(argv) < 2:
         print(__doc__)

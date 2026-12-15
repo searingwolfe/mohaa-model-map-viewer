@@ -23,6 +23,23 @@
 //  Known limits: debris meshes (.tik particles) are drawn as flat cards, volumetric smoke
 //  without its moving grain, alpha-tested sprites without their erosion, tags as the model's
 //  origin, and no fog or baked light on particles.
+//
+//  MAP OF THIS SCRIPT  (search for the [NN] tag to jump)
+//
+//   [01]  SMALL HELPERS                shared by the rest
+//   [02]  PLACEMENT                    local effect space to the map
+//   [03]  INSTANCES                    one placed model's effects
+//   [04]  FRAME COMMANDS               animation frame commands
+//   [05]  SPAWNING                     new particles
+//   [06]  STEPPING                     moving and ageing particles
+//   [07]  WHICH MODELS RUN             choosing the models near the camera
+//   [08]  FRAME LOOP                   one tick
+//   [09]  DRAWING                      particles on screen
+//   [10]  SHADER SPRITES               flame layers and camera-facing shader surfaces
+//   [11]  PAGE HOOKS                   how the page calls in
+//   [12]  SIMULATE ANIMATIONS          the selected model's animations
+//   [13]  EMITTERS OFF AND EXPLODERS   the Selection button and exploder fire
+//   [14]  FUNC BEAM                    beams from origin to endpoint
 // ==============================================================================
 (function(){
 'use strict';
@@ -36,7 +53,9 @@ const SPR_K=1.1, VSS_UNIT=32;
 const LS_LOOP='mohaaMapViewerFxLoop';
 try{EMX.sim.loop=localStorage.getItem(LS_LOOP)==='on';}catch(_e){}
 
-// ---- small helpers -------------------------------------------------------------------------
+// =============================================================================
+//  [01] SMALL HELPERS
+// =============================================================================
 function rc(c){if(!c)return 0;const v=c[1];
   return c[0]==='crandom'?(Math.random()*2-1)*v:c[0]==='random'?Math.random()*v:c[0]==='range'?c[1]+Math.random()*c[2]:v;}
 function hasFlag(e,f){return !!(e.flags&&e.flags.indexOf(f)>=0);}
@@ -53,7 +72,10 @@ function vssDecay(t,d){
 const SWARM_TICK_HZ=125, SWARM_MAX_TICKS=16, SWARM_PHYS_HZ=10;
 const VSS_LIVE_CAP=60, VOLMAX=200, PMAX=400;
 
-// ---- the placement: local effect space -> the map ------------------------------------------
+// =============================================================================
+//  [02] PLACEMENT
+// =============================================================================
+// the placement: local effect space -> the map
 // The effect's forward is up unless the map gives the entity angles: a .tik's own `angles
 // "270 0 0"` (what effect models carry) makes forward up, so those angles are the identity.
 function placeR(kvl){
@@ -69,7 +91,10 @@ function placeR(kvl){
 function rotV(R,x,y,z){if(!R)return[x,y,z];
   return[R[0]*x+R[1]*y+R[2]*z,R[3]*x+R[4]*y+R[5]*z,R[6]*x+R[7]*y+R[8]*z];}
 
-// ---- an instance: one placed model's effects ------------------------------------------------
+// =============================================================================
+//  [03] INSTANCES
+// =============================================================================
+// an instance: one placed model's effects
 function defaultActive(e){return !hasFlag(e,'startoff');}
 function mkInst(key,M,rows,org,kvl,transient){
   const fx=M.fx,EM=fx.em;
@@ -96,7 +121,10 @@ function fireInitFx(s){const I=s.fx.init;if(!I)return;
   for(const sp of I.spawn){const e=s.EM[sp.em];
     queueFx(s,sp.delay||0,((ii,n)=>()=>spawnBurst(s,ii,n))(sp.em,Math.max(1,Math.round(e.count||1))));}}
 
-// ---- animation frame commands (fireAnimAt) ---------------------------------------------------
+// =============================================================================
+//  [04] FRAME COMMANDS
+// =============================================================================
+// animation frame commands (fireAnimAt)
 function fireAnimAt(s,at){
   const A=s.anim;if(!A||!A.fx)return;const fx=A.fx;
   for(const sp of (fx.spawn||[])){if(sp.at!==at)continue;
@@ -141,7 +169,10 @@ function animStep(s,dt){
   A.cur=Math.max(A.cur,0);
 }
 
-// ---- spawning (spawnParticle) ---------------------------------------------------------------
+// =============================================================================
+//  [05] SPAWNING
+// =============================================================================
+// spawning (spawnParticle)
 function spawnParticle(s,ei,bidx,btot){
   const e=s.EM[ei],rv=e.randvel||e.randvelaxis||[],ac=e.accel||[0,0,0],col=e.color||[1,1,1],R=s.R;
   let mx=0,my=0,mz=0;
@@ -225,7 +256,10 @@ function spawnParticle(s,ei,bidx,btot){
     additive:isAdd,fade:doFade,fadedelay:(e.fadedelay||0),fadein:(e.fadein||0),fric:(e.friction||0)});
 }
 
-// ---- stepping (stepParts) -------------------------------------------------------------------
+// =============================================================================
+//  [06] STEPPING
+// =============================================================================
+// stepping (stepParts)
 function stepParts(s,dt){
   const parts=s.parts,EM=s.EM;
   {let vn=0;for(let i=0;i<parts.length;i++)if(parts[i].vol)vn++;
@@ -348,7 +382,9 @@ function prewarm(s){
   s.age=0;
 }
 
-// ---- which models run -----------------------------------------------------------------------
+// =============================================================================
+//  [07] WHICH MODELS RUN
+// =============================================================================
 function entKey(ei){return 'e'+ei;}
 function candidates(){
   const out=[],cp=cam.pos;
@@ -399,7 +435,10 @@ function refresh(){
   }
 }
 
-// ---- the frame loop ---------------------------------------------------------------------------
+// =============================================================================
+//  [08] FRAME LOOP
+// =============================================================================
+// the frame loop
 let _actTick=null;
 function emxTick(now){
   if(!gl||!MAP)return false;
@@ -426,7 +465,9 @@ function emxTick(now){
   return any;
 }
 
-// ---- drawing ----------------------------------------------------------------------------------
+// =============================================================================
+//  [09] DRAWING
+// =============================================================================
 const VS=`#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUV; layout(location=2) in vec4 aCol;
 uniform mat4 uVP; out vec2 vUV; out vec4 vCol;
@@ -537,7 +578,10 @@ function quadFor(s,p,e,ent,a,out,ax){
   out.push([cx-rx+ux,cy-ry+uy,cz-rz+uz],[cx+rx+ux,cy+ry+uy,cz+rz+uz],[cx-rx-ux,cy-ry-uy,cz-rz-uz],[cx+rx-ux,cy+ry-uy,cz+rz-uz]);
   return true;
 }
-// ---- shader sprites: a fire's flame layers (fire.tik), camera-facing surfaces whose shader
+// =============================================================================
+//  [10] SHADER SPRITES
+// =============================================================================
+// shader sprites: a fire's flame layers (fire.tik), camera-facing surfaces whose shader
 // cycles pictures (animMap). The page draws them still as sprites; with Simple models off they are
 // drawn here, cycling their pictures as the game does (a layer's phase offsets its cycle).
 function ssModels(){
@@ -638,7 +682,10 @@ function emxDraw(vp){
 }
 EMX.step=advance;EMX.mk=mkInst;EMX.tick=emxTick;EMX.draw=emxDraw;EMX.refresh=refresh;EMX.reset=resetInst;EMX.animStart=animStart;
 
-// ---- hooks into the page ----------------------------------------------------------------------
+// =============================================================================
+//  [11] PAGE HOOKS
+// =============================================================================
+// hooks into the page
 {
   const _drawSelection=drawSelection;
   drawSelection=function(vp){_drawSelection(vp);try{emxDraw(vp);}catch(err){console.error(err);EMX.fail=true;}};
@@ -650,7 +697,10 @@ EMX.step=advance;EMX.mk=mkInst;EMX.tick=emxTick;EMX.draw=emxDraw;EMX.refresh=ref
   aiHidM=function(m){return _aiHidM(m)||(!modIsMap(m)&&EMX.gem.has('m'+m.id));};
 }
 
-// ---- SIMULATE: the animations of the selected model ---------------------------------------------
+// =============================================================================
+//  [12] SIMULATE ANIMATIONS
+// =============================================================================
+// SIMULATE: the animations of the selected model
 // The one model selected (alone) that has effects: {key, ei|m, s} or null.
 function emFocus(){
   try{
@@ -821,7 +871,10 @@ function wire(){
 wire();
 window.emWire=wire;
 
-// ---- Selection > Emitters off, and an exploder's fire -------------------------------------------
+// =============================================================================
+//  [13] EMITTERS OFF AND EXPLODERS
+// =============================================================================
+// Selection > Emitters off, and an exploder's fire
 // The button sits after Reset exploder; on (green) it holds for every exploder in the map
 // until it is turned off.
 function offSync(){
@@ -847,7 +900,10 @@ window.emxFire=function(ei,set){
   EMX.inst.set(key,s);requestDraw();return true;
 };
 window.emxClearSet=function(set){for(const[k,s]of [...EMX.inst])if(s.transient&&s.set===set)EMX.inst.delete(k);requestDraw();};
-// ---- func_beam: a beam drawn from its origin to its endpoint -----------------------------------
+// =============================================================================
+//  [14] FUNC BEAM
+// =============================================================================
+// func_beam: a beam drawn from its origin to its endpoint
 // The game's beam (FuncBeam, beam.cpp; drawn by cgame's CG_Beam) is a strip of "beamshader"
 // (additive: its colour times its alpha is added to what is behind it) from the origin to the
 // "endpoint" (or to the origin of its "target"), "scale" wide, cut into "numsegments" pieces that

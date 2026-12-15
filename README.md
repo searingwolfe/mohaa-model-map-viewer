@@ -658,15 +658,10 @@ settings recovery, the vendored packages, the updater) and the decisions behind 
 Checks to run before shipping, from the project folder (they need tkinter):
 
 ```sh
-python tests/test_hardening.py      # regression tests for the hardening pass
-python tests/check_batch_files.py   # CRLF, no ">" inside quotes, a single pause
-python tests/check_privacy_sync.py  # PRIVACY.md = PRIVACY_TEXT = _PRIVACY_SWAPS
-python tests/check_init_attrs.py    # MapApp.__init__ keeps up with App.__init__
-python tests/test_map_actor.py      # Simulate's actors (set MOHAA_GAMEFOLDER for real-data tests)
-python tests/fuzz_parsers.py bin 1  # corrupted-input fuzz of every file parser
-python tests/test_skc_write.py      # the .skc writer (also takes .skc / .pk3 files to round-trip)
-python tests/test_map_editor.py     # Edit map: New map's room and check, the editor in every page
-python tests/anim_solver_parity.py --models <folder holding models/>   # the page's pose solver vs Python's
+python tests/mohaa_harness.py                        # every test and check (set MOHAA_GAMEFOLDER for the real-data tests)
+python tests/mohaa_harness.py --skc <files>          # also round-trip these .skc / .pk3 files through the writer
+python tests/mohaa_harness.py --parity <folder>      # also compare the page's pose solver with Python's (folder holds models/)
+python tests/mohaa_harness.py --gui                  # open both windows on a private Xvfb (Linux, not from a sandbox)
 ```
 
 # Contact & Credits

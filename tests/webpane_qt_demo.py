@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Try the Linux embedded pane (bin/mohaa_webpane_qt.py) before it goes into the launcher.
+"""Try the Linux embedded pane (mohaa_launcher.py --webpane) before it goes into the launcher.
 
 Opens a Tk window like the launcher's - a Tk side on the left with a text box, the pane
 on the right - embeds Qt WebEngine in the pane, loads a viewer page, runs a few automatic
@@ -18,7 +18,7 @@ import sys, os, json, subprocess, threading, queue, time
 import tkinter as tk
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HELPER = os.path.join(ROOT, "bin", "mohaa_webpane_qt.py")
+HELPER = os.path.join(ROOT, "bin", "mohaa_launcher.py")
 
 
 def main(argv):
@@ -39,7 +39,7 @@ def main(argv):
     pane = tk.Frame(root, bg="#400"); pane.pack(side="right", fill="both", expand=True)
     root.update()
 
-    p = subprocess.Popen([sys.executable, HELPER, "--parent=%d" % pane.winfo_id()], stdin=subprocess.PIPE,
+    p = subprocess.Popen([sys.executable, HELPER, "--webpane", "--parent=%d" % pane.winfo_id()], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, bufsize=1)
     events = queue.Queue(); errs = []
     threading.Thread(target=lambda: [events.put(json.loads(l)) for l in p.stdout], daemon=True).start()

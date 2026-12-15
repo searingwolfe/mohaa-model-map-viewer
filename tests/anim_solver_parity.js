@@ -1,4 +1,4 @@
-// Node half of tests/anim_solver_parity.py: re-solve every dumped clip with
+// Node half of the parity check in tests/mohaa_harness.py: re-solve every dumped clip with
 // bin/mohaa_anim_solver.js and compare against Python's solve_anim output.
 // Usage: node tests/anim_solver_parity.js <parity.jsonl> [tol]
 'use strict';

@@ -3,7 +3,7 @@
 //
 //  A line-for-line port of the Python solver in mohaa_view.py, so the page can pose a
 //  skeleton from raw .skc channels on its own while the user edits (no Python round
-//  trip per drag). Parity with Python is checked by tests/anim_solver_parity.py.
+//  trip per drag). Parity with Python is checked by tests/mohaa_harness.py --parity.
 //
 //  Ported (mohaa_view.py name -> here):
 //    quat_to_mat, mat_mul, mat_vec, v_add, _cross, _dot3, _normalize3, _transpose3, _col,
@@ -16,12 +16,23 @@
 //  rig: {bones:[{name,parentIdx,boneType,bindOffset,refIdx,solvable,
 //                bendRatio,bendMax,spinRatio,avWeight,hoseType}]}  (parse_skd's bone dicts)
 //  channels: {"<bone> rot":[x,y,z,w], "<bone> pos":[x,y,z,0], ...}  (one parse_skc frame)
+//
+//  MAP OF THIS SCRIPT  (search for the [NN] tag to jump)
+//
+//   [01]  BASIC MATHS        quaternions, matrices, vectors
+//   [02]  HELPER BONES       the leg helper bones
+//   [03]  LOCAL TRANSFORMS   each bone relative to its parent
+//   [04]  LEG IK             solving the legs
+//   [05]  WORLD POSE         bones in model space
+//   [06]  SOLVE ONE FRAME    per-animation context and one solved frame
 // =============================================================================
 (function (root) {
 'use strict';
 const sqrt = Math.sqrt, acos = Math.acos, sin = Math.sin, cos = Math.cos;
 
-// ---- basic math (mohaa_view.py:50-95) ----------------------------------------
+// =============================================================================
+//  [01] BASIC MATHS
+// =============================================================================
 function quat_to_mat(q) {
   let x = q[0], y = q[1], z = q[2]; const w = q[3];
   x = -x; y = -y; z = -z;                 // MOHAA stores bone rotations as the inverse (conjugate)
@@ -83,7 +94,9 @@ function quat_slerp(a, c, t) {
 }
 function pySum(arr) { let s = 0; for (const x of arr) s += x; return s; }   // Python sum(): 0 + ... in order
 
-// ---- helper bones (mohaa_view.py:96-206) -------------------------------------
+// =============================================================================
+//  [02] HELPER BONES
+// =============================================================================
 function _hoserot_local(parent_R, target_R, bendRatio, bendMax, spinRatio) {
   const aim = _normalize3(_col(parent_R, 0)), taim = _normalize3(_col(target_R, 0));
   let rax = _cross(taim, aim);
@@ -168,7 +181,9 @@ function _solve_helper_world(bones, i, wR, wT) {
 }
 function pick(v, d) { return v === undefined || v === null ? d : v; }   // Python dict.get(k, d)
 
-// ---- local transforms (mohaa_view.py:687-735) --------------------------------
+// =============================================================================
+//  [03] LOCAL TRANSFORMS
+// =============================================================================
 function bone_local(bn, channels) {
   let q = channels[bn.name + ' rotFK'];
   if (q === undefined || q === null) q = pick(channels[bn.name + ' rot'], [0, 0, 0, 1]);
@@ -199,7 +214,9 @@ function _v_norm(a) { const l = _v_len(a) || 1.0; return [a[0] / l, a[1] / l, a[
 function _v_cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
 function _v_scale(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
 
-// ---- leg IK (mohaa_view.py:737-816) ------------------------------------------
+// =============================================================================
+//  [04] LEG IK
+// =============================================================================
 function _leg_ik_chains(bones) {
   const out = [];
   for (let fo = 0; fo < bones.length; fo++) {
@@ -258,7 +275,9 @@ function solve_ik_legs(bones, channels, wR, wT, chains) {
   return locked;
 }
 
-// ---- world pose (mohaa_view.py:817-866) --------------------------------------
+// =============================================================================
+//  [05] WORLD POSE
+// =============================================================================
 function _world_to_local(bones, i, wR, wT) {
   const pi = bones[i].parentIdx;
   if (pi < 0) return [wT[i].slice(), mat_to_localquat(wR[i])];
@@ -296,7 +315,9 @@ function compute_world(bones, channels, chains) {
   return [wR, wT];
 }
 
-// ---- per-animation context + one solved frame (mohaa_view.py:1736-1814) ------
+// =============================================================================
+//  [06] SOLVE ONE FRAME
+// =============================================================================
 function solverCtx(bones) {
   const helper_idx = [];
   bones.forEach((bn, bi) => { if ((bn.boneType === 5 || bn.boneType === 6) && bn.solvable) helper_idx.push(bi); });

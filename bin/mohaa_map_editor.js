@@ -11,6 +11,20 @@
 //   - the level script, edited in the page and saved beside the map by the launcher.
 // The page's functions it changes are reassigned here (function declarations are plain
 // global bindings), each wrapping the page's own.
+//
+//  MAP OF THIS SCRIPT  (search for the [NN] tag to jump)
+//
+//   [01]  SETUP                      the editor's state and hooks
+//   [02]  BRUSH ENTITIES IN MODIFY   brush entities as whole units
+//   [03]  LEVEL SCRIPT               editing the map's .scr
+//   [04]  BRUSHES                    brush text, changes, tools and operations
+//   [05]  PATCHES AND TERRAIN        their editing and picking
+//   [06]  EDITING IN THE VIEW        draw, resize, move, clip, terrain
+//   [07]  CORNERS, EDGES AND MORE    corners, textures, region, terrain blocks
+//   [08]  THE PANEL                  the editor's side panel
+// =============================================================================
+//  [01] SETUP
+// =============================================================================
 (function(){
 'use strict';
 window.MOHAA_EDITOR=true;
@@ -23,7 +37,9 @@ function edNew(){
   if(!post('mohaa-edit-new'))flash('New map needs the Map Viewer window (Edit map): it writes the file and opens it');
 }
 
-// ==== brush entities in Modify ==========================================================
+// =============================================================================
+//  [02] BRUSH ENTITIES IN MODIFY
+// =============================================================================
 // A brush entity's place is its "origin" key, as in the game: SV_SetBrushModel gives the
 // entity its brush model's bounds, and the model is drawn and collides at origin + bounds.
 // The compiler writes an origin only for an entity with an origin brush (a door's hinge);
@@ -296,7 +312,10 @@ modCopyText=function(){
   finally{MOD.ents.forEach((m,i)=>{m.kv=sv[i];});}
 };
 
-// ==== the level script ===================================================================
+// =============================================================================
+//  [03] LEVEL SCRIPT
+// =============================================================================
+// the level script
 // The map's .scr, beside the map file, edited in a box over the view. The launcher reads it
 // (mohaa-edit-scr-load: the file beside the map, else a starting script) and saves it
 // (mohaa-edit-scr-save), then builds the page again so what it spawns is redrawn; Modify's
@@ -363,7 +382,9 @@ window.MOHAA_EDIT_CAM=function(c){
   cam.pos=c.pos.map(Number);cam.yaw=+c.yaw||0;cam.pitch=+c.pitch||0;cam.roll=+c.roll||0;requestDraw();
 };
 
-// ==== brushes ==========================================================================
+// =============================================================================
+//  [04] BRUSHES
+// =============================================================================
 // Brushes are edited in the .map text the page reads (D.srcText): each change replaces one
 // brush's block (or adds or removes one), then the page reads the text again and builds its
 // scene from it (edRebuild: what main() does after loading, on the same GL buffers), so a
@@ -525,6 +546,8 @@ infoPrim=function(pi){
 // written again in place, the lazily built tables thrown away so they are built anew.
 function edRebuild(sel){
   if(ED.carry)edCarryEnd();
+  // script objects posed by Simulate stay posed through the rebuild (see objStash)
+  let poses=[];try{poses=objStash();}catch(err){console.error(err);}
   if(GVNEW)gvFree();           // recomputed vis data is matched to the new scene below
   // The .bsp's baked light belongs to the text it was compiled from: once the text differs,
   // the view draws the .map's own faces at full brightness. It is kept, and comes back as
@@ -574,6 +597,7 @@ function edRebuild(sel){
   else ED.sel=null;
   selectionChanged();
   try{brSync();}catch(_e){}
+  try{objRestore(poses);}catch(err){console.error(err);}
   try{gvRebuild();}catch(err){console.error(err);}
   try{syncButtons();}catch(_e){}              // Full Brightness shows whether the baked light is there
   lineDirty=true;requestDraw();
@@ -2058,7 +2082,9 @@ window.MOHAA_EDIT_TEX_FAIL=function(name,why){const n=String(name||'').toLowerCa
   if(!/still loading/.test(String(why)))TXL.no.add(n);
   flash(edTexName(name)+': '+why);};
 
-// ==== patches and terrain ===================================================================
+// =============================================================================
+//  [05] PATCHES AND TERRAIN
+// =============================================================================
 // The same way as brushes: each change is a checked edit of the block's text, then the scene
 // is built again from it. Only what changes is rewritten (a patch's texture and control
 // points, a terrain block's origin, texture lines and heights); the rest stays as it was,
@@ -2418,7 +2444,10 @@ rebuildLines=function(){
   lineVerts=out.length/7;hotVerts+=M.H.length/7;window.__edBehind=nb?{s:lineVerts,n:nb}:null;window.__edYellow=ny?{s:lineVerts+nb,n:ny}:null;
 };
 
-// ==== editing in the view: draw, resize, move, clip, terrain ================================
+// =============================================================================
+//  [06] EDITING IN THE VIEW
+// =============================================================================
+// editing in the view: draw, resize, move, clip, terrain
 // The Editor section's tools, used with the mouse in the 3D view as MOHRadiant's are in its
 // 2D views: drag out a brush, pull its faces, slide it, cut it on a line, and paint or shape
 // terrain. Every drag is shown as outlines while the mouse moves and written to the map's
@@ -2633,7 +2662,7 @@ function edToolHtml(){
     if(ED.terr==='fill')h+=edRow('<label title="'+esc('Give the ground that was cut away new heights, worked out from the drawn ground round it, so the filled cells meet it (and each other) without steps. Off: it keeps the heights the map has for it')+'"><input type="checkbox" id="edTfShape"'+(ED.tfShape!==false?' checked':'')+'>reshape to meet the ground round it</label>')+
       edRow(edBtn('bEdTHoles','Fill holes','Fill every hole in all the selected terrain blocks at once, worked out together (Shift+click selects several). A click in the view fills only the cell clicked, and a drag the cells in its area')+edBtn('bEdTGaps','Fill gaps','Not the same as filling holes: this adds new terrain where there is none. It makes new 512-unit cells in every empty square the selected cells close in on all sides, and in every notch one cell deep, shaped to carry on the ground round them (Shift+click selects several)')+
       '<label title="'+esc('New cells take the texture of the cell beside them, lined up across the seam. Off: the Texture box\'s')+'"><input type="checkbox" id="edTfTexN"'+(ED.tfTexN!==false?' checked':'')+'>texture from the cells beside</label>');}
-  if(edTerrSelPis().length)h+=edRow('terrain block'+(edTerrSelPis().length>1?'s':'')+' '+edBtn('bEdTJoin','Join edges','Make the selected blocks meet their neighbours with no gaps or steps, keeping their shape. Ground too tall for a .bsp (over 510 in one block) is lowered, on the neighbours too')+
+  if(edTerrSelPis().length)h+=edRow('terrain block'+(edTerrSelPis().length>1?'s':'')+' '+edBtn('bEdTJoin','Join edges','Make the selected blocks meet their neighbours with no gaps or steps, keeping their shape. With a brush selected too (Shift+click), the terrain edge along it is bent to meet its top edge. Ground too tall for a .bsp (over 510 in one block) is lowered, on the neighbours too')+
       edBtn('bEdTFit','Fit to neighbours','The same as Join edges, then the whole inside is smoothed out again between the edges (this replaces the inside\'s shape)'));
   if(ED.tool==='texture')h+=edRow('face '+edBtn('bTxFit','Fit','Stretch the texture once across the face')+edBtn('bTxRl','⟲','Turn it 90 degrees')+edBtn('bTxRr','⟳','Turn it -90 degrees')+
     edBtn('bTxFh','↔','Flip it left-right')+edBtn('bTxFv','↕','Flip it up-down')+edBtn('bTxUp','×2','Twice as big')+edBtn('bTxDn','÷2','Half as big'))+
@@ -2732,8 +2761,8 @@ function edHelp(){
     if(m==='fill')return'Click a terrain cell to fill all its holes at once (the green outlines show them), or drag across many: each cell whose middle is in the area.\n'+B('With "reshape", the filled ground is worked out to meet the ground round it, all the cells together','The Fill holes button does every selected block at once','Fill gaps adds new cells where there is no terrain');
     if(m==='new')return'Drag out the cells for a new terrain block (whole 512-unit cells, lined up with the terrain nearest, at the height clicked).\n'+B('Shift while dragging: raise or lower it','The red triangles show the ground it will make','With "meet the terrain round it", it takes the heights of the terrain it touches and carries on smoothly from them','Cells that are terrain already are left out (yellow)','Each new cell is a block of its own');
     if(m==='holes')return'Click a terrain triangle to cut it away, or a cut-away one (outlined in yellow) to fill it back.\n'+B('Drag across to do many','The game draws and collides with what is left');
-    if(m==='raise')return'Press on the terrain and drag up or down to raise or lower it round that spot (within '+ED.trad+' units, smooth at the edges).\n'+B('The yellow triangles are the ones it changes','Ctrl: the whole cell (512 x 512)','With two or more blocks selected, pressing on one shapes across them all (Ctrl: all of each)');
-    if(m==='flatten'||m==='smooth')return(m==='flatten'?'Click on the terrain: the ground within '+ED.trad+' units takes that spot\'s height.':'Click on the terrain to smooth bumps within '+ED.trad+' units.')+'\n'+B('The yellow triangles are the ones it changes','Ctrl: the whole cell (512 x 512)','With two or more blocks selected, clicking on one works across them all (Ctrl: all of each)');}
+    if(m==='raise')return'Press on the terrain and drag up or down to raise or lower it round that spot (within '+ED.trad+' units, smooth at the edges).\n'+B('The yellow triangles are the ones it changes','Ctrl: the whole cell (512 x 512)','Alt: just the corner point under the mouse, the edge of a cell, or else the one triangle','With two or more blocks selected, pressing on one shapes across them all (Ctrl: all of each)');
+    if(m==='flatten'||m==='smooth')return(m==='flatten'?'Click on the terrain: the ground within '+ED.trad+' units takes that spot\'s height.':'Click on the terrain to smooth bumps within '+ED.trad+' units.')+'\n'+B('The yellow triangles are the ones it changes','Ctrl: the whole cell (512 x 512)','Alt: just the corner point under the mouse, the edge of a cell, or else the one triangle','With two or more blocks selected, clicking on one works across them all (Ctrl: all of each)');}
   return'';}
 function edSetTool(t){
   edShapeClose();
@@ -3779,7 +3808,7 @@ window.addEventListener('mousedown',e=>{
     else if(ED.tool==='move')took=edMoveDown(x,y,e);
     else if(ED.tool==='clip'){edClipCtrl=e.ctrlKey||e.metaKey;took=(ED.clip&&ED.clip.pts.length)?edClipDown(x,y):edShiftPick(x,y,e,false,(a,b)=>edClipDown(a,b));}
     else if(ED.tool==='terrain'){
-      // Shift only picks terrain blocks. Drawing a new block is the exception: there it
+      // Shift only selects (terrain blocks, or a brush to join them to). Drawing a new block is the exception: there it
       // raises the block while dragging. Ctrl takes the whole cell
       if(ED.terr==='new')took=edTerrNewDown(x,y,e);
       else if(e.shiftKey)took=edTerrPick(x,y);
@@ -3808,9 +3837,10 @@ window.addEventListener('mousemove',e=>{
 // another tool is picked
 window.addEventListener('mousemove',e=>{
   if(_edThOn&&!EDDRAG&&(!EON()||ED.tool!=='terrain'||ED.terr==='new'||ED.terr==='paint'||e.target!==glcv)){edTerrOutlinesOff();edShow();}},true);
-// pressing or letting go of Shift or Ctrl changes what is outlined without the mouse moving
+// pressing or letting go of Shift, Ctrl or Alt changes what is outlined without the mouse moving
 for(const ev of['keydown','keyup'])window.addEventListener(ev,e=>{
-  if(['Shift','Control','Meta'].indexOf(e.key)<0||!EON()||!MAP||ED.tool!=='terrain'||EDDRAG||!ED.thov||ED.terr==='new'||ED.terr==='paint')return;
+  if(['Shift','Control','Meta','Alt'].indexOf(e.key)<0||!EON()||!MAP||ED.tool!=='terrain'||EDDRAG||!ED.thov||ED.terr==='new'||ED.terr==='paint')return;
+  if(e.key==='Alt')e.preventDefault();      // Alt alone would move the keyboard to the window's menu
   edTerrModeHover(ED.thov[0],ED.thov[1],e);},true);
 window.addEventListener('mouseup',e=>{
   if(!EDDRAG||e.button!==0)return;e.stopPropagation();
@@ -4812,6 +4842,39 @@ function edTerrHit(x,y){
 const C_TERR=[1,0.85,0.2,1],C_TERRCUT=[1,0.85,0.2,0.35];
 // the whole cell instead of the radius: Ctrl
 const edTerrWhole=e=>edCtrl(e);
+// one point, one 64-unit piece of a cell's outline, or one triangle, instead of the radius: Alt
+const edTerrOne=e=>!!e&&!!e.altKey;
+const TER_EDGE=14;    // how near a point, or a cell's outline, the mouse takes that rather than the triangle
+// what Alt picks at point C of the block t: {pts: [[i, j], ...], tri} for a triangle,
+// {pts} alone for a corner point, or for a piece of the outline of a 512-unit cell
+function edTerrOnePick(t,C){
+  const lx=C[0]-t.org[0],ly=C[1]-t.org[1],cl=(v,hi)=>Math.max(0,Math.min(hi,v));
+  // a corner of a cell or triangle first: one point alone, so that a sloping edge can be levelled
+  const pi=cl(Math.round(lx/TER_STEP),t.W-1),pj=cl(Math.round(ly/TER_STEP),t.H-1);
+  if(Math.hypot(lx-pi*TER_STEP,ly-pj*TER_STEP)<=TER_EDGE)return{pts:[[pi,pj]],tri:null};
+  const gx=cl(Math.round(lx/512)*8,t.W-1),gy=cl(Math.round(ly/512)*8,t.H-1),dx=Math.abs(lx-gx*TER_STEP),dy=Math.abs(ly-gy*TER_STEP);
+  if(Math.min(dx,dy)<=TER_EDGE){
+    if(dx<=dy){const j=cl(Math.floor(ly/TER_STEP),t.H-2);return{pts:[[gx,j],[gx,j+1]],tri:null};}
+    const i=cl(Math.floor(lx/TER_STEP),t.W-2);return{pts:[[i,gy],[i+1,gy]],tri:null};}
+  const a=tTriAt(t,C);return{pts:terrainTris(a.i,a.j).slice(a.g*3,a.g*3+3),tri:a};}
+// Alt's share of a press on block pi: the picked vertices, and the same spots in every other
+// block that has a vertex there, so no step opens between them
+function edTerrOneReaches(pi,C){
+  const t0=edPrOfPi(pi).d,pick=edTerrOnePick(t0,C),spots=new Set(pick.pts.map(([i,j])=>(t0.org[0]+i*TER_STEP)+','+(t0.org[1]+j*TER_STEP)));
+  const out=[];
+  SC.prims.forEach((pr,k)=>{if(pr.kind!==2)return;const t=edPrOfPi(k).d,near=[];
+    for(let j=0;j<t.H;j++)for(let i=0;i<t.W;i++)if(spots.has((t.org[0]+i*TER_STEP)+','+(t.org[1]+j*TER_STEP)))near.push([i,j,1]);
+    if(near.length)out.push({pi:k,t:t,reach:{near:near,cell:null,one:{pick:pick,here:k===pi}}});});
+  return out;}
+// the picked triangle or edge alone, at the height it would have after a raise of `lift`
+function edTerrOneLines(A,t,one,lift,sides){
+  if(!one.here)return;
+  const V=one.pick.pts,P=v=>{const p=tVert(t,v[0],v[1]);p[2]+=1+(lift||0);return p;},n=one.pick.tri?3:1;
+  if(V.length===1){       // a point: a small diamond round it, with a tick standing on it
+    const c=P(V[0]),r=10,D=[[r,0],[0,r],[-r,0],[0,-r]].map(([x,y])=>[c[0]+x,c[1]+y,c[2]]);
+    for(let m=0;m<4;m++){segPush(A,D[m],D[(m+1)%4],C_TERR);segPush(A,D[m],c,C_TERR);}
+    segPush(A,c,[c[0],c[1],c[2]+24],C_TERR);return;}
+  for(let m=0;m<n;m++){const a=V[m],b=V[(m+1)%V.length];segPush(A,P(a),P(b),C_TERR);if(sides)edSideAdd(sides,t,a,b);}}
 // Where a terrain preview runs along the selection's red outline (or the mouse-over's), those
 // edges are left out while it shows, so the preview can be seen. Edges are matched by their
 // x y ends, since a preview is lifted a unit above the ground.
@@ -4839,7 +4902,7 @@ function edTerrYellow(L,t,pi,tris,segs){
 // what a press would do here, in every terrain mode but drawing a new block (and painting,
 // which the texture preview shows)
 function edTerrModeHover(x,y,e){
-  if(e.shiftKey){edTerrOutlinesOff();if(ED.prev)edShow();return;}      // Shift only picks blocks
+  if(e.shiftKey){edTerrOutlinesOff();if(ED.prev)edShow();return;}      // Shift only selects
   if(ED.terr!=='holes'&&ED.terr!=='fill'){edTerrHover(x,y,e);return;}
   const H=edTerrRayAll(x,y);if(!H){edTerrOutlinesOff();if(ED.prev)edShow();return;}
   const L=[],t=H.t;
@@ -4855,11 +4918,17 @@ function edTerrModeHover(x,y,e){
   edShow(L,null);}
 // Shift+click in the Terrain tool: the block goes into the selection or comes out of it
 function edTerrPick(x,y){
-  const h=edTerrHit(x,y),q=edPrimOfHit(h);if(!q)return false;
-  if(q.kind!==2)return true;
+  // a brush in front is picked as itself (Join edges meets terrain to it); one with no drawn
+  // texture on the face clicked (clip, caulk...) lets the terrain behind it be picked
+  let h=edHit(x,y),q=edPrimOfHit(h);
+  const toolFace=q&&q.kind===0&&q.side>=0&&/^common[/]/i.test(((q.pr.d.faces[q.side])||{}).tex||'');
+  if(!q||q.kind!==0||toolFace){const th=edTerrHit(x,y),tq=edPrimOfHit(th);if(tq&&tq.kind===2){h=th;q=tq;}}
+  if(!q)return false;
+  if(q.kind!==2&&q.kind!==0)return true;
   const k='p'+q.pi;if(SEL.has(k))SEL.delete(k);else SEL.add(k);
   edTerrOutlinesOff();edShow();lastHit=h;selectionChanged();
-  const n=edTerrSelPis().length;flash(n+' terrain block'+(n===1?'':'s')+' selected');
+  const n=edTerrSelPis().length,m=edTerrSelBrushes().length;
+  flash(n+' terrain block'+(n===1?'':'s')+(m?' and '+m+' brush'+(m===1?'':'es'):'')+' selected');
   return true;}
 // an edit of one block of a selection of more leaves them all selected
 function edTerrReselect(group){
@@ -4878,6 +4947,7 @@ function edTerrReach(t,C,whole){
 // the triangles that change (the whole cell's, or each with a corner that moves), drawn at
 // the heights they would have after a raise of `lift`; cut-away ones fainter
 function edTerrReachLines(A,t,reach,lift,sides){
+  if(reach.one){edTerrOneLines(A,t,reach.one,lift,sides);return;}
   const w=new Map(),squares=new Set();
   for(const[i,j,f]of reach.near){if(f<1e-9)continue;w.set(j*t.W+i,f);
     for(const[a,b]of[[i,j],[i-1,j],[i,j-1],[i-1,j-1]]){if(a<0||b<0||a>=t.W-1||b>=t.H-1)continue;
@@ -4906,7 +4976,7 @@ function edTerrReaches(pis,C,whole){
 function edTerrHover(x,y,e){
   const h=edTerrHit(x,y),q=edPrimOfHit(h);
   if(!q||q.kind!==2||!h.point){edTerrOutlinesOff();if(ED.prev)edShow();return;}
-  const parts=edTerrReaches(edTerrGroup(q.pi),h.point,edTerrWhole(e)),L=[],sides=new Set();
+  const parts=edTerrOne(e)?edTerrOneReaches(q.pi,h.point):edTerrReaches(edTerrGroup(q.pi),h.point,edTerrWhole(e)),L=[],sides=new Set();
   for(const p of parts)edTerrReachLines(L,p.t,p.reach,0,sides);
   edTerrShow(null,L,parts.map(p=>p.pi));edTerrOutlines(parts.map(p=>p.pi),sides);}
 // the blocks shaped go without their amber "new" outlines meanwhile: the same lines, nearly
@@ -4924,7 +4994,7 @@ function edTerrShape(group,parts,fn,what){
     for(const[i,j,f]of p.reach.near){const v=T.V[j*T.W+i],x=T.org[0]+i*TER_STEP,y=T.org[1]+j*TER_STEP;
       v.h=Math.round((fn(Z(x+','+y),T.org[2]+v.h,f,x,y,Z)-T.org[2])*100)/100;}
     return{pr:pr,T:T};});
-  if(group.length<2){edSetTerr(done[0].T,what);return;}
+  if(group.length<2&&done[0].pr===edTerr()){edSetTerr(done[0].T,what);return;}
   const ops=[];let over=0;
   for(const d of done){edTerrCheck(d.T);if(edTerrSpan(d.T).n)over++;const ins=edTerrText(d.T),del=D.srcText.slice(d.pr.ts,d.pr.te);
     if(ins!==del)ops.push({at:d.pr.ts,del:del,ins:ins,sel:null});}
@@ -4938,21 +5008,25 @@ function edTerrDown(x,y,e){
   // pressing one of two or more selected blocks keeps them selected and works across them all
   const group=edTerrGroup(q.pi),many=group.length>1;
   if(!many)edSelectHit(h);
-  const mode=ED.terr,C=h.point,whole=edTerrWhole(e),parts=edTerrReaches(group,C,whole);
+  const mode=ED.terr,C=h.point,one=edTerrOne(e),whole=!one&&edTerrWhole(e),parts=one?edTerrOneReaches(q.pi,C):edTerrReaches(group,C,whole);
+  // Alt can reach into blocks beside the selection: they share in the edit
+  const shaped=one?parts.map(p=>p.pi):group;
   if(!parts.length){flash('no terrain vertex within '+ED.trad+' units of that spot');return true;}
   const spots=new Set();for(const p of parts)for(const[i,j]of p.reach.near)spots.add((p.t.org[0]+i*TER_STEP)+','+(p.t.org[1]+j*TER_STEP));
-  const count=spots.size,of=!many?(whole?' (the whole cell)':''):whole?' (all of the '+group.length+' selected blocks)':' across '+parts.length+' of the '+group.length+' selected blocks';
-  if(mode==='flatten'){edTerrShape(group,parts,(z,own,f)=>z+(C[2]-z)*Math.min(1,f*1.5),'Flattened '+count+' vertices to '+fmt(Math.round(C[2]))+of);edTerrHover(x,y,e);return true;}
-  if(mode==='smooth'){edTerrShape(group,parts,(z,own,f,px,py,Z)=>{let s=0,c=0;for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const v=Z((px+di*TER_STEP)+','+(py+dj*TER_STEP));if(v==null)continue;s+=v;c++;}return z+(s/c-z)*f;},'Smoothed '+count+' vertices'+of);edTerrHover(x,y,e);return true;}
+  // one point alone: its height, which a drag keeps to the .bsp's 2-unit steps
+  let pt=null;if(one){const p=parts.find(p=>p.reach.one.here);if(p&&p.reach.one.pick.pts.length===1){const[i,j]=p.reach.one.pick.pts[0];pt=tVert(p.t,i,j)[2];}}
+  const count=spots.size,of=one?' (Alt: '+(pt?'one point':parts.some(p=>p.reach.one.here&&p.reach.one.pick.tri)?'one triangle':'one edge')+')':!many?(whole?' (the whole cell)':''):whole?' (all of the '+group.length+' selected blocks)':' across '+parts.length+' of the '+group.length+' selected blocks';
+  if(mode==='flatten'){edTerrShape(shaped,parts,(z,own,f)=>z+(C[2]-z)*Math.min(1,f*1.5),'Flattened '+count+' vertices to '+fmt(Math.round(C[2]))+of);edTerrHover(x,y,e);return true;}
+  if(mode==='smooth'){edTerrShape(shaped,parts,(z,own,f,px,py,Z)=>{let s=0,c=0;for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const v=Z((px+di*TER_STEP)+','+(py+dj*TER_STEP));if(v==null)continue;s+=v;c++;}return z+(s/c-z)*f;},'Smoothed '+count+' vertices'+of);edTerrHover(x,y,e);return true;}
   // raise / lower: drag up or down
   const sp=project(C),up=project(vadd(C,[0,0,64]));const ppu=sp&&up?Math.max(0.05,Math.hypot(up[0]-sp[0],up[1]-sp[1])/64):1;
   const d={kind:'traise',amt:0,y0:y};
   // yellow: the triangles where they would end up; green: how far each vertex moves
-  d.move=(mx,my)=>{d.amt=Math.round((d.y0-my)/ppu/2)*2;const H=[],L=[];
+  d.move=(mx,my)=>{d.amt=Math.round((d.y0-my)/ppu/2)*2;if(pt!=null&&d.amt)d.amt=Math.round((Math.round((pt+d.amt)/2)*2-pt)*100)/100;const H=[],L=[];
     for(const p of parts){edTerrReachLines(L,p.t,p.reach,d.amt);
       for(const[i,j,f]of p.reach.near){const v=tVert(p.t,i,j);segPush(H,v,[v[0],v[1],v[2]+d.amt*f],C_GOOD);}}
-    edTerrShow(H,L,parts.map(p=>p.pi));flash((d.amt>=0?'raise ':'lower ')+Math.abs(d.amt)+of);};
-  d.up=(mx,my,ev)=>{EDDRAG=null;edShow();if(!d.amt)return;edTerrShape(group,parts,(z,own,f)=>own+d.amt*f,(d.amt>0?'Raised ':'Lowered ')+count+' vertices by '+(whole?'':'up to ')+Math.abs(d.amt)+of);if(ev)edTerrHover(mx,my,ev);};
+    edTerrShow(H,L,parts.map(p=>p.pi));flash((d.amt>=0?'raise ':'lower ')+Math.abs(d.amt)+of+(pt!=null?' - height '+fmt(Math.round((pt+d.amt)*100)/100):''));};
+  d.up=(mx,my,ev)=>{EDDRAG=null;edShow();if(!d.amt)return;edTerrShape(shaped,parts,(z,own,f)=>own+d.amt*f,(d.amt>0?'Raised ':'Lowered ')+count+' vertices by '+(whole?'':'up to ')+Math.abs(d.amt)+of);if(ev)edTerrHover(mx,my,ev);};
   EDDRAG=d;d.move(x,y);return true;}
 
 // what is selected, in one line, with Delete
@@ -4966,7 +5040,10 @@ function edSelSummary(){
   else s='Terrain '+ED.sel.bn+' - '+(pr.d.W-1)*64+' x '+(pr.d.H-1)*64+' units';
   // Delete is last in the panel (edEntBtns), beside Edit parameters for a brush entity
   return'<div class="row" style="gap:4px;align-items:center;margin-top:6px"><span style="flex:1"><b>'+s+'</b></span></div>';}
-// ==== part 2: corners and edges, patch points, textures, region, terrain blocks ===============
+// =============================================================================
+//  [07] CORNERS, EDGES AND MORE
+// =============================================================================
+// part 2: corners and edges, patch points, textures, region, terrain blocks
 const TEXPRESETS=[['','- tool textures -'],['common/caulk','caulk (unseen faces)'],['common/hint','hint (vis split)'],['common/vis','vis (MOHAA vis brush)'],
   ['common/skip','skip (hint brush sides)'],['common/clip','clip (blocks all)'],['common/playerclip','player clip'],['common/monster','AI clip'],
   ['common/nodraw','nodraw'],['common/trigger','trigger'],['common/origin','origin'],['common/areaportal','area portal'],['common/ladder','ladder'],
@@ -5601,6 +5678,30 @@ function terrLowerTall(B,sel,owners){
     if(!again)break;}
   let over=0;for(const[b,pi,pj]of watch.values()){const[lo,hi]=span(b,verts(b,pi,pj));if(hi-lo>TER_MAX+0.001)over++;}
   return{lowered:lowered.size,over:over};}
+function edTerrSelBrushes(){const L=[];for(const k of SEL){if(k[0]!=='p')continue;const pi=+k.slice(1),r=SC.prims[pi];if(r&&r.kind===0)L.push(pi);}return L;}
+// the edges of the selected brushes' upward faces (floors and slopes), as pairs of points
+function edTerrBrushEdges(){
+  const E=[];
+  for(const pi of edTerrSelBrushes()){
+    const p=SC.prims[pi],F=[];
+    for(let f=p.f0;f<p.f1;f++){const V=[];for(let q=0;q<SC.faceVN[f];q++){const v=(SC.faceV0[f]+q)*3;V.push([SC.pos[v],SC.pos[v+1],SC.pos[v+2]]);}if(V.length>2)F.push(V);}
+    const mean=L=>[0,1,2].map(a=>L.reduce((s,v)=>s+v[a],0)/L.length),mid=mean([].concat(...F));
+    for(const V of F){
+      // the face's normal (Newell), turned to point out of the brush
+      let n=[0,0,0];V.forEach((a,q)=>{const b=V[(q+1)%V.length];n[0]+=(a[1]-b[1])*(a[2]+b[2]);n[1]+=(a[2]-b[2])*(a[0]+b[0]);n[2]+=(a[0]-b[0])*(a[1]+b[1]);});
+      const c=mean(V),len=Math.hypot(n[0],n[1],n[2]);if(!len)continue;
+      const out=(n[0]*(c[0]-mid[0])+n[1]*(c[1]-mid[1])+n[2]*(c[2]-mid[2]))<0?-1:1;
+      if(out*n[2]/len<0.3)continue;
+      V.forEach((a,q)=>E.push([a,V[(q+1)%V.length]]));}}
+  return E;}
+// the height of the brush edge at x, y: of the edges within half a terrain step there, the
+// nearest (the higher of two as near), or null
+function edTerrEdgeZ(E,x,y){
+  let best=null,bd=TER_STEP/2+0.01;
+  for(const[a,b]of E){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;if(l<0.01)continue;
+    const u=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/l)),d=Math.hypot(a[0]+dx*u-x,a[1]+dy*u-y),z=a[2]+(b[2]-a[2])*u;
+    if(d<bd-0.5||(d<=bd+0.5&&(best==null||z>best))){bd=Math.min(bd,d);best=z;}}
+  return best==null?null:Math.abs(best-Math.round(best))<0.05?Math.round(best):best;}
 // Join edges: the selected blocks and their neighbours are given the same heights where they
 // meet, and any patch too tall for a .bsp is brought down. Fit to neighbours: that, then each
 // selected block's inside worked out again as smooth ground between its edges (terrSolve;
@@ -5612,7 +5713,14 @@ function edTerrFitSel(inside){
     all.push(pi);B.push({x:t.org[0],y:t.org[1],W:t.W,H:t.H,z:Array.from(t.heights,h=>t.org[2]+h)});});
   const was=B.map(t=>t.z.slice()),owners=terrOwners(B);
   const joined=terrJoinEdges(B,sel,owners);
-  if(!joined.shared)throw new Error('no other terrain block shares an edge with '+(pis.length===1?'this one':'these'));
+  // with brushes selected too, the selected blocks' edges that run along a brush's edge take
+  // its height (and so do the blocks sharing those spots)
+  const E=edTerrBrushEdges();let met=0,onBrush=0;
+  for(const[k,L]of owners){if(!E.length||!L.some(([b])=>sel.has(b)))continue;
+    const c=k.split(','),z=edTerrEdgeZ(E,+c[0],+c[1]);if(z==null)continue;met++;
+    for(const[b,v]of L){if(Math.abs(B[b].z[v]-z)>=0.01)onBrush++;B[b].z[v]=z;}}
+  if(edTerrSelBrushes().length&&!met)throw new Error('no upward edge of the selected brush runs along an edge of the selected terrain (within '+TER_STEP/2+' units across)');
+  if(!joined.shared&&!met)throw new Error('no other terrain block shares an edge with '+(pis.length===1?'this one':'these')+' (to meet a brush, select it too: Shift+click)');
   let tall=terrLowerTall(B,sel,owners),inn=0;
   if(inside){for(const b of sel){const t=B[b],known=new Map(),unk=new Set(),key=v=>(t.x+(v%t.W)*TER_STEP)+','+(t.y+Math.floor(v/t.W)*TER_STEP);
       const isIn=v=>{const i=v%t.W,j=Math.floor(v/t.W);return i>0&&j>0&&i<t.W-1&&j<t.H-1;};
@@ -5627,9 +5735,9 @@ function edTerrFitSel(inside){
     edTerrCheck(T);if(!sel.has(b))beside++;
     ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:edTerrText(T),sel:null});});
   const stuck=tall.over?' - '+tall.over+' patch'+(tall.over===1?' is':'es are')+' still taller than a .bsp holds ('+TER_MAX+'): lower the ground there':'';
-  if(!ops.length){flash((pis.length===1?'Its':'Their')+' edges already meet the neighbouring blocks\' ('+joined.shared+' shared spots): nothing to move'+stuck);return;}
+  if(!ops.length){flash((pis.length===1?'Its':'Their')+' edges already meet the neighbouring blocks\''+(met?' and the brush':'')+' ('+(joined.shared+met)+' spots): nothing to move'+stuck);return;}
   const keep=[...SEL];
-  edDoMany(ops,(inside?'Fitted to its neighbours: ':'Edges joined: ')+joined.moved+' edge vertices moved'+(joined.moved?' (the largest step '+fmt(Math.round(joined.worst*100)/100)+')':'')+
+  edDoMany(ops,(inside?'Fitted to its neighbours: ':'Edges joined: ')+(met?onBrush+' vertices moved to the brush\'s edge, ':'')+joined.moved+' edge vertices moved'+(joined.moved?' (the largest step '+fmt(Math.round(joined.worst*100)/100)+')':'')+
     (tall.lowered?', '+tall.lowered+' lowered so no patch is taller than a .bsp holds ('+TER_MAX+')':'')+
     (inside?', '+inn+' inside vertices worked out again':'')+' on '+ops.length+' block'+(ops.length===1?'':'s')+
     (beside?' ('+beside+' beside the selection)':'')+stuck);
@@ -6195,7 +6303,9 @@ function edPanel(){
   el.querySelectorAll('input,select').forEach(i=>i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){const b=i.closest('.row')&&i.closest('.row').querySelector('button:not(#edShape)');if(b&&!b.disabled)b.click();}}));
 }
 
-// ==== the panel ==========================================================================
+// =============================================================================
+//  [08] THE PANEL
+// =============================================================================
 // What the page edits and where Save writes it, once the map has loaded (D is set by main).
 function edNote(){
   const el=$('edNote');if(!el)return true;

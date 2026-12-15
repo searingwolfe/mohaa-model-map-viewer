@@ -244,7 +244,8 @@ opened in a plain browser shows everything already built into it.
     - Like the game, each command orders a move from where the entity is now, so Play again carries
       on from there: `rotateyup 90` opens `$door_bunker_exit`, `rotateydown 90` closes it. The move
       takes the time given, else the distance over the speed (100 by default), and never less than
-      one server frame (0.05 s), so a turn with no time is instant. A spin goes on until Reset.
+      one server frame (0.05 s), so a turn with no time is instant. A spin goes on until Reset. The object stays where it was simulated when
+      deselected, and through map edits and Undo, until Reset.
     - The panel shows the script lines for the command (`$door_bunker_exit rotateyup 90`,
       `time 1`, `waitmove`) to copy into a `.scr`.
     - `func_door` and `func_rotatingdoor` keep **Open door** instead.
@@ -929,6 +930,10 @@ way here.
         outlined in yellow under the mouse (cut-away ones fainter), and while raising they show
         where they will end up, with green lines for how far each vertex moves.
       - For the whole 512 x 512 cell instead, hold **Ctrl**.
+      - Hold **Alt** for less: near a corner point, that point alone (marked with a small
+        diamond); on the outline of a cell, that 64-unit edge; else the one triangle under the
+        mouse. Blocks that share those points move with them. Raising a single point stops at
+        even heights, which a `.bsp` holds exactly, and Output shows the height.
       - With two or more blocks selected, a press on one of them shapes across all of them,
         shared edges moving together, and Ctrl takes the whole of every selected block.
       - Otherwise only the block under the mouse changes (**Join edges** closes a step left
@@ -982,12 +987,16 @@ way here.
   * **Shift+click** adds what is under the mouse to the selection or takes it out with
     **Select**, **Resize**, **Clip** (before its first point), **Move**, **Texture** and
     **Terrain**.
-    - In **Terrain**, Shift only selects blocks: no shaping, painting, cutting or filling happens
-      while it is held. *Draw a new block* is the exception, where Shift raises the block.
+    - In **Terrain**, Shift only selects: terrain blocks, or a brush to join terrain to (on a
+      `common/` tool face the terrain behind is picked instead). No shaping, painting, cutting or
+      filling happens while it is held. *Draw a new block* is the exception, where Shift raises the block.
     - In **Resize** and **Move**, a Shift+drag is still the tool's own. **Esc** lets go of the selection with every tool,
     also straight after using one of the panel's drop-downs or check boxes. What the Editor adds
     or changes counts as a **New brush** until it is saved or compiled: with New brushes off in
     Show it is hidden, and Output says so after each change.
+  * **Terrain to a brush**: select the brush as well as the terrain (Shift+click both) and
+    **Join edges** or **Fit to neighbours** bends the terrain edge that runs along the brush to
+    the height of its top edge (within 32 units across; slopes included).
   * With **terrain blocks** selected: **Join edges** makes them meet their neighbours with no
     gaps or steps and keeps their shape; **Fit to neighbours** does the same, then smooths the
     whole inside out again between the edges (this replaces the inside's shape). A `.bsp` can

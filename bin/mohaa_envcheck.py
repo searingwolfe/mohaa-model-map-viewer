@@ -39,6 +39,19 @@
 #        Exit 0 = made; 1 = could not be made.
 #
 #  Runs on Python 3.8+. Standard library only.
+#
+#  MAP OF THIS FILE  (search for the [NN] tag to jump)
+#
+#   [01]  CONSTANTS              the version, packages and their minimums, timeouts
+#   [02]  OUTPUT AND RUN LOG     printing, the run_NAME.log file
+#   [03]  INSTALLED PACKAGES     what is in the libs folder and whether it imports
+#   [04]  INSTALLING             pip, and making a package current
+#   [05]  EMBEDDED PANE CHECKS   whether the 3D pane can work here
+#   [06]  DEPS COMMAND           the deps command
+#   [07]  START COMMAND          starting the program and waiting for its window
+#   [08]  MENU                   the launcher's choice of program
+#   [09]  SHORTCUTS              making shortcuts on each system
+#   [10]  COMMAND LINE           main
 # ==============================================================================
 import sys
 import os
@@ -54,15 +67,12 @@ import tempfile
 _bin_dir = os.path.dirname(os.path.abspath(__file__))
 if _bin_dir not in sys.path:
     sys.path.insert(0, _bin_dir)
-try:
-    import mohaa_common as MC                   # logs_dir(); standard library only
-except Exception:                               # a damaged install: no log file, still works
-    MC = None
+
 
 # ==============================================================================
-#  Constants
+#  [01] CONSTANTS
 # ==============================================================================
-VERSION = "1.0.291"
+VERSION = "1.0.322"
 # (pip requirement, distribution name, minimum version, import check run in a NEW process)
 # Pillow's floor is a SECURITY floor (see docs/SECURITY.md); importing PIL._imaging catches
 # a compiled extension built for a different Python (the libs folder outlived a Python update).
@@ -109,6 +119,9 @@ READY_ENV = "MOHAA_READY_FILE"              # ... and writes this once its windo
 _RUN_LOG = None                             # open run_NAME.log (say / warn copy into it)
 
 
+# ==============================================================================
+#  [02] OUTPUT AND RUN LOG
+# ==============================================================================
 def _to_log(msg):
     """Copy one line into the run log, if one is open. Never raises."""
     if _RUN_LOG is not None:
@@ -130,12 +143,23 @@ def warn(msg):
     _to_log(msg)
 
 
+def logs_dir():
+    """output/logs, where the program's own logs go (the same rule as com_logs_dir in
+    mohaa_launcher.py, which can't be imported before the packages are installed)."""
+    data = _bin_dir
+    if os.path.basename(_bin_dir).lower() == "bin":
+        out = os.path.join(os.path.dirname(_bin_dir), "output")
+        if os.path.isdir(out) or os.access(os.path.dirname(out), os.W_OK):
+            data = out
+    return os.path.join(data, "logs")
+
+
 def run_log_path(name):
     """output/logs/run_<name>.log for program `name` ("map", "model"), or None."""
     name = re.sub(r"[^A-Za-z0-9_-]", "", str(name or "").strip())
-    if not name or MC is None:
+    if not name:
         return None
-    return os.path.join(MC.logs_dir(), "run_%s.log" % name)
+    return os.path.join(logs_dir(), "run_%s.log" % name)
 
 
 def open_run_log(name, fresh):
@@ -157,6 +181,9 @@ def open_run_log(name, fresh):
     return path
 
 
+# ==============================================================================
+#  [03] INSTALLED PACKAGES
+# ==============================================================================
 def version_tuple(text):
     """'10.3.0' -> (10, 3, 0); stops at the first non-numeric part ('4.4.1rc1' -> (4, 4, 1))."""
     out = []
@@ -254,6 +281,9 @@ def import_ok(libs, check):
     return False, lines[-1] if lines else "exit code %d" % r.returncode
 
 
+# ==============================================================================
+#  [04] INSTALLING
+# ==============================================================================
 def pip_available():
     """True if "python -m pip" works for this interpreter; tries ensurepip once."""
     for attempt in (1, 2):
@@ -363,6 +393,9 @@ def ensure(libs, req, dist, minimum, check, upgrade=False, opts=None):
     return True
 
 
+# ==============================================================================
+#  [05] EMBEDDED PANE CHECKS
+# ==============================================================================
 def windows_version():
     """(major, minor) of Windows, or None elsewhere."""
     if not sys.platform.startswith("win"):
@@ -432,6 +465,9 @@ def linux_embed_deps(libs, upgrade):
         say("[INFO] No X11 display is set (DISPLAY); the pane needs X11 or XWayland, or pages open in your browser.")
 
 
+# ==============================================================================
+#  [06] DEPS COMMAND
+# ==============================================================================
 def cmd_deps(argv):
     """The "deps" command (see the module header). Returns the exit code."""
     if not argv:
@@ -489,6 +525,9 @@ def cmd_deps(argv):
     return 0
 
 
+# ==============================================================================
+#  [07] START COMMAND
+# ==============================================================================
 def _tail(path, n):
     """The last n lines of a text file, or [] if it can't be read."""
     try:
@@ -567,7 +606,7 @@ def cmd_start(argv):
 
 
 # ==============================================================================
-#  menu: the RUN launcher's choice of program
+#  [08] MENU
 # ==============================================================================
 MENU_QUIT, MENU_MAP, MENU_MODEL = 10, 11, 12
 # (key, exit code, name, what it opens, one line on it); the first is selected at start
@@ -736,7 +775,7 @@ def cmd_menu(argv):
 
 
 # ==============================================================================
-#  Shortcuts (the "shortcut" command)
+#  [09] SHORTCUTS
 # ==============================================================================
 SHORTCUT_NAME = "MOH Model-Map Viewer"
 LAUNCHER_WIN = "MOH Model-Map Viewer (Windows x86-x64).bat"
@@ -889,6 +928,9 @@ def cmd_shortcut(argv):
     return 0 if _make_linux_desktop(root, folders) else 1
 
 
+# ==============================================================================
+#  [10] COMMAND LINE
+# ==============================================================================
 def main(argv):
     """Dispatch the command line. Returns the exit code."""
     if len(argv) < 2 or argv[1] not in ("deps", "start", "menu", "shortcut"):

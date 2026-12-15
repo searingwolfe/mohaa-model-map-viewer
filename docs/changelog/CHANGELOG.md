@@ -4948,3 +4948,189 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Map Editor: Entity's **New** button did nothing, because the editor's own header already has a button with the same id. It has its own now. With only the world's brushes selected, the Entity row shows (the world) with New, so a brush in the world can be made a `script_object` of its own directly; it used to vanish there.
 - `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.291;
   the updater finds it by the tag `v1.0.291`.
+
+## 0.292 (December 2026)
+
+- Version 0.292. The program is not version one yet, so numbering is now 0.N and counts
+  delivered changes. Page revisions are unchanged (`VIEWER_REV` 84, `MAP_VIEWER_REV` 207).
+- The test and check scripts in `tests/` are one file, `tests/mohaa_harness.py`. It runs every
+  test against a throwaway copy of the program behind guards that refuse real commands,
+  deletes outside the copy and network use, and adds a layout check, `--proof` and `--golden`.
+- New `docs/changelog/layout.md`: how restructured files are organised.
+- Removed 17 old screenshots that nothing linked to.
+
+## 0.293 (December 2026)
+
+- Version 0.293. `bin/mohaa_common.py` has a section map and numbered banners, the first file
+  restructured (see [layout.md](layout.md)). Code moved only: the one change of position is
+  `_pil_state`, now with the Pillow functions. Page revisions are unchanged.
+
+## 0.294 (December 2026)
+
+- Version 0.294. `bin/mohaa_map_actor.py` has a section map and numbered banners. Comments
+  and banners only; no code changed.
+
+## 0.295 (December 2026)
+
+- Version 0.295. `bin/mohaa_textures.py` has a section map and numbered banners. Comments
+  and banners only; no code changed.
+
+## 0.296 (December 2026)
+
+- Version 0.296. `bin/mohaa_bsp.py` has a section map and numbered banners. One function,
+  `_map_safe`, moved up into the decompiler section that uses it; no code changed. Also one comment
+  line restored in `mohaa_textures.py`.
+
+## 0.297 (December 2026)
+
+- Version 0.297. `bin/mohaa_compile.py` has a section map and numbered banners. The terrain-streak
+  report and `_duration` moved above the compile function that calls them; no code changed.
+
+## 0.298 (December 2026)
+
+- Version 0.298. `bin/mohaa_envcheck.py` has a section map and numbered banners. Comments and
+  banners only; no code changed.
+
+## 0.299 (December 2026)
+
+- Version 0.299. `bin/mohaa_map_fx.py` has a section map and numbered banners. Comments and
+  banners only; no code changed.
+
+## 0.300 (December 2026)
+
+- Version 0.300. `bin/mohaa_map_view.py` has a section map and numbered banners. `_have_pil` moved
+  into the first section and `_moves` (with its two tuples) into Shaders, where they are used; no code
+  changed.
+
+## 0.301 (December 2026)
+
+- Version 0.301. `bin/mohaa_map_launcher.py` has a section map and numbered banners. Comments and
+  banners only; no code changed.
+
+## 0.302 (December 2026)
+
+- Version 0.302. `bin/mohaa_map_edit.py` has a section map and numbered banners. Comments and
+  banners only; no code changed.
+
+## 0.303 (December 2026)
+
+- Version 0.303. `bin/mohaa_anim_edit.py` has a section map and numbered banners. Comments and
+  banners only; no code changed.
+
+## 0.304 (December 2026)
+
+- Version 0.304. `bin/mohaa_webpane_linux.py` has a section map and numbered banners. Comments and
+  banners only; no code changed.
+
+## 0.305 (December 2026)
+
+- Version 0.305. `bin/mohaa_webpane_qt.py` has a section map and numbered banners. Comments and
+  banners only; no code changed.
+
+## 0.306 (December 2026)
+
+- Version 0.306. `bin/mohaa_launcher.py` has a section map and numbered banners. `init_runtime` moved to the
+  Platform helpers section; no code changed. The harness's layout check now counts lambda
+  arguments as local.
+
+## 0.307 (December 2026)
+
+- Version 0.307. `bin/mohaa_view.py` has a section map and numbered banners. The small vector helpers and
+  `_brace_block` moved up to where they are first used; no code changed.
+
+## 0.308 (December 2026)
+
+- Version 0.308. Two comments corrected: the launcher no longer says updates download a release tag,
+  and a comment naming a removed test file now names the harness.
+
+## 0.309 (December 2026)
+
+- Version 0.309. `bin/mohaa_entdefs.py` has a section map and numbered banners. `EntityDefs` moved
+  below the built-in table it reads; no code changed.
+
+## 0.310 (December 2026)
+
+- Version 0.310. `bin/mohaa_skc_write.py` has a section map and numbered banners. Comments and
+  banners only; no code changed.
+
+## 0.311 (December 2026)
+
+- Version 0.311. Comment and section-title corrections after the restructure. `--golden` now also
+  builds an animated `.tik` page.
+
+## 0.312 (December 2026)
+
+- Version 0.312. `bin/mohaa_anim_solver.js` has a section map and numbered banners; its headings no longer cite
+  line numbers. The harness gained the banner-only check for page code and `node --check`. Comment lines only, so the page
+  revision numbers are unchanged.
+
+## 0.313 (December 2026)
+
+- Version 0.313. `bin/mohaa_map_fx.js` has a section map and numbered banners. Comment lines only, so the page
+  revision numbers are unchanged.
+
+## 0.314 (December 2026)
+
+- Version 0.314. The two page scripts inside `bin/mohaa_view.py` have section maps and numbered banners. Comment lines only, so the page
+  revision numbers are unchanged.
+
+## 0.315 (December 2026)
+
+- Version 0.315. `bin/mohaa_map_editor.js` has a section map and numbered banners. Comment lines only, so the page
+  revision numbers are unchanged.
+
+## 0.316 (December 2026)
+
+- Version 0.316. The page script inside `bin/mohaa_map_page.py` has a section map and numbered banners. Comment lines only, so the page
+  revision numbers are unchanged.
+
+## 0.317 (December 2026)
+
+- Version 0.317. The four scripts in `tools/` have a section map and numbered banners; two comments
+  naming the old parity script now name the harness. No code changed.
+
+## 0.318 (December 2026)
+
+- Version 0.318. The harness has a `--gui` window test (private Xvfb, no GPU; not yet run). Three
+  comments naming removed test files now name the harness. A `--parity` run that finds no clips now fails.
+
+## 0.319 (December 2026)
+
+- Version 0.319. The 17 program modules in `bin/` are now one file, `bin/mohaa_launcher.py`; only
+  `mohaa_envcheck.py` stays separate. The JavaScript files, `data/` and `ommap` are unchanged. Names carry a
+  prefix for the part they came from. Page and pane helper jobs are this file run again with `--build-model`,
+  `--build-map` or `--webpane`; the Map Viewer is `--map-viewer`. Both RUN files are regenerated. Built pages
+  are byte-identical to 0.318's.
+
+## 1.0.320 (December 2026)
+
+- Version 1.0.320: `VIEWER_REV` 84 + `MAP_VIEWER_REV` 210 (map pages rebuild).
+- Numbering is 1.0.N again, with N counting delivered changes. The sections headed 0.292 to 0.319
+  above are 1.0.292 to 1.0.319 in that count.
+- Edit map, Terrain: holding Alt works on one triangle instead of the whole brush circle. On a
+  cell's outer edge, raise / lower, flatten and smooth move just that edge; near a single point,
+  just that point, which snaps to even heights.
+- Edit map, Terrain: with a brush and terrain selected, Join edges and Fit to neighbours bend the
+  terrain's edges to meet the brush's nearest edge. Shift+click adds brushes to the selection.
+- Map Viewer, Simulate: a `script_object` turned or moved now stays there through map edits (Move
+  into, New, a texture or brush change, Undo), which rebuild the scene and used to put it back. A
+  move still under way lands where it was going; a spin goes on. Reset still puts it home.
+- Edit map: Undo of an edit that added an entity (New) no longer stops part way with "Brushes not
+  undone: Cannot read properties of undefined".
+- `VERSION` (`mohaa_launcher.py`, `mohaa_envcheck.py`) and `docs/version.txt` say 1.0.320;
+  the updater finds it by the tag `v1.0.320`.
+
+## 1.0.321 (December 2026)
+
+- Version 1.0.321. The test harness passes on Windows; the program itself is unchanged, and so
+  are the page revisions. Its guard now reads Windows command lines (it was refusing the allowed
+  ones too) and refuses a program swapped in with `executable=`. The fuzz's time limit works without
+  `SIGALRM`, and Git for Windows is found, so the git updater tests run.
+- Skipped on Windows: the named-pipe test and the test of the shell-script stubs, so a child
+  process is not watched there as it is on Linux.
+
+## 1.0.322 (December 2026)
+
+- Version 1.0.322. Building a map no longer prints Pillow's `DeprecationWarning` for
+  `Image.getdata`, which Pillow 14 removes. Older Pillow versions still work. Page revisions are
+  unchanged.

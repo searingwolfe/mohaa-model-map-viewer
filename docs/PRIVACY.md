@@ -8,14 +8,14 @@ The Map Viewer shows the same notice under its own name, worded for its own file
 its decompiled `.map` files among the working files with a `modify_recovery` folder for
 MODIFY's unsaved work, and the grid's size and colour,
 where the Edit parameters box was left and Simulate's model, human and weapon among the display choices (`_PRIVACY_SWAPS` in
-`mohaa_map_launcher.py`).
+`mohaa_launcher.py`).
 
 Edit animations (in the Model Viewer) and Edit map (in the Map Viewer) use their viewer's
 settings, logs and folders; the files they add (`.skc` saves, the mod pak, New map's maps,
 compiled `.bsp` files and level scripts) are listed in section (d) of each notice.
 
-`python tests/check_privacy_sync.py` checks that this file, `PRIVACY_TEXT` and every
-`_PRIVACY_SWAPS` entry agree; `--write` regenerates the block below from `PRIVACY_TEXT`.
+`python tests/mohaa_harness.py` checks that this file, `PRIVACY_TEXT` and every
+`_PRIVACY_SWAPS` entry agree; `--write-privacy` regenerates the block below from `PRIVACY_TEXT`.
 
 ```
 PRIVACY NOTICE  --  MOHAA Model Viewer
