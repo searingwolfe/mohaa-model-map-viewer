@@ -2458,7 +2458,8 @@ rebuildLines=function(){
 // menu shows the groups in the order they first appear here
 const ED_SHAPES=[
   ['box','box','box','Basic solids (single brush)'],
-  ['prism','cylinder / prism (n sides)','prism','Basic solids (single brush)','A round or many-sided column of one brush'],
+  ['freehand','freehand shape (draw any outline)','freehand shape','Basic solids (single brush)','Draw any outline corner by corner, or trace it with the button held, then set its depth. An outline with inward corners is made of several brushes'],
+  ['prism','polygon prism / cylinder (n sides)','prism','Basic solids (single brush)','A round or many-sided column of one brush'],
   ['chamfer','chamfered / bevelled cylinder (n sides)','chamfered cylinder','Basic solids (single brush)','A cylinder with its top and bottom rims cut at 45 degrees: pillars, oil drums, bollards'],
   ['bevel','bevelled box','bevelled box','Basic solids (single brush)','A box with its edges cut at 45 degrees: pillars, crates, concrete barriers'],
   ['pyramid','pyramid / cone (n sides, point top)','pyramid','Basic solids (single brush)'],
@@ -2562,7 +2563,9 @@ function edShapeClose(){
   if(ESH.back)ESH.back.remove();ESH.el=ESH.back=null;
   document.removeEventListener('keydown',edShapeKey,true);}
 function edShapePick(id){
-  edShapeClose();ED.shape=id;edPanel();if(EDDRAG&&EDDRAG.kind==='draw')edDrawPrev();}
+  edShapeClose();
+  if(EDDRAG&&EDDRAG.kind==='draw'&&(!!EDDRAG.free)!==(id==='freehand')){EDDRAG=null;edShow();}
+  ED.shape=id;edPanel();if(EDDRAG&&EDDRAG.kind==='draw')edDrawPrev();}
 function edShapeOpen(){
   edShapeClose();
   // a click anywhere else closes the list, its button included (how it toggles)
@@ -2742,6 +2745,10 @@ function edHelp(){
   if(t==='draw'){
     if(EDDRAG&&EDDRAG.phase==='height')return'Move the mouse to set the height, then click to make it.\n'+B(ED_TURNS[ED.shape]?'Tab: turn it a quarter round (Shift+Tab back)':'','Esc: cancel');
     const sn=(ED_SHAPES.find(x=>x[0]===ED.shape)||[])[4],any=ED.dplane==null||ED.dplane==='any';
+    if(EDDRAG&&EDDRAG.free&&EDDRAG.phase==='outline')return'Click each corner, or hold the button and trace: a corner is made where your line turns.\n'+
+      B('While tracing, tap Shift, Ctrl or Alt: a corner here','Close it: click the first (green) corner, double-click or Enter','Backspace: take back a corner','Esc or right-click: cancel','Corners land on the grid ('+g+')');
+    if(ED.shape==='freehand')return'Click or trace the corners of any outline on a floor, wall, ceiling or slope, close it, then set its depth.\n'+
+      B(any?'On a slope, Ctrl / Alt at the first corner turn the drawing plane':'','Shift+click: select brushes without drawing',sn);
     return'Drag on '+({any:'a floor, wall, ceiling or slope',xy:'any surface (the outline lies flat, XY)',xz:'any surface (the outline stands upright facing y, XZ)',yz:'any surface (the outline stands upright facing x, YZ)'}[ED.dplane||'any'])+' to draw the '+edShapeName()+'\'s outline (grid '+g+'), then set its height. It gets the texture below.\n'+
       B(ED_TURNS[ED.shape]?'It rises toward where the drag ends, along its longer side':'',ED_TURNS[ED.shape]?'Tab: turn it a quarter round (Shift+Tab back)':'',
         any?'Ctrl: draw the first plane square to the face, standing up it':'',any?'Alt: square to the face, along its level line':'',any?'Ctrl+Alt: flat, level with the world':'',
@@ -3142,16 +3149,16 @@ function edCopySet(){
 // the Editor's own Copy / Undo / Redo / Delete row (under Angles): Copy and Delete take the
 // selected brushes, patches, terrain blocks and brush entities; Modify's buttons take its
 // entities. (Alt+C still copies whichever is selected.)
-// ---- Make material clips: a few solid boxes round an entity's model ----------------------------
+// ---- Make material clips: convex solid brushes shaped on an entity's model ---------------------
 // A prop of the compiled map (a static model) has no collision at all, and a script_model with a
 // .tik is solid as its plain box (scriptslave.cpp: SOLID_BBOX), so both get nothing of their shape
-// or material in game. Many maps therefore have hand-made boxes (woodclip, metalclip, glassclip...)
-// round such things, which give the right sound and impact and let players and actors get round
-// the details. This makes them: the model is cut into a grid of cells, the cells its surfaces
-// touch (and the ones they enclose) are solid, each takes the material of the surfaces in it, and
-// neighbours are split into boxes that are mostly full of one material and turned like the entity,
-// written as brushes of the world. Only a handful of boxes come out: thin barrels, wheels and bends
-// are one box, not their curve. (A script_model's own box still blocks as it did: clips don't change it.)
+// or material in game. Many maps therefore have hand-made clip brushes (woodclip, metalclip...)
+// round such things. This makes them from the mesh. A model is built of separate pieces (a wheel,
+// a strut, a plate, a drum), so each connected piece gets the convex brush that wraps it: a round
+// piece comes out as a prism with its own number of sides, a slanted one slanted. A piece that
+// leaves much empty room inside its wrapping (an L, a U, a bent plate) is cut in two, again while
+// that helps. Neighbours that fit one brush together are joined, pieces buried inside another
+// brush are left out, and the total stays under a hundred, ready to be trimmed by hand.
 const CLIP_PARM={wood:'woodclip',metal:'metalclip',glass:'glassclip',dirt:'dirtclip',rock:'stoneclip',stone:'stoneclip',
   sand:'sandclip',grass:'grassclip',mud:'mudclip',snow:'snowclip',gravel:'gravelclip',foliage:'foliageclip',
   paper:'paperclip',carpet:'carpetclip',grill:'grillclip',puddle:'puddleclip'};
@@ -3169,14 +3176,10 @@ function edClipMat(ti,mdl){
   for(const[re,k]of CLIP_WORDS)if(re.test(nm))return k;
   for(const[re,k]of CLIP_WORDS)if(re.test(mdl))return k;
   return null;}
-// The model's surface as points, cut into turned boxes. Start with one box round everything and
-// keep splitting the emptiest box (along its longest side, at the thinnest slab) until each is mostly
-// full or the budget is used. Each box takes the directions (its own axes) of whichever fits the
-// points best, the model's or the points' principal ones, so a barrel pointing up is one thin turned
-// prism and a plate of a truck a flat one. "Full" counts what the surface encloses too (a closed
-// hull is full inside). Boxes come out in the model's own frame (scale applied):
-// [{c: centre, e: three axes, h: half sizes, kind}].
-function edClipEigen(C){      // axes of a symmetric 3x3 (Jacobi): three unit vectors
+const MC_MAX=90;             // never more brushes than this for one model
+const MC_THIN=2;             // a flat plate or a wire is made at least this thick
+const MC_OVER=1.5;           // a brush corner stands no further than this outside the shape it wraps
+function edMcEigen(C){      // axes of a symmetric 3x3 (Jacobi): three unit vectors
   const A=[C[0].slice(),C[1].slice(),C[2].slice()],V=[[1,0,0],[0,1,0],[0,0,1]];
   for(let it=0;it<24;it++){
     let p=0,q=1,m=Math.abs(A[0][1]);
@@ -3188,90 +3191,247 @@ function edClipEigen(C){      // axes of a symmetric 3x3 (Jacobi): three unit ve
     for(let k=0;k<3;k++){const pk=A[p][k],qk=A[q][k];A[p][k]=c*pk-sn*qk;A[q][k]=sn*pk+c*qk;}
     for(let k=0;k<3;k++){const kp=V[k][p],kq=V[k][q];V[k][p]=c*kp-sn*kq;V[k][q]=sn*kp+c*kq;}}
   return[0,1,2].map(j=>[V[0][j],V[1][j],V[2][j]]);}
-// the points (flat x y z ...) in an orthonormal frame e: extents, centre, and how full the box is
-function edClipFit(pts,idx,e,cell){
-  const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
-  for(const i of idx){const x=pts[i*3],y=pts[i*3+1],z=pts[i*3+2];
-    for(let k=0;k<3;k++){const u=x*e[k][0]+y*e[k][1]+z*e[k][2];if(u<mn[k])mn[k]=u;if(u>mx[k])mx[k]=u;}}
-  const n=[0,1,2].map(k=>Math.max(1,Math.ceil((mx[k]-mn[k])/cell-1e-6)));
-  return{mn:mn,mx:mx,n:n,vol:(mx[0]-mn[0]+0.01)*(mx[1]-mn[1]+0.01)*(mx[2]-mn[2]+0.01)};}
-function edClipFill(pts,idx,e,cell,f){
-  const n=f.n,N=n[0]*n[1]*n[2];if(N>60000)return 1;
-  const occ=new Uint8Array(N),ix=(a,b,c)=>(c*n[1]+b)*n[0]+a;
-  for(const i of idx){const x=pts[i*3],y=pts[i*3+1],z=pts[i*3+2],q=[0,1,2].map(k=>Math.min(n[k]-1,Math.max(0,Math.floor((x*e[k][0]+y*e[k][1]+z*e[k][2]-f.mn[k])/cell))));occ[ix(q[0],q[1],q[2])]=1;}
-  // what each line of cells between its first and last occupied one holds, along each axis;
-  // a cell counts when all three agree
-  const fx=new Uint8Array(N),fy=new Uint8Array(N),fz=new Uint8Array(N);
-  for(let c=0;c<n[2];c++)for(let b=0;b<n[1];b++){let a0=-1,a1=-1;for(let a=0;a<n[0];a++)if(occ[ix(a,b,c)]){if(a0<0)a0=a;a1=a;}if(a0>=0)for(let a=a0;a<=a1;a++)fx[ix(a,b,c)]=1;}
-  for(let c=0;c<n[2];c++)for(let a=0;a<n[0];a++){let b0=-1,b1=-1;for(let b=0;b<n[1];b++)if(occ[ix(a,b,c)]){if(b0<0)b0=b;b1=b;}if(b0>=0)for(let b=b0;b<=b1;b++)fy[ix(a,b,c)]=1;}
-  for(let b=0;b<n[1];b++)for(let a=0;a<n[0];a++){let c0=-1,c1=-1;for(let c=0;c<n[2];c++)if(occ[ix(a,b,c)]){if(c0<0)c0=c;c1=c;}if(c0>=0)for(let c=c0;c<=c1;c++)fz[ix(a,b,c)]=1;}
-  let k=0;for(let i=0;i<N;i++)if(fx[i]&&fy[i]&&fz[i])k++;
-  return k/N;}
-// the best frame for these points: the model's axes or their own principal ones, whichever box is smaller
-function edClipFrame(pts,idx,cell){
-  const mean=[0,0,0];for(const i of idx)for(let k=0;k<3;k++)mean[k]+=pts[i*3+k];for(let k=0;k<3;k++)mean[k]/=idx.length;
+// the three directions the points spread along, longest first or not (their principal axes)
+function edMcAxes(P){
+  const m=[0,0,0];for(const p of P)for(let k=0;k<3;k++)m[k]+=p[k]/P.length;
   const C=[[0,0,0],[0,0,0],[0,0,0]];
-  for(const i of idx){const d=[pts[i*3]-mean[0],pts[i*3+1]-mean[1],pts[i*3+2]-mean[2]];for(let a=0;a<3;a++)for(let b=0;b<3;b++)C[a][b]+=d[a]*d[b];}
-  const frames=[[[1,0,0],[0,1,0],[0,0,1]]];
-  try{const E=edClipEigen(C);const cr=[E[0][1]*E[1][2]-E[0][2]*E[1][1],E[0][2]*E[1][0]-E[0][0]*E[1][2],E[0][0]*E[1][1]-E[0][1]*E[1][0]];
-    if(cr[0]*E[2][0]+cr[1]*E[2][1]+cr[2]*E[2][2]<0)E[2]=E[2].map(v=>-v);frames.push(E);}catch(_e){}
+  for(const p of P){const d=[p[0]-m[0],p[1]-m[1],p[2]-m[2]];for(let a=0;a<3;a++)for(let b=0;b<3;b++)C[a][b]+=d[a]*d[b];}
+  return edMcEigen(C).map(e=>vnorm(e)||[1,0,0]);}
+// points snapped to quarter units, each once
+function edMcSnap(P){
+  const seen=new Set(),out=[];
+  for(const p of P){const q=[Math.round(p[0]*4)/4,Math.round(p[1]*4)/4,Math.round(p[2]*4)/4],k=q[0]+','+q[1]+','+q[2];
+    if(!seen.has(k)){seen.add(k);out.push(q);}}
+  return out;}
+// the convex wrapping of some points: {v: volume, pts: its corners, F: its triangles}. A flat or
+// wire-thin set is given MC_THIN of thickness first, so it wraps into a solid.
+function edMcHull(P){
+  let Q=edMcSnap(P);if(!Q.length)return null;
+  for(const e of Q.length>2?edMcAxes(Q):[[1,0,0],[0,1,0],[0,0,1]]){
+    let lo=1e30,hi=-1e30;for(const p of Q){const u=vdot(p,e);if(u<lo)lo=u;if(u>hi)hi=u;}
+    if(hi-lo<MC_THIN){const d=(MC_THIN-(hi-lo))/2,R=[];for(const p of Q){R.push(vadd(p,vscale(e,d)),vsub(p,vscale(e,d)));}Q=edMcSnap(R);}}
+  const F=hull3(Q);if(!F||F.length<4)return null;
+  const used=new Set();for(const f of F)for(const i of f.v)used.add(i);
+  const c=[0,0,0];for(const i of used)for(let k=0;k<3;k++)c[k]+=Q[i][k]/used.size;
+  let v=0;for(const f of F){const a=Q[f.v[0]],nn=vcross(vsub(Q[f.v[1]],a),vsub(Q[f.v[2]],a));f.area=Math.hypot(nn[0],nn[1],nn[2])/2;
+    v+=f.area*Math.abs(vdot(f.n,c)-f.d)/3;}
+  return{v:v,pts:[...used].map(i=>Q[i]),F:F,all:Q};}
+// a polygon list cut by a plane into what is below it and what is above it
+function edMcCut(polys,e,t){
+  const A=[],B=[];
+  for(const g of polys){const d=g.p.map(p=>vdot(p,e)-t);
+    if(d.every(x=>x<=0.01)){A.push(g);continue;}
+    if(d.every(x=>x>=-0.01)){B.push(g);continue;}
+    const a=[],b=[];
+    for(let i=0;i<g.p.length;i++){const j=(i+1)%g.p.length,p=g.p[i];
+      if(d[i]<=0)a.push(p);if(d[i]>=0)b.push(p);
+      if(d[i]*d[j]<0){const s=d[i]/(d[i]-d[j]),m=[0,1,2].map(k=>p[k]+(g.p[j][k]-p[k])*s);a.push(m);b.push(m);}}
+    if(a.length>2)A.push({p:a,k:g.k,a:edMcArea(a)});if(b.length>2)B.push({p:b,k:g.k,a:edMcArea(b)});}
+  return[A,B];}
+function edMcArea(p){let a=0;for(let i=2;i<p.length;i++){const n=vcross(vsub(p[i-1],p[0]),vsub(p[i],p[0]));a+=Math.hypot(n[0],n[1],n[2])/2;}return a;}
+const edMcPts=polys=>[].concat(...polys.map(g=>g.p));
+// cut a piece in two, and each half again, while that takes away enough empty room. `whole` is the
+// volume of the piece the cutting started from: dents too small to matter beside it are left.
+// `cuts` are the planes already cut along ([direction, distance]), kept with each part.
+function edMcSplit(polys,hull,minGain,whole,depth,cuts,out){
+  const keep=()=>out.push({polys:polys,h:hull,cuts:cuts});
+  // a short piece stays whole; a long one is looked at however thin it is, as a bent rod wraps into
+  // a plate of little volume that would still wall off the open air inside its bend
+  let long=0;for(const e of[[1,0,0],[0,1,0],[0,0,1]]){let lo=1e30,hi=-1e30;for(const p of hull.pts){const u=vdot(p,e);if(u<lo)lo=u;if(u>hi)hi=u;}long=Math.max(long,hi-lo);}
+  if(depth>=6||long<14){keep();return;}
+  const axes=[[1,0,0],[0,1,0],[0,0,1]];
+  for(const e of edMcAxes(hull.all))if(!axes.some(a=>Math.abs(vdot(a,e))>0.97))axes.push(e);
   let best=null;
-  for(const e of frames){const f=edClipFit(pts,idx,e,cell);
-    // the model's own axes are kept unless the turned box is clearly smaller
-    const v=f.vol*(e===frames[0]?0.8:1);if(!best||v<best.v){best={e:e,f:f,v:v};}}
-  return best;}
-function edClipBoxes(R,sc,mdl){
+  for(const e of axes){
+    // cut where the shape has corners
+    const lv=[...new Set(edMcPts(polys).map(p=>Math.round(vdot(p,e))))].sort((a,b)=>a-b).slice(1,-1);
+    const pick=lv.length<=12?lv:Array.from({length:12},(_,i)=>lv[Math.floor((i+0.5)*lv.length/12)]);
+    for(const t of pick){const[A,B]=edMcCut(polys,e,t);if(!A.length||!B.length)continue;
+      const ha=edMcHull(edMcPts(A)),hb=edMcHull(edMcPts(B));if(!ha||!hb)continue;
+      if(!best||ha.v+hb.v<best.v)best={v:ha.v+hb.v,A:A,B:B,ha:ha,hb:hb,cut:[e,t]};}}
+  const saved=best?hull.v-best.v:0;
+  if(saved<whole*0.01||!(saved>=Math.max(minGain,hull.v*0.12)||(saved>=hull.v*0.35&&saved>=150))){keep();return;}
+  const more=cuts.concat([best.cut]);
+  edMcSplit(best.A,best.ha,minGain,whole,depth+1,more,out);edMcSplit(best.B,best.hb,minGain,whole,depth+1,more,out);}
+// the squared distance from a point to a triangle
+function edMcDist2(p,a,b,c){
+  const ab=vsub(b,a),ac=vsub(c,a),ap=vsub(p,a),d1=vdot(ab,ap),d2=vdot(ac,ap);
+  const sq=q=>{const d=vsub(p,q);return vdot(d,d);};
+  if(d1<=0&&d2<=0)return sq(a);
+  const bp=vsub(p,b),d3=vdot(ab,bp),d4=vdot(ac,bp);if(d3>=0&&d4<=d3)return sq(b);
+  const vc=d1*d4-d3*d2;if(vc<=0&&d1>=0&&d3<=0)return sq(vadd(a,vscale(ab,d1/(d1-d3))));
+  const cp=vsub(p,c),d5=vdot(ab,cp),d6=vdot(ac,cp);if(d6>=0&&d5<=d6)return sq(c);
+  const vb=d5*d2-d1*d6;if(vb<=0&&d2>=0&&d6<=0)return sq(vadd(a,vscale(ac,d2/(d2-d6))));
+  const va=d3*d6-d5*d4;if(va<=0&&d4>=d3&&d5>=d6)return sq(vadd(b,vscale(vsub(c,b),(d4-d3)/((d4-d3)+(d5-d6)))));
+  const n=va+vb+vc;return n?sq(vadd(a,vadd(vscale(ab,vb/n),vscale(ac,vc/n)))):sq(a);}
+// how much of a wrapping's surface has nothing of the model near it (0 to 1): a lot for a
+// hollow thing such as a boat or a truck bed, whose inside must stay open. The faces a cut made
+// are left out: nothing of the model was there to begin with.
+function edMcOpen(polys,hull,near,cuts){
+  const T=[];for(const g of polys)for(let i=2;i<g.p.length;i++)T.push([g.p[0],g.p[i-1],g.p[i]]);
+  const S=hull.all,W=[[2/3,1/6,1/6],[1/6,2/3,1/6],[1/6,1/6,2/3],[1/3,1/3,1/3]];
+  let all=0,open=0;
+  for(const f of hull.F){if(f.area<1||cuts.some(c=>f.v.every(i=>Math.abs(vdot(S[i],c[0])-c[1])<1)))continue;
+    for(const w of W){const p=[0,1,2].map(k=>w[0]*S[f.v[0]][k]+w[1]*S[f.v[1]][k]+w[2]*S[f.v[2]][k]);
+      all+=f.area;if(!T.some(t=>edMcDist2(p,t[0],t[1],t[2])<near*near))open+=f.area;}}
+  return all?open/all:0;}
+// a flat sheet that covers little of the outline round it (a ring or a U)
+function edMcRing(polys){
+  const h=edMcHull(edMcPts(polys));if(!h)return false;
+  const g=polys.reduce((a,b)=>b.a>a.a?b:a),n=vnorm(vcross(vsub(g.p[1],g.p[0]),vsub(g.p[2],g.p[0])));
+  let face=0,tri=0,long=0;if(!n)return false;
+  for(const f of h.F)if(vdot(f.n,n)>0.9)face+=f.area;
+  for(const q of polys)tri+=q.a;
+  for(const p of h.pts)for(const q of h.pts)long=Math.max(long,Math.abs(p[0]-q[0]),Math.abs(p[1]-q[1]),Math.abs(p[2]-q[2]));
+  return long>=64&&polys.length<=60&&tri<face*0.45;}
+// a hollow piece's walls: its triangles gathered into nearly flat sheets, hanging together
+function edMcSheets(polys,off){
+  const key=p=>Math.round(p[0]*2)+','+Math.round(p[1]*2)+','+Math.round(p[2]*2);
+  const nrm=polys.map(g=>vnorm(vcross(vsub(g.p[1],g.p[0]),vsub(g.p[2],g.p[0])))),byEdge=new Map();
+  const edges=polys.map(g=>g.p.map((p,i)=>{const a=key(p),b=key(g.p[(i+1)%g.p.length]);return a<b?a+'|'+b:b+'|'+a;}));
+  edges.forEach((E,t)=>{for(const e of E){let l=byEdge.get(e);if(!l)byEdge.set(e,l=[]);l.push(t);}});
+  const done=polys.map(()=>false),out=[];
+  for(const seed of polys.map((g,i)=>i).sort((a,b)=>polys[b].a-polys[a].a)){
+    if(done[seed])continue;done[seed]=true;
+    const n=nrm[seed],d=n?vdot(n,polys[seed].p[0]):0,sheet=[seed];
+    for(let q=0;n&&q<sheet.length;q++)for(const e of edges[sheet[q]])for(const t of byEdge.get(e)){
+      if(done[t]||!nrm[t]||Math.abs(vdot(n,nrm[t]))<0.87||polys[t].p.some(p=>Math.abs(vdot(n,p)-d)>off))continue;
+      done[t]=true;sheet.push(t);}
+    out.push(sheet.map(i=>polys[i]));}
+  return out;}
+// a wrapping's outward planes [nx, ny, nz, d]: its faces' directions, those within `deg` degrees
+// of each other taken as one, each moved out to hold every corner
+function edMcPlanes(h,deg){
+  const F=h.F.slice().sort((a,b)=>b.area-a.area);let N=[];
+  for(let d=deg||9;d<=45;d+=4){
+    const cs=Math.cos(d*Math.PI/180);N=[];
+    for(const f of F)if(f.area>0.05&&!N.some(n=>vdot(n,f.n)>cs))N.push(f.n);
+    if(N.length<=26)break;}
+  const far=n=>{let d=-1e30;for(const p of h.pts){const u=vdot(p,n);if(u>d)d=u;}return d;};
+  const out=N.map(n=>[n[0],n[1],n[2],far(n)]);
+  // the box round it in its own directions caps any sharp point the planes left out would make
+  // (set a little out, so a plane that only touches a corner is dropped cleanly)
+  for(const e of edMcAxes(h.pts))for(const s of[1,-1]){const n=vscale(e,s);
+    if(!N.some(m=>vdot(m,n)>0.985))out.push([n[0],n[1],n[2],far(n)+0.3]);}
+  return out;}
+// The model's pieces: [{planes, kind, size}] in the model's own frame (scale applied)
+function edMcParts(R,sc,mdl){
   const P=R.pos,I=R.idx;
   const lo=[1e30,1e30,1e30],hi=[-1e30,-1e30,-1e30];
   for(let i=0;i<P.length;i+=3)for(let k=0;k<3;k++){const v=P[i+k]*sc;if(v<lo[k])lo[k]=v;if(v>hi[k])hi[k]=v;}
   const big=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]);
   if(!(big>0))return null;
   const kinds=[];const kid=m=>{let i=kinds.indexOf(m);if(i<0){kinds.push(m);i=kinds.length-1;}return i;};
-  const surfM=R.surfs.map(s=>kid(edClipMat(s.ti,mdl)));
-  const NK=kinds.length,known=[...kinds.keys()].filter(i=>kinds[i]!=null);
-  // the surface as points, about 2-3% of the model's size apart
-  const sp=Math.max(1.5,big/45),pts=[],mat=[];
-  const V=i=>[P[i*3]*sc,P[i*3+1]*sc,P[i*3+2]*sc];
-  for(let si=0;si<R.surfs.length;si++){const s=R.surfs[si],k=surfM[si];
+  // the triangles, and which of them hang together (share a corner)
+  const ids=new Map(),par=[],tris=[];
+  const find=a=>{while(par[a]!==a){par[a]=par[par[a]];a=par[a];}return a;};
+  const vid=p=>{const k=Math.round(p[0]*10)+','+Math.round(p[1]*10)+','+Math.round(p[2]*10);let i=ids.get(k);if(i==null){i=par.length;par.push(i);ids.set(k,i);}return i;};
+  for(const s of R.surfs){
+    // headlight beams, flares and glows are only light (drawn additive): nothing to stand on
+    if(((typeof TEX!=='undefined'&&TEX[s.ti])||{}).f&TF_ADD)continue;
+    const k=kid(edClipMat(s.ti,mdl));
     for(let t=s.first;t+2<s.first+s.count;t+=3){
-      const a=V(I[t]),b=V(I[t+1]),c=V(I[t+2]);
-      const e=Math.max(Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]),Math.hypot(c[0]-b[0],c[1]-b[1],c[2]-b[2]),Math.hypot(a[0]-c[0],a[1]-c[1],a[2]-c[2]));
-      const m=Math.min(40,Math.ceil(e/sp));
-      if(m<=1){pts.push((a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3,(a[2]+b[2]+c[2])/3);mat.push(k);continue;}
-      for(let i=0;i<=m;i++)for(let j=0;i+j<=m;j++){const u=i/m,v=j/m;
-        pts.push(a[0]+(b[0]-a[0])*u+(c[0]-a[0])*v,a[1]+(b[1]-a[1])*u+(c[1]-a[1])*v,a[2]+(b[2]-a[2])*u+(c[2]-a[2])*v);mat.push(k);}}}
-  const all=[...mat.keys()];if(!all.length)return null;
-  const cell=Math.max(2,big/22),budget=big<48?2:big<120?4:big<300?6:9,FULL=0.45;
-  const mk=idx=>{const b=edClipFrame(pts,idx,cell),f=b.f,fill=edClipFill(pts,idx,b.e,cell,f);
-    const ext=[0,1,2].map(k=>f.mx[k]-f.mn[k]);
-    return{idx:idx,e:b.e,f:f,fill:fill,waste:(1-fill)*f.vol,ext:ext};};
-  let list=[mk(all)];
-  while(list.length<budget){
-    // the box with the most empty space that is worth splitting
-    let bi=-1,bw=0;
-    list.forEach((b,i)=>{if(b.fill<FULL&&Math.max(...b.ext)>cell*3&&b.waste>bw){bw=b.waste;bi=i;}});
-    if(bi<0)break;
-    const b=list[bi],ax=b.ext.indexOf(Math.max(...b.ext)),e=b.e[ax],w=b.ext[ax];
-    // the thinnest slab in the middle of its length
-    const ns=Math.max(4,Math.ceil(w/cell)),cnt=new Array(ns).fill(0);
-    for(const i of b.idx){const u=pts[i*3]*e[0]+pts[i*3+1]*e[1]+pts[i*3+2]*e[2];cnt[Math.min(ns-1,Math.floor((u-b.f.mn[ax])/w*ns))]++;}
-    const from=Math.max(1,Math.floor(ns*0.2)),to=Math.min(ns-1,Math.ceil(ns*0.8));
-    let cut=Math.floor(ns/2),low=1e30;for(let i=from;i<=to;i++){const c=cnt[i-1]+cnt[i];if(c<low){low=c;cut=i;}}
-    const A=[],Bq=[],lim=b.f.mn[ax]+w*cut/ns;
-    for(const i of b.idx){const u=pts[i*3]*e[0]+pts[i*3+1]*e[1]+pts[i*3+2]*e[2];(u<lim?A:Bq).push(i);}
-    if(!A.length||!Bq.length){b.fill=1;continue;}
-    list.splice(bi,1,mk(A),mk(Bq));
-  }
-  // the boxes, each with the material most of its points have; flat ones given a little thickness
-  const out=[];
-  for(const b of list){
-    const share={};for(const i of b.idx)share[mat[i]]=(share[mat[i]]||0)+1;
-    let m=-1,mc=0;for(const i of known)if((share[i]||0)>mc){mc=share[i];m=i;}
-    const mn=b.f.mn.slice(),mx=b.f.mx.slice();
-    for(let k=0;k<3;k++)if(mx[k]-mn[k]<6){const c=(mx[k]+mn[k])/2;mn[k]=c-3;mx[k]=c+3;}
-    const c=[0,0,0];for(let k=0;k<3;k++){const mid=(mn[k]+mx[k])/2;for(let j=0;j<3;j++)c[j]+=b.e[k][j]*mid;}
-    out.push({c:c,e:b.e,h:[0,1,2].map(k=>(mx[k]-mn[k])/2),kind:m>=0?kinds[m]:null,fill:b.fill});}
-  return{boxes:out,cell:cell,known:known.length>0};}
+      const p=[0,1,2].map(j=>{const i=I[t+j]*3;return[P[i]*sc,P[i+1]*sc,P[i+2]*sc];});
+      const v=p.map(vid);par[find(v[1])]=find(v[0]);par[find(v[2])]=find(v[0]);
+      tris.push({p:p,k:k,a:edMcArea(p),v:v[0]});}}
+  if(!tris.length)return null;
+  const comps=new Map();for(const t of tris){const r=find(t.v);let c=comps.get(r);if(!c){c=[];comps.set(r,c);}c.push(t);}
+  // the empty room a cut must take away, or a joining may add: about a cube 1/20 of the model,
+  // and never less than 7 units a side (a dent in a sandbag is not worth a brush)
+  const gain=Math.pow(Math.max(7,Math.min(16,big/20)),3);
+  const pieces=[];
+  const wrap=(c,out)=>{const h=edMcHull(edMcPts(c));if(h)edMcSplit(c,h,gain,h.v,0,[],out);};
+  for(const c of comps.values()){
+    const got=[];wrap(c,got);
+    // a big piece with much of its wrapping over thin air holds a hollow: wall it instead
+    for(const x of got){
+      let long=0;for(let k=0;k<3;k++){let a=1e30,b=-1e30;for(const p of x.h.pts){if(p[k]<a)a=p[k];if(p[k]>b)b=p[k];}long=Math.max(long,b-a);}
+      if(long>=64&&edMcOpen(x.polys,x.h,Math.max(4,long*0.04),x.cuts)>0.18)for(const sheet of edMcSheets(x.polys,Math.max(5,long*0.02))){
+        // a flat ring (the rim round a truck bed) would wrap into a lid: its triangles are taken
+        // one by one instead, and the joining below puts each straight strip back together
+        if(edMcRing(sheet))for(const g of sheet){const h=edMcHull(g.p);if(h)pieces.push({polys:[g],h:h});}
+        else wrap(sheet,pieces);}
+      else pieces.push(x);}}
+  const box=h=>{const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];for(const p of h.pts)for(let k=0;k<3;k++){if(p[k]<mn[k])mn[k]=p[k];if(p[k]>mx[k])mx[k]=p[k];}return{mn:mn,mx:mx};};
+  const item=(h,share)=>({h:h,share:share,bb:box(h),planes:null,dead:false});
+  let list=pieces.map(x=>{const share={};for(const g of x.polys)share[g.k]=(share[g.k]||0)+g.a;return item(x.h,share);});
+  const size=b=>Math.max(...[0,1,2].map(k=>b.bb.mx[k]-b.bb.mn[k]));
+  const share=(a,b)=>{const s=Object.assign({},a.share);for(const k in b.share)s[k]=(s[k]||0)+b.share[k];return s;};
+  // a piece buried in a bigger one adds nothing
+  const inside=(b,a)=>{if([0,1,2].some(k=>b.bb.mn[k]<a.bb.mn[k]-1.5||b.bb.mx[k]>a.bb.mx[k]+1.5))return false;
+    if(!a.planes)a.planes=edMcPlanes(a.h);return b.h.pts.every(p=>a.planes.every(q=>q[0]*p[0]+q[1]*p[1]+q[2]*p[2]<=q[3]+1.5));};
+  const bury=()=>{const L=list.slice().sort((a,b)=>b.h.v-a.h.v);
+    for(let i=0;i<L.length;i++){if(L[i].dead)continue;for(let j=i+1;j<L.length;j++)if(!L[j].dead&&inside(L[j],L[i])){L[j].dead=true;L[i].share=share(L[i],L[j]);}}
+    list=list.filter(b=>!b.dead);};
+  bury();
+  // join the pair that adds the least empty room, while it is little or there are too many
+  const near=(a,b)=>[0,1,2].every(k=>a.bb.mn[k]<=b.bb.mx[k]+2&&b.bb.mn[k]<=a.bb.mx[k]+2);
+  const pair=(a,b)=>{const h=edMcHull(a.h.pts.concat(b.h.pts));return h?{a:a,b:b,h:h,cost:h.v-a.h.v-b.h.v}:null;};
+  let pairs=[];
+  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)if(near(list[i],list[j])){const q=pair(list[i],list[j]);if(q)pairs.push(q);}
+  for(;;){
+    let best=null;
+    for(const q of pairs){if(q.a.dead||q.b.dead)continue;
+      const two=q.a.h.v+q.b.h.v;
+      // little beside the two together, and beside the smaller one: a big brush taking in a small
+      // notch would bulge out to it on one side
+      if(q.cost>Math.max(two*0.08,Math.min(gain*0.5,two*0.25))||q.cost>Math.min(q.a.h.v,q.b.h.v)*0.6+40)continue;
+      if(!best||q.cost<best.cost)best=q;}
+    if(!best&&list.length>MC_MAX){          // still too many: the cheapest joining, however much it adds
+      for(const q of pairs)if(!q.a.dead&&!q.b.dead&&(!best||q.cost<best.cost))best=q;
+      if(!best){const L=list.slice().sort((a,b)=>a.h.v-b.h.v);L[0].dead=true;list=list.filter(b=>!b.dead);continue;}}
+    if(!best)break;
+    best.a.dead=best.b.dead=true;
+    const n=item(best.h,share(best.a,best.b));
+    list=list.filter(b=>!b.dead);
+    pairs=pairs.filter(q=>!q.a.dead&&!q.b.dead);
+    for(const b of list)if(near(n,b)){const q=pair(n,b);if(q)pairs.push(q);}
+    list.push(n);}
+  bury();
+  // bolts, rivets and the like, too small to stop anything
+  const tiny=Math.max(3,Math.min(7,big*0.025));
+  if(list.some(b=>size(b)>=tiny))list=list.filter(b=>size(b)>=tiny);
+  const out=list.sort((a,b)=>b.h.v-a.h.v).map(b=>{let m=null,best=0;
+    for(const k in b.share)if(kinds[k]!=null&&b.share[k]>best){best=b.share[k];m=kinds[k];}
+    return{hull:b.h,kind:m,pts:b.h.pts,size:size(b)};});
+  return{boxes:out,pieces:comps.size};}
+// one piece's brush in the map: its planes as faces (three points each), turned and placed like
+// the entity, hundredths of a unit. Many planes meeting almost in one corner can leave a brush
+// that does not close, so a simpler set is tried, down to the plain box round the piece.
+function edMcFaces(b,s,ax,tex){
+  const place=t=>[0,1,2].map(c=>Math.round((s.o[c]+t[0]*ax[0][c]+t[1]*ax[1][c]+t[2]*ax[2][c])*100)/100);
+  const cen=[0,0,0];for(const p of b.pts)for(let k=0;k<3;k++)cen[k]+=p[k]/b.pts.length;
+  const make=planes=>edPrune(planes.map(q=>{const n=[q[0],q[1],q[2]],ref=Math.abs(n[2])<0.9?[0,0,1]:[1,0,0];
+    const u=vnorm(vcross(ref,n)),v=vcross(n,u),m=vsub(cen,vscale(n,vdot(n,cen)-q[3]));
+    // (a - b) x (c - b) points out of the brush
+    const P=[vadd(m,vscale(u,64)),m,vadd(m,vscale(v,64))].map(place);
+    return Object.assign(edTmplFace(tex),{p:[].concat(P[0],P[1],P[2])});}));
+  // With fewer planes than the shape has faces, two can meet well outside it and leave a triangle
+  // sticking out (the two sides of a thin plate meet a long way off). So each corner of the brush,
+  // in the model's frame, is checked against the true shape: a plane is added that trims the worst
+  // one, until none stands further out than MC_OVER.
+  const mid=[0,0,0];for(const p of b.pts)for(let k=0;k<3;k++)mid[k]+=p[k]/b.pts.length;
+  const reach=n=>{let d=-1e30;for(const p of b.pts){const u=vdot(p,n);if(u>d)d=u;}return d;};
+  const trimmed=planes=>{
+    let faces=make(planes);
+    for(let go=0;go<24;go++){
+      const c=edCheck(faces);let worst=MC_OVER,cut=null;
+      for(const k of c.live){const w=c.ws[k];
+        for(let j=0;j<w.length;j+=3){const r=[w[j]-s.o[0],w[j+1]-s.o[1],w[j+2]-s.o[2]],p=[0,1,2].map(a=>r[0]*ax[a][0]+r[1]*ax[a][1]+r[2]*ax[a][2]);
+          // a corner is outside the shape by at least as far as it passes the shape's furthest
+          // point in any direction: tried outward from the middle, and square to each face
+          const out=vnorm(vsub(p,mid));
+          for(const n of(out?[out]:[]).concat(b.hull.F.map(q=>q.n))){
+            const over=vdot(p,n);if(over-worst<=-1e29)continue;
+            const d=reach(n);if(over-d>worst){worst=over-d;cut=[n[0],n[1],n[2],d];}}}}
+      if(!cut)break;
+      planes=planes.concat([cut]);
+      try{faces=make(planes);}catch(_e){break;}}
+    return faces;};
+  for(const deg of[9,14,19,27,36]){try{return trimmed(edMcPlanes(b.hull,deg));}catch(_e){}}
+  const box=[];
+  for(const e of edMcAxes(b.pts))for(const sg of[1,-1]){const n=vscale(e,sg);let d=-1e30;for(const p of b.pts){const u=vdot(p,n);if(u>d)d=u;}box.push([n[0],n[1],n[2],d]);}
+  return make(box);}
 // the selected entities that have a model to wrap: [{m, R, o, ang, sc, mdl}]
 // (modify: also the rows Modify's own list has selected, for Modify's button)
 function edClipSources(modify){
@@ -3280,8 +3440,10 @@ function edClipSources(modify){
   // (read only: a row is made for a map entity only when Modify works on it)
   // (an entity added in Modify is no map entity, so it is picked by Modify's own selection)
   const rows=modSelEnts(false).filter(m=>modify||m.ei==null),has=new Set(rows.map(m=>m.ei).filter(e=>e!=null));
-  for(const ei of selectedEnts()){if(has.has(ei)||ei<=0||ei>=MAP.ents.length||ENTS[ei].hasGeo)continue;
-    if(!modTakes(ei))continue;
+  // any selected entity with a model will do: the map's own, a static prop, or one the level
+  // script spawns (the brushes go to the world, so the entity itself isn't changed)
+  for(const ei of selectedEnts()){if(has.has(ei)||ei<=0||ei>=MAP.ents.length||ENTS[ei].hasGeo||!ENTS[ei].origin)continue;
+    if(WORLDLIKE[MAP.ents[ei].cls])continue;
     rows.push(MOD.ents.find(x=>x.ei===ei)||{ei:ei,kv:MAP.ents[ei].kv.map(x=>[x[0],x[1]])});}
   for(const m of rows){
     try{if(!m||m.del||(m.ei!=null&&ENTS[m.ei]&&ENTS[m.ei].hasGeo)||(typeof brRow==='function'&&m.id!=null&&brRow(m)))continue;
@@ -3293,24 +3455,17 @@ function edClipSync(){
   for(const id of['bEdClipsRow','bModClips']){const b=$(id);if(!b)continue;const n=id==='bModClips'?(window.__EDITON__?nm:0):ne;
     b.style.display=n?'':'none';
     const btn=id==='bModClips'?b:$('bEdClips');
-    if(btn){btn.title='Make material clips: boxes of the right material (wood, metal, glass...) round the selected '+(n===1?'entity':'entities')+' model, a few solid brushes added to the world, so shots and steps meet its parts and players and actors can get round its details instead of its plain box. One Undo takes them away.';
+    if(btn){btn.title='Make material clips: solid brushes of the right material (wood, metal, glass...) shaped on each part of the selected '+(n===1?'entity':'entities')+' model, added to the world, so shots and steps meet its parts and players and actors can get round its details instead of its plain box. One Undo takes them away.';
       if(!btn.onclick)btn.onclick=()=>{try{edMakeClips(id==='bModClips');}catch(err){console.error(err);flash('Make material clips: '+err.message);}};}}}
 function edMakeClips(modify){
   const src=edClipSources(modify);if(!src.length){flash('Make material clips: select an entity that has a model');return;}
   const list=[],cnt={};let unk=0,bad=0,near=0;
   for(const s of src){
-    const r=edClipBoxes(s.R,s.sc,s.mdl);if(!r)continue;
-    const ax=anglesAxis(s.ang),square=s.ang.every(v=>Math.abs(v/90-Math.round(v/90))<1e-6);
-    for(const b of r.boxes){
-      const name=b.kind?CLIP_PARM[b.kind]:null,tex='common/'+(name||'clip');
-      // whole units for a box along the world's axes, else hundredths
-      const flat=square&&b.e.every((v,i)=>v.every((x,j)=>Math.abs(x-(i===j?1:0))<1e-6)),rd=v=>flat?Math.round(v):Math.round(v*100)/100;
-      // the box's six faces in its own frame, then into the model's frame, then turned like the entity
-      let faces;try{faces=edBoxFaces(b.h.map(v=>-v),b.h,tex);
-        for(const f of faces){const q=[];for(let k=0;k<9;k+=3){
-          const t=[0,1,2].map(j=>b.c[j]+f.p[k]*b.e[0][j]+f.p[k+1]*b.e[1][j]+f.p[k+2]*b.e[2][j]);
-          for(let c=0;c<3;c++)q.push(rd(s.o[c]+t[0]*ax[0][c]+t[1]*ax[1][c]+t[2]*ax[2][c]));}f.p=q;}
-        edCheck(faces);}catch(_e){bad++;continue;}
+    const r=edMcParts(s.R,s.sc,s.mdl);if(!r)continue;
+    const ax=anglesAxis(s.ang);
+    for(const q of r.boxes){
+      const name=q.kind?CLIP_PARM[q.kind]:null,tex='common/'+(name||'clip');
+      let faces;try{faces=edMcFaces(q,s,ax,tex);}catch(_e){bad++;continue;}
       if(!name)unk++;
       list.push(faces);cnt[tex.slice(7)]=(cnt[tex.slice(7)]||0)+1;}
     // clip brushes already close to it
@@ -3319,7 +3474,7 @@ function edMakeClips(modify){
         if(!pr||!pr.d||!pr.d.faces.some(f=>/clip$/i.test(f.tex)))continue;
         const c=[(p.mins[0]+p.maxs[0])/2,(p.mins[1]+p.maxs[1])/2,(p.mins[2]+p.maxs[2])/2];
         if(Math.hypot(c[0]-s.o[0],c[1]-s.o[1],c[2]-s.o[2])<rad)near++;}}catch(err){console.error(err);}}
-  if(!list.length){flash('Make material clips: no box came out'+(bad?' ('+bad+' did not close into a solid)':''));return;}
+  if(!list.length){flash('Make material clips: no brush came out'+(bad?' ('+bad+' did not close into a solid)':''));return;}
   const parts=Object.keys(cnt).map(k=>cnt[k]+' '+k).join(', ');
   edAddBrushes(0,list,'Made '+list.length+' material clips ('+parts+')'+(unk?'; '+unk+' of unknown material use common/clip, which stops players but not shots':'')+
     (bad?'; '+bad+' left out (they did not close into a solid)':'')+(near?'; '+near+' clip brushes were already near it':'')+': Undo (Alt+Z) takes them away');
@@ -3798,7 +3953,8 @@ window.addEventListener('mousedown',e=>{
   const[x,y]=edXY(e);
   let took=false;
   try{
-    if(ED.tool==='draw'){
+    if(ED.tool==='draw'&&EDDRAG&&EDDRAG.free&&EDDRAG.phase==='outline'){EDDRAG.down(x,y);took=true;}
+    else if(ED.tool==='draw'){
       // Shift alone: only selects (click adds or takes out a brush), nothing is drawn; Ctrl and
       // Alt turn the first plane on a surface (Draw any axis)
       if(e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey)took=edShiftPick(x,y,e,false,()=>false);
@@ -3820,6 +3976,8 @@ window.addEventListener('mousemove',e=>{
   if(ED.carry||!EON()||ED.tool==='select'||!MAP)return;
   const[x,y]=edXY(e);
   if(EDDRAG){e.stopPropagation();
+    // a traced outline needs every movement, not only the last one of each frame
+    if(EDDRAG.free&&EDDRAG.phase==='outline'){try{EDDRAG.move(x,y,e);}catch(err){flash(err.message);}return;}
     if(!EDDRAG.raf)EDDRAG.raf=requestAnimationFrame(()=>{const d=EDDRAG;if(!d)return;d.raf=0;try{d.move(x,y,e);}catch(err){flash(err.message);}});return;}
   // terrain: what a press here would change, outlined
   ED.thov=e.target===glcv?[x,y]:null;
@@ -3850,6 +4008,14 @@ window.addEventListener('mouseup',e=>{
 window.addEventListener('keydown',e=>{
   if(!EON()||ED.tool==='select'||!MAP)return;
   const tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT')return;
+  if(EDDRAG&&EDDRAG.free&&EDDRAG.phase==='outline'){
+    // Alt alone would move the keyboard to the window's menu (its release too, below)
+    if(e.key==='Alt')e.preventDefault();
+    const mod=['Shift','Control','Meta','Alt'].indexOf(e.key)>=0;
+    if(e.key==='Enter'||e.key==='Backspace'||e.key==='Delete'||(mod&&EDDRAG.press)){
+      e.stopImmediatePropagation();e.preventDefault();
+      if(e.key==='Enter')EDDRAG.close();else if(!mod)EDDRAG.back();else if(!e.repeat)EDDRAG.corner();
+      return;}}
   if(e.key==='Escape'&&(EDDRAG||(ED.clip&&ED.clip.pts.length))){e.stopPropagation();e.preventDefault();if(EDDRAG&&EDDRAG.cancel)EDDRAG.cancel();EDDRAG=null;if(ED.clip){ED.clip={pts:[],flip:false};edClipPrev(true);}else edShow();edPanel();return;}
   if(e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&ED_TURNS[ED.shape]){e.stopPropagation();e.preventDefault();
     ED.drot=((ED.drot||0)+(e.shiftKey?3:1))%4;edDrawPrev();return;}
@@ -3857,12 +4023,15 @@ window.addEventListener('keydown',e=>{
     if(e.key==='Enter'){e.stopPropagation();e.preventDefault();edRun(()=>edClipDo(e.shiftKey))();return;}
     if(e.key==='Tab'){e.stopPropagation();e.preventDefault();ED.clip.flip=!ED.clip.flip;edClipPrev();return;}}},true);
 
+window.addEventListener('keyup',e=>{
+  if(e.key==='Alt'&&EON()&&EDDRAG&&EDDRAG.free&&EDDRAG.phase==='outline')e.preventDefault();},true);
+
 // ---- Draw: an outline on a surface, then a height --------------------------------------------
 // the plane the outline is drawn on, for the page's grid (drawGrid) to lie on while drawing
 window.__edDrawPlane=()=>EDDRAG&&EDDRAG.kind==='draw'&&!EDDRAG.slope?{ax:EDDRAG.ax,c:EDDRAG.c}:null;
 // Radial draw: the shapes that rise toward where the drag ends (ramps, stairs, roofs, walls...) need a
 // corner to start from; the rest can start from their middle
-function edRadialOk(){return !ED_TURNS[ED.shape];}
+function edRadialOk(){return !ED_TURNS[ED.shape]&&ED.shape!=='freehand';}
 function edDrawDown(x,y){
   if(EDDRAG&&EDDRAG.phase==='height'){edDrawMake();return true;}
   const h=edHit(x,y),fixed={xy:2,xz:1,yz:0}[ED.dplane||'any'];let ax=2,n=[0,0,1],c,P=null,pl=null;
@@ -3882,6 +4051,9 @@ function edDrawDown(x,y){
   const s=n[ax]<0?-1:1,pn=AXV(ax);
   const at=(px,py)=>{const q=rayPlane(px,py,pn,c);if(!q)return null;const o=q.slice();for(let k=0;k<3;k++)if(k!==ax)o[k]=snapV(o[k]);o[ax]=c;return o;};
   const a=at(x,y);if(!a)return false;
+  if(ED.shape==='freehand'){ED.lastZ=ax===2?c:ED.lastZ;const u=(ax+1)%3,w=(ax+2)%3;
+    return edFreeStart({ax:ax,c:c,s:s},(px,py)=>{const q=rayPlane(px,py,pn,c);return q?[q[u],q[w]]:null;},
+      p=>{const q=[0,0,0];q[ax]=c;q[u]=p[0];q[w]=p[1];return q;},AXV(ax),Math.max(8,snapG())*s,x,y);}
   const d={kind:'draw',phase:'rect',ax:ax,c:c,s:s,a:a,b:a.slice(),depth:0,radial:ED.radial&&edRadialOk()};
   const cen=a.slice(),uu=(ax+1)%3,ww=(ax+2)%3;
   d.move=(mx,my)=>{
@@ -3919,6 +4091,8 @@ function edDrawSlope(x,y,P,pl,dm){
   const dn=vdot(n,O);
   const S={O:O,u:u,w:w,n:n,mode:mode};
   const loc=(px,py)=>{const q=rayPlane(px,py,n,dn);if(!q)return null;const r=vsub(q,O);return[snapV(vdot(r,u)),snapV(vdot(r,w))];};
+  if(ED.shape==='freehand')return edFreeStart({slope:S},(px,py)=>{const q=rayPlane(px,py,n,dn);if(!q)return null;const r=vsub(q,O);return[vdot(r,u),vdot(r,w)];},
+    p=>edSlopeW(S,[p[0],p[1],0]),n,Math.max(8,snapG()),x,y);
   const d={kind:'draw',phase:'rect',slope:S,a:[0,0],b:[0,0],depth:0,radial:ED.radial&&edRadialOk()};
   d.move=(mx,my)=>{
     if(d.phase==='rect'){const b=loc(mx,my);
@@ -3932,6 +4106,169 @@ function edDrawSlope(x,y,P,pl,dm){
     d.phase='height';d.depth=Math.max(8,snapG());d.mid=edSlopeW(S,[(d.a[0]+d.b[0])/2,(d.a[1]+d.b[1])/2,0]);
     $('edToolHelp')&&($('edToolHelp').textContent=edHelp());edDrawPrev();};
   EDDRAG=d;edDrawPrev();return true;}
+// ---- Draw: a freehand outline --------------------------------------------------------------
+// Corners are placed by clicking, or by holding the button and tracing: a corner is made where
+// the traced line stops being straight (and where Shift, Ctrl or Alt is tapped). Closing the
+// outline goes on to the depth, as for the other shapes. Points are [u, w] on the drawing plane.
+const FH_TURN=9;      // how far (screen pixels) a traced line may stray before it gets a corner
+const FH_NEAR=12;     // a click this close to the first corner closes the outline
+const edFhCross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+const edFhSame=(a,b)=>Math.abs(a[0]-b[0])<1e-6&&Math.abs(a[1]-b[1])<1e-6;
+// do the lines a-b and c-d cross or touch?
+function edFhMeet(a,b,c,d){
+  const d1=edFhCross(c,d,a),d2=edFhCross(c,d,b),d3=edFhCross(a,b,c),d4=edFhCross(a,b,d);
+  if(d1*d2<0&&d3*d4<0)return true;
+  const on=(p,q,r)=>Math.min(p[0],q[0])-1e-6<=r[0]&&r[0]<=Math.max(p[0],q[0])+1e-6&&Math.min(p[1],q[1])-1e-6<=r[1]&&r[1]<=Math.max(p[1],q[1])+1e-6;
+  return(!d1&&on(c,d,a))||(!d2&&on(c,d,b))||(!d3&&on(a,b,c))||(!d4&&on(a,b,d));}
+// would the edge from the last corner to q run into an earlier edge? (`closing`: q is the first corner)
+function edFhBlocked(P,q,closing){
+  const n=P.length,last=P[n-1];
+  for(let i=closing?1:0;i<n-2;i++)if(edFhMeet(last,q,P[i],P[i+1]))return true;
+  // doubling straight back over the edge just drawn
+  return n>1&&!edFhCross(P[n-2],last,q)&&(q[0]-last[0])*(P[n-2][0]-last[0])+(q[1]-last[1])*(P[n-2][1]-last[1])>0;}
+// the outline without doubled corners or corners in the middle of a straight side
+function edFhClean(P){
+  const Q=P.filter((p,i)=>!edFhSame(p,P[(i+1)%P.length]));
+  for(let i=0;Q.length>2&&i<Q.length;){const n=Q.length;
+    if(Math.abs(edFhCross(Q[(i+n-1)%n],Q[i],Q[(i+1)%n]))<1e-6){Q.splice(i,1);i=0;}else i++;}
+  return Q;}
+const edFhArea=P=>P.reduce((a,p,i)=>{const q=P[(i+1)%P.length];return a+p[0]*q[1]-q[0]*p[1];},0)/2;
+// does any side of the closed outline run into another?
+function edFhSimple(P){
+  const n=P.length;
+  for(let i=0;i<n;i++)for(let j=i+2;j<n;j++)if(!(i===0&&j===n-1)&&edFhMeet(P[i],P[i+1],P[j],P[(j+1)%n]))return false;
+  return true;}
+// a traced outline's wobble taken out: corners the tracing made that barely stand off the line
+// between their neighbours (within one grid step). One bending inward goes more readily, as it
+// would split the brush.
+// Corners placed by hand are always kept.
+function edFhSteady(P,step){
+  const Q=P.slice();
+  while(Q.length>3){
+    const way=Math.sign(edFhArea(Q))||1,n=Q.length;let best=-1,low=Infinity;
+    for(let i=0;i<n;i++){if(!Q[i].auto)continue;
+      const a=Q[(i+n-1)%n],c=Q[(i+1)%n],len=Math.hypot(c[0]-a[0],c[1]-a[1]);if(!len)continue;
+      const off=edFhCross(a,Q[i],c)/len,deep=Math.abs(off);
+      // outward, it must also be shallow beside the side it stands on (a traced circle stays round)
+      if(deep<=step+1e-6&&(off*way<0||deep<=len*0.12)&&deep<low&&edFhSimple(Q.filter((_,k)=>k!==i))){low=deep;best=i;}}
+    if(best<0)break;
+    Q.splice(best,1);}
+  return Q;}
+// a brush can only be convex: the outline (not crossing itself) cut into convex pieces. How few
+// come out depends on the corner the cutting starts at, so each is tried and the fewest kept.
+function edFhParts(P){
+  const V=edFhArea(P)<0?P.slice().reverse():P.slice();
+  let best=null;
+  for(let from=0;from<Math.min(V.length,48)&&(!best||best.length>1);from++){
+    const got=edFhCutUp(V.slice(from).concat(V.slice(0,from)));
+    if(!best||got.length<best.length)best=got;}
+  return best;}
+// triangles first (ears clipped off), then neighbours joined again wherever the two stay convex
+function edFhCutUp(V){
+  const left=V.map((_,i)=>i),parts=[];
+  while(left.length>3){
+    let cut=-1;
+    for(let k=0;k<left.length&&cut<0;k++){const n=left.length,a=V[left[(k+n-1)%n]],b=V[left[k]],c=V[left[(k+1)%n]];
+      if(edFhCross(a,b,c)<=1e-6)continue;
+      if(left.some(i=>{const p=V[i];return p!==a&&p!==b&&p!==c&&edFhCross(a,b,p)>=-1e-6&&edFhCross(b,c,p)>=-1e-6&&edFhCross(c,a,p)>=-1e-6;}))continue;
+      cut=k;}
+    if(cut<0)throw new Error('that outline can\'t be split into brushes');
+    const n=left.length;parts.push([left[(cut+n-1)%n],left[cut],left[(cut+1)%n]]);left.splice(cut,1);}
+  parts.push(left.slice());
+  const convex=L=>L.every((i,k)=>edFhCross(V[L[(k+L.length-1)%L.length]],V[i],V[L[(k+1)%L.length]])>=-1e-6);
+  for(let again=true;again;){again=false;
+    for(let i=0;i<parts.length&&!again;i++)for(let j=i+1;j<parts.length&&!again;j++){const A=parts[i],B=parts[j];
+      for(let k=0;k<A.length;k++){const a=A[k],b=A[(k+1)%A.length],m=B.indexOf(b);
+        if(m<0||B[(m+1)%B.length]!==a)continue;
+        // round A from b back to a, then round the rest of B
+        const L=[];for(let t=1;t<=A.length;t++)L.push(A[(k+t)%A.length]);
+        for(let t=2;t<B.length;t++)L.push(B[(m+t)%B.length]);
+        if(convex(L)){parts[i]=L;parts.splice(j,1);again=true;}
+        break;}}}
+  return parts.map(L=>edFhClean(L.map(i=>V[i])));}
+// the brushes of the outline being drawn, from mn[ax] to mx[ax]
+function edFreeFaces(mn,mx,ax,tex){
+  const d=EDDRAG;if(!d||!d.free||d.pts.length<3)throw new Error('draw an outline first');
+  const u=(ax+1)%3,w=(ax+2)%3,h0=mn[ax],h1=mx[ax];
+  const at=(p,h)=>{const q=[0,0,0];q[ax]=h;q[u]=p[0];q[w]=p[1];return q;};
+  const list=(d.parts||(d.parts=edFhParts(d.pts))).map(P=>{
+    const cu=P.reduce((a,p)=>a+p[0],0)/P.length,cw=P.reduce((a,p)=>a+p[1],0)/P.length,inside=at([cu,cw],(h0+h1)/2);
+    const F=P.map((p,i)=>{const q=P[(i+1)%P.length];return edFace3(at(p,h0),at(q,h0),at(q,h1),inside,tex);});
+    F.push(edFace3(at(P[0],h0),at(P[1],h0),at(P[2],h0),inside,tex),edFace3(at(P[0],h1),at(P[1],h1),at(P[2],h1),inside,tex));
+    return F.filter(Boolean);});
+  return list.length===1?{faces:list[0]}:{brushes:list};}
+function edFreeStart(base,raw,world,normal,depth0,x,y){
+  const d=Object.assign({kind:'draw',free:true,phase:'outline',pts:[],a:null,b:null,depth:0,radial:false,
+    cur:null,press:null,path:[],anchor:null,clicked:null},base);
+  const snap=r=>r&&[snapV(r[0]),snapV(r[1])];
+  const scr=r=>project(world(r));
+  const nearFirst=(mx,my,p)=>{if(d.pts.length<3)return false;const q=scr(d.pts[0]);
+    return edFhSame(p,d.pts[0])||(!!q&&Math.hypot(q[0]-mx,q[1]-my)<=FH_NEAR);};
+  const add=p=>{
+    const n=d.pts.length;if(n&&edFhSame(p,d.pts[n-1]))return false;
+    if(n&&(d.pts.some(q=>edFhSame(q,p))||edFhBlocked(d.pts,p,false))){d.warn='No corner there: that side would cross the outline';return false;}
+    d.pts.push(p);d.warn='';return true;};
+  d.close=()=>{
+    const P=edFhClean(edFhSteady(d.pts,snapG()));
+    if(P.length<3){flash('A shape needs at least three corners that are not in one straight line');return false;}
+    const n=d.pts.length;
+    if(edFhBlocked(d.pts.slice(0,n),d.pts[0],true)||Math.abs(edFhArea(P))<1){flash('The closing side would cross the outline: add another corner first (Backspace takes one back)');return false;}
+    d.pts=P;d.press=null;
+    const lo=[Math.min(...P.map(p=>p[0])),Math.min(...P.map(p=>p[1]))],hi=[Math.max(...P.map(p=>p[0])),Math.max(...P.map(p=>p[1]))];
+    if(d.slope){d.a=lo;d.b=hi;d.mid=edSlopeW(d.slope,[(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,0]);}
+    else{d.a=world(lo);d.b=world(hi);d.mid=world([(lo[0]+hi[0])/2,(lo[1]+hi[1])/2]);}
+    d.phase='height';d.depth=depth0;
+    $('edToolHelp')&&($('edToolHelp').textContent=edHelp());edDrawPrev();return true;};
+  d.down=(mx,my)=>{
+    const r=raw(mx,my),p=snap(r);if(!p)return;
+    const now=performance.now(),c=d.clicked,twice=c&&now-c.t<400&&Math.hypot(c.x-mx,c.y-my)<6;
+    d.clicked={x:mx,y:my,t:now};d.warn='';
+    if(twice&&d.pts.length>=3){d.close();return;}
+    if(nearFirst(mx,my,p)){d.close();return;}
+    add(p);d.press={x:mx,y:my,moved:false};d.anchor=r;d.path=[];d.cur=r;edFreePrev(d,world,snap);};
+  d.move=(mx,my,e)=>{
+    if(d.phase==='height'){const t=rayLineT(mx,my,d.mid,normal);let v=snapV(t);if(!v)v=snapG()*(d.s||1);d.depth=v;edDrawPrev();return;}
+    const r=raw(mx,my);if(!r)return;d.cur=r;
+    if(d.press&&(!e||e.buttons&1)){
+      if(Math.hypot(mx-d.press.x,my-d.press.y)>8)d.press.moved=true;
+      d.path.push(r);
+      // the traced points since the last corner, seen on screen (a straight line stays straight
+      // there): the one straying furthest from the straight run to the mouse becomes a corner
+      const A=scr(d.anchor);
+      if(A){let far=0,at=-1;const vx=mx-A[0],vy=my-A[1],len=vx*vx+vy*vy;
+        d.path.forEach((q,i)=>{const Q=scr(q);if(!Q)return;
+          const t=len?Math.max(0,Math.min(1,((Q[0]-A[0])*vx+(Q[1]-A[1])*vy)/len)):0,off=Math.hypot(Q[0]-A[0]-vx*t,Q[1]-A[1]-vy*t);
+          if(off>far){far=off;at=i;}});
+        if(far>FH_TURN){const q=d.path[at],p=snap(q);if(add(p)){p.auto=true;d.anchor=q;d.path=d.path.slice(at+1);}}}}
+    edFreePrev(d,world,snap);};
+  d.up=(mx,my)=>{
+    if(d.phase!=='outline'||!d.press)return;const moved=d.press.moved;d.press=null;
+    if(!moved){edFreePrev(d,world,snap);return;}
+    const p=snap(raw(mx,my));if(!p)return;
+    if(nearFirst(mx,my,p)){d.close();return;}
+    add(p);edFreePrev(d,world,snap);};
+  // a corner where the mouse is now (a modifier tapped while tracing)
+  d.corner=()=>{if(!d.press||!d.cur)return;if(add(snap(d.cur))){d.anchor=d.cur;d.path=[];}edFreePrev(d,world,snap);};
+  d.back=()=>{d.pts.pop();d.press=null;d.path=[];d.warn='';
+    if(!d.pts.length){EDDRAG=null;edShow();edPanel();return;}
+    edFreePrev(d,world,snap);};
+  EDDRAG=d;d.down(x,y);
+  $('edToolHelp')&&($('edToolHelp').textContent=edHelp());return true;}
+// the outline so far: its sides, the one to the mouse, a cross on each corner (bigger on the
+// first once it can be clicked to close)
+function edFreePrev(d,world,snap){
+  const H=[],col=C_HOT(),dim=[col[0],col[1],col[2],0.5],P=d.pts,n=P.length;
+  for(let i=0;i+1<n;i++)segPush(H,world(P[i]),world(P[i+1]),col);
+  const m=d.cur&&snap(d.cur);
+  if(n&&m&&!edFhSame(m,P[n-1]))segPush(H,world(P[n-1]),world(m),edFhBlocked(P,m,n>2&&edFhSame(m,P[0]))?[1,0.2,0.2,1]:col);
+  if(n>2&&m)segPush(H,world(m),world(P[0]),dim);
+  P.forEach((p,i)=>{const c=world(p),size=Math.max(1,Math.hypot(c[0]-cam.pos[0],c[1]-cam.pos[1],c[2]-cam.pos[2])*(i===0&&n>2?0.012:0.005));
+    for(const e of[[size,0],[0,size]])segPush(H,world([p[0]-e[0],p[1]-e[1]]),world([p[0]+e[0],p[1]+e[1]]),i===0&&n>2?[0.2,1,0.4,1]:col);});
+  edShow(H,null,true);
+  flash(d.warn||'Freehand: '+n+' corner'+(n===1?'':'s')+(n>2?' - click the first (green) one or press Enter to close it':''));}
+// a double-click closes an outline: it is not also the view's "focus what is selected"
+window.addEventListener('dblclick',e=>{
+  if(e.target===glcv&&EDDRAG&&EDDRAG.kind==='draw'){e.stopImmediatePropagation();e.preventDefault();}},true);
 function edDrawBox(){
   const d=EDDRAG,mn=[0,0,0],mx=[0,0,0];
   if(d.slope)return{mn:[Math.min(d.a[0],d.b[0]),Math.min(d.a[1],d.b[1]),Math.min(0,d.depth)],mx:[Math.max(d.a[0],d.b[0]),Math.max(d.a[1],d.b[1]),Math.max(0,d.depth)]};
@@ -3946,7 +4283,7 @@ function edDrawShape(){
   if(f.patch)for(let o=0;o<f.patch.pts.length;o+=5){const q=edSlopeW(S,f.patch.pts.slice(o,o+3));f.patch.pts[o]=q[0];f.patch.pts[o+1]=q[1];f.patch.pts[o+2]=q[2];}
   return{f:f,b:b};}
 function edDrawPrev(){
-  const d=EDDRAG;if(!d)return;const H=[],col=C_HOT();
+  const d=EDDRAG;if(!d||(d.free&&d.phase==='outline'))return;const H=[],col=C_HOT();
   if(d.slope){
     if(d.phase==='rect'){const S=d.slope,p=(a,b)=>edSlopeW(S,[a,b,0]);
       for(const[a,b]of edOutline2D(d.a[0],d.b[0],d.a[1],d.b[1]))segPush(H,p(a[0],a[1]),p(b[0],b[1]),col);
@@ -4007,6 +4344,7 @@ function edShapeFaces(mn,mx,ax,opt){
   // a tapered box or prism, or a pyramid with a pedestal or a flat top, is built as a hull in the frame
   const taper=(ED.shape==='box'||ED.shape==='prism')&&spv('top')<100,ped=ED.shape==='pyramid'&&(spv('base')>0||spv('top')>0);
   if(taper||ped)return edShapeMore(mn,mx,ax,opt,tex);
+  if(ED.shape==='freehand')return edFreeFaces(mn,mx,ax,tex);
   if(ED.shape==='box')return{faces:edBoxFaces(mn,mx,tex)};
   if(ED.shape==='prism')return{faces:edPrismFaces(mn,mx,ax,ED.sides,tex)};
   if(ED.shape==='pyramid')return{faces:edPyramidFaces(mn,mx,ax,ED.sides,opt.up,tex)};

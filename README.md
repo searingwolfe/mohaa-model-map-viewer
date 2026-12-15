@@ -434,7 +434,7 @@ Everything Modify does works here too.
 * **Recompute vis** works out `r_showtris` again after `hint` or `vis` brushes change.
 * **Level script**: edit the map's `.scr` in a box over the view, and the page rebuilds.
 * **Building in the view**: the tools work with the mouse in the 3D view, snap to the grid and write each change as one Undo step.
-  * **▭ Draw brush**: drag an outline, set the height and click.
+  * **▭ Draw brush**: drag an outline (or draw any freehand shape), set the height and click.
     * About 70 shapes in a searchable list: solids, ramps and stairs, roofs, walls, trim, terrain and curved patches.
     * **Draw any axis** draws on a slope or an upright surface; hold Ctrl, Alt or Ctrl+Alt to turn the first plane off the face.
     * **Shift+click** selects brushes without drawing.

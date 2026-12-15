@@ -570,6 +570,17 @@ way here.
     * **Shape**: single brushes, ready-made groups of brushes or curved patches (listed below).
       The outline you drag is the shape's own (an octagon for an 8-sided prism, a circle for a
       cylinder).
+    * **Freehand shape** draws any outline, then takes its depth like the other shapes.
+      - Click each corner, or hold the button and trace: a corner is made where the line turns,
+        and tapping Shift, Ctrl or Alt while tracing makes one where the mouse is. The two ways
+        mix in one outline.
+      - Close it by clicking the first corner (it turns green), double-clicking or pressing
+        Enter. Backspace takes back a corner; Esc or right-click cancels.
+      - Corners land on the grid (set it smaller for finer outlines) and sides may not cross.
+      - A brush can't have an inward corner, so such an outline (an L, a star) is made of
+        several brushes, as few as the cutting finds.
+      - It draws on floors, walls, ceilings and slopes; Ctrl / Alt at the first corner turn the
+        drawing plane, as for a box.
     * It gets the texture in the Texture box. **Browse...** picks one:
       - **Textures in this map** or **All textures**, then folder by folder as under `textures/`.
         The loose weather textures (rain, snow, drip, notexture) are in a *weather* folder and
@@ -609,7 +620,7 @@ way here.
       list, with a **filter box** at its top: type part of a name or a use (*roof*, *stairs*,
       *crater*), click a shape or use Up / Down and Enter (Esc closes). The list starts with the
       last 4 shapes you made (**Recently made**), then these groups:
-    - *Basic solids (single brush)*: box, **cylinder / prism**, **chamfered cylinder**,
+    - *Basic solids (single brush)*: box, **freehand shape** (below), **polygon prism / cylinder**, **chamfered cylinder**,
       **bevelled box** (upright, upright and top, or every edge cut back by *bevel*),
       pyramid / cone, **frustum** (flat top, *top %*), **octahedron / diamond**, **spike /
       tetrahedron** (with a flat top: dragon's teeth), sphere, **capsule / pill**, **twisted /
@@ -680,13 +691,18 @@ way here.
       - The outline of a brush being moved, copied or drawn is red where it is in the air and
         purple where it is inside the ground, a wall or another brush, with a yellow line where
         its sides cut those surfaces, so it can be lined up with terrain cell edges.
-      - **Make material clips** (Editor and Modify, with an entity that has a model selected) adds
-        a few solid brushes round its model, of the material its surfaces have (woodclip, metalclip,
-        glassclip...), turned like the entity: the model's surfaces and what they enclose are cut
-        into cells and split into mostly-full boxes (a few for a prop, about twelve at most for a vehicle),
-        so thin parts are one box, not a curve. The material is the shader's surfaceparm, else a guess
-        from the texture or model name, so look at what came out. One Undo; the new brushes are selected.
-        A script_model stays solid as its own box; a static prop has no collision in game.
+      - **Make material clips** (Editor and Modify, with an entity that has a model selected: one
+        placed in the map, a static prop or one the level script spawns) adds solid brushes shaped
+        on the model, of the material its surfaces have (woodclip, metalclip, glassclip...), turned
+        like the entity. Each separate part of the mesh gets the convex brush that wraps it, so a
+        wheel or drum comes out as a polygon prism and a slanted shield slanted; a part that leaves
+        much empty room inside its wrapping (an L, a bent rod) is cut into several, a hollow hull
+        such as a boat is walled so its inside stays open, and parts that fit one brush together
+        are joined. A crate lid is one brush, a chair about ten, a Flak 88 gun, truck or boat some dozens;
+        90 is the most for one model. Bolts and other tiny bits are left out. The material is the
+        shader's surfaceparm, else a guess from the texture or model name, so look at what came
+        out and delete any brush that is more detail than you want. One Undo; the new brushes are
+        selected. A script_model stays solid as its own box; a static prop has no collision in game.
       - A selected brush is outlined the same way: red where it shows, purple where the world is in
         front of it (at any camera distance), and the yellow line where its sides cut the world,
         drawn over the red. The colours never mix: each point of an outline is hidden or shown.

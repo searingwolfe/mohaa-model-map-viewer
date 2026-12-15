@@ -5134,3 +5134,31 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Version 1.0.322. Building a map no longer prints Pillow's `DeprecationWarning` for
   `Image.getdata`, which Pillow 14 removes. Older Pillow versions still work. Page revisions are
   unchanged.
+
+## 1.0.323 (December 2026)
+
+- Version 1.0.323. **Make material clips** is rewritten to follow a model much more closely. Each
+  separate part of the mesh now gets the convex brush that wraps it (round parts become polygon
+  prisms, slanted plates slanted brushes) instead of a few boxes. Parts with much empty room in
+  their wrapping are cut into several, hollow hulls such as a boat are walled so their inside
+  stays open, and the most for one model is 90 brushes.
+- The button now also works on static props and on models the level script spawns, not only on
+  entities placed in the map.
+- Page revision: map page 211.
+
+## 1.0.324 (December 2026)
+
+- Version 1.0.324. **Draw brush** has a new shape, **freehand shape**, under box in the list: click
+  the corners of any outline, or trace it with the button held (a corner is made where the line
+  turns; Shift, Ctrl or Alt make one by hand), close it, then set its depth. Outlines with inward
+  corners are made of several brushes.
+- Page revision: map page 212.
+
+## 1.0.325 (December 2026)
+
+- Version 1.0.325. **Make material clips**: a brush made for a thin or slanted part (the 15cm
+  cannon's side plates) no longer ends in a long triangle sticking out past the model; corners
+  that stand out from the shape are trimmed back. A small notch is no longer folded into the big
+  brush beside it, so repeated parts (the four legs of the 88mm flak base) come out the same.
+- Draw brush: the shape "cylinder / prism (n sides)" is now called "polygon prism / cylinder (n sides)".
+- Page revision: map page 213.
