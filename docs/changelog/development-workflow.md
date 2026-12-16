@@ -1,8 +1,11 @@
 # Development workflow
 
-> **1.0.319:** the Python modules are now one file, `bin/mohaa_launcher.py` (`mohaa_envcheck.py` stays
-> separate). Where this page names `mohaa_<part>.py`, look in that part's sections of the file; the part's
-> names carry a prefix (`view_`, `mapv_`, `bsp_`, ...). The section map is in [layout.md](layout.md).
+> **1.0.319:** the Python modules became one file, `bin/mohaa_launcher.py` (`mohaa_envcheck.py` stays
+> separate). **1.0.336:** that file is now two, so each stays small enough for GitHub to show:
+> `bin/mohaa_model_launcher.py` (the Model Viewer and everything shared) and `bin/mohaa_map_launcher.py`
+> (the Map Viewer and Map Editor, the map page and the compiler steps); `bin/mohaa_launcher.py` only
+> forwards to the first. Where this page names `mohaa_<part>.py`, look in that part's sections; the part's
+> names carry a prefix (`view_`, `mapv_`, `bsp_`, ...). The section maps are in [layout.md](layout.md).
 
 How changes to this project are made and checked. None of it needs special tooling
 beyond Python 3, Node.js and a headless browser.
@@ -237,13 +240,13 @@ beyond Python 3, Node.js and a headless browser.
 
 | When you change | Also update |
 |---|---|
-| Page output or sidecar format | `VIEWER_REV` (mohaa_view.py) and `VIEWER_REV_REQUIRED` (mohaa_launcher.py) to the same number, plus a line in [CHANGELOG.md](CHANGELOG.md) |
+| Page output or sidecar format | `VIEWER_REV` (mohaa_view.py) and `VIEWER_REV_REQUIRED` (mohaa_model_launcher.py) to the same number, plus a line in [CHANGELOG.md](CHANGELOG.md) |
 | Map page output (mohaa_map_page.py, or the payload mohaa_map_view.py packs) | `MAP_VIEWER_REV` (mohaa_map_view.py) and `MAP_VIEWER_REV_REQUIRED` (mohaa_map_launcher.py) to the same number, plus a line in [CHANGELOG.md](CHANGELOG.md) |
 | The cached shader / entity-definition index | `INDEX_VERSION` (mohaa_map_view.py) |
-| A release | `VERSION` (mohaa_launcher.py and mohaa_envcheck.py) and `docs/version.txt`, numbered 1.0.N, with N going up by one for every delivered change (page revisions are separate); tag the release commit `v1.0.N`. Users' update check compares every file with `main` (Git blob SHA-1), so anything pushed to `main` is offered at their next start, version bump or not: push only what is ready. Both viewers ship together. |
-| The privacy notice | `PRIVACY_TEXT` (mohaa_launcher.py), with the date, then `python tests/mohaa_harness.py --write-privacy` to copy it into `docs/PRIVACY.md`; the harness's privacy check fails if any left-hand text in `_PRIVACY_SWAPS` (mohaa_map_launcher.py) no longer matches |
+| A release | `VERSION` (mohaa_model_launcher.py and mohaa_envcheck.py) and `docs/version.txt`, numbered 1.0.N, with N going up by one for every delivered change (page revisions are separate); tag the release commit `v1.0.N`. Users' update check compares every file with `main` (Git blob SHA-1), so anything pushed to `main` is offered at their next start, version bump or not: push only what is ready. Both viewers ship together. |
+| The privacy notice | `PRIVACY_TEXT` (mohaa_model_launcher.py), with the date, then `python tests/mohaa_harness.py --write-privacy` to copy it into `docs/PRIVACY.md`; the harness's privacy check fails if any left-hand text in `_PRIVACY_SWAPS` (mohaa_map_launcher.py) no longer matches |
 | Viewer hotkeys | One table per viewer feeds both its page's `H` window and the launcher's `F1` window: `VIEWER_KEYS` (mohaa_view.py) and `MAP_VIEWER_KEYS` (mohaa_map_view.py); bump that viewer's page rev so cached pages pick it up. The launchers' own keys are `KEYS_LAUNCHER` (mohaa_launcher.py) and `MAP_KEYS_LAUNCHER` (mohaa_map_launcher.py). `kx_check(table)` (mohaa_view.py) lists any chord that names no key. A new key on a Display or Show button also goes in that button's label or tooltip |
-| The keyboard map's look or behaviour | Both versions: the page's (`KEYS_JS` / `KEYS_CSS`, mohaa_view.py, used by both viewer pages) and the launcher's (`KeyMapWindow`, mohaa_launcher.py), then both viewers' page revs |
+| The keyboard map's look or behaviour | Both versions: the page's (`KEYS_JS` / `KEYS_CSS`, mohaa_view.py, used by both viewer pages) and the launcher's (`KeyMapWindow`, mohaa_model_launcher.py), then both viewers' page revs |
 | The Map Viewer's legend | `LEGEND` (mohaa_map_view.py) only: the page and the launcher's Help > Legend both read it |
 | The Model Viewer's game cvars | `CVAR_DEFAULTS` and `CVAR_ROWS` in the page's script (`_HTML_TEMPLATE`, mohaa_view.py); data a cvar needs from the model goes in `build_payload` (`game`, `lods`, `normals`, a surface's `lc` / `li`, an animation's `rad`), so `VIEWER_REV` goes up. A cvar must do nothing at its default |
 | The Map Viewer's game cvars | `CVAR_DEFAULTS` and `CVAR_ROWS` in the page's script (mohaa_map_page.py); a cvar that draws something gets `LEGEND` rows (a `lines` swatch), and data it needs from the `.bsp` or the paks goes in the build's payload (`vis_payload`, `paths_payload`), so the page rev goes up |
@@ -251,7 +254,7 @@ beyond Python 3, Node.js and a headless browser.
 | A new `bin/` script the Map Viewer needs | Its name in `PROGRAMS["map"]["FILES"]` (tools/make_launchers.py: the RUN files check it is there), the `ours` tuple of `_own_pycache` (mohaa_map_launcher.py), then regenerate the launchers |
 | A new `bin/` script Edit map or Edit animations needs | Its name in its viewer's `PROGRAMS["map"]["FILES"]` / `PROGRAMS["model"]["FILES"]` and in that launcher's `_own_pycache`, then regenerate the launchers |
 | Edit map's page code (`bin/mohaa_map_editor.js`) | Nothing else: a page older than it is rebuilt (`EditApp._html_current`). It is in every page, so with the mode off it must change nothing: gate new behaviour on `EON()` |
-| The editor modes' toggle | `App._editor_set` / `_editor_button` / `_menu_items_editor` (mohaa_launcher.py), shown when a subclass sets `EDITOR_LABEL`; the key is `Ctrl+Shift+E` in `KEYS_LAUNCHER` and `MAP_KEYS_LAUNCHER` (`Ctrl+E` is the Map Viewer page's Script ents) |
+| The editor modes' toggle | `App._editor_set` / `_editor_button` / `_menu_items_editor` (mohaa_model_launcher.py), shown when a subclass sets `EDITOR_LABEL`; the key is `Ctrl+Shift+E` in `KEYS_LAUNCHER` and `MAP_KEYS_LAUNCHER` (`Ctrl+E` is the Map Viewer page's Script ents) |
 | A RUN launcher (.bat or .sh) | The generator template (see [hardening-notes.md](hardening-notes.md)), so the Model and Map files stay twins; then `python tests/mohaa_harness.py` |
 | A file the RUN launchers require | `PROGRAMS` (per program) or `COMMON` (needed before the menu) in `tools/make_launchers.py`, then run it |
 | A WebView2 call the launchers start using (`wv.core...`, `wv.web...`) | The same name on `mohaa_webpane_linux.QtPane` (and an `op` in `mohaa_webpane_qt.py` if the helper must do it), or the Linux pane fails with an AttributeError (logged, and the page opens in the browser) |

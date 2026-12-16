@@ -1,14 +1,14 @@
 # Privacy Notice
 
 This is the same text shown in the program under **Help -> Privacy & Legal**.
-If you change one, change the other (`PRIVACY_TEXT` in `mohaa_launcher.py`).
+If you change one, change the other (`PRIVACY_TEXT` in `mohaa_model_launcher.py`).
 
 The Map Viewer shows the same notice under its own name, worded for its own files:
 `mohaa_map_viewer_config.json`, `output_console_map.log` and `mohaamap_*` temp folders,
 its decompiled `.map` files among the working files with a `modify_recovery` folder for
 MODIFY's unsaved work, and the grid's size and colour,
 where the Edit parameters box was left and Simulate's model, human and weapon among the display choices (`_PRIVACY_SWAPS` in
-`mohaa_launcher.py`).
+`mohaa_map_launcher.py`).
 
 Edit animations (in the Model Viewer) and Edit map (in the Map Viewer) use their viewer's
 settings, logs and folders; the files they add (`.skc` saves, the mod pak, New map's maps,

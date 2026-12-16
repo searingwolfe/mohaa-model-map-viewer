@@ -29,14 +29,15 @@ ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.
 OLD = ["RUN -- Medal of Honor Model Viewer.bat", "RUN -- Medal of Honor Map Viewer.bat",
        "RUN -- Medal of Honor Model Viewer.sh", "RUN -- Medal of Honor Map Viewer.sh",
        "RUN -- Medal of Honor Viewer.bat", "RUN -- Medal of Honor Viewer.sh"]
-COMMON = ["mohaa_launcher.py", "mohaa_envcheck.py"]        # needed before the menu
+COMMON = ["mohaa_model_launcher.py", "mohaa_envcheck.py"]  # needed before the menu
 PROGRAMS = {
-    # both viewers are mohaa_launcher.py; MODE picks the Map Viewer. The other files are
-    # the page code each one puts into what it builds.
-    "map": dict(NAME="Map Viewer", EXTS=[".bsp", ".map", ".bak"], LAUNCHER="mohaa_launcher.py", MODE="--map-viewer",
-                FILES=["mohaa_launcher.py", "mohaa_map_editor.js", "mohaa_map_fx.js"]),
-    "model": dict(NAME="Model Viewer", EXTS=[".skd", ".tik"], LAUNCHER="mohaa_launcher.py", MODE="",
-                  FILES=["mohaa_launcher.py", "mohaa_anim_solver.js"]),
+    # Each viewer starts its own file. The Map Viewer's needs the Model Viewer's too (the
+    # code both share), and the other files are the page code each one puts into what it
+    # builds.
+    "map": dict(NAME="Map Viewer", EXTS=[".bsp", ".map", ".bak"], LAUNCHER="mohaa_map_launcher.py", MODE="",
+                FILES=["mohaa_map_launcher.py", "mohaa_model_launcher.py", "mohaa_map_editor.js", "mohaa_map_fx.js"]),
+    "model": dict(NAME="Model Viewer", EXTS=[".skd", ".tik"], LAUNCHER="mohaa_model_launcher.py", MODE="",
+                  FILES=["mohaa_model_launcher.py", "mohaa_anim_solver.js"]),
 }
 
 

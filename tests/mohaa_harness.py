@@ -99,8 +99,16 @@ TRIPWIRE_COMMANDS = ("systemctl", "schtasks", "pkexec", "sudo", "xdg-open", "not
 SESSION_VARS = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS",
                 "XDG_SESSION_TYPE", "SESSION_MANAGER")
 LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
-APP_FILE = "mohaa_launcher.py"         # the whole program
-# The parts of APP_FILE and the prefix their names carry. Tests reach each part under the
+APP_FILE = "mohaa_model_launcher.py"   # the program: the Model Viewer and the shared code
+MAP_FILE = "mohaa_map_launcher.py"     # the program's map half, which imports APP_FILE
+OLD_APP_FILE = "mohaa_launcher.py"     # the one-file program up to 1.0.335; now forwards to APP_FILE
+# GitHub shows a file in the browser only up to 2 MiB (2,097,152 bytes; a bigger one is "too
+# big to show"). Every text file of the project stays under FILE_SIZE_LIMIT, which leaves room
+# to grow before that.
+GITHUB_VIEW_LIMIT = 2 * 1024 * 1024
+FILE_SIZE_LIMIT = 1887436              # 1.8 MiB
+SIZE_CHECKED_TYPES = (".py", ".js", ".md", ".bat", ".sh", ".json", ".txt", ".html", ".css")
+# The parts of the program and the prefix their names carry. Tests reach each part under the
 # name it had as a separate module (see PartView).
 PARTS = {"mohaa_common": "com", "mohaa_skc_write": "skc", "mohaa_textures": "tex", "mohaa_bsp": "bsp",
          "mohaa_entdefs": "ent", "mohaa_view": "view", "mohaa_map_actor": "actor", "mohaa_map_fx": "mfx",
@@ -113,6 +121,9 @@ PART_ALIASES = {"MC": "mohaa_common", "ML": "mohaa_launcher", "MM": "mohaa_map_l
                 "MCO": "mohaa_compile", "SKW": "mohaa_skc_write", "_SKW": "mohaa_skc_write",
                 "MMV": "mohaa_map_view", "MV": "mohaa_view"}
 PART_NAMES = {("mohaa_map_launcher", "LOG"): "MAP_LOGGER"}
+# the parts that live in MAP_FILE; the rest are in APP_FILE
+MAP_PARTS = ("mohaa_map_actor", "mohaa_map_fx", "mohaa_map_page", "mohaa_map_view", "mohaa_compile",
+             "mohaa_map_launcher", "mohaa_map_edit")
 SHARED_NAMES = ("HERE", "_bin_dir", "_libs_dir", "_LIBS_NAME", "HEADLESS", "HEADLESS_MODES", "WEBPANE")
 GOLDEN_MTIME = 1000000000              # fixed time stamp for unpacked golden inputs
 DELETE_EVENTS = ("os.remove", "os.rmdir", "os.rename", "shutil.rmtree", "os.truncate")
@@ -224,7 +235,7 @@ def command_allowed(argv, cwd):
         if not rest or rest[0] == "-c":
             return bool(rest)
         script = os.path.realpath(os.path.join(where, rest[0]))
-        if script == os.path.join(root, "program", "bin", APP_FILE):
+        if script == os.path.join(root, "program", "bin", APP_FILE):    # never MAP_FILE or OLD_APP_FILE
             return len(rest) > 1 and rest[1] in _GUARD["modes"]      # never a window
         return script in _GUARD["scripts"]
     if exe == "node":
@@ -348,22 +359,31 @@ if os.path.isdir(_libs_dir):
     os.environ["PYTHONPATH"] = _libs_dir         # child builds need Pillow too
 sys.path.insert(0, BIN)
 
-import mohaa_launcher as APP                                              # noqa: E402
+import mohaa_model_launcher as APP                                        # noqa: E402
+import mohaa_map_launcher as APP_MAP                                      # noqa: E402
+APP_MODULES = (APP, APP_MAP)
+APP_MODULE_NAMES = tuple(m.__name__ for m in APP_MODULES)
 
 
 class PartView(types.ModuleType):
     """One part of the program under its old module name: view.name reads and writes the
-    program's prefixed name. Setting a name the part does not have raises, so a test can
-    never patch a name that is not there and run against the real one."""
+    program's prefixed name, in the file the part now lives in (APP or APP_MAP). Setting a
+    name the part does not have raises, so a test can never patch a name that is not there
+    and run against the real one. A shared name the map file imported from APP is patched
+    in both files, so code in either one sees the stand-in."""
 
     def __init__(self, module):
         super().__init__(module)
+        home = APP_MAP if module in MAP_PARTS else APP
         object.__setattr__(self, "_part", module)
-        object.__setattr__(self, "__file__", APP.__file__)
+        object.__setattr__(self, "_home", home)
+        object.__setattr__(self, "__file__", home.__file__)
         object.__setattr__(self, "_known", {})
+        object.__setattr__(self, "_deleted", {})     # name -> the files it was deleted from
 
     def _real_name(self, name):
         part = object.__getattribute__(self, "_part")
+        home = object.__getattribute__(self, "_home")
         known = object.__getattribute__(self, "_known")
         if name in known:
             return known[name]
@@ -376,24 +396,27 @@ class PartView(types.ModuleType):
             if bare.lower().startswith(prefix + "_"):
                 candidates.append(name)
         for real in candidates:
-            if real in vars(APP):
+            if any(real in vars(m) for m in APP_MODULES):
                 known[name] = real
                 return real
-        if name in vars(APP) and name not in PART_ALIASES:
-            value = vars(APP)[name]
-            if (not prefix or name in SHARED_NAMES or isinstance(value, types.ModuleType)
-                    or getattr(value, "__module__", APP.__name__) != APP.__name__):
-                known[name] = name
-                return name
+        for module in (home,) + tuple(m for m in APP_MODULES if m is not home):
+            if name in vars(module) and name not in PART_ALIASES:
+                value = vars(module)[name]
+                if (not prefix or name in SHARED_NAMES or isinstance(value, types.ModuleType)
+                        or getattr(value, "__module__", module.__name__) not in APP_MODULE_NAMES):
+                    known[name] = name
+                    return name
         return None
 
     def __getattr__(self, name):
         if name in PART_ALIASES:
-            return sys.modules[PART_ALIASES[name]]
+            return PART_VIEWS[PART_ALIASES[name]]
         real = self._real_name(name)
         if real is None:
             raise AttributeError("%s has no %s" % (object.__getattribute__(self, "_part"), name))
-        return getattr(APP, real)
+        home = object.__getattribute__(self, "_home")
+        holder = home if real in vars(home) else next((m for m in APP_MODULES if real in vars(m)), home)
+        return getattr(holder, real)
 
     def __setattr__(self, name, value):
         if name.startswith("__"):
@@ -403,14 +426,40 @@ class PartView(types.ModuleType):
             real = name                  # standing in for a built-in (--parity replaces round)
         if real is None:
             raise AttributeError("%s has no %s to replace" % (self._part, name))
-        setattr(APP, real, value)
+        holders = [m for m in APP_MODULES if real in vars(m)]
+        # a name deleted a moment ago (mock.patch deletes, then sets the original back) goes
+        # back into every file that had it
+        holders = holders or object.__getattribute__(self, "_deleted").pop(real, None)
+        for module in holders or [object.__getattribute__(self, "_home")]:
+            setattr(module, real, value)
 
     def __delattr__(self, name):
-        delattr(APP, self._real_name(name) or name)
+        real = self._real_name(name) or name
+        holders = [m for m in APP_MODULES if real in vars(m)]
+        if not holders:
+            raise AttributeError(real)
+        for module in holders:
+            delattr(module, real)
+        object.__getattribute__(self, "_deleted")[real] = holders
 
 
+def program_source():
+    """The text of both program files (APP_FILE, then MAP_FILE), for tests that look for a
+    line that may be in either."""
+    parts = []
+    for name in (APP_FILE, MAP_FILE):
+        with open(os.path.join(BIN, name), encoding="utf-8") as fh:
+            parts.append(fh.read())
+    return "\n".join(parts)
+
+
+# Each part under its old module name. mohaa_map_launcher is a real file of the program
+# again (the program imports it), so that part is reached as MM only, never by import.
+PART_VIEWS = {}
 for _name in PARTS:
-    sys.modules[_name] = PartView(_name)
+    PART_VIEWS[_name] = PartView(_name)
+    if _name not in APP_MODULE_NAMES:
+        sys.modules[_name] = PART_VIEWS[_name]
 
 import mohaa_bsp as MB                                                    # noqa: E402
 import mohaa_common as MC                                                 # noqa: E402
@@ -418,7 +467,7 @@ import mohaa_compile as C                                                 # noqa
 import mohaa_launcher as ML                                               # noqa: E402
 import mohaa_map_actor as MA                                              # noqa: E402
 import mohaa_map_edit as E                                                # noqa: E402
-import mohaa_map_launcher as MM                                           # noqa: E402
+MM = PART_VIEWS["mohaa_map_launcher"]
 import mohaa_map_view as MV                                               # noqa: E402
 import mohaa_skc_write as W                                               # noqa: E402
 import mohaa_textures as MT                                               # noqa: E402
@@ -453,11 +502,16 @@ class GuardTests(unittest.TestCase):
         self.assert_blocked(os.system, "true")
 
     def test_python_outside_the_sandbox_is_refused(self):
-        self.assert_blocked(subprocess.run, [sys.executable, os.path.join(REAL_ROOT, "bin", "mohaa_launcher.py")])
+        for name in (APP_FILE, MAP_FILE, OLD_APP_FILE):
+            self.assert_blocked(subprocess.run, [sys.executable, os.path.join(REAL_ROOT, "bin", name)])
 
     def test_the_program_itself_is_refused(self):
         for extra in ([], ["--map-viewer"], ["--webpane"], ["model.skd"], ["--build-model", "x.skd"]):
             self.assert_blocked(subprocess.run, [sys.executable, os.path.join(BIN, APP_FILE)] + extra)
+        # the map half and the old file name start the same program, so neither may run at all
+        for name in (MAP_FILE, OLD_APP_FILE):
+            for extra in ([], ["--build-map", "x.bsp"]):
+                self.assert_blocked(subprocess.run, [sys.executable, os.path.join(BIN, name)] + extra)
 
     def test_a_missing_name_cannot_be_patched(self):
         with self.assertRaises(AttributeError):
@@ -517,7 +571,8 @@ class GuardTests(unittest.TestCase):
 LAYOUT_BASELINE = {
     "tests/mohaa_harness.py": (),
     # the map build reaches the compiler below it (they call each other)
-    "bin/mohaa_launcher.py": ("mapv_build -> comp_restore_leafgroups",),
+    "bin/mohaa_model_launcher.py": (),
+    "bin/mohaa_map_launcher.py": ("mapv_build -> comp_restore_leafgroups",),
     "bin/mohaa_envcheck.py": (),
 }
 LAYOUT_DOC = "docs/changelog/layout.md"
@@ -599,10 +654,10 @@ def layout_problems(source, baseline=()):
 # Page code (JavaScript in .js files and in Python strings): (file, string name or None) ->
 # the heading of its part in the layout page. No dependency-order check: see that page.
 SCRIPT_LAYOUT = {
-    ("bin/mohaa_launcher.py", 'PAGE_HTML_TEMPLATE'): "How the map page script is organised",
+    ("bin/mohaa_map_launcher.py", 'PAGE_HTML_TEMPLATE'): "How the map page script is organised",
     ("bin/mohaa_map_editor.js", None): "How the map editor script is organised",
-    ("bin/mohaa_launcher.py", 'VIEW_ANIM_EDITOR_JS'): "How the animation editor script is organised",
-    ("bin/mohaa_launcher.py", '_VIEW_HTML_TEMPLATE'): "How the model page script is organised",
+    ("bin/mohaa_model_launcher.py", 'VIEW_ANIM_EDITOR_JS'): "How the animation editor script is organised",
+    ("bin/mohaa_model_launcher.py", '_VIEW_HTML_TEMPLATE'): "How the model page script is organised",
     ("bin/mohaa_map_fx.js", None): "How the map emitter script is organised",
     ("bin/mohaa_anim_solver.js", None): "How the pose solver script is organised",
 }
@@ -735,6 +790,26 @@ class LayoutTests(unittest.TestCase):
                 mapped = [m.group(1) for m in map(_MAP_LINE.match, source.split("\n")) if m]
                 self.assertEqual(tags, mapped)
 
+    def test_files_fit_github(self):
+        """No text file grows past what GitHub's file view shows (see FILE_SIZE_LIMIT)."""
+        self.assertLess(FILE_SIZE_LIMIT, GITHUB_VIEW_LIMIT)
+        checked = 0
+        for folder, dirs, files in os.walk(ROOT):
+            rel = os.path.relpath(folder, ROOT)
+            top = rel.split(os.sep)[0]
+            dirs[:] = [d for d in dirs if not d.startswith((".", "libs", "__pycache__")) and d != "output"]
+            if top in ("output",) or "ommap" in rel.split(os.sep):
+                continue
+            for name in files:
+                if name.lower().endswith(SIZE_CHECKED_TYPES):
+                    size = os.path.getsize(os.path.join(folder, name))
+                    checked += 1
+                    with self.subTest(os.path.join(rel, name)):
+                        self.assertLessEqual(size, FILE_SIZE_LIMIT,
+                                             "%s is %d bytes; split it (GitHub shows at most %d)"
+                                             % (name, size, GITHUB_VIEW_LIMIT))
+        self.assertGreater(checked, 20)
+
     def test_checker_catches_faults(self):
         bar = "# " + "=" * 20
         head = "#   [01]  ONE   a\n#   [02]  TWO   b\n"
@@ -865,7 +940,10 @@ def _build_pages(bin_dir, inputs, out):
     {relative path: sha256} of everything written under out."""
     def program(old_name, mode):
         old = os.path.join(bin_dir, old_name)
-        return [old] if os.path.isfile(old) else [os.path.join(bin_dir, APP_FILE), mode]
+        if os.path.isfile(old):                    # the separate modules, up to 1.0.291
+            return [old]
+        main = os.path.join(bin_dir, APP_FILE)
+        return [main if os.path.isfile(main) else os.path.join(bin_dir, OLD_APP_FILE), mode]
 
     for argv in (program("mohaa_map_view.py", "--build-map") + [inputs["bsp"], "--no-open",
                   "--outdir=" + os.path.join(out, "map"), "--cache=" + os.path.join(out, "cache")]
@@ -899,7 +977,7 @@ def run_golden(old_bin, pak_dir):
     out = os.path.join(SANDBOX, "golden")
     _GUARD["modes"].add("--build-model")
     _GUARD["scripts"].update(os.path.realpath(os.path.join(BIN, n))
-                             for n in ("mohaa_view.py", "mohaa_map_view.py"))
+                             for n in ("mohaa_view.py", "mohaa_map_view.py", OLD_APP_FILE))
     results = []
     for label, bin_dir, dest in (("old", old_copy, BIN), ("old again", old_copy, BIN), ("new", None, BIN)):
         if label == "old":
@@ -1287,11 +1365,12 @@ class hard_LauncherPieces(hard_TempDirCase):
             self.assertIsNone(s._safe_target(bad), bad)
 
     def test_import_has_no_side_effects(self):
-        """Importing mohaa_launcher (as the Map Viewer does) must not create output/."""
+        """Importing the program's files (as the Map Viewer's file imports the other) must not
+        create output/."""
         root = self.p("inst")
         shutil.copytree(BIN, os.path.join(root, "bin"),
                         ignore=shutil.ignore_patterns("libs*", "__pycache__"))
-        code = ("import sys; sys.path.insert(0, %r); import mohaa_launcher, os; "
+        code = ("import sys; sys.path.insert(0, %r); import mohaa_map_launcher, mohaa_model_launcher, os; "
                 "print(os.path.isdir(%r))" % (os.path.join(root, "bin"), os.path.join(root, "output")))
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -1912,7 +1991,7 @@ class hard_MapEditorUndoAndCopyTurn(unittest.TestCase):
 
     def test_shortcuts(self):
         import mohaa_map_view as M, mohaa_view as V
-        tabs = [v for n, v in vars(APP).items()                       # the Map Viewer part's tables
+        tabs = [v for n, v in vars(APP_MAP).items()                   # the Map Viewer part's tables
                 if n.lstrip("_").lower().startswith("mapv_") and isinstance(v, dict) and "cols" in v]
         self.assertTrue(tabs)
         for t in tabs:
@@ -1938,7 +2017,7 @@ class hard_MapSimulateAiActor(unittest.TestCase):
         self.assertNotIn("pgDrop", page[i:i + 200])
 
     def test_launcher(self):
-        src = open(os.path.join(BIN, APP_FILE), encoding="utf-8").read()
+        src = program_source()
         for frag in ('elif m.startswith("mohaa-sim-actor-cat\\n"):', 'elif m.startswith("mohaa-sim-actor-clip\\n"):',
                      "def _sim_actor_cat(self, body):", "def _sim_actor_clip(self, body):",
                      "if not (0 <= i < len(anims)):", 'rec.pop("dl", None)', '"cat": cat, "clips": {}'):
@@ -1975,7 +2054,7 @@ class hard_MapRoutesWorkedOutHere(unittest.TestCase):
                      "setTimeout(paLoadAsk,700);"):
             self.assertIn(frag, page)
         self.assertIn("try{paDirty();paGeoChanged();}catch(_e){}", ed)
-        src = open(os.path.join(BIN, APP_FILE), encoding="utf-8").read()
+        src = program_source()
         for frag in ('elif m.startswith("mohaa-paths-save\\n"):', 'elif m.startswith("mohaa-paths-load\\n"):',
                      "def _paths_file(self, info):", '"%s_%s_viewer.pth.json"'):
             self.assertIn(frag, src)
@@ -4417,7 +4496,7 @@ def bat_main():
 
 
 #  Check that MapApp.__init__ (mohaa_map_launcher.py) sets every attribute that
-#  App.__init__ (mohaa_launcher.py) sets. MapApp repeats App's start-up instead of calling it,
+#  App.__init__ (mohaa_model_launcher.py) sets. MapApp repeats App's start-up instead of calling it,
 #  so an attribute added to one and not the other shows up only as an AttributeError at run
 #  time. Exit code 0 = in step, 1 = attributes missing (listed).
 #
@@ -4441,7 +4520,7 @@ def init_init_attrs(path, cls):
 def init_main():
     """Compare the two constructors; print the result; return the exit code."""
     a = init_init_attrs(os.path.join(BIN, APP_FILE), "App")
-    b = init_init_attrs(os.path.join(BIN, APP_FILE), "map_MapApp")
+    b = init_init_attrs(os.path.join(BIN, MAP_FILE), "map_MapApp")
     missing = sorted(a - b)
     if missing:
         print("MapApp.__init__ is missing: " + ", ".join(missing))
@@ -4451,7 +4530,7 @@ def init_main():
 
 
 #  Check the privacy notice is the same everywhere it appears:
-#    * docs/PRIVACY.md's code block must equal PRIVACY_TEXT in bin/mohaa_launcher.py;
+#    * docs/PRIVACY.md's code block must equal PRIVACY_TEXT in bin/mohaa_model_launcher.py;
 #    * every left-hand text in _PRIVACY_SWAPS (bin/mohaa_map_launcher.py) must occur in
 #      PRIVACY_TEXT, or the Map Viewer silently shows the Model Viewer's wording.
 #  --write regenerates the code block in docs/PRIVACY.md from PRIVACY_TEXT.

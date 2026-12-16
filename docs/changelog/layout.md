@@ -36,12 +36,16 @@ Every test works on a copy of the program in the system temp folder. The only pa
 real program a test starts as a process is the command-line map builder (`mohaa_map_view.py`)
 and the bundled map compiler, both on temporary files.
 
-## How `bin/mohaa_launcher.py` is organised
+## How `bin/mohaa_model_launcher.py` is organised
 
-The whole program. The part before the colon in a title is the part of the program (and the
-module it was until 1.0.319); its names carry that part's prefix (`com_`, `view_`, `mapv_`, ...).
-The launcher's own names have none. The first argument picks the job: none or a model file
-(Model Viewer), `--map-viewer`, `--build-model`, `--build-map`, `--bsp`, `--skc`, `--webpane`.
+The Model Viewer and Animation Editor, and everything both programs share. Until 1.0.335 this
+file and `mohaa_map_launcher.py` were one file, `mohaa_launcher.py`. They were split so each
+stays under the 2 MiB GitHub shows in the browser. The part before the colon in a title is
+the part of the program (and the module it was until 1.0.319); its names carry that part's
+prefix (`com_`, `view_`, `bsp_`, ...). The launcher's own names have none. The first argument
+picks the job: none or a model file (Model Viewer), `--map-viewer`, `--build-model`,
+`--build-map`, `--bsp`, `--skc`, `--webpane`. The map jobs import `mohaa_map_launcher.py`
+when they start (`map_half` in the entry point), because that file imports this one.
 
 | Section | What it owns |
 |---|---|
@@ -97,82 +101,106 @@ The launcher's own names have none. The first argument picks the job: none or a 
 | [50] | MODEL PAGE: KEYS AND SHARED PAGE CODE |
 | [51] | MODEL PAGE: PAGE TEMPLATE |
 | [52] | MODEL PAGE: BUILD |
-| [53] | MAP ACTORS: CONSTANTS |
-| [54] | MAP ACTORS: LADDER CLIMB |
-| [55] | MAP ACTORS: MODEL LISTS |
-| [56] | MAP ACTORS: FLAGS AND ROLES |
-| [57] | MAP ACTORS: CLIPS |
-| [58] | MAP ACTORS: SKIN AND BASE POSE |
-| [59] | MAP EFFECTS: CONSTANTS |
-| [60] | MAP EFFECTS: SPRITE RESOLVER |
-| [61] | MAP EFFECTS: MODEL EFFECTS |
-| [62] | MAP PAGE CODE: ALL |
-| [63] | MAP PAGE: CONSTANTS, LOG AND PILLOW CHECK |
-| [64] | MAP PAGE: SHADERS |
-| [65] | MAP PAGE: LEGEND |
-| [66] | MAP PAGE: KEYBOARD SHORTCUTS |
-| [67] | MAP PAGE: LEGEND PICTURES |
-| [68] | MAP PAGE: IMAGES |
-| [69] | MAP PAGE: PAK INDEXES |
-| [70] | MAP PAGE: MAP TEXTURES |
-| [71] | MAP PAGE: PAGE DATA BLOCK |
-| [72] | MAP PAGE: MAP TEXT SCAN |
-| [73] | MAP PAGE: PLACED MODELS |
-| [74] | MAP PAGE: SKY AND CLOUDS |
-| [75] | MAP PAGE: MOVING SURFACES |
-| [76] | MAP PAGE: SUN FLARE |
-| [77] | MAP PAGE: GAME LIGHTING |
-| [78] | MAP PAGE: VISIBILITY, LIGHT GRID AND WEATHER |
-| [79] | MAP PAGE: PATHS, DECALS AND LEAKS |
-| [80] | MAP PAGE: LEVEL SCRIPTS |
-| [81] | MAP PAGE: HTML |
-| [82] | MAP PAGE: BUILD |
-| [83] | MAP PAGE: COMMAND LINE |
-| [84] | COMPILE: SETUP AND OMMAP |
-| [85] | COMPILE: STATIC PROP COLLISION |
-| [86] | COMPILE: VIS GROUPS |
-| [87] | COMPILE: WORLDSPAWN KEYS |
-| [88] | COMPILE: MAP PREPARATION |
-| [89] | COMPILE: RUNNING OMMAP |
-| [90] | COMPILE: LIGHT STEP INPUTS |
-| [91] | COMPILE: FILES BESIDE THE BSP |
-| [92] | COMPILE: TERRAIN STREAKS |
-| [93] | COMPILE: COMPILING A MAP |
-| [94] | QT PANE: MESSAGES OUT |
-| [95] | QT PANE: X11 WINDOWS |
-| [96] | QT PANE: PAGE BRIDGE |
-| [97] | QT PANE: THE PANE |
-| [98] | QT PANE: ENTRY POINT |
-| [99] | LINUX PANE: CONSTANTS |
-| [100] | LINUX PANE: AVAILABILITY |
-| [101] | LINUX PANE: WEBVIEW2 STAND-INS |
-| [102] | LINUX PANE: THE PANE |
-| [103] | LAUNCHER: SETUP AND PANE SUPPORT |
-| [104] | LAUNCHER: THEMES AND FONTS |
-| [105] | LAUNCHER: PRIVACY NOTICE |
-| [106] | LAUNCHER: PATHS AND SHARED PIECES |
-| [107] | LAUNCHER: VERSION AND UPDATER |
-| [108] | LAUNCHER: PLATFORM HELPERS |
-| [109] | LAUNCHER: MENUS AND TOOLTIPS |
-| [110] | LAUNCHER: KEYBOARD SHORTCUTS |
-| [111] | LAUNCHER: MODEL VIEWER WINDOW |
-| [112] | LAUNCHER: ENTRY POINT |
-| [113] | MAP LAUNCHER: CONSTANTS |
-| [114] | MAP LAUNCHER: KEYS AND PRIVACY TEXT |
-| [115] | MAP LAUNCHER: MAP VIEWER WINDOW |
-| [116] | MAP LAUNCHER: ENTRY POINT |
-| [117] | MAP EDIT: CONSTANTS |
-| [118] | MAP EDIT: STARTER ROOM |
-| [119] | MAP EDIT: MAP TEXT CHECK |
-| [120] | MAP EDIT: MAP EDITOR WINDOW |
-| [121] | ANIM EDIT: CONSTANTS |
-| [122] | ANIM EDIT: ANIMATION EDITOR WINDOW |
-| [123] | ENTRY POINT |
+| [53] | QT PANE: MESSAGES OUT |
+| [54] | QT PANE: X11 WINDOWS |
+| [55] | QT PANE: PAGE BRIDGE |
+| [56] | QT PANE: THE PANE |
+| [57] | QT PANE: ENTRY POINT |
+| [58] | LINUX PANE: CONSTANTS |
+| [59] | LINUX PANE: AVAILABILITY |
+| [60] | LINUX PANE: WEBVIEW2 STAND-INS |
+| [61] | LINUX PANE: THE PANE |
+| [62] | LAUNCHER: SETUP AND PANE SUPPORT |
+| [63] | LAUNCHER: THEMES AND FONTS |
+| [64] | LAUNCHER: PRIVACY NOTICE |
+| [65] | LAUNCHER: PATHS AND SHARED PIECES |
+| [66] | LAUNCHER: VERSION AND UPDATER |
+| [67] | LAUNCHER: PLATFORM HELPERS |
+| [68] | LAUNCHER: MENUS AND TOOLTIPS |
+| [69] | LAUNCHER: KEYBOARD SHORTCUTS |
+| [70] | LAUNCHER: MODEL VIEWER WINDOW |
+| [71] | LAUNCHER: ENTRY POINT |
+| [72] | ANIM EDIT: CONSTANTS |
+| [73] | ANIM EDIT: ANIMATION EDITOR WINDOW |
+| [74] | ENTRY POINT |
 
-- **Reads:** `ommap/`, `data/`, the three `.js` files.
-- **Read by:** `mohaa_envcheck.py` starts it; `tools/bsp_compare.py` imports it.
+- **Reads:** `ommap/`, `data/`, `mohaa_anim_solver.js`.
+- **Read by:** `mohaa_envcheck.py` starts it; `mohaa_map_launcher.py`, `mohaa_launcher.py` and
+  `tools/bsp_compare.py` import it.
+- **Run as a script** it is `__main__`, and registers itself under its own name as well, so the
+  map file's `import mohaa_model_launcher` finds the copy that is running instead of loading a
+  second one.
+
+## How `bin/mohaa_map_launcher.py` is organised
+
+The Map Viewer and Map Editor: map actors and effects, the map page (`PAGE_HTML_TEMPLATE`) and
+its builder, the compiler steps, and the two windows. It starts with `import mohaa_model_launcher
+as ML` and imports the shared names it uses by name. The launcher's colours and fonts (`BG`,
+`TXT`, `FONT_SMALL`, ...) and `OLD_POPUPS` change while the program runs, so this file reads
+those through `ML` (`ML.BG`) and never keeps a copy. Started as a script, it opens the Map
+Viewer; map pages are built by `mohaa_model_launcher.py --build-map` (`MAP_BUILDER`).
+
+| Section | What it owns |
+|---|---|
+| [01] | MAP ACTORS: CONSTANTS |
+| [02] | MAP ACTORS: LADDER CLIMB |
+| [03] | MAP ACTORS: MODEL LISTS |
+| [04] | MAP ACTORS: FLAGS AND ROLES |
+| [05] | MAP ACTORS: CLIPS |
+| [06] | MAP ACTORS: SKIN AND BASE POSE |
+| [07] | MAP EFFECTS: CONSTANTS |
+| [08] | MAP EFFECTS: SPRITE RESOLVER |
+| [09] | MAP EFFECTS: MODEL EFFECTS |
+| [10] | MAP PAGE CODE: ALL |
+| [11] | MAP PAGE: CONSTANTS, LOG AND PILLOW CHECK |
+| [12] | MAP PAGE: SHADERS |
+| [13] | MAP PAGE: LEGEND |
+| [14] | MAP PAGE: KEYBOARD SHORTCUTS |
+| [15] | MAP PAGE: LEGEND PICTURES |
+| [16] | MAP PAGE: IMAGES |
+| [17] | MAP PAGE: PAK INDEXES |
+| [18] | MAP PAGE: MAP TEXTURES |
+| [19] | MAP PAGE: PAGE DATA BLOCK |
+| [20] | MAP PAGE: MAP TEXT SCAN |
+| [21] | MAP PAGE: PLACED MODELS |
+| [22] | MAP PAGE: SKY AND CLOUDS |
+| [23] | MAP PAGE: MOVING SURFACES |
+| [24] | MAP PAGE: SUN FLARE |
+| [25] | MAP PAGE: GAME LIGHTING |
+| [26] | MAP PAGE: VISIBILITY, LIGHT GRID AND WEATHER |
+| [27] | MAP PAGE: PATHS, DECALS AND LEAKS |
+| [28] | MAP PAGE: LEVEL SCRIPTS |
+| [29] | MAP PAGE: HTML |
+| [30] | MAP PAGE: BUILD |
+| [31] | MAP PAGE: COMMAND LINE |
+| [32] | COMPILE: SETUP AND OMMAP |
+| [33] | COMPILE: STATIC PROP COLLISION |
+| [34] | COMPILE: VIS GROUPS |
+| [35] | COMPILE: WORLDSPAWN KEYS |
+| [36] | COMPILE: MAP PREPARATION |
+| [37] | COMPILE: RUNNING OMMAP |
+| [38] | COMPILE: LIGHT STEP INPUTS |
+| [39] | COMPILE: FILES BESIDE THE BSP |
+| [40] | COMPILE: TERRAIN STREAKS |
+| [41] | COMPILE: COMPILING A MAP |
+| [42] | MAP LAUNCHER: CONSTANTS |
+| [43] | MAP LAUNCHER: KEYS AND PRIVACY TEXT |
+| [44] | MAP LAUNCHER: MAP VIEWER WINDOW |
+| [45] | MAP LAUNCHER: ENTRY POINT |
+| [46] | MAP EDIT: CONSTANTS |
+| [47] | MAP EDIT: STARTER ROOM |
+| [48] | MAP EDIT: MAP TEXT CHECK |
+| [49] | MAP EDIT: MAP EDITOR WINDOW |
+| [50] | ENTRY POINT |
+
+- **Reads:** `mohaa_map_editor.js`, `mohaa_map_fx.js`, `data/class_specs.json`, `ommap/`.
+- **Read by:** `mohaa_envcheck.py` starts it; `mohaa_model_launcher.py` imports it for a map job.
 - **Known exceptions:** `mapv_build` calls `comp_restore_leafgroups` in a later section (the map
   build and the compiler call each other).
+
+`bin/mohaa_launcher.py` is now a few lines that pass their arguments on to
+`mohaa_model_launcher.py`. It stays because every earlier version's updater checks that GitHub
+has it before updating, and restarts the program through it afterwards.
 
 ## How `bin/mohaa_envcheck.py` is organised
 

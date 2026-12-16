@@ -63,7 +63,7 @@ lossless PNG with near-black floored to alpha 0).
 
 - `bin/mohaa_view.py`: the `p.rroll` block in `stepParts` (tick timer and lerp) and the
   camera-facing sprite branch in `drawParticles` (`_noRoll`).
-- `bin/mohaa_launcher.py`: `_submodel_mesh` and the `surface ... shader ...` texture export
+- `bin/mohaa_model_launcher.py`: `_submodel_mesh` and the `surface ... shader ...` texture export
   for sub-models.
 
 ## 5. How it was verified

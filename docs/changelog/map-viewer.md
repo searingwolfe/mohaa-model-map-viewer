@@ -16,7 +16,7 @@ run at once.
 | Path | Role |
 |---|---|
 | `MOH Model-Map Viewer (Windows x86-x64).bat` (`.sh`) | The entry point both programs share: press 1 (or Enter or Space, since it is selected at first) in its menu for the Map Viewer. Same checks as for the Model Viewer (Python 3.8+ with tkinter, Pillow, the embedded-pane packages, WebView2) and the same installer, plus the map viewer's own scripts. A `.bsp` / `.map` / `.bak` dropped on it skips the menu and opens directly. |
-| `bin/mohaa_map_launcher.py` | The launcher. `MapApp` subclasses `mohaa_launcher.App` and changes only what differs for maps: the `maps/` tree, opening and building, the map details panel (one scrolling column, shared with the Model Viewer as `make_info_pane`, with Rebuild / Browser / .map buttons: `info_button`), the map options in the menus, the privacy notice's wording (`_PRIVACY_SWAPS`), and its config / log / output names. What both programs share (the updater, the WebView2 folder, `PRIVACY_TEXT`, `VERSION`) stays in `mohaa_launcher.py`. |
+| `bin/mohaa_map_launcher.py` | The launcher. `MapApp` subclasses `mohaa_model_launcher.App` and changes only what differs for maps: the `maps/` tree, opening and building, the map details panel (one scrolling column, shared with the Model Viewer as `make_info_pane`, with Rebuild / Browser / .map buttons: `info_button`), the map options in the menus, the privacy notice's wording (`_PRIVACY_SWAPS`), and its config / log / output names. What both programs share (the updater, the WebView2 folder, `PRIVACY_TEXT`, `VERSION`) stays in `mohaa_launcher.py`. |
 | `bin/mohaa_map_view.py` | Map builder. Decompiles a `.bsp`, scans the `.map`, resolves textures through the shaders, builds the placed models, collects the entity definitions and writes `<stem>_bsp_view.html` / `<stem>_map_view.html` (`<stem>_bak_view.html` for a `.bak`). |
 | `bin/mohaa_map_page.py` | The viewer page template (`HTML_TEMPLATE`): HTML, CSS and the WebGL2 viewer. |
 | `bin/mohaa_bsp.py` | `.bsp` reader and decompiler; also reads the BSP tree and vis data, tessellates curved patches as the renderer does, and reads the game's `.pth` AI path files (for the game cvars). It also runs on its own, `python mohaa_bsp.py <map.bsp> [out.map]`, but without the paks it can't read texture sizes and assumes 256 x 256, so textures of other sizes get the wrong scale; the launcher's decompile uses the real sizes. |
@@ -508,7 +508,7 @@ run at once.
   window is open, keys are only looked up; Esc, H or `?` closes it (Esc or F1 in the
   launcher). Both windows read `MAP_VIEWER_KEYS` in mohaa_map_view.py. The page's window
   is the Model Viewer's (`KEYS_JS` / `KEYS_CSS` in mohaa_view.py), the launcher's is
-  `KeyMapWindow` in mohaa_launcher.py.
+  `KeyMapWindow` in mohaa_model_launcher.py.
 - **Game cvars** (Display > "game cvars", below backdrop, or `` ` ``): the game's
   debugging cvars that a map can show, doing in the page what they do in game, in groups
   (Render distance: farplane fog and culling, What the renderer draws, Lighting,

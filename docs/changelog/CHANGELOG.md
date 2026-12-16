@@ -5295,3 +5295,22 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Version 1.0.335. Compile prints "Compile: compiling has begun (bsp + vis + light) ..." as soon as
   the work starts. Getting the compiler's files ready comes before the first "---- bsp ----" line
   and used to print nothing for a while.
+
+## 1.0.336 (December 2026)
+
+- Version 1.0.336. The program file `bin/mohaa_launcher.py` (3.1 MB, too big for GitHub to show)
+  is now two files, each under GitHub's 2 MiB limit for showing a file:
+  - `bin/mohaa_model_launcher.py`: the Model Viewer and Animation Editor, and everything both
+    programs share (settings, logging, pak files, textures, `.bsp` reading, entity definitions,
+    the launcher window and the updater). It runs every job, as `mohaa_launcher.py` did.
+  - `bin/mohaa_map_launcher.py`: the Map Viewer and Map Editor, the map page and its builder, map
+    actors and effects, and the compiler steps. It imports the other file; the other file loads it
+    only when a map job starts. The theme's colours and fonts change while the program runs, so the
+    map file reads them from the other file every time instead of keeping a copy.
+  - `bin/mohaa_launcher.py` stays as a few lines that pass their arguments on to
+    `mohaa_model_launcher.py`. Every earlier version's updater checks for it before updating and
+    restarts the program through it, so an update from 1.0.335 or older works as before.
+  - The launchers start `mohaa_map_launcher.py` for the Map Viewer and `mohaa_model_launcher.py` for
+    the Model Viewer. Nothing else changes: the built map and model pages are byte for byte the same.
+- Tests: the harness reaches each part in the file it now lives in, and a new check fails any text
+  file of the project over 1.8 MiB, so none grows past what GitHub shows again.
