@@ -355,6 +355,10 @@ opened in a plain browser shows everything already built into it.
     - A `.bsp`'s static props (static_* models) aren't in its entity lump, so Modify takes them
       only with Edit map on (below); without it, Copy, Move, Trim origin or Delete with one in
       the selection says so and does nothing.
+    - An entity the level script spawns can be copied: select it and **Copy** (Alt+C). The copy is
+      a new entity of the map, the same as picking its classname and model and placing it with
+      Add, with the keys the script gives it where it spawns it (not its targetname or target, and
+      not what its threads do to it later). Move, Trim origin and Delete leave script entities alone.
   * **Helpers**
     - **Align** (by trim step; click for the next, Shift+click for off) draws white lines out of
       the selected entity's origin to line other things up with: **Straight** along X, Y and Z,
@@ -703,6 +707,17 @@ way here.
         shader's surfaceparm, else a guess from the texture or model name, so look at what came
         out and delete any brush that is more detail than you want. One Undo; the new brushes are
         selected. A script_model stays solid as its own box; a static prop has no collision in game.
+        Two drop-downs beside the button (Editor and Modify share them): **accuracy**, 0% to 100%
+        (90% is the default: up to 90 brushes; lower is fewer and bigger, 0% one box round the
+        model; 95% allows several hundred; 100% is a thin brush for every triangle of the mesh with
+        nothing joined and no limit, thousands for a vehicle) and **material** ("auto metal" is the
+        surface's own, metal when it says nothing, glass for window panes and dirt for sandbags;
+        "all metal"; plain "clip"; or any one material for every brush). Windows and other openings
+        through a part (a gun shield's, a door's) are cut out, a window pane is a brush of its own
+        with nothing reaching into it (at the lowest accuracies, with only a few brushes, a joined
+        brush may), and a brush is not joined over an opening while the count allows. No part is ever left out to stay under the count: at a low accuracy the smaller
+        openings are filled instead (only the bigger ones are kept open), so a big curved part
+        such as a radar dish is always covered.
       - A selected brush is outlined the same way: red where it shows, purple where the world is in
         front of it (at any camera distance), and the yellow line where its sides cut the world,
         drawn over the red. The colours never mix: each point of an outline is hidden or shown.
@@ -717,7 +732,9 @@ way here.
       - Texture lock keeps the textures in place.
       - **Delete** (the key, or the button beside the selection) deletes the selected brushes,
         patches and terrain blocks; a brush entity whose every brush is selected is deleted as
-        Modify deletes it.
+        Modify deletes it (flagged DEL): its brushes go from the view at once, even when all it
+        holds is its origin brush, and Undo or the DEL tag brings them back. Saving leaves it out
+        of the file, with the Map Editor's heading line over it.
     * **Trim** (nudging with the keys)
       - **✥ Trim / ⇕ Trim** (beside Region, with Move or Resize): W A S D / arrows and Space / C
         nudge the selected brushes by Modify's trim step (Resize: push out the face that faces
@@ -894,7 +911,10 @@ way here.
     they are in now, as MOHRadiant's move into entity. Select a door's brush, Shift+click an
     origin brush (a copy of another door's, say), pick the door and **Move into**: the door
     then turns about that origin brush. Picking *the world* takes brushes back out of an
-    entity. No entity is left with no brushes, and terrain stays in the world; one Undo.
+    entity. The list starts on the entity that can't give its brushes away (every one of its
+    brushes selected, an origin brush's own entity say), else on the one selected first; each
+    entity is named with its targetname, and a pick stays while the same brushes are selected.
+    No entity is left with no brushes, and terrain stays in the world; one Undo.
     **New**, beside it, makes the selected brushes a new `script_object` entity of their own (taken out of
     the ones they are in now), so a copied origin brush can belong to its own entity, not the one it was
     copied from; give it a targetname, then Move the model's clip brushes into it.

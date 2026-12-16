@@ -5162,3 +5162,136 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   brush beside it, so repeated parts (the four legs of the 88mm flak base) come out the same.
 - Draw brush: the shape "cylinder / prism (n sides)" is now called "polygon prism / cylinder (n sides)".
 - Page revision: map page 213.
+
+## 1.0.326 (December 2026)
+
+- Version 1.0.326. **Make material clips**: a part whose material cannot be told from its shader or name (for example miscobj/radar.tik) now gets metalclip instead of the plain clip, so every brush has a material.
+- Page revision: map page 214.
+
+## 1.0.327 (December 2026)
+
+- Version 1.0.327. **Make material clips**: a part with an opening in it (the windows in the 15cm
+  cannon's front, the gap in the 88mm flak's shield) is now cut into several brushes around the
+  opening instead of one brush that walls it off. Round holes (a wheel's hub) are left as they were.
+- Glass panes (vehicle side windows) are kept apart from the body, so each pane is a brush of its
+  own that can be made into glass, and a pane is no longer swallowed by the metal round it.
+- Sandbags now get dirtclip instead of sandclip.
+- Page revision: map page 215.
+
+## 1.0.328 (December 2026)
+
+- Version 1.0.328. **Make material clips** has two drop-downs beside each button (Editor and Modify
+  share them). **Accuracy**: 100% down to 0%. 90% is what the button always made (up to 90 brushes);
+  95% allows several hundred; 100% makes a thin brush for every triangle of the mesh, nothing joined
+  and no limit (a vehicle can give thousands); lower values give fewer, bigger brushes, and 0% is one
+  box round the whole model. **Material**: "auto metal" (the surface's own material, metal when it says
+  nothing, glass for window panes, dirt for sandbags), "all metal", plain "clip", or any one material
+  (glass, dirt, snow, sand, wood, stone and the rest) for every brush.
+- Openings are kept open: a window or gap is looked for in a part before anything is wrapped, big
+  windows count before a part's outline, and a chunky part's corners are no longer mistaken for
+  openings (the 15cm cannon's upper sides). Each window pane's room is cut out of the body round it,
+  and a brush joined from others is never allowed to fill a window or opening; when there are too
+  many brushes the smallest piece is left out instead.
+- Page revision: map page 216.
+
+## 1.0.329 (December 2026)
+
+- Version 1.0.329. **Select all brushes** for a brush entity such as a script_object: a button next to
+  "All brushes of this entity" in a brush's info card, a button on the entity's own info card
+  (also reachable from the Find list), and **Ctrl+click** on the entity in the view. Every brush,
+  patch and terrain block of the entity is selected so they can be moved, copied or moved into
+  another entity together. Shift on the button adds to the selection. The Select tool's grey help
+  mentions the Ctrl+click.
+- Page revision: map page 217.
+
+## 1.0.330 (December 2026)
+
+- Version 1.0.330. **Make material clips** follows the mesh more closely, and keeps doing so at lower
+  accuracy (the openings and sheet cutting now work from 30% up; they were only on from 60%).
+  - A tilted plate with a gap (the Flak 88 gun shield) is cut along the model's own level and
+    vertical directions, so the gap comes out wide open and the brushes line up with the mesh
+    instead of leaving a sliver across it. A gap open at one edge now counts on a tilted plate too.
+  - A hollow part (a gun shield, a truck body) is looked at wall by wall: a window in one wall is cut
+    out of that wall, not through the whole depth of the part, which had left weird jagged brushes
+    in the 15cm cannon's upper back corners. The thin rim of a plate joins the plate, so a plate and
+    its rim are one slab, not a slab and slivers.
+  - A window's liner (four thin walls round the hole) is no longer wrapped over the window: seen end
+    on, it is a ring with a hole, and the hole stays open.
+- Page revision: map page 218.
+
+## 1.0.331 (December 2026)
+
+- Version 1.0.331. **Make material clips** covers the whole model at every accuracy.
+  - No part of the model is left out any more to stay within the brush count. When there are too
+    many brushes, the joining that fills the least of the model's openings is made instead, so a
+    big curved part such as the radar station's dish stays fully covered from 95% down to 0% (it
+    had large uncovered areas from 80% down).
+  - An "opening" that another part of the model already fills (a deck laid inside its frame) no
+    longer counts as one, so it no longer stops brushes from joining.
+  - At a low accuracy only the bigger openings are kept open.
+  - A part cut round its openings keeps all of its surface: the thin bits along an opening's edge
+    go to the brush beside them, so no sliver of the mesh is left without a brush (the tiny gaps
+    in the radar dish and on the 15cm cannon's front corners). The cuts are put on the part's own
+    edges where one is near, and a window liner's thin walls stay with the strip they belong to.
+  - Small pieces cut from a big part are no longer dropped as "bolts", and a piece is only taken
+    as buried in a bigger brush when it stands out of it by less than half a unit.
+  - A brush whose planes would not close no longer falls back to a box turned with the part, which
+    could stand several units out past the mesh (a plate at the 20mm flak's upper back, which at
+    95% filled the air behind the handwheels); a slightly simpler set of planes that still closes
+    round the part, or the smaller of the two boxes round it, is used instead.
+  - The room kept clear round a window pane is squared to the pane's own sides. A pane made of two
+    triangles turned it toward the diagonal, and the window's frame was cut away with it (the jeep's
+    windshield frame had no brush along its top and sides).
+  - A window liner's thin walls get their thickness on the side away from the window, and a stub
+    of the liner wall meeting them at a corner no longer pulls a wall's brush into the window, so a
+    lined window is no longer narrowed by its liner's brushes (the 15cm cannon's two front windows
+    now come out the same size, 14.4 by 16 units, as in the model).
+- Page revision: map page 220.
+
+## 1.0.332 (December 2026)
+
+- Version 1.0.332. Map Editor fixes for brush entities made with **New** and **Move into**.
+  - **Delete** on a brush entity that holds nothing but its origin brush (a `script_object` box
+    made with New) now takes it from the view at once. Before, it was only flagged DEL in Modify:
+    the box stayed drawn and could be clicked and deleted again and again until the map was saved
+    and rebuilt. Deleting it again now says it is already deleted.
+  - **Move into** starts its list on the entity that can't give its brushes away: with a few of
+    one entity's brushes and another entity's only brush (an origin brush) selected, the brushes
+    now go into the origin brush's entity, whatever was selected first. Before, the list started
+    on the entity selected first, which would have emptied the other one and stopped with "would
+    have no brushes left". The list names each entity with its targetname, a pick in it stays
+    while the same brushes are selected, and that message now says which entity to pick.
+  - Saving drops the Map Editor's heading line ("// entity N (Map Editor: ...)") together with a
+    deleted entity's block, so no stray heading is left in the .map.
+- Page revision: map page 221.
+
+## 1.0.333 (December 2026)
+
+- Version 1.0.333. Modify's **Copy** (and Alt+C) now takes entities the level script spawns.
+  - Select one the viewer placed from the script (an actor such as `$naxos_radar_soldier_1`, a
+    `script_model`, a trigger) and Copy it: the copy follows the mouse like any other and, once
+    put down, is a new entity of the map, listed in Modify exactly as if its classname and model
+    had been picked and placed with Add. It is saved into the .map or .bsp like one.
+  - The copy keeps the keys the script gives the entity where it spawns it (classname, model,
+    angles, scale, setsize, spawnflags and the like), without its targetname or target. What the
+    script's threads do to it later (a weapon, health, behaviour) isn't part of the copy.
+  - The script's own entity is left as it is. Move, Trim origin and Delete still can't take one.
+  - A script entity whose place the viewer couldn't work out isn't drawn, so it can't be copied.
+- Page revision: map page 222.
+
+## 1.0.334 (December 2026)
+
+- Version 1.0.334. Building a map page now shows progress while its models load, the slowest
+  step on a large map with its level script (about 20 seconds for m3l1b), which used to print
+  nothing until it was done.
+  - A line first says how many different models will load for how many entities, then every
+    couple of seconds how many are done, the percentage, and which model is loading next.
+  - Once a quarter of them are done, the line also gives about how many seconds are left. (The
+    first few, usually characters, take far longer than the props after them, so an earlier
+    guess would be far too long.)
+
+## 1.0.335 (December 2026)
+
+- Version 1.0.335. Compile prints "Compile: compiling has begun (bsp + vis + light) ..." as soon as
+  the work starts. Getting the compiler's files ready comes before the first "---- bsp ----" line
+  and used to print nothing for a while.

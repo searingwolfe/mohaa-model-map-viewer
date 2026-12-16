@@ -191,7 +191,8 @@ function edSaveButtons(){
     sb.title='Brushes, patches or terrain changed, and a .bsp holds them compiled: use Save as .map (then Compile map makes the .bsp)';}
   else sb.title=sb.dataset.title;
 }
-// a deleted (DEL) or hidden one: its faces go with it (the map's markers already do, MOD_HID)
+// a deleted (DEL) or hidden one: its faces go with it (the map's markers already do, MOD_HID),
+// also an entity that holds nothing but its origin brush, so it can't be clicked or deleted again
 let BRHID=new Set();
 const _faceShown=faceShown;
 faceShown=function(f){
@@ -205,7 +206,12 @@ faceShown=function(f){
 const _modHideSync=modHideSync;
 modHideSync=function(){
   _modHideSync();
-  const s=new Set();for(const m of MOD.ents)if(brRow(m)&&(m.hid||m.del||(modNewHid(m)&&!modBusy(MOD.ents.indexOf(m)))))s.add(m.ei);
+  const s=new Set();
+  for(const m of MOD.ents){
+    if(!(m.ei>0)||!MAP.ents[m.ei])continue;
+    const own=brRow(m)||MAP.ents[m.ei].prims.some(Boolean);
+    if(own&&(m.hid||m.del))s.add(m.ei);
+    else if(brRow(m)&&modNewHid(m)&&!modBusy(MOD.ents.indexOf(m)))s.add(m.ei);}
   if(s.size===BRHID.size&&[...s].every(x=>BRHID.has(x)))return;
   BRHID=s;if(gl)rebuildWorld();
 };
@@ -280,7 +286,12 @@ modMapText=function(){
     let blk='';
     if(!m.del){if(brRow(m)){try{blk=brBlock(m,t.slice(e.ts,e.te));}catch(err){throw new Error(entName(m.ei)+': '+err.message);}}
       else blk=edKeysKeepBrushes(m,t.slice(e.ts,e.te));}
-    t=t.slice(0,e.ts)+blk+t.slice(e.te);}
+    // a deleted entity takes the Map Editor's heading line over its block with it
+    // ("// entity N (Map Editor: ...)"), so no stray heading is left in the file
+    let s0=e.ts;
+    if(m.del){const b0=Math.max(0,s0-400),mm=/(^|\n)[ \t]*\/\/ entity \d+ \(Map Editor[^\n]*\n\s*$/.exec(t.slice(b0,s0));
+      if(mm)s0=b0+mm.index+mm[1].length;}
+    t=t.slice(0,s0)+blk+t.slice(e.te);}
   t=worldMapText(t);            // the world's key lines, as its card changed them
   const add=MOD.ents.filter(m=>!modIsMap(m));
   if(add.length)t=t.replace(/\s*$/,'\n')+'// added in MOHAA Map Viewer\'s MODIFY\n'+add.map(modText).join('\n')+'\n';
@@ -917,7 +928,9 @@ function edDeleteSel(){
   let c;try{c=edCopySet();}catch(_e){return false;}
   if(!c.prims.length&&!c.ents.length)return false;
   if(c.pts)throw new Error('Delete takes brushes or entities, not both: Shift+click to leave one kind out of the selection');
-  const items=c.prims.map(pi=>{const r=SC.prims[pi];return MAP.ents[r.ent].prims[r.bn];}).filter(Boolean),ents=c.ents.slice();
+  // (an entity already deleted, DEL in Modify, isn't deleted again)
+  const items=c.prims.map(pi=>{const r=SC.prims[pi];return MAP.ents[r.ent].prims[r.bn];}).filter(Boolean),ents=c.ents.filter(ei=>!MOD.ents.some(m=>m.ei===ei&&m.del));
+  if(!items.length&&!ents.length){flash('Already deleted (DEL in Modify): its DEL tag in Modify, or Undo (Alt+Z), puts it back');SEL.clear();selectionChanged();return true;}
   const what=(items.length?items.length+(items.length===1?' brush':' brushes'):'')+(items.length&&ents.length?' and ':'')+(ents.length?ents.map(entName).join(', '):'');
   if(items.length)edDoMany(items.map(pr=>({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:'',sel:null})),'Deleted '+what+' (Undo, Alt+Z, puts it back)');
   else modHist();
@@ -1333,9 +1346,18 @@ function edJoinHtml(){
   if(ents.length<2&&ents[0]===0)return'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">Entity the world '+
     '<button class="sm" id="bEdNewEnt" title="Make the selected brushes and patches a new script_object entity (an entity number of its own). Classname above makes other classes. One Undo.">New</button></div>';
   if(!ents.includes(0))ents.push(0);
-  // the first of them that is an entity (the one selected first), as a door built from a brush then its origin
-  const def=ents.find(ei=>ei>0)||0;
-  const opts=ents.map(ei=>[String(ei),ei===0?'the world':ei+' '+(MAP.ents[ei].kvl.classname||MAP.ents[ei].cls)]);
+  // An entity whose every brush is selected can't give them all away (a group can), so when there is
+  // one such entity the others go into it: an origin brush's own entity, picked after the brushes it
+  // should turn. Otherwise the first of them (the one selected first), as a door built from a brush
+  // then its origin. A pick made in the list is kept while the same brushes stay selected.
+  const cnt=new Map();for(const pi of P){const ei=SC.prims[pi].ent;cnt.set(ei,(cnt.get(ei)||0)+1);}
+  const full=ents.filter(ei=>ei>0&&!/^(detail|func_group)$/i.test(edClsOf(ei))&&cnt.get(ei)>=MAP.ents[ei].prims.filter(Boolean).length);
+  const key=P.slice().sort((a,b)=>a-b).join(',');
+  let def=full.length===1?full[0]:ents.find(ei=>ei>0)||0;
+  if(ED.joinPick&&ED.joinPick.k===key&&ents.includes(ED.joinPick.t))def=ED.joinPick.t;
+  ED.joinKey=key;
+  // (with the targetname, so two script_objects can be told apart)
+  const opts=ents.map(ei=>[String(ei),ei===0?'the world':ei+' '+esc(entName(ei))]);
   return'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">Entity '+edSel('edJoinT',opts,String(def))+
     '<button class="sm" id="bEdJoin" title="Move the selected brushes and patches into this entity (out of the ones they are in now), as MOHRadiant\'s move into entity: a door\'s origin brush joins its door so, and the world takes brushes back out of an entity. One Undo.&#10;&#10;Select the brushes of both entities (a door and an origin brush, say) to have both in the list.">Move into</button>'+
     '<button class="sm" id="bEdNewEnt" title="Make the selected brushes and patches a new script_object entity of their own (an entity number of its own, out of the ones they are in now), so a copied origin brush can turn or move a different model than the entity it was copied from. Its targetname is set in the entity\'s own row below. One Undo.">New</button></div>';}
@@ -1352,7 +1374,7 @@ function edJoin(ti){
   let emptied=0;
   for(const[ei,n]of took)if(ei>0&&n>=MAP.ents[ei].prims.filter(Boolean).length){
     if(group(ei)){emptied++;continue;}
-    throw new Error('entity '+ei+' ('+MAP.ents[ei].cls+') would have no brushes left: delete it in Modify, or leave one of its brushes out');}
+    throw new Error('entity '+ei+' ('+entName(ei)+') would have no brushes left: to move the others into it, pick '+ei+' in the list beside Move into (or leave one of its brushes out)');}
   const e=MAP.ents[ti],end=D.srcText.lastIndexOf('}',e.te-1);
   if(end<e.ts)throw new Error('the entity\'s block can\'t be found in the text');
   const ops=items.map(x=>({at:x.pr.ts,del:D.srcText.slice(x.pr.ts,x.pr.te),ins:'',sel:null}));
@@ -2740,8 +2762,8 @@ function edHelp(){
   // a copy following the mouse: its keys, in any tool
   if(ED.carry)return'Copy: click on the map to put it down.\n'+B('Hold Ctrl: keep it at the same height','Hold Ctrl+Alt: stack it, moving only up and down','Hold Shift: push it straight out from the face under the mouse','Alt+Q: turn it 90° (Alt+Shift+Q back)','Alt+R: turn only the arrows','Esc or Alt+C: take it away');
   if(t==='select'){
-    if(edHasBrush())return'Brushes selected.\n'+B('Alt+C: copy them (the copy follows the mouse until you click)','Alt+Delete or Delete: delete them','Alt+Q: turn them 90° (Alt+Shift+Q back)','Alt+Z / Alt+Y: undo / redo','Alt+click: select every brush with that texture','Shift+click: add to the selection or take out','Esc: let go of the selection','Grid '+g);
-    return'Pick a tool above to build in the view.\n'+B('Click a brush, patch or terrain block to select it','Shift+click: add to the selection or take out','Grid '+g);}
+    if(edHasBrush())return'Brushes selected.\n'+B('Alt+C: copy them (the copy follows the mouse until you click)','Alt+Delete or Delete: delete them','Alt+Q: turn them 90° (Alt+Shift+Q back)','Alt+Z / Alt+Y: undo / redo','Alt+click: select every brush with that texture','Ctrl+click a script_object or other brush entity: select all its brushes','Shift+click: add to the selection or take out','Esc: let go of the selection','Grid '+g);
+    return'Pick a tool above to build in the view.\n'+B('Click a brush, patch or terrain block to select it','Ctrl+click a script_object or other brush entity: select all its brushes','Shift+click: add to the selection or take out','Grid '+g);}
   if(t==='draw'){
     if(EDDRAG&&EDDRAG.phase==='height')return'Move the mouse to set the height, then click to make it.\n'+B(ED_TURNS[ED.shape]?'Tab: turn it a quarter round (Shift+Tab back)':'','Esc: cancel');
     const sn=(ED_SHAPES.find(x=>x[0]===ED.shape)||[])[4],any=ED.dplane==null||ED.dplane==='any';
@@ -3170,13 +3192,15 @@ const CLIP_WORDS=[[/glass|window|windshield/,'glass'],[/sand|burlap|sack/,'sand'
   [/metal|steel|iron|tank|truck|jeep|vehicle|gun|cannon|turret|flak|rust|engine|wheel|tire|ammo|helmet|mg42/,'metal']];
 // the material (a CLIP_PARM key) of a surface of a model: its shader's surfaceparm, else words
 function edClipMat(ti,mdl){
+  // the game's own sandbags use dirt (its bullet hits look better than sand's)
+  if(/sandbag/.test(String(mdl).toLowerCase()))return 'dirt';
   const T=(typeof TEX!=='undefined'&&TEX[ti])||{};
   for(const q of T.p||[])if(CLIP_PARM[String(q).toLowerCase()])return String(q).toLowerCase();
   const nm=String(T.n||'').toLowerCase();
   for(const[re,k]of CLIP_WORDS)if(re.test(nm))return k;
   for(const[re,k]of CLIP_WORDS)if(re.test(mdl))return k;
-  return null;}
-const MC_MAX=90;             // never more brushes than this for one model
+  return 'metal';}   // nothing says otherwise: most models are hard objects, so metal
+const MC_ALL=6000;           // at 100% accuracy, no more brushes than this (the biggest triangles first)
 const MC_THIN=2;             // a flat plate or a wire is made at least this thick
 const MC_OVER=1.5;           // a brush corner stands no further than this outside the shape it wraps
 function edMcEigen(C){      // axes of a symmetric 3x3 (Jacobi): three unit vectors
@@ -3297,8 +3321,23 @@ function edMcSheets(polys,off){
     for(let q=0;n&&q<sheet.length;q++)for(const e of edges[sheet[q]])for(const t of byEdge.get(e)){
       if(done[t]||!nrm[t]||Math.abs(vdot(n,nrm[t]))<0.87||polys[t].p.some(p=>Math.abs(vdot(n,p)-d)>off))continue;
       done[t]=true;sheet.push(t);}
-    out.push(sheet.map(i=>polys[i]));}
-  return out;}
+    out.push(sheet);}
+  // The rim of a plate (its thickness: a narrow strip along each edge) is a sheet of its own, and wrapped
+  // alone it comes out as a thin sliver that sticks out. Each narrow strip joins the sheet it borders
+  // the most, so the plate and its rim are wrapped as one slab.
+  const owner=new Int32Array(polys.length);out.forEach((sh,k)=>{for(const i of sh)owner[i]=k;});
+  const width=sh=>{let ar=0,lo=[1e30,1e30,1e30],hi=[-1e30,-1e30,-1e30];
+    for(const i of sh){ar+=polys[i].a;for(const p of polys[i].p)for(let k=0;k<3;k++){if(p[k]<lo[k])lo[k]=p[k];if(p[k]>hi[k])hi[k]=p[k];}}
+    return ar/Math.max(1,Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]));};
+  const order=out.map((sh,k)=>k).sort((a,b)=>width(out[a])-width(out[b]));
+  for(const k of order){
+    const sh=out[k];if(!sh.length||width(sh)>Math.max(3,off*0.7))continue;
+    const votes=new Map();
+    for(const i of sh)for(const e of edges[i])for(const t of byEdge.get(e)){const o=owner[t];if(o!==k&&out[o].length)votes.set(o,(votes.get(o)||0)+1);}
+    let bo=-1,bv=0;for(const[o,v]of votes)if(v>bv&&width(out[o])>width(sh)){bv=v;bo=o;}
+    if(bo<0)continue;
+    for(const i of sh){out[bo].push(i);owner[i]=bo;}out[k]=[];}
+  return out.filter(sh=>sh.length).map(sh=>sh.map(i=>polys[i]));}
 // a wrapping's outward planes [nx, ny, nz, d]: its faces' directions, those within `deg` degrees
 // of each other taken as one, each moved out to hold every corner
 function edMcPlanes(h,deg){
@@ -3314,8 +3353,145 @@ function edMcPlanes(h,deg){
   for(const e of edMcAxes(h.pts))for(const s of[1,-1]){const n=vscale(e,s);
     if(!N.some(m=>vdot(m,n)>0.985))out.push([n[0],n[1],n[2],far(n)+0.3]);}
   return out;}
+// A part with an opening right through it (a gun shield's windows, a door's window, a hatch):
+// wrapped in one brush it would wall the opening off. The part is looked at end on, along each of
+// its three main directions; its triangles are laid on a grid across it, and the empty cells that
+// covered ones close in are the openings. What is left of its outline is cut into a few big
+// rectangles, which the caller wraps one by one, so the openings stay open. Round holes (a wheel's
+// hub) are left alone. `grade` (1 or more) is how much bigger than the smallest an opening must be
+// (at a low accuracy only the big ones count). Returns {eu, ev, n: the way through, t: the part's
+// depth along n, holes: [[u0, u1, v0, v1]], rects: [[u0, u1, v0, v1]]} or null when there is no
+// opening worth keeping.
+function edMcPierce(polys,closedOnly,grade){
+  const P=edMcPts(polys);if(P.length<4)return null;
+  const gr=Math.max(1,grade||1);
+  const tris=[];for(const g of polys)for(let i=2;i<g.p.length;i++)tris.push([g.p[0],g.p[i-1],g.p[i]]);
+  // the part's own main directions, and the model's x, y and z (a window in a shield is square to
+  // the model, not to the part's tilted main directions)
+  const A=edMcAxes(P).map(e=>vnorm(e)||[1,0,0]),M=[[1,0,0],[0,1,0],[0,0,1]],frames=[];
+  // a part's own axes, with the directions across its face turned to the model's: of the model's
+  // x, y and z, the one lying most in the face is one way across it, and the other is square to it
+  // (a tilted shield's edges run level and up its slope, not in whatever way its points happen to spread)
+  for(let k=0;k<3;k++){
+    const n=A[k];let m=0;for(let q=1;q<3;q++)if(Math.abs(vdot(M[q],n))<Math.abs(vdot(M[m],n)))m=q;
+    const ev=vnorm(vsub(M[m],vscale(n,vdot(M[m],n))));if(!ev){frames.push([A[k],A[(k+1)%3],A[(k+2)%3]]);continue;}
+    frames.push([n,vcross(ev,n),ev]);}
+  for(let k=0;k<3;k++)if(!A.some(a=>Math.abs(vdot(a,M[k]))>0.97))frames.push([M[k],M[(k+1)%3],M[(k+2)%3]]);
+  let best=null;
+  for(const fr of frames){
+    const n=fr[0],eu=fr[1],ev=fr[2];
+    const rng=e=>{let lo=1e30,hi=-1e30;for(const p of P){const u=vdot(p,e);if(u<lo)lo=u;if(u>hi)hi=u;}return[lo,hi];};
+    const ru=rng(eu),rv=rng(ev),rn=rng(n),Lu=ru[1]-ru[0],Lv=rv[1]-rv[0];
+    if(Lu<12||Lv<12)continue;
+    // a plate (a shield, a door): most of its surface faces along n, whatever its tilt; a chunky part's
+    // surface faces every way and its outline's dents are not openings
+    let flat=0,all=0;
+    for(const t of tris){const nn=vcross(vsub(t[1],t[0]),vsub(t[2],t[0])),ar=vlen3(nn);if(ar<1e-9)continue;all+=ar;if(Math.abs(vdot(nn,n))>0.9*ar)flat+=ar;}
+    const plateLike=all>0&&flat>all*0.55;
+    const cell=Math.max(1,Math.max(Lu,Lv)/44),W=Math.ceil(Lu/cell),H=Math.ceil(Lv/cell);
+    const on=new Uint8Array(W*H);
+    for(const t of tris){
+      const q=t.map(p=>[(vdot(p,eu)-ru[0])/cell,(vdot(p,ev)-rv[0])/cell]);
+      const den=(q[1][1]-q[2][1])*(q[0][0]-q[2][0])+(q[2][0]-q[1][0])*(q[0][1]-q[2][1]);
+      // (a triangle thinner than a cell, like a window liner seen nearly end on, is drawn as its lines too)
+      const lg=Math.max(Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1]),Math.hypot(q[2][0]-q[1][0],q[2][1]-q[1][1]),Math.hypot(q[0][0]-q[2][0],q[0][1]-q[2][1]));
+      if(Math.abs(den)<1e-3||Math.abs(den)/Math.max(lg,1e-6)<1.2){
+        // seen edge on (a window's liner seen end on): the triangle is a line, its cells are marked along it
+        for(let e=0;e<3;e++){const a0=q[e],b0=q[(e+1)%3],steps=Math.max(1,Math.ceil(Math.hypot(b0[0]-a0[0],b0[1]-a0[1])*3));
+          for(let k=0;k<=steps;k++){const x=Math.floor(a0[0]+(b0[0]-a0[0])*k/steps),y=Math.floor(a0[1]+(b0[1]-a0[1])*k/steps);if(x>=0&&x<W&&y>=0&&y<H)on[y*W+x]=1;}}
+        if(Math.abs(den)<1e-3)continue;}
+      const i0=Math.max(0,Math.floor(Math.min(q[0][0],q[1][0],q[2][0]))),i1=Math.min(W-1,Math.floor(Math.max(q[0][0],q[1][0],q[2][0])));
+      const j0=Math.max(0,Math.floor(Math.min(q[0][1],q[1][1],q[2][1]))),j1=Math.min(H-1,Math.floor(Math.max(q[0][1],q[1][1],q[2][1])));
+      for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+        const px=i+0.5,py=j+0.5,a=((q[1][1]-q[2][1])*(px-q[2][0])+(q[2][0]-q[1][0])*(py-q[2][1]))/den,b=((q[2][1]-q[0][1])*(px-q[2][0])+(q[0][0]-q[2][0])*(py-q[2][1]))/den;
+        if(a>=-0.001&&b>=-0.001&&1-a-b>=-0.001)on[j*W+i]=1;}}
+    // the outline of the part end on: the empty cells inside it are openings (closed, like a
+    // window, or open at an edge, like the gap in a gun shield)
+    const pts=P.map(p=>[(vdot(p,eu)-ru[0])/cell,(vdot(p,ev)-rv[0])/cell]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+    const lo=[],up=[];for(const p of pts){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p);}
+    for(let i=pts.length-1;i>=0;i--){const p=pts[i];while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p);}
+    const poly=lo.slice(0,-1).concat(up.slice(0,-1));
+    // (a small part's walls seen end on fall on its outline: its outline is taken a little wide)
+    const grow=Math.max(Lu,Lv)<30?0.75:0,inside=new Uint8Array(W*H);
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++){let ok=1;for(let q=0;q<poly.length&&ok;q++){const A0=poly[q],B0=poly[(q+1)%poly.length];if(cr(A0,B0,[i+0.5,j+0.5])<-grow*Math.hypot(B0[0]-A0[0],B0[1]-A0[1])-1e-6)ok=0;}inside[j*W+i]=ok;}
+    let insideN=0;for(let k=0;k<W*H;k++)insideN+=inside[k];
+    const seen=new Uint8Array(W*H),holes=[];
+    for(let k0=0;k0<on.length;k0++){
+      if(on[k0]||!inside[k0]||seen[k0])continue;
+      const cells=[k0];seen[k0]=1;let i0=W,i1=-1,j0=H,j1=-1,edge=false;
+      for(let q=0;q<cells.length;q++){const k=cells[q],i=k%W,j=(k-i)/W;
+        if(i===0||j===0||i===W-1||j===H-1||!inside[k-1]||!inside[k+1]||!inside[k-W]||!inside[k+W])edge=true;
+        if(i<i0)i0=i;if(i>i1)i1=i;if(j<j0)j0=j;if(j>j1)j1=j;
+        for(const m of[i>0?k-1:-1,i<W-1?k+1:-1,k-W,k+W]){if(m<0||m>=on.length||on[m]||!inside[m]||seen[m])continue;seen[m]=1;cells.push(m);}}
+      const w=(i1-i0+1)*cell,hh=(j1-j0+1)*cell,fill=cells.length/((i1-i0+1)*(j1-j0+1));
+      // big enough, and not round (a wheel's hub): a window is nearly a full rectangle, a slot is long
+      if(w<6*gr||hh<6*gr||cells.length*cell*cell<Math.max(30*gr*gr,Lu*Lv*0.015))continue;
+      if(!edge&&fill<0.85&&Math.max(w,hh)<Math.min(w,hh)*1.6)continue;
+      // a gap open at the edge (a notch) is only taken in a thin part (a shield, a plate), where it
+      // is a good part of it and a clean rectangle: in a chunky part it is just its outline
+      if(edge&&(closedOnly||fill<0.45||Math.min(w,hh)<14||cells.length<insideN*0.06||!plateLike))continue;
+      holes.push({cells:cells,i0:i0,i1:i1,j0:j0,j1:j1,edge:edge});}
+    if(!holes.length)continue;
+    // windows (closed) count four times a notch: a part's windows come before its outline
+    const total=holes.reduce((a,c)=>a+c.cells.length*(c.edge?1:4),0);
+    if(!best||total>best.total)best={n:n,eu:eu,ev:ev,ru:ru,rv:rv,rn:rn,cell:cell,W:W,H:H,holes:holes,total:total,inside:inside,on:on};}
+  if(!best)return null;
+  const{eu,ev,ru,rv,W,H,holes,on}=best;
+  const isHole=new Uint8Array(W*H);for(const c of holes)for(const k of c.cells)isHole[k]=1;
+  // the rectangles lie on the outline but off the openings, and between them they must take in
+  // (nearly) all of the part's own surface: the cells its triangles cover
+  const region=new Uint8Array(W*H);let cells=0,surf=0;
+  for(let k=0;k<W*H;k++)if(best.inside[k]&&!isHole[k]){region[k]=1;cells++;if(on[k])surf++;}
+  if(!cells)return null;
+  // the part's corners across it: a rectangle's edge near one is moved onto it, so the cut runs
+  // along the part's own edge (a window's side) and not along the grid beside it
+  const us=[...new Set(P.map(p=>Math.round(vdot(p,eu)*4)/4))],vs=[...new Set(P.map(p=>Math.round(vdot(p,ev)*4)/4))];
+  const snap=(x,L,tol)=>{let b=x,bd=tol;for(const y of L){const d=Math.abs(y-x);if(d<bd){bd=d;b=y;}}return b;};
+  for(const m of[1,2,3]){
+    // a coarser grid is the same grid with m by m cells taken as one
+    const w2=Math.ceil(W/m),h2=Math.ceil(H/m),reg=new Uint8Array(w2*h2);
+    let c2=0;for(let j=0;j<h2;j++)for(let i=0;i<w2;i++){let a=0,t=0;for(let dj=0;dj<m;dj++)for(let di=0;di<m;di++){const ii=i*m+di,jj=j*m+dj;if(ii<W&&jj<H){t++;a+=region[jj*W+ii];}}if(a*2>=t){reg[j*w2+i]=1;c2++;}}
+    const used=new Uint8Array(w2*h2),rects=[];let left=c2;
+    for(;rects.length<18;){
+      const hgt=new Int32Array(w2);let bst=null;
+      for(let j=0;j<h2;j++){
+        for(let i=0;i<w2;i++)hgt[i]=reg[j*w2+i]&&!used[j*w2+i]?hgt[i]+1:0;
+        for(let i=0;i<w2;i++){let mn=1e9;for(let k=i;k<w2&&hgt[k]>0;k++){mn=Math.min(mn,hgt[k]);const a=(k-i+1)*mn;if(!bst||a>bst.a)bst={a:a,i0:i,i1:k,j0:j-mn+1,j1:j};}}}
+      if(!bst||bst.a<Math.max(2,c2*0.012))break;
+      for(let j=bst.j0;j<=bst.j1;j++)for(let i=bst.i0;i<=bst.i1;i++){used[j*w2+i]=1;left--;}
+      rects.push(bst);}
+    // the part's surface that no rectangle takes in (the caller gives such bits to the nearest one)
+    let miss=0;for(let k=0;k<W*H;k++){if(!region[k]||!on[k])continue;const i=k%W,j=(k-i)/W;if(!used[Math.floor(j/m)*w2+Math.floor(i/m)])miss++;}
+    if(rects.length>14||left>c2*0.06||miss>surf*0.04||rects.length<2)continue;
+    const cell=best.cell*m,c1=best.cell;
+    // neighbouring rectangles share their edges exactly (snapped alike), so they meet without
+    // overlapping. A rectangle as thin as a wall seen end on would snap both its edges onto the
+    // wall and take in nothing: such a one keeps its grid edges.
+    const span=(a,b,L)=>{const x=snap(a,L,c1),y=snap(b,L,c1);return y-x>=Math.max(0.5,(b-a)*0.5)?[x,y]:[a,b];};
+    return{eu:eu,ev:ev,n:best.n,t:best.rn,
+      holes:holes.map(c=>[ru[0]+c.i0*c1,ru[0]+(c.i1+1)*c1,rv[0]+c.j0*c1,rv[0]+(c.j1+1)*c1]),
+      rects:rects.map(r=>span(ru[0]+r.i0*cell,ru[0]+(r.i1+1)*cell,us).concat(span(rv[0]+r.j0*cell,rv[0]+(r.j1+1)*cell,vs)))};}
+  return null;}
+// What is left of some polygons once a box (a window pane's room) is taken out: up to six parts,
+// each on one side of the box. The box is B = {n, eu, ev, u: [a, b], v: [a, b], t: [a, b]}.
+function edMcCarve(polys,B){
+  const P=edMcPts(polys);if(!P.length)return[polys];
+  const lo=[1e30,1e30,1e30],hi=[-1e30,-1e30,-1e30];for(const p of P)for(let k=0;k<3;k++){if(p[k]<lo[k])lo[k]=p[k];if(p[k]>hi[k])hi[k]=p[k];}
+  const bl=[1e30,1e30,1e30],bh=[-1e30,-1e30,-1e30];
+  for(const a of B.u)for(const b of B.v)for(const c of B.t){const q=vadd(vadd(vscale(B.eu,a),vscale(B.ev,b)),vscale(B.n,c));for(let k=0;k<3;k++){if(q[k]<bl[k])bl[k]=q[k];if(q[k]>bh[k])bh[k]=q[k];}}
+  if([0,1,2].some(k=>bh[k]<lo[k]-1||bl[k]>hi[k]+1))return[polys];
+  const out=[];
+  let[A1,r]=edMcCut(polys,B.n,B.t[0]);out.push(A1);
+  let[mid,A2]=edMcCut(r,B.n,B.t[1]);out.push(A2);
+  let[lu,r2]=edMcCut(mid,B.eu,B.u[0]);out.push(lu);
+  let[inu,ru]=edMcCut(r2,B.eu,B.u[1]);out.push(ru);
+  let[lv,r3]=edMcCut(inu,B.ev,B.v[0]);out.push(lv);
+  let[,rv]=edMcCut(r3,B.ev,B.v[1]);out.push(rv);
+  return out.filter(x=>x.length);}
 // The model's pieces: [{planes, kind, size}] in the model's own frame (scale applied)
-function edMcParts(R,sc,mdl){
+function edMcParts(R,sc,mdl,acc){
+  acc=acc==null?90:Math.max(0,Math.min(100,+acc));
   const P=R.pos,I=R.idx;
   const lo=[1e30,1e30,1e30],hi=[-1e30,-1e30,-1e30];
   for(let i=0;i<P.length;i+=3)for(let k=0;k<3;k++){const v=P[i+k]*sc;if(v<lo[k])lo[k]=v;if(v>hi[k])hi[k]=v;}
@@ -3325,72 +3501,230 @@ function edMcParts(R,sc,mdl){
   // the triangles, and which of them hang together (share a corner)
   const ids=new Map(),par=[],tris=[];
   const find=a=>{while(par[a]!==a){par[a]=par[par[a]];a=par[a];}return a;};
-  const vid=p=>{const k=Math.round(p[0]*10)+','+Math.round(p[1]*10)+','+Math.round(p[2]*10);let i=ids.get(k);if(i==null){i=par.length;par.push(i);ids.set(k,i);}return i;};
+  // glass is kept apart from the body it sits in (its corners are given their own ids), so a
+  // window pane is a piece by itself that can be made into glass
+  const vid=(p,glass)=>{const k=(glass?'g':'')+Math.round(p[0]*10)+','+Math.round(p[1]*10)+','+Math.round(p[2]*10);let i=ids.get(k);if(i==null){i=par.length;par.push(i);ids.set(k,i);}return i;};
   for(const s of R.surfs){
     // headlight beams, flares and glows are only light (drawn additive): nothing to stand on
     if(((typeof TEX!=='undefined'&&TEX[s.ti])||{}).f&TF_ADD)continue;
     const k=kid(edClipMat(s.ti,mdl));
     for(let t=s.first;t+2<s.first+s.count;t+=3){
       const p=[0,1,2].map(j=>{const i=I[t+j]*3;return[P[i]*sc,P[i+1]*sc,P[i+2]*sc];});
-      const v=p.map(vid);par[find(v[1])]=find(v[0]);par[find(v[2])]=find(v[0]);
+      const v=p.map(q=>vid(q,kinds[k]==='glass'));par[find(v[1])]=find(v[0]);par[find(v[2])]=find(v[0]);
       tris.push({p:p,k:k,a:edMcArea(p),v:v[0]});}}
   if(!tris.length)return null;
+  const topKind=list=>{const a={};for(const t of list)a[t.k]=(a[t.k]||0)+t.a;let m=null,b=0;for(const k in a)if(a[k]>b){b=a[k];m=kinds[k];}return m;};
+  // 0%: one box round the whole model
+  if(acc<=0){
+    const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+    for(const t of tris)for(const p of t.p)for(let k=0;k<3;k++){if(p[k]<mn[k])mn[k]=p[k];if(p[k]>mx[k])mx[k]=p[k];}
+    const c=[];for(const x of[mn[0],mx[0]])for(const y of[mn[1],mx[1]])for(const z of[mn[2],mx[2]])c.push([x,y,z]);
+    const h=edMcHull(c);if(!h)return null;
+    return{boxes:[{hull:h,kind:topKind(tris),pts:h.pts,size:big}],pieces:1};}
+  // 100%: every triangle of the mesh as a thin brush, nothing joined, no limit (but the brush count a
+  // map can hold: the biggest triangles are kept if there are more than MC_ALL)
+  if(acc>=100){
+    const seen=new Set(),out=[];
+    for(const t of tris.slice().sort((a,b)=>b.a-a.a)){
+      if(t.a<0.3)continue;
+      const key=t.p.map(p=>p.map(v=>Math.round(v*4)).join(',')).sort().join('|');if(seen.has(key))continue;seen.add(key);
+      const h=edMcHull(t.p);if(!h)continue;
+      out.push({exact:true,hull:h,kind:kinds[t.k],pts:h.pts,size:Math.max(...[0,1,2].map(k=>Math.max(...t.p.map(p=>p[k]))-Math.min(...t.p.map(p=>p[k]))))});
+      if(out.length>=MC_ALL)break;}
+    return{boxes:out,pieces:tris.length};}
+  // the accuracy sets how big a hollow or a dent must be to matter, how small a piece may be, and how
+  // many brushes there may be (90% is what the button always made: up to 90)
+  const fine=acc<=90?Math.max(0.35,Math.min(4,Math.pow(90/Math.max(acc,10),0.8))):Math.max(0.2,0.9*Math.pow(0.5,(acc-90)/5));
+  const cap=acc<=90?Math.max(1,Math.round(Math.pow(90,acc/90))):Math.round(90*Math.pow(40,(acc-90)/10));
   const comps=new Map();for(const t of tris){const r=find(t.v);let c=comps.get(r);if(!c){c=[];comps.set(r,c);}c.push(t);}
   // the empty room a cut must take away, or a joining may add: about a cube 1/20 of the model,
   // and never less than 7 units a side (a dent in a sandbag is not worth a brush)
-  const gain=Math.pow(Math.max(7,Math.min(16,big/20)),3);
+  const gain=Math.pow(Math.max(7,Math.min(16,big/20))*fine,3);
   const pieces=[];
   const wrap=(c,out)=>{const h=edMcHull(edMcPts(c));if(h)edMcSplit(c,h,gain,h.v,0,[],out);};
-  for(const c of comps.values()){
-    const got=[];wrap(c,got);
+  const keeps=[],panes=[],compList=[...comps.values()],glassK=kinds.indexOf('glass');
+  const isGlassComp=c=>glassK>=0&&c.every(t=>t.k===glassK);
+  if(acc>=30)for(const c of compList){
+    if(!isGlassComp(c))continue;
+    // a window pane: the room round it (a little way in and out of the body) is kept for the pane alone
+    const PP=edMcPts(c),AA=edMcAxes(PP).map(e=>vnorm(e)||[1,0,0]);
+    const rg=e=>{let l=1e30,h=-1e30;for(const p of PP){const u=vdot(p,e);if(u<l)l=u;if(u>h)h=u;}return[l,h];};
+    const ord=[0,1,2].sort((x,y)=>rg(AA[x])[1]-rg(AA[x])[0]-(rg(AA[y])[1]-rg(AA[y])[0])),n=AA[ord[0]];
+    // the room is squared to the pane's own sides: the axes of its corner points lean toward the
+    // diagonal when a corner is listed twice (a pane made of two triangles), and a leaning room
+    // would cut the window's frame away with the glass
+    let eu=AA[ord[1]],ev=AA[ord[2]],area=(rg(eu)[1]-rg(eu)[0])*(rg(ev)[1]-rg(ev)[0]);
+    for(const g of c)for(let i=0;i<g.p.length;i++){
+      const d=vsub(g.p[(i+1)%g.p.length],g.p[i]),s=vsub(d,vscale(n,vdot(d,n)));
+      if(Math.hypot(s[0],s[1],s[2])<0.5)continue;
+      const e=vnorm(s),f=vcross(n,e),a=rg(e),b=rg(f),ar=(a[1]-a[0])*(b[1]-b[0]);
+      if(ar<area-1e-6){area=ar;eu=e;ev=f;}}
+    const ru=rg(eu),rv=rg(ev),rt=rg(n);
+    if(ru[1]-ru[0]<4||rv[1]-rv[0]<4)continue;
+    const dep=Math.max(6,Math.min(22,Math.min(ru[1]-ru[0],rv[1]-rv[0])*0.6));
+    const B={n:n,eu:eu,ev:ev,u:[ru[0]-0.5,ru[1]+0.5],v:[rv[0]-0.5,rv[1]+0.5],t:[rt[0]-dep,rt[1]+dep]};
+    panes.push(B);
+    const pts=[];for(const fu of[0.25,0.75])for(const fv of[0.25,0.75])pts.push(vadd(vadd(vscale(eu,ru[0]+(ru[1]-ru[0])*fu),vscale(ev,rv[0]+(rv[1]-rv[0])*fv)),vscale(n,(rt[0]+rt[1])/2)));
+    keeps.push({glass:true,pts:pts});}
+  // at a low accuracy only the bigger openings are kept open (1 at 90% and up, about 1.5 at 30%)
+  const grade=Math.sqrt(Math.max(1,fine));
+  // a part, wrapped; openings through it cut it into rectangles first, each looked at again once
+  const carve=(c,depth,out)=>{
+    const pr=acc>=30&&depth<2?edMcPierce(c,depth>0,grade):null;
+    if(!pr){wrap(c,out);return;}
+    for(const h of pr.holes){
+      const pts=[];for(const fu of[0.2,0.5,0.8])for(const fv of[0.2,0.5,0.8])for(const ft of[0.3,0.7])
+        pts.push(vadd(vadd(vscale(pr.eu,h[0]+(h[1]-h[0])*fu),vscale(pr.ev,h[2]+(h[3]-h[2])*fv)),vscale(pr.n,pr.t[0]+(pr.t[1]-pr.t[0])*ft)));
+      keeps.push({glass:false,pts:pts});}
+    // each rectangle takes the part's surface that lies over it, none of it twice; the bits along an
+    // opening's edge or the outline that no rectangle took go to the nearest one, so none is lost
+    let rest=c;
+    const sets=pr.rects.map(r=>{
+      const[a,r1]=edMcCut(rest,pr.eu,r[0]),[mid,b]=edMcCut(r1,pr.eu,r[1]),[lo,r2]=edMcCut(mid,pr.ev,r[2]),[q,hi]=edMcCut(r2,pr.ev,r[3]);
+      rest=a.concat(b,lo,hi);return q;});
+    // (the one it would stretch the least: a window liner's side wall goes with the strip beside it,
+    // not with the strip above whose corner it touches, which would then reach across the window)
+    for(const g of rest){
+      let u0=1e30,u1=-1e30,v0=1e30,v1=-1e30;
+      for(const p of g.p){const u=vdot(p,pr.eu),v=vdot(p,pr.ev);if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;if(v>v1)v1=v;}
+      let bi=-1,bd=1e30;
+      pr.rects.forEach((r,i)=>{if(!sets[i].length)return;
+        const grow=(Math.max(r[1],u1)-Math.min(r[0],u0))*(Math.max(r[3],v1)-Math.min(r[2],v0))-(r[1]-r[0])*(r[3]-r[2]);
+        const du=Math.max(r[0]-(u0+u1)/2,0,(u0+u1)/2-r[1]),dv=Math.max(r[2]-(v0+v1)/2,0,(v0+v1)/2-r[3]),dd=grow+(du*du+dv*dv)*1e-3;
+        if(dd<bd){bd=dd;bi=i;}});
+      if(bi>=0)sets[bi].push(g);}
+    if(!sets.some(q=>q.length)){wrap(c,out);return;}
+    for(const q of sets)if(q.length){const f=out.length;carve(q,depth+1,out);for(let k=f;k<out.length;k++){out[k].flat=true;awayFrom(out[k],pr);}}};
+  // A wall with no thickness of its own standing across the part (a window's liner, seen end on) is
+  // given its MC_THIN of thickness on the side away from the nearest opening, not half into it, so
+  // a lined window stays as big as an unlined one.
+  const awayFrom=(x,pr)=>{
+    const P0=edMcPts(x.polys);if(P0.length<3||!pr.holes.length)return;
+    let thin=null;
+    for(const a of edMcAxes(P0)){const e=vnorm(a);if(!e)continue;let lo=1e30,hi=-1e30;for(const p of P0){const u=vdot(p,e);if(u<lo)lo=u;if(u>hi)hi=u;}
+      if(!thin||hi-lo<thin.w)thin={e:e,w:hi-lo};}
+    if(!thin||thin.w>=MC_THIN||Math.abs(vdot(thin.e,pr.n))>0.5)return;
+    const m=[0,1,2].map(k=>P0.reduce((s,p)=>s+p[k],0)/P0.length),mu=vdot(m,pr.eu),mv=vdot(m,pr.ev);
+    let hc=null,hd=1e30;for(const h of pr.holes){const hu=(h[0]+h[1])/2,hv=(h[2]+h[3])/2,dd=(hu-mu)*(hu-mu)+(hv-mv)*(hv-mv);if(dd<hd){hd=dd;hc=[hu,hv];}}
+    const side=(mu-hc[0])*vdot(thin.e,pr.eu)+(mv-hc[1])*vdot(thin.e,pr.ev)>=0?1:-1;
+    // where the wall's own faces stand (those square to the thin direction): a stub of the wall it
+    // meets at an end (the liner's top or bottom, a unit long) must not pull the whole wall's brush
+    // into the opening, so nothing goes past the wall's face on the opening's side
+    let f0=1e30,f1=-1e30;
+    for(const g of x.polys){const q=g.p;if(q.length<3)continue;const nn=[0,0,0];
+      for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length];nn[0]+=(a[1]-b[1])*(a[2]+b[2]);nn[1]+=(a[2]-b[2])*(a[0]+b[0]);nn[2]+=(a[0]-b[0])*(a[1]+b[1]);}
+      const L=Math.hypot(nn[0],nn[1],nn[2]);if(L<1e-9||Math.abs(vdot(nn,thin.e))<0.9*L)continue;
+      for(const p of q){const u=vdot(p,thin.e);if(u<f0)f0=u;if(u>f1)f1=u;}}
+    let P1=P0;
+    if(f0<=f1){const face=side>0?f0:f1;
+      P1=P0.map(p=>{const u=vdot(p,thin.e);return side>0?(u<face?vadd(p,vscale(thin.e,face-u)):p):(u>face?vadd(p,vscale(thin.e,face-u)):p);});}
+    let a0=1e30,a1=-1e30;for(const p of P1){const u=vdot(p,thin.e);if(u<a0)a0=u;if(u>a1)a1=u;}
+    const h=edMcHull(P1.concat(P1.map(p=>vadd(p,vscale(thin.e,side*Math.max(0,MC_THIN-(a1-a0)))))));
+    if(h)x.h=h;};
+  for(const c of compList){
+    const got=[],p0=pieces.length;
+    // the size of the whole piece of the model (bolts are dropped at the end, but not the small bits
+    // a big part was cut into)
+    let cs=0;{const PC=edMcPts(c);for(let k=0;k<3;k++){let a=1e30,b=-1e30;for(const p of PC){if(p[k]<a)a=p[k];if(p[k]>b)b=p[k];}cs=Math.max(cs,b-a);}}
+    if(isGlassComp(c)||acc<30)wrap(c,got);
+    else{
+      // the room of every window pane is cut out of what it sits in, so nothing reaches into a window
+      let sets=[c];for(const B of panes){const next=[];for(const st of sets)for(const part of edMcCarve(st,B))next.push(part);sets=next;}
+      for(const st of sets){
+        const from=got.length;
+        // a hollow part (a gun shield, a truck body) is looked at sheet by sheet: a window or gap in one
+        // wall is cut out of that wall alone, not through the whole depth of the part
+        let parts=[st];
+        if(acc>=30){const P0=edMcPts(st),h0=edMcHull(P0);
+          if(h0){let long=0;for(let k=0;k<3;k++){let lo=1e30,hi=-1e30;for(const p of P0){if(p[k]<lo)lo=p[k];if(p[k]>hi)hi=p[k];}long=Math.max(long,hi-lo);}
+            if(long>=64&&edMcOpen(st,h0,Math.max(4,long*0.04),[])>0.18){
+              // only when one of the walls really has an opening: else the part is wrapped as it always was
+              const sh=edMcSheets(st,Math.max(5,long*0.02));
+              if(sh.length>1&&sh.some(w=>w.length>=4&&edMcPierce(w,false,grade)))parts=sh;}}}
+        for(const part of parts)carve(part,0,got);
+        if(sets.length>1)for(let k=from;k<got.length;k++)got[k].flat=true;}}
     // a big piece with much of its wrapping over thin air holds a hollow: wall it instead
     for(const x of got){
       let long=0;for(let k=0;k<3;k++){let a=1e30,b=-1e30;for(const p of x.h.pts){if(p[k]<a)a=p[k];if(p[k]>b)b=p[k];}long=Math.max(long,b-a);}
       if(long>=64&&edMcOpen(x.polys,x.h,Math.max(4,long*0.04),x.cuts)>0.18)for(const sheet of edMcSheets(x.polys,Math.max(5,long*0.02))){
         // a flat ring (the rim round a truck bed) would wrap into a lid: its triangles are taken
         // one by one instead, and the joining below puts each straight strip back together
-        if(edMcRing(sheet))for(const g of sheet){const h=edMcHull(g.p);if(h)pieces.push({polys:[g],h:h});}
+        if(edMcRing(sheet))for(const g of sheet){const h=edMcHull(g.p);if(h){pieces.push({polys:[g],h:h});}}
         else wrap(sheet,pieces);}
-      else pieces.push(x);}}
+      else{pieces.push(x);}}
+    for(let k=p0;k<pieces.length;k++)pieces[k].cs=cs;}
   const box=h=>{const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];for(const p of h.pts)for(let k=0;k<3;k++){if(p[k]<mn[k])mn[k]=p[k];if(p[k]>mx[k])mx[k]=p[k];}return{mn:mn,mx:mx};};
-  const item=(h,share)=>({h:h,share:share,bb:box(h),planes:null,dead:false});
-  let list=pieces.map(x=>{const share={};for(const g of x.polys)share[g.k]=(share[g.k]||0)+g.a;return item(x.h,share);});
+  const item=(h,share)=>({h:h,share:share,bb:box(h),planes:null,dead:false,flat:false});
+  let list=pieces.map(x=>{const share={};for(const g of x.polys)share[g.k]=(share[g.k]||0)+g.a;const b=item(x.h,share);b.flat=!!x.flat;b.cs=x.cs||0;return b;});
+  const glass=kinds.indexOf('glass');
+  const isGlass=b=>{let top=null,v=0;for(const k in b.share)if(b.share[k]>v){v=b.share[k];top=+k;}return top===glass&&glass>=0;};
   const size=b=>Math.max(...[0,1,2].map(k=>b.bb.mx[k]-b.bb.mn[k]));
   const share=(a,b)=>{const s=Object.assign({},a.share);for(const k in b.share)s[k]=(s[k]||0)+b.share[k];return s;};
-  // a piece buried in a bigger one adds nothing
-  const inside=(b,a)=>{if([0,1,2].some(k=>b.bb.mn[k]<a.bb.mn[k]-1.5||b.bb.mx[k]>a.bb.mx[k]+1.5))return false;
-    if(!a.planes)a.planes=edMcPlanes(a.h);return b.h.pts.every(p=>a.planes.every(q=>q[0]*p[0]+q[1]*p[1]+q[2]*p[2]<=q[3]+1.5));};
+  // a piece buried in a bigger one adds nothing (one standing out by a hair is buried too, but not
+  // one standing out a unit or more: that would leave a slit where it was, e.g. a plate's edge on a deck)
+  const inside=(b,a)=>{if(isGlass(a)!==isGlass(b))return false;if([0,1,2].some(k=>b.bb.mn[k]<a.bb.mn[k]-0.5||b.bb.mx[k]>a.bb.mx[k]+0.5))return false;
+    if(!a.planes)a.planes=edMcPlanes(a.h);return b.h.pts.every(p=>a.planes.every(q=>q[0]*p[0]+q[1]*p[1]+q[2]*p[2]<=q[3]+0.5));};
   const bury=()=>{const L=list.slice().sort((a,b)=>b.h.v-a.h.v);
-    for(let i=0;i<L.length;i++){if(L[i].dead)continue;for(let j=i+1;j<L.length;j++)if(!L[j].dead&&inside(L[j],L[i])){L[j].dead=true;L[i].share=share(L[i],L[j]);}}
+    for(let i=0;i<L.length;i++){if(L[i].dead)continue;for(let j=i+1;j<L.length;j++)if(!L[j].dead&&inside(L[j],L[i])){L[j].dead=true;L[i].share=share(L[i],L[j]);L[i].cs=Math.max(L[i].cs,L[j].cs);}}
     list=list.filter(b=>!b.dead);};
   bury();
+  // a wrapping's own planes [nx, ny, nz, d], and whether a point lies `m` or more inside them
+  const hullPl=h=>h.pl||(h.pl=h.F.map(f=>{let d=-1e30;for(const p of h.pts){const u=vdot(p,f.n);if(u>d)d=u;}return[f.n[0],f.n[1],f.n[2],d];}));
+  const holds=(h,p,m)=>hullPl(h).every(r=>r[0]*p[0]+r[1]*p[1]+r[2]*p[2]<=r[3]-m);
+  const inBox=(b,p)=>[0,1,2].every(k=>p[k]>=b.bb.mn[k]-1&&p[k]<=b.bb.mx[k]+1);
+  // the points of an opening that another piece of the model already fills (a deck laid inside its
+  // frame, a strut behind a gap) can never be kept clear: they are let go, so they don't stop joinings
+  const prune=from=>{let gone=false;
+    for(const k of keeps){if(k.glass)continue;const n0=k.pts.length;
+      k.pts=k.pts.filter(p=>!from.some(b=>!isGlass(b)&&inBox(b,p)&&holds(b.h,p,0.25)));if(k.pts.length<n0)gone=true;}
+    return gone;};
+  prune(list);
   // join the pair that adds the least empty room, while it is little or there are too many
   const near=(a,b)=>[0,1,2].every(k=>a.bb.mn[k]<=b.bb.mx[k]+2&&b.bb.mn[k]<=a.bb.mx[k]+2);
-  const pair=(a,b)=>{const h=edMcHull(a.h.pts.concat(b.h.pts));return h?{a:a,b:b,h:h,cost:h.v-a.h.v-b.h.v}:null;};
+  const pair=(a,b)=>{if(isGlass(a)!==isGlass(b))return null;const h=edMcHull(a.h.pts.concat(b.h.pts));return h?{a:a,b:b,h:h,cost:h.v-a.h.v-b.h.v}:null;};
+  // how much of the openings found in the parts, and of the window panes' rooms (keeps), a joined
+  // brush would fill (a pane's room counts far more than an opening); kept with the pair until the
+  // openings change
+  let kver=0;
+  const crossN=q=>{
+    if(q.kv===kver)return q.nx;
+    q.kv=kver;q.nx=0;if(!keeps.length)return 0;
+    const gl=isGlass(q.a);
+    for(const k of keeps){if(gl&&k.glass)continue;
+      for(const p of k.pts)if(holds(q.h,p,1))q.nx+=k.glass?100:1;}
+    return q.nx;};
+  const crosses=q=>crossN(q)>0;
   let pairs=[];
   for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)if(near(list[i],list[j])){const q=pair(list[i],list[j]);if(q)pairs.push(q);}
   for(;;){
     let best=null;
     for(const q of pairs){if(q.a.dead||q.b.dead)continue;
+      if(q.a.flat||q.b.flat)continue;
       const two=q.a.h.v+q.b.h.v;
       // little beside the two together, and beside the smaller one: a big brush taking in a small
       // notch would bulge out to it on one side
       if(q.cost>Math.max(two*0.08,Math.min(gain*0.5,two*0.25))||q.cost>Math.min(q.a.h.v,q.b.h.v)*0.6+40)continue;
-      if(!best||q.cost<best.cost)best=q;}
-    if(!best&&list.length>MC_MAX){          // still too many: the cheapest joining, however much it adds
-      for(const q of pairs)if(!q.a.dead&&!q.b.dead&&(!best||q.cost<best.cost))best=q;
-      if(!best){const L=list.slice().sort((a,b)=>a.h.v-b.h.v);L[0].dead=true;list=list.filter(b=>!b.dead);continue;}}
+      if((!best||q.cost<best.cost)&&!crosses(q))best=q;}
+    if(!best&&list.length>cap){
+      // still too many: the joining that fills the least of the openings, and of those the cheapest,
+      // however much it adds. No piece is ever left out: at a low accuracy a model fully covered
+      // matters more than an opening kept open (the cut-up parts may be joined again now too).
+      let bn=1e30;
+      for(const q of pairs){if(q.a.dead||q.b.dead)continue;const x=crossN(q);if(x<bn||(x===bn&&q.cost<best.cost)){bn=x;best=q;}}}
+    // (nothing left that may be joined: the pieces stay as they are, even over the count)
     if(!best)break;
     best.a.dead=best.b.dead=true;
-    const n=item(best.h,share(best.a,best.b));
+    const n=item(best.h,share(best.a,best.b));n.cs=Math.max(best.a.cs,best.b.cs);
     list=list.filter(b=>!b.dead);
     pairs=pairs.filter(q=>!q.a.dead&&!q.b.dead);
     for(const b of list)if(near(n,b)){const q=pair(n,b);if(q)pairs.push(q);}
-    list.push(n);}
+    list.push(n);
+    // an opening the joined brush filled is no longer kept clear
+    if(crossN(best)>0&&prune([n]))kver++;}
   bury();
-  // bolts, rivets and the like, too small to stop anything
-  const tiny=Math.max(3,Math.min(7,big*0.025));
-  if(list.some(b=>size(b)>=tiny))list=list.filter(b=>size(b)>=tiny);
+  // bolts, rivets and the like, too small to stop anything (but not the small bits a big part was cut into)
+  const tiny=Math.max(1.5,Math.min(7,big*0.025)*fine);
+  if(list.some(b=>size(b)>=tiny))list=list.filter(b=>size(b)>=tiny||b.cs>=tiny*2);
   const out=list.sort((a,b)=>b.h.v-a.h.v).map(b=>{let m=null,best=0;
     for(const k in b.share)if(kinds[k]!=null&&b.share[k]>best){best=b.share[k];m=kinds[k];}
     return{hull:b.h,kind:m,pts:b.h.pts,size:size(b)};});
@@ -3412,6 +3746,14 @@ function edMcFaces(b,s,ax,tex){
   // one, until none stands further out than MC_OVER.
   const mid=[0,0,0];for(const p of b.pts)for(let k=0;k<3;k++)mid[k]+=p[k]/b.pts.length;
   const reach=n=>{let d=-1e30;for(const p of b.pts){const u=vdot(p,n);if(u>d)d=u;}return d;};
+  // whether every corner of the brush stays within `m` units of the box round the piece (a set of
+  // planes that leaves one side open makes a brush that runs off to the edge of the world)
+  const lo=[1e30,1e30,1e30],hi=[-1e30,-1e30,-1e30];for(const p of b.pts)for(let k=0;k<3;k++){if(p[k]<lo[k])lo[k]=p[k];if(p[k]>hi[k])hi[k]=p[k];}
+  const within=(faces,m)=>{const c=edCheck(faces);
+    for(const k of c.live){const w=c.ws[k];
+      for(let j=0;j<w.length;j+=3){const r=[w[j]-s.o[0],w[j+1]-s.o[1],w[j+2]-s.o[2]];
+        for(let a=0;a<3;a++){const u=r[0]*ax[a][0]+r[1]*ax[a][1]+r[2]*ax[a][2];if(u<lo[a]-m||u>hi[a]+m)return false;}}}
+    return true;};
   const trimmed=planes=>{
     let faces=make(planes);
     for(let go=0;go<24;go++){
@@ -3428,10 +3770,19 @@ function edMcFaces(b,s,ax,tex){
       planes=planes.concat([cut]);
       try{faces=make(planes);}catch(_e){break;}}
     return faces;};
-  for(const deg of[9,14,19,27,36]){try{return trimmed(edMcPlanes(b.hull,deg));}catch(_e){}}
-  const box=[];
-  for(const e of edMcAxes(b.pts))for(const sg of[1,-1]){const n=vscale(e,sg);let d=-1e30;for(const p of b.pts){const u=vdot(p,n);if(u>d)d=u;}box.push([n[0],n[1],n[2],d]);}
-  return make(box);}
+  if(b.exact){try{return make(edMcPlanes(b.hull,3));}catch(_e){}}
+  for(const deg of[9,14,19,27,36]){try{const f=trimmed(edMcPlanes(b.hull,deg));if(within(f,8))return f;}catch(_e){}}
+  // A good set of planes can still fail the closing test where several of them meet almost in one
+  // corner (a thin plate with a bevelled edge). The same set less one of its smaller planes is tried
+  // next; the trimming puts back a plane if a corner then stands out.
+  // (only a brush that stays round the piece is taken: without that plane a side can be left open)
+  {const pl=edMcPlanes(b.hull,9);for(let i=pl.length-1;i>=0;i--){try{const f=trimmed(pl.filter((_,j)=>j!==i));if(within(f,MC_OVER+0.5))return f;}catch(_e){}}}
+  // last, the box round the piece: along the model's axes or along its own, whichever is the smaller
+  // (a box turned to a tilted piece's spread can stand well out past it at the corners)
+  const boxOf=E=>{const out=[];let v=1;for(const e of E){let lo=1e30,hi=-1e30;for(const p of b.pts){const u=vdot(p,e);if(u<lo)lo=u;if(u>hi)hi=u;}
+    v*=Math.max(hi-lo,0.01);out.push([e[0],e[1],e[2],hi],[-e[0],-e[1],-e[2],-lo]);}return{planes:out,v:v};};
+  const own=boxOf(edMcAxes(b.pts)),flat=boxOf([[1,0,0],[0,1,0],[0,0,1]]);
+  return make((flat.v<=own.v?flat:own).planes);}
 // the selected entities that have a model to wrap: [{m, R, o, ang, sc, mdl}]
 // (modify: also the rows Modify's own list has selected, for Modify's button)
 function edClipSources(modify){
@@ -3452,21 +3803,39 @@ function edClipSources(modify){
   return out;}
 function edClipSync(){
   let ne=0,nm=0;try{ne=edClipSources(false).length;nm=edClipSources(true).length;}catch(_e){}
-  for(const id of['bEdClipsRow','bModClips']){const b=$(id);if(!b)continue;const n=id==='bModClips'?(window.__EDITON__?nm:0):ne;
-    b.style.display=n?'':'none';
-    const btn=id==='bModClips'?b:$('bEdClips');
+  edClipOpts();
+  for(const id of['bEdClipsRow','bModClipsRow']){const b=$(id);if(!b)continue;const n=id==='bModClipsRow'?(window.__EDITON__?nm:0):ne;
+    b.style.display=n?(id==='bModClipsRow'?'flex':''):'none';
+    const btn=id==='bModClipsRow'?$('bModClips'):$('bEdClips');
     if(btn){btn.title='Make material clips: solid brushes of the right material (wood, metal, glass...) shaped on each part of the selected '+(n===1?'entity':'entities')+' model, added to the world, so shots and steps meet its parts and players and actors can get round its details instead of its plain box. One Undo takes them away.';
-      if(!btn.onclick)btn.onclick=()=>{try{edMakeClips(id==='bModClips');}catch(err){console.error(err);flash('Make material clips: '+err.message);}};}}}
+      if(!btn.onclick)btn.onclick=()=>{try{edMakeClips(id==='bModClipsRow');}catch(err){console.error(err);flash('Make material clips: '+err.message);}};}}}
+// the accuracy and the material of the clips to make, as two drop-downs beside each button
+// (both buttons share them)
+const CLIP_ACC=[100,95,90,80,70,60,50,40,30,20,10,0];
+const CLIP_MATS=[['auto','auto metal'],['metal','all metal'],['clip','clip'],['glass','glass'],['dirt','dirt'],['snow','snow'],['sand','sand'],
+  ['wood','wood'],['stone','stone'],['grass','grass'],['gravel','gravel'],['mud','mud'],['foliage','foliage'],['paper','paper'],['carpet','carpet'],['grill','grill'],['puddle','puddle']];
+function edClipOpts(){
+  for(const el of document.querySelectorAll('.clipOpts')){
+    if(!el.firstChild){
+      el.innerHTML='<select class="clipAcc" style="width:56px;padding:2px" title="Accuracy: how closely the clips follow the model.&#10;0%: one box round the whole model.&#10;10% to 80%: fewer, bigger brushes (up to about 50).&#10;90%: what this button always made (up to 90 brushes, windows and openings kept open).&#10;95%: up to about 570 brushes.&#10;100%: every triangle of the mesh as a thin brush, nothing joined and no limit (a vehicle can make thousands)">'+
+        CLIP_ACC.map(a=>'<option value="'+a+'">'+a+'%</option>').join('')+'</select>'+
+        '<select class="clipMat" style="width:92px;padding:2px" title="The material the clips are made of.&#10;auto metal: metal, except where the model\'s surface says otherwise (window glass, sandbags are dirt, wood...)&#10;all metal: every brush metalclip&#10;clip: plain common/clip (stops players and monsters, not shots)&#10;or any one material for every brush">'+
+        CLIP_MATS.map(m=>'<option value="'+m[0]+'">'+m[1]+'</option>').join('')+'</select>';
+      for(const sel of el.querySelectorAll('select'))sel.onchange=()=>{
+        if(sel.className==='clipAcc')ED.clipAcc=+sel.value;else ED.clipMat=sel.value;edClipOpts();};}
+    const a=el.querySelector('.clipAcc'),m=el.querySelector('.clipMat');
+    if(a)a.value=String(ED.clipAcc==null?90:ED.clipAcc);if(m)m.value=ED.clipMat||'auto';}}
 function edMakeClips(modify){
   const src=edClipSources(modify);if(!src.length){flash('Make material clips: select an entity that has a model');return;}
-  const list=[],cnt={};let unk=0,bad=0,near=0;
+  const acc=ED.clipAcc==null?90:ED.clipAcc,mat=ED.clipMat||'auto';
+  const list=[],cnt={};let bad=0,near=0;
   for(const s of src){
-    const r=edMcParts(s.R,s.sc,s.mdl);if(!r)continue;
+    const r=edMcParts(s.R,s.sc,s.mdl,acc);if(!r)continue;
     const ax=anglesAxis(s.ang);
     for(const q of r.boxes){
-      const name=q.kind?CLIP_PARM[q.kind]:null,tex='common/'+(name||'clip');
+      // auto: the surface's own material (metal when nothing says); otherwise the one picked
+      const name=mat==='auto'?(CLIP_PARM[q.kind]||CLIP_PARM.metal):mat==='clip'?'clip':(CLIP_PARM[mat]||CLIP_PARM.metal),tex='common/'+name;
       let faces;try{faces=edMcFaces(q,s,ax,tex);}catch(_e){bad++;continue;}
-      if(!name)unk++;
       list.push(faces);cnt[tex.slice(7)]=(cnt[tex.slice(7)]||0)+1;}
     // clip brushes already close to it
     try{const e0=MAP.ents[0],mb=s.R.M.b,rad=mb?Math.max(...[0,1,2].map(k=>Math.max(Math.abs(mb[0][k]),Math.abs(mb[1][k]))))*s.sc:0;
@@ -3476,7 +3845,7 @@ function edMakeClips(modify){
         if(Math.hypot(c[0]-s.o[0],c[1]-s.o[1],c[2]-s.o[2])<rad)near++;}}catch(err){console.error(err);}}
   if(!list.length){flash('Make material clips: no brush came out'+(bad?' ('+bad+' did not close into a solid)':''));return;}
   const parts=Object.keys(cnt).map(k=>cnt[k]+' '+k).join(', ');
-  edAddBrushes(0,list,'Made '+list.length+' material clips ('+parts+')'+(unk?'; '+unk+' of unknown material use common/clip, which stops players but not shots':'')+
+  edAddBrushes(0,list,'Made '+list.length+' material clips ('+parts+') at '+acc+'% accuracy'+
     (bad?'; '+bad+' left out (they did not close into a solid)':'')+(near?'; '+near+' clip brushes were already near it':'')+': Undo (Alt+Z) takes them away');
 }
 function edCopyBtn(){const b=$('bEdCopy');if(!b||typeof MAP==='undefined'||!MAP)return;
@@ -3487,7 +3856,7 @@ function edCopyBtn(){const b=$('bEdCopy');if(!b||typeof MAP==='undefined'||!MAP)
   try{edClipSync();}catch(_e){}}
 function edEditRow(){
   if(typeof MAP==='undefined'||!MAP)return'';
-  return'<div class="row" id="bEdClipsRow" style="gap:4px;margin-top:6px;display:none">'+edBtn('bEdClips','Make material clips','')+'</div>'+
+  return'<div class="row" id="bEdClipsRow" style="gap:4px;margin-top:6px;display:none;flex-wrap:wrap;align-items:center">'+edBtn('bEdClips','Make material clips','')+'<span class="clipOpts" style="display:flex;gap:4px"></span></div>'+
     '<div class="row" style="gap:4px;margin-top:6px;flex-wrap:wrap">'+
     edBtn('bEdCopy','Copy','Copy: the selected brushes, patches, terrain blocks and brush entities follow the mouse until a click puts them down (hold Ctrl to keep them at the same height, Ctrl+Alt to move them only up and down; Turn, Alt+Q, turns them first; Esc takes them away). One Undo.&#10;&#10;Hotkey: Alt+C')+
     edBtn('bEdUndo','Undo','Undo the last change (brushes and Modify\'s entities are one history, in the order made: this and Modify\'s Undo are the same)&#10;&#10;Hotkey: Alt+Z, or Ctrl+Z')+
@@ -6609,7 +6978,8 @@ function edPanel(){
   on('bEdF',edOpFace);on('bEdPush',edOpPush);on('bEdTall',edOpTexAll);
   edPTBind(on);
   on('bEdSame',edSameFaces);on('bEdApply',()=>edTexApplyAll(($('edTex').value||'').trim()));
-  on('bEdTex',()=>edTexOpen('edTex'));on('bEdCls',edClsOpen);on('bEdJoin',()=>edJoin(+$('edJoinT').value));on('bEdNewEnt',()=>edNewEnt());
+  on('bEdTex',()=>edTexOpen('edTex'));on('bEdCls',edClsOpen);on('bEdJoin',()=>edJoin(+$('edJoinT').value));
+  const jt=$('edJoinT');if(jt)jt.onchange=()=>{ED.joinPick={k:ED.joinKey,t:+jt.value};};on('bEdNewEnt',()=>edNewEnt());
   const sc=$('edCont');if(sc)sc.onchange=edRun(()=>edContApply(sc.value));
   const sf=$('edFacePick');if(sf)sf.onchange=edRun(()=>{if(sf.value==='')return;
     selectCardFace(SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn),+sf.value,false);

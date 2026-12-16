@@ -18411,9 +18411,9 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <button class="sm" id="bModEye" title="Eye view: put the camera where the entity sees from, as Eye view does for the map's entities: a path node, a player start or an AI 82 units above the floor under it, anything else at its origin, facing its angles, else its target, else yaw 0">Eye view</button>
        <button class="sm" id="bModFly" title="Fly the camera to the entity&#10;&#10;Hotkey: click its row in the list again once it is selected (green), or double-click the row">Fly to</button>
        <button class="sm" id="bModSf" title="Spawnflags: tick the selected entity's spawnflags from the list of its class (a path node: DONT_LINK, DUCK, COVER, CONCEALMENT, CORNER_LEFT, CORNER_RIGHT, SNIPER, CRATE, and LOW_WALL_ARC for Spearhead / Breakthrough only)&#10;&#10;Hotkey: Alt+S">Spawnflags</button>
-       <button class="sm" id="bModClips" style="display:none;flex-basis:100%" title="">Make material clips</button>
+       <div id="bModClipsRow" style="display:none;flex-basis:100%;gap:4px;align-items:center;flex-wrap:wrap"><button class="sm" id="bModClips" title="">Make material clips</button><span class="clipOpts" style="display:flex;gap:4px"></span></div>
        <button class="sm" id="bModTurn" title="Turn: what is selected turned 90 degrees about its middle, so it lies the other way (a ladder long along Y becomes long along X): with Edit map on, the selected brushes and patches (their brush entity's origin too) and the point entities selected with them; else several selected entities, moved round their middle. A copy following the mouse (Copy, Alt+C) turns before it is put down. Arrows (angle / angles) turn with the entities that have them (a copy following the mouse keeps its arrows: Yaw turns those). One Undo each&#10;&#10;Greyed out until two or more entities are selected (one has nothing to turn about: use Yaw), or, with Edit map on, brushes or patches&#10;&#10;Hotkey: Alt+Q (Alt+Shift+Q the other way)">Turn</button>
-       <button class="sm" id="bModDup" title="Copy: the selected entities again (Shift+click adds more to the selection, the map's own entities selected in the view too), without targetname or target. They follow the mouse together, spaced as they are, until a click puts them down; Esc takes them away. With Edit map on and brushes, patches, terrain blocks or brush entities selected, it copies those the same way (one Undo takes them away); it doesn't copy brushes and entities at once&#10;&#10;Hotkey: Alt+C">Copy</button>
+       <button class="sm" id="bModDup" title="Copy: the selected entities again (Shift+click adds more to the selection, the map's own entities selected in the view too), without targetname or target. An entity the level script spawns is copied as a new entity of the map, as if its classname and model were picked and Add placed it. They follow the mouse together, spaced as they are, until a click puts them down; Esc takes them away. With Edit map on and brushes, patches, terrain blocks or brush entities selected, it copies those the same way (one Undo takes them away); it doesn't copy brushes and entities at once&#10;&#10;Hotkey: Alt+C">Copy</button>
        <button class="sm" id="bModHUndo" title="Undo the last change to Modify's entities, back to none added&#10;&#10;Hotkey: Alt+Z">Undo</button>
        <button class="sm" id="bModHRedo" title="Redo the last change undone&#10;&#10;Hotkey: Alt+Y or Alt+Shift+Z">Redo</button>
        <button class="sm" id="bModDel" title="Remove the entity&#10;&#10;Hotkey: Delete">Delete</button>
@@ -26595,12 +26595,26 @@ function selectionChanged(){modSyncSel();rebuildSelection();refreshHover();updat
 // view, Enter in the search box, a list row): they are drawn again once, a frame after.
 let _listRaf=0;
 function listSoon(){if(_listRaf)return;_listRaf=requestAnimationFrame(()=>{_listRaf=0;if(MAP&&SC)renderList();});}
+// Every brush, patch and terrain block of an entity (a script_object's, a door's), selected one by
+// one so they can be moved, copied or moved into another entity together. add: keep the selection.
+function selectEntBrushes(ei,add){
+  if(!(ei>0)||isWorldlike(ei)||!MAP){flash('Select a brush entity (a script_object, a door...) to select its brushes');return;}
+  const L=primsOfEnt(ei);
+  if(!L.length){flash(entName(ei)+' has no brushes');return;}
+  if(!add)SEL.clear();
+  else SEL.delete('e'+ei);
+  for(const pi of L)SEL.add('p'+pi);
+  lastHit=null;selectionChanged();
+  flash(L.length+' brushes of '+entName(ei)+' selected');
+}
 function clickSelect(h,mods){
   if(mods.ctrl&&mods.shift&&!mods.alt){faceInfoAt(h);return;}
   if(mods.ctrl&&mods.alt){selectPath(h,mods.shift);return;}
   if(!h){if(!mods.shift){SEL.clear();lastHit=null;selectionChanged();}return;}
   const key=keyOfHit(h);if(!key)return;
   lastHit=h;
+  // Ctrl+click on an entity made of brushes: all its brushes, not the entity
+  if(mods.ctrl&&!mods.alt&&!mods.shift&&h.ent>0&&!isWorldlike(h.ent)&&primsOfEnt(h.ent).length){selectEntBrushes(h.ent,false);showInfo('sel');return;}
   if(mods.alt){selectSameKind(h,mods.shift);return;}
   if(mods.shift){if(SEL.has(key))SEL.delete(key);else SEL.add(key);}
   else{SEL.clear();SEL.add(key);}
@@ -28166,7 +28180,8 @@ function infoEntity(ei){
   let h='';
   h+='<div><span class="sw" style="background:rgb('+X.col.map(v=>Math.round(v*255)).join(',')+')"></span><b>'+esc(cls)+'</b>'+(tn?'  <span style="color:var(--accent)">$'+esc(tn)+'</span>':'')+'</div>';
   h+='<div class="note">'+(e.scr?'spawned by the level script ('+esc(scrWhere(e.scr.f,e.scr.l))+'), not in the .map':'entity '+ei+' in the .map')+(e.prims.length?' · '+e.prims.filter(p=>p&&p.kind===0).length+' brush(es)'+(e.patches.length?', '+e.patches.length+' patch(es)':'')+(e.terrains.length?', '+e.terrains.length+' terrain block(s)':''):'')+
-     (X.model>=0?' · model '+esc(D.models[X.model].p):'')+'</div>';
+     (X.model>=0?' · model '+esc(D.models[X.model].p):'')+'</div>'+
+     (e.prims.length?'<div class="row"><button class="sm" data-selentbr="'+ei+'" title="Select every brush of this entity (Ctrl+click on it in the view does the same)">Select all brushes</button></div>':'');
   // the number the game gives it (sv_showentnums, script errors), for the game the list's cvars set
   if(ei>0){const R=gameEnts()[ei];
     h+='<div class="note">in game: '+(R.num>=0?'entity number '+R.num+', radnum '+R.rad+(R.gone?' ('+esc(R.why)+')':''):esc(R.why||'no entity number'))+
@@ -28389,7 +28404,7 @@ function infoPrim(pi){
   if(p.ent>0&&!isWorldlike(p.ent)){
     const L=primsOfEnt(p.ent);
     if(L.length>1){
-      h+='<div class="co" style="margin-top:4px">All brushes of this entity:</div><ul style="margin:2px 0 4px;padding-left:20px">'+L.map(pi=>{
+      h+='<div class="co" style="margin-top:4px">All brushes of this entity: <button class="sm" data-selentbr="'+p.ent+'" title="Select every brush of this entity (Ctrl+click on it in the view does the same)">Select all brushes</button></div><ul style="margin:2px 0 4px;padding-left:20px">'+L.map(pi=>{
         const q=SC.prims[pi],k=q.kind===1?'patch':q.kind===2?'terrain':'brush',d=MAP.ents[q.ent].prims[q.bn],
           org=q.kind===0&&d&&d.d&&d.d.faces&&d.d.faces.length&&d.d.faces.every(f=>/(^|\/)origin$/i.test(f.tex));
         return '<li>'+(pi===pi0?'<b>'+k+' '+q.bn+'</b> <span class="co">(this one)</span>':'<a class="fsel" data-primsel="'+pi+'" title="Select this '+k+' of the entity'+(org?' (its origin brush: the point it turns on)':'')+'">'+k+' '+q.bn+'</a>'+(org?' <span class="co">(origin brush)</span>':''))+'</li>';}).join('')+'</ul>';}}
@@ -28473,6 +28488,7 @@ $('infoBody').addEventListener('click',e=>{
   const os_=e.target.closest('[data-openscr]');if(os_){openScr(+os_.getAttribute('data-openscr'));return;}
   const sp=e.target.closest('[data-selprims]');if(sp){SEL.clear();for(const pi of sp.getAttribute('data-selprims').split(','))SEL.add('p'+pi);lastHit=null;selectionChanged();focusSelection();
     if(infoMode!=='leak'){const t=$('infoBody').scrollTop;leakCard();$('infoBody').scrollTop=t;}flash('The brushes either side of the gap are selected (N: their info)');return;}
+  const sb=e.target.closest('[data-selentbr]');if(sb){const ei=+sb.getAttribute('data-selentbr'),top=$('infoBody').scrollTop;selectEntBrushes(ei,e.shiftKey);showInfo(infoMode);$('infoBody').scrollTop=top;return;}
   const ps=e.target.closest('[data-primsel]');
   if(ps){const pi=+ps.getAttribute('data-primsel'),q=SC.prims[pi],top=$('infoBody').scrollTop;
     if(q){lastHit={face:-1,prim:pi,ent:q.ent,point:null};SEL.clear();SEL.add(keyOfHit(lastHit));selectionChanged();showInfo(infoMode);$('infoBody').scrollTop=top;}return;}
@@ -28858,7 +28874,7 @@ function modSelEnts(withMap){
 // entity without an origin): Copy, Move, Trim origin and Delete stop and say so rather than
 // work on the rest of the selection only. True when it stopped.
 function modSelRefuse(what){
-  const L=[...selectedEnts()].filter(ei=>ei>0&&ei<MAP.ents.length&&!modTakes(ei));if(!L.length)return false;
+  const L=[...selectedEnts()].filter(ei=>ei>0&&ei<MAP.ents.length&&!modTakes(ei)&&!(what==='Copy'&&modScrCopyable(ei)));if(!L.length)return false;
   const n=L.length,st=L.filter(ei=>isStaticProp(ei)).length,bsp=!!(D.bsp&&D.bsp.firstStatic>0);
   const nm=n===1?entName(L[0]):n+' of the selected',them=n===1?'it':'them';
   const why=st===n&&bsp?(n===1?'a static prop':'static props')+' of a .bsp, which '+(n===1?'isn\'t':'aren\'t')+' in its entity lump: turn Edit map on to '+(what==='Trim origin'?'trim':what.toLowerCase())+' '+them:
@@ -28868,6 +28884,25 @@ function modSelRefuse(what){
     (bsp&&st?'static props of a .bsp, or ':'')+'not entities Modify works on';
   flash(what+' can\'t take '+nm+': '+why+'. Shift+click to leave '+them+' out of the selection');
   return true;}
+// A level-script entity Copy can take: one the script spawns and the viewer could place (it
+// has an origin), a point entity (not a brush model). Its copy is a new entity of Modify's,
+// written into the map as if Add had placed it; the script's own entity is never changed.
+function modScrCopyable(ei){
+  if(!(ei>=MAP.nMap)||ei>=MAP.ents.length)return false;
+  const e=MAP.ents[ei],X=ENTS[ei];
+  return !!e.scr&&!!X&&!X.hasGeo&&!!X.origin&&!WORLDLIKE[e.cls]&&!!e.cls&&!String(e.kvl.model||'').startsWith('*');}
+function modScrSel(){return[...selectedEnts()].filter(modScrCopyable);}
+// a script entity's keys as Add would write them: classname and model first (the model
+// without "models/", as the Add list gives it), the rest as the script sets them; no
+// targetname or target, so nothing is named twice
+function modScrCopyKv(ei){
+  const kv=[],rest=[];let cls='',mdl='';
+  for(const[k,v]of MAP.ents[ei].kv){const kl=k.toLowerCase();
+    if(kl==='classname'){if(!cls)cls=String(v);}
+    else if(kl==='model'){if(!mdl)mdl=String(v).replace(/\\/g,'/').replace(/^models\//i,'');}
+    else if(kl!=='targetname'&&kl!=='target')rest.push([k,String(v)]);}
+  kv.push(...modNewKvs(cls,mdl||modTikFor(cls)));   // (no model of its own: the class's .tik, as Add gives it)
+  return kv.concat(rest);}
 // how many a Copy / Move / Trim origin would take (without making the map's rows)
 function modSelCount(){let n=modSelEnts(false).length;
   for(const ei of selectedEnts())if(modTakes(ei)){const m=MOD.ents.find(x=>x.ei===ei);if(!m||!modIsSel(MOD.ents.indexOf(m)))n++;}
@@ -29482,12 +29517,17 @@ function modCopyOwn(){
   if(MOD.placing)modPlaceCancel();
   if(MOD.linking)modLinkCancel();
   if(modSelRefuse('Copy'))return;
-  const L=modSelEnts(true);if(!L.length){flash('Select what to copy first (Shift+click adds more)');return;}
+  const L=modSelEnts(true),S=modScrSel();if(!L.length&&!S.length){flash('Select what to copy first (Shift+click adds more)');return;}
   modHist();
   const copies=[];let dropped=false;
   for(const m of L){if(!modLimitCheck(modCls(m))){modRestore(MOD.undo.pop());modChanged(true);return;}
     const kv=m.kv.filter(x=>{const k=x[0].toLowerCase();if(k==='targetname'||k==='target'){dropped=true;return false;}return true;}).map(x=>x.slice());
     const c={id:MOD.nid++,kv:kv};MOD.ents.push(c);copies.push(c);}
+  // entities the level script spawns: each copy is a new entity of the map's own, with the
+  // keys the script gives it (what its threads do to it later isn't part of it)
+  for(const ei of S){if(!modLimitCheck(MAP.ents[ei].cls)){modRestore(MOD.undo.pop());modChanged(true);return;}
+    const k=MAP.ents[ei].kvl;if(k.targetname!=null||k.target!=null)dropped=true;
+    const c={id:MOD.nid++,kv:modScrCopyKv(ei)};MOD.ents.push(c);copies.push(c);}
   MOD.sel=MOD.ents.indexOf(copies[0]);MOD.multi=new Set(copies.slice(1));
   // the copies are the selection now: the map's lets go
   if(SEL.size){SEL.clear();lastHit=null;selectionChanged();}
@@ -30050,10 +30090,10 @@ function modRender(){
   try{modAngSync();}catch(_e){}
   $('bModLink').classList.toggle('on',!!MOD.linking);
   alignBtnSync();modTurnSync();
-  const nsel=modSelCount();
-  $('bModDup').disabled=!nsel&&!(MOD.placing&&MOD.placing.copy);
+  const nsel=modSelCount(),ncp=nsel+modScrSel().length;   // (Copy takes placed script entities too)
+  $('bModDup').disabled=!ncp&&!(MOD.placing&&MOD.placing.copy);
   $('bModDup').classList.toggle('on',!!MOD.placing&&!!MOD.placing.copy);
-  $('bModDup').textContent=nsel>1?'Copy ('+nsel+')':'Copy';
+  $('bModDup').textContent=ncp>1?'Copy ('+ncp+')':'Copy';
   $('bModHUndo').disabled=!MOD.undo.length;$('bModHRedo').disabled=!MOD.redo.length;
   $('bModHUndo').title='Undo the last change to Modify\'s entities ('+MOD.undo.length+' to undo), back to none added\n\nHotkey: Alt+Z';
   $('bModHRedo').title='Redo the last change undone ('+MOD.redo.length+' to redo)\n\nHotkey: Alt+Y or Alt+Shift+Z';
@@ -33536,7 +33576,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 213
+MAPV_MAP_VIEWER_REV = 222
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 13
@@ -33544,6 +33584,13 @@ MAPV_INDEX_VERSION = 13
 # Default longest side of the textures embedded in the page. 256 keeps a large map's
 # page around 10-20 MB; the launcher can ask for 128 or 512.
 MAPV_TEX_MAX_DIM = 256
+
+# While the placed models load (the build's slowest step on a big map with its level
+# script), a progress line goes out at most this often, in seconds. The time left is
+# only given once this share of the different models is done: a few characters at the
+# start take far longer than the props after them, so an earlier guess is far too long.
+MAPV_MODEL_PROGRESS_EVERY = 2.0
+MAPV_MODEL_ETA_AFTER = 0.25
 
 # Limits for the placed models, so a map full of characters can't stall the build.
 MAPV_MODEL_MAX_UNIQUE = 400
@@ -38592,15 +38639,37 @@ def mapv_build(src, args):
         mb.fx_wanted = True
     if mb is not None and not args.get("no_models"):
         t0 = time.time()
+        jobs = []
         for ei, e in enumerate(ents + scr_ents):
             if ei == 0:
                 continue
             mp = mapv_entity_model_path(e["kvd"], entdefs)
-            if not mp:
-                continue
+            if mp:
+                jobs.append((ei, mp))
+        # Loading each different model once is the slow part (every other entity with the
+        # same model reuses it), so progress counts the different models done, names the
+        # one loading next, and gives the time left once enough are done to judge it.
+        distinct = len(set(mp for _ei, mp in jobs))
+        if distinct:
+            mapv_log("models: loading %d different for %d entities ..." % (distinct, len(jobs)))
+        seen = set()
+        last = t0
+        for k, (ei, mp) in enumerate(jobs):
             mi = mb.get(mp)
             if mi >= 0:
                 model_of[str(ei)] = mi
+            seen.add(mp)
+            now = time.time()
+            done = len(seen)
+            if now - last >= MAPV_MODEL_PROGRESS_EVERY and 0 < done < distinct:
+                last = now
+                nxt = next((m for _e, m in jobs[k + 1:] if m not in seen), "")
+                line = "  models: %d of %d (%d%%)" % (done, distinct, 100 * done // distinct)
+                if done >= distinct * MAPV_MODEL_ETA_AFTER:
+                    line += ", about %d s left" % max(1, round((now - t0) / done * (distinct - done)))
+                if nxt:
+                    line += " - loading %s" % nxt
+                mapv_log(line)
         mapv_log("models: %d placed, %d different (%d vertices) in %.1f s"
             % (len(model_of), len(mb.models), mb.total_verts, time.time() - t0)
             + (", %d with a sprite version (Simple models)" % mb.lod_models if mb.lod_models else "")
@@ -41271,7 +41340,7 @@ _runtime_ready=False
 #  in docs/version.txt there. On each release, bump VERSION here and in docs/version.txt,
 #  then tag the release commit v<version>. The number is 1.0.N, and N goes up by one
 #  with every delivered change.
-VERSION="1.0.325"
+VERSION="1.0.335"
 VERSION_LABEL="version "+VERSION
 # GitHub coordinates for the update check. The check compares every program file here
 # with the same file on GitHub's main branch, by its Git fingerprint (the blob SHA-1 the
@@ -47922,7 +47991,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 213
+MAP_VIEWER_REV_REQUIRED = 222
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
@@ -51563,6 +51632,9 @@ class edit_EditApp(map_MapApp):
                 return                                    # one per shader file: too many to show
             self._log_q.put(("dim", "  " + line))
         def work_fn():
+            # one line as the work starts: getting the compiler's files ready comes before the
+            # first "---- bsp ----" and prints nothing for a while
+            self._log_q.put(("ok", "Compile: compiling has begun (%s) ..." % " + ".join(steps)))
             try:
                 res = comp_compile_map(compile_from, vfs, work, steps, log, procs, origin_bsp=origin, options=switches,
                                       out_base=out_base, stop=lambda: getattr(self, "_compile_stopped", False))
