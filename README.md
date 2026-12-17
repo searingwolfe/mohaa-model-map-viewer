@@ -356,7 +356,7 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
   * **Models**: play any animation of a script model, a static weapon or prop, or one a level script spawns (the 20mm flak's 0, 30 and 60 degrees).
   * **Ladders**: an unarmed human climbs a `func_ladder` as a player does.
 * **Modify**: add, change, move and delete entities.
-  * Add any class or model from your paks, in folders with a search.
+  * Add any class or model from your paks, in folders with a search; it follows the cursor as its model until you click.
   * Move, Trim origin, angles, Align, Spawnflags, Make path and Grid.
   * AI routes, worked out the way the game builds its `.pth`.
   * Unlimited Undo, **Save as .bsp** and **Save as .map**.
@@ -433,7 +433,7 @@ Everything Modify does works here too.
 * **Brush entities** (doors, triggers) and a `.bsp`'s **static props** get a row in Modify, to change, move and delete them.
 * **Recompute vis** works out `r_showtris` again after `hint` or `vis` brushes change.
 * **Level script**: edit the map's `.scr` in a box over the view, and the page rebuilds.
-* **Building in the view**: the tools work with the mouse in the 3D view, snap to the grid and write each change as one Undo step.
+* **Building in the view**: the tools work with the mouse in the 3D view, snap to the grid and write each change as one Undo step. Each tool's cursor carries its button's picture, so you can tell which one is on.
   * **▭ Draw brush**: drag an outline (or draw any freehand shape), set the height and click.
     * About 70 shapes in a searchable list: solids, ramps and stairs, roofs, walls, trim, terrain and curved patches.
     * **Draw any axis** draws on a slope or an upright surface; hold Ctrl, Alt or Ctrl+Alt to turn the first plane off the face.
@@ -447,7 +447,8 @@ Everything Modify does works here too.
   * **Copy** (`Alt+C`): the selection follows the mouse until a click puts it down.
     * **Ctrl** keeps the copy level, and **Ctrl+Alt** stacks it.
     * **Turn** (`Alt+Q`) and **Yaw** (`Alt+R`).
-  * **✂ Clip**: cut a brush through two or three points.
+  * **✂ Clip**: cut a brush through two or three points, or in one **Alt+click** straight through it as you see it.
+    * **Cut intersects**: the brush selected first cuts through the others it overlaps; they lose the part inside it (into pieces where one brush can't keep the shape, deleted when wholly inside).
   * **▦ Texture**: select faces, then fit, turn, flip, shift or scale their texture, or lay a held one.
     * The **eyedropper** takes a surface's texture and tiling.
     * **Same faces** and **Apply** retexture many brushes at once.

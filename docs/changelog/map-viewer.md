@@ -1560,7 +1560,7 @@ with an `ai` record, built and drawn as the path node's actor is.
 - A page always opens at the player start. `V` switches cameras, `R` returns to the player start, `B` toggles Full Brightness,
   `K` Simple Sky, `M` Simple models, `J` Sun flare, `0` Lights off, `-` Sun light, `=`
   Decals, `Y` Weather, `P` Leak trail, `I` AI routes (`Alt+I` worked out here, `Alt+Shift+I` back to the `.pth`), `Ctrl+E` Script ents,
-  `Ctrl+B` Script trigs, `L`
+  `Ctrl+B` Script trigs, `Alt+O` Origin, `Alt+P` Point ents, `L`
   opens the legend, `` ` `` the game cvars list and `Ctrl+T` switches the theme (the launcher's, in its pane). The FOV
   slider runs from 60 to 150. Press `H` in the viewer for all of them (Keyboard
   shortcuts, above).

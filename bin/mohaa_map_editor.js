@@ -181,7 +181,9 @@ function brSync(){
 }
 const _modRender=modRender;
 modRender=function(){_modRender();try{brSync();}catch(err){console.error(err);}try{edSaveButtons();}catch(_e){}try{edCopyBtn();}catch(_e){}
-  try{if(EON()&&!!ED._entOnly!==edEntOnly())edPanel();}catch(_e){}};   // the tools on or off as Modify's selection changes
+  try{if(EON()&&!!ED._entOnly!==edEntOnly())edPanel();}catch(_e){}   // the tools on or off as Modify's selection changes
+  // Clip's Cut intersects: on once 2 or more brushes are selected, off again with fewer
+  try{const b=EON()&&ED.tool==='clip'?$('bEdCutX'):null;if(b&&b.disabled!==(edIxPis().length<2))edPanel();}catch(_e){}};
 // Modify's own render enables its saves by its entities only: brush, patch and terrain
 // changes (ED.n) count too, for Save as .map; Save as .bsp stays off and says why
 function edSaveButtons(){
@@ -424,18 +426,31 @@ function edBrushText(faces){
   const bp=faces.some(f=>f.tm);
   return bp?'{\nbrushDef\n{\n'+faces.map(edFaceLine).join('\n')+'\n}\n}':'{\n'+faces.map(edFaceLine).join('\n')+'\n}';
 }
-// the brush closes into a solid inside the world, with a face on every plane
+// the brush closes into a solid inside the world, with a face on every plane.
+// The faces' polygons are worked out as the view draws them, a corner within 0.01 of a plane
+// counting as on it. Where two faces meet at a very shallow crease (a generated clip's faces
+// often do), that leeway lets a face run a little past the crease, enough for a sound brush to
+// look as if its faces don't close, so they are worked out again exactly before it is refused.
 function edCheck(faces){
   if(faces.length<4)throw new Error('a brush needs at least 4 faces');
   const planes=faces.map(planeOf);if(planes.some(x=>!x))throw new Error('a face\'s three points are in a line');
-  const ws=brushWindings(planes);
+  const r=edCloses(planes,brushWindings(planes));
+  if(r.err==='open')throw new Error('the brush is open or reaches past the edge of the world');
+  if(!r.err)return{planes:planes,ws:r.ws,live:r.live};
+  const x=edCloses(planes,brushWindings(planes,1e-6));
+  if(x.err==='open')throw new Error('the brush is open or reaches past the edge of the world');
+  if(x.err)throw new Error('the faces don\'t close into a solid');
+  return{planes:planes,ws:x.ws,live:x.live};
+}
+// whether the polygons ws of the planes close into a solid: {ws, live} or {err: 'shut' / 'open'}
+function edCloses(planes,ws){
   const live=ws.map((w,k)=>w?k:-1).filter(k=>k>=0);
-  if(live.length<4)throw new Error('the faces don\'t close into a solid');
+  if(live.length<4)return{err:'shut'};
   let tot=[0,0,0],area=0;
   for(const k of live){const w=ws[k],a=windingArea(w);area+=a;tot=vadd(tot,vscale(planes[k],a));
-    for(let i=0;i<w.length;i++)if(Math.abs(w[i])>WMAX)throw new Error('the brush is open or reaches past the edge of the world');}
-  if(Math.max(Math.abs(tot[0]),Math.abs(tot[1]),Math.abs(tot[2]))>1e-4*Math.max(area,1))throw new Error('the faces don\'t close into a solid');
-  return {planes:planes,ws:ws,live:live};
+    for(let i=0;i<w.length;i++)if(Math.abs(w[i])>WMAX)return{err:'open'};}
+  if(Math.max(Math.abs(tot[0]),Math.abs(tot[1]),Math.abs(tot[2]))>1e-4*Math.max(area,1))return{err:'shut'};
+  return{ws:ws,live:live};
 }
 // the faces that carry a part of the surface (a clip leaves others with none)
 function edPrune(faces){const c=edCheck(faces);return c.live.map(k=>faces[k]);}
@@ -992,11 +1007,16 @@ function edPatchNewText(pr,P){
   return t.slice(0,q.m0)+(edPatchSplice(mx,P)||edPatchMatrix(P))+t.slice(q.m1);}
 // a patch's text stretched by one step; null: no span points that way
 function edPatchTrimText(pr,d,v){const P=edPatchData(pr);return edPatchStretch(P,d,v)?edPatchNewText(pr,P):null;}
+// Move's Trim takes brushes, patches and terrain blocks only: with an entity in the selection
+// too it doesn't start (the keys stay the camera's) and says why
+const ED_TRIM_ENTS='Trim only works with just brushes, patches or terrain blocks selected: take the entities out of the selection (Modify\'s Trim origin, Alt+T, moves entities)';
 function edTrim(on){
   if(on==null)on=!ED.trim;
   if(on&&!(ED.tool==='move'||ED.tool==='resize'))return;
   if(!on)edTrimFlush();                                       // presses still waiting are made first
-  if(on){if(MOD.trim)modTrim(false);if(!edJoinPrims().length){flash('Select a brush first');return;}stopCamera();ED.trimN=0;}
+  if(on){if(MOD.trim)modTrim(false);if(!edJoinPrims().length){flash('Select a brush first');return;}
+    if(ED.tool==='move'&&edCopySet().pts){flash(ED_TRIM_ENTS);return;}
+    stopCamera();ED.trimN=0;}
   ED.trim=!!on;edPanel();
   flash(on?(ED.tool==='move'?'Trim: W A S D / arrows move the selection, Space / C up and down':'Trim: W A S D / arrows / Space / C push the brush\'s face that way out, Shift+key pulls it in')+
     ', '+MOD_STEPS[MOD.stepI]+' at a time (Modify\'s trim step). Esc or T stops':'Trim off');}
@@ -1022,7 +1042,7 @@ function edTrimDir(kl){
 // each selected brush's faces or patch's points
 function edTrimBegin(){
   const q={sig:edTrimSig(),keep:[...SEL],held:new Set(),count:0,kinds:new Set(),sum:0,ends:0,off:[0,0,0],C:null,items:[]};
-  if(ED.tool==='move'){const c=edCopySet();if(c.pts)throw new Error('Trim moves brushes; Modify\'s Trim origin moves entities');
+  if(ED.tool==='move'){const c=edCopySet();if(c.pts)throw new Error(ED_TRIM_ENTS);
     if(!c.prims.length&&!c.ents.length)throw new Error('Select a brush first');
     q.C=edCarryBuild(c);}
   else for(const pi of edJoinPrims()){const r=SC.prims[pi],pr=MAP.ents[r.ent].prims[r.bn];
@@ -1881,7 +1901,7 @@ function edOpNew(){
   const sz=edVec('edNs');if(sz.some(v=>v<=0))throw new Error('the size must be more than 0 each way');
   const a=camAxes(),L=4096,e=vadd(cam.pos,vscale(a.f,L));let p=vadd(cam.pos,vscale(a.f,Math.max(128,sz[0])));
   try{const t=pgTrace(cam.pos,e,[0,0,0],[0,0,0],false);if(t&&!t.startsolid&&t.f<1)p=vadd(cam.pos,vscale(a.f,t.f*L));}catch(_e){}
-  const g=GRID.on?gridSize():8,snap=v=>Math.round(v/g)*g;
+  const g=snapG(),snap=v=>Math.round(v/g)*g;
   const mn=[snap(p[0]-sz[0]/2),snap(p[1]-sz[1]/2),snap(p[2])],mx=[mn[0]+sz[0],mn[1]+sz[1],mn[2]+sz[2]];
   const tex=($('edTex').value||'').trim()||'common/caulk';
   const ent=ED.sel&&ED.sel.ei>0&&!isWorldlike(ED.sel.ei)&&ED.into?ED.sel.ei:0;
@@ -2225,7 +2245,7 @@ function edPatchShape(shape,mn,sz,tex){
 function edPatchOpNew(){
   const sz=edVec('edPNs');const shape=$('edPShape').value;
   if(sz.some((v,k)=>v<0||(v===0&&!(shape==='flat'&&k===2)&&!(shape==='wallx'&&k===1)&&!(shape==='wally'&&k===0))))throw new Error('the size must be more than 0 each way the shape uses');
-  const p=edNewSpot(),g=GRID.on?gridSize():8,snap=v=>Math.round(v/g)*g;
+  const p=edNewSpot(),g=snapG(),snap=v=>Math.round(v/g)*g;
   const mn=[snap(p[0]-sz[0]/2),snap(p[1]-sz[1]/2),snap(p[2])];
   const P=edPatchShape(shape,mn,sz,edTexOk(($('edTex').value||'').trim()||'common/caulk'));edPatchCheck(P);
   const ent=ED.sel&&ED.sel.ei>0&&!isWorldlike(ED.sel.ei)&&ED.into?ED.sel.ei:0;
@@ -2644,8 +2664,12 @@ window.addEventListener('resize',edShapeClose);
 function edShapeName(){const x=ED_SHAPES.find(q=>q[0]===ED.shape)||ED_SHAPES[0];return ED_SIDED[ED.shape]?ED.sides+'-sided '+x[2]:x[2];}
 ED.tool='select';ED.drop=false;ED.shape='box';ED.sides=8;ED.terr='holes';ED.trad=192;ED.clip=null;ED.prev=null;ED.exact=false;
 let EDDRAG=null,EDHOV=null,_edHovT=0,edClipCtrl=false;
-// Move and Resize go in single units unless Grid is on; drawing keeps the grid size
-const snapG=()=>((ED.tool==='move'||ED.tool==='resize')&&!GRID.on)?1:gridSize();
+// Everything the editor places, draws, moves, resizes or copies goes in whole units unless
+// Grid is on; only then does it snap to the grid's size
+const snapG=()=>GRID.on?gridSize():1;
+// how far a traced outline may wobble off a straight side and still be straightened: the grid
+// step with Grid on, else a fixed 8 units (straightening a hand trace, not snapping it)
+const ED_FH_WOBBLE=8;
 const snapV=v=>Math.round(v/snapG())*snapG();
 const EDTOOLS=[['select','Select','↖','Click to select; the view and Modify work as usual.'],
   ['draw','Draw brush','▭','Drag on a floor, wall or ceiling to draw the brush\'s outline on it; let go, move the mouse to set its height, click to make it (Esc cancels).'],
@@ -2717,9 +2741,9 @@ function edToolHtml(){
   // one setting: moving either moves both)
   if(ED.tool==='move'||ED.tool==='resize')h+='<div class="row co" style="align-items:center;margin-top:3px">trim step <input type="range" id="edStepC" min="0" max="13" step="1" value="'+MOD.stepI+'" style="flex:1;min-width:0" title="Trim step, 1 to 50 units: each key press while Trim is on moves the selected brushes (✥ Trim) or pushes their faces out (⇕ Trim) by this many units, step by step, as Modify\'s Trim origin moves the selected entity or node. The same setting as Modify\'s trim step"><span id="edStepCV" style="min-width:22px;text-align:right">'+MOD_STEPS[MOD.stepI]+'</span></div>';
   if(['move','resize','draw','clip'].includes(ED.tool))h+='<div class="row co" style="align-items:center;margin-top:3px"><button class="sm" id="edGridPC" style="min-width:66px" title="Which planes the grid draws (click for the next):\nGrid XY: flat, like the floor\nGrid XZ: upright, facing y\nGrid YZ: upright, facing x\nGrid all: the whole 3D lattice\nWhile Grid is on, the selected brushes snap to the grid shown (Modify: the selected entity or node). The same as Display\'s">'+$('bGrid').textContent+'</button>'+
-    '<input type="range" id="edGridSzC" min="0" max="9" step="1" value="'+GRID.i+'" style="flex:1;min-width:0" title="Grid size, 1 to 512 units ({ and }): while Grid is on, Move and Resize snap the selected brushes to the grid shown, in steps of this size (Draw brush and Clip always use it), and Modify\'s Add and Move snap the entity or node to it. The same as Display\'s"><span id="edGridVC" style="min-width:30px;text-align:right">'+gridSize()+'</span>'+
+    '<input type="range" id="edGridSzC" min="0" max="9" step="1" value="'+GRID.i+'" style="flex:1;min-width:0" title="Grid size, 1 to 512 units ({ and }): while Grid is on, Move, Resize, Draw brush, Clip and copies snap to the grid shown, in steps of this size, and Modify\'s Add and Move snap the entity or node to it. With Grid off they all go in whole units, whatever the size. The same as Display\'s"><span id="edGridVC" style="min-width:30px;text-align:right">'+gridSize()+'</span>'+
     '<button class="sm'+(GRID.on?' on':'')+'" id="edGridOnC" title="The grid on or off (+). On: the selected brushes snap to the grid shown as you Move or Resize them, and Modify\'s selected entity or node as you Add or Move it. Off: they go in single units, and so do Clip\'s points (Draw brush still uses the grid\'s size). The same as Display\'s Grid">Grid +</button></div>';
-  if(ED.tool==='clip')h+=edRow('<button class="sm" id="bEdClipM" title="'+esc('How a cut through two points stands (click for the other):\n2 points: square to face: straight through the brush from the face the first point is on (a line across a cube\'s top cuts it straight down)\n2 points: through the eye: along the line as you see it on the screen, so from an angle it slants through the brush\nA third point overrides both: the cut passes through all three points (click one on another face to tilt it, e.g. at the bottom of the other side for a slope).')+'">'+(ED.clipMode==='eye'?'2 points: through the eye':'2 points: square to face')+'</button>');
+  if(ED.tool==='clip')h+=edRow('<button class="sm" id="bEdClipM" title="'+esc('How a cut through two points stands (click for the other):\n2 points: square to face: straight through the brush from the face the first point is on (a line across a cube\'s top cuts it straight down)\n2 points: through the eye: along the line as you see it on the screen, so from an angle it slants through the brush\nA third point overrides both: the cut passes through all three points (click one on another face to tilt it, e.g. at the bottom of the other side for a slope).')+'">'+(ED.clipMode==='eye'?'2 points: through the eye':'2 points: square to face')+'</button>'+edIxBtnHtml());
   if(ED.tool==='clip'&&ED.clip&&ED.clip.pts.length>=2)
     h+=edRow(edBtn('bEdCut','Clip','Cut the brush and keep the red side (Enter)')+edBtn('bEdSplit','Split in two','Cut it and keep both halves as two brushes (Shift+Enter)')+
       edBtn('bEdFlipC','Other side','Keep the other side (Tab)')+edBtn('bEdClrC','Start over','Clear the points (Esc)'));
@@ -2755,6 +2779,10 @@ function edTrimHelp(){
   return L.join('\n');}
 // the grey help under the tool buttons, after the selection or a copy changes
 function edHelpSync(){const th=$('edToolHelp');if(th)th.textContent=edHelp();}
+// Clip's help lines for its held-key cuts and the Cut intersects button, shown whichever point
+// the cut is at
+const ED_CLIP_ALT_TIP='Alt+click: a cut right through the brush there in one click (upright as you see it; Alt+Shift: level; Ctrl+Alt: along your line of sight), shown while Alt is held';
+const ED_CLIP_IX_TIP='Cut intersects: with 2 or more brushes selected (Select tool, Shift+click), the one selected first cuts away where the others overlap it';
 function edHelp(){
   const t=ED.tool,g=snapG();
   if(ED._entOnly)return'An entity, path node or static prop is selected: Modify (below) moves it (Move, Trim origin), turns it (Yaw, angles) and edits its keys. The tools here work on brushes, patches and terrain: select one (or click an empty spot) to use them.';
@@ -2780,11 +2808,12 @@ function edHelp(){
     'Click: select that face, then fit, turn, flip, shift or scale its texture below.\n'+B('Ctrl+click: the whole brush','Shift+click: add a face or take one out','On terrain a click picks one 512 patch','To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures)');
   if(t==='move')return'Drag a brush, patch or terrain block across the floor.\n'+B('Grid '+g+' (terrain moves in 64s)','Press on one that is in a selection of more and they all move','Shift+drag: up and down','Alt+drag: a copy');
   if(t==='clip'){const n=ED.clip?ED.clip.pts.length:0;
-    if(!edPrim())return'Click the brush to cut (it is selected), then click two points for the cut.';
-    return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+'.\n'+B('Ctrl+click: select a different brush'):
-      n===1?'Click the second point: the cut runs through both points, '+(ED.clipMode==='eye'?'along the line as you see it (from an angle it slants through the brush).':'straight through the brush from the face the first point is on.'):
-      n===2?'Make the cut (the red part stays, the cyan face is the cut).\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','Or click a third point: the cut then passes through all three (one on another face tilts it)'):
-      'Three points: the cut passes through all of them.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: the other side','A fourth click starts over');}
+    if(!edPrim())return'Click the brush to cut (it is selected), then click two points for the cut.\n'+B(ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP);
+    return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+'.\n'+B('Ctrl+click: select a different brush',ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP):
+      n===1?'Click the second point: the cut runs through both points, '+(ED.clipMode==='eye'?'along the line as you see it (from an angle it slants through the brush).':'straight through the brush from the face the first point is on.')+'\n'+B('Ctrl+click: select a different brush',ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP):
+      n===2?'Make the cut (the red part stays, the cyan face is the cut).\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','Or click a third point: the cut then passes through all three (one on another face tilts it)','Ctrl+click: select a different brush',ED_CLIP_ALT_TIP):
+      ED.clip&&ED.clip.alt?'One-click cut (Alt) through the point clicked, right through the brush.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: the other side','Alt+click again: another cut; a click starts over with points'):
+      'Three points: the cut passes through all of them.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: the other side','A fourth click starts over','Ctrl+click: select a different brush',ED_CLIP_ALT_TIP);}
   if(t==='terrain'){const m=ED.terr;
     if(m==='paint')return'Click a terrain cell (512 x 512) to give it the Texture box\'s texture.\n'+B('Alt+click: take the texture under the mouse','Hold Ctrl: see every triangle of the cell, cut-away ones too','Ctrl+click: texture the whole cell and fill its holes');
     if(m==='fill')return'Click a terrain cell to fill all its holes at once (the green outlines show them), or drag across many: each cell whose middle is in the area.\n'+B('With "reshape", the filled ground is worked out to meet the ground round it, all the cells together','The Fill holes button does every selected block at once','Fill gaps adds new cells where there is no terrain');
@@ -2802,7 +2831,7 @@ function edSetTool(t){
   const wasClip=ED.tool==='clip';
   EDDRAG=null;ED.prev=null;if(t!=='clip')ED.clip=null;else ED.clip={pts:[],flip:false};
   if(t!==ED.tool){ED.faceOnly=false;ED.txBrush=false;ED.txPatch=null;ED.hold=null;ED.faces=null;ED.multi=null;}
-  ED.tool=t;glcv.style.cursor=t==='select'?'':'crosshair';
+  ED.tool=t;glcv.style.cursor=edCursor();
   if(wasClip){_edClipHov=null;EDFILL=null;ED.clipShow=false;edRzRestore();}else edSelFaceShow();
   lineDirty=true;requestDraw();edPanel();}
 function edToolBind(el){
@@ -2842,6 +2871,7 @@ function edToolBind(el){
   on('bPRa',()=>edPatchRows('w',true));on('bPRr',()=>edPatchRows('w',false));on('bPCa',()=>edPatchRows('h',true));on('bPCr',()=>edPatchRows('h',false));
   on('bEdReg',()=>{const m=$('edRegM');if(m)ED.regm=+m.value;edRegionSet(!ED.region);});
   on('bEdFlipC',()=>{ED.clip.flip=!ED.clip.flip;edClipPrev();});
+  on('bEdCutX',edIxRun);
   on('bEdClipM',()=>{ED.clipMode=ED.clipMode==='eye'?'face':'eye';try{localStorage.setItem('mohaa_clip_mode',ED.clipMode);}catch(_e){}if(ED.clip)edClipPrev();edPanel();});on('bEdClrC',()=>{ED.clip={pts:[],flip:false};edClipPrev();edPanel();});}
 
 // ---- outlines --------------------------------------------------------------------------------
@@ -2923,11 +2953,39 @@ const AXV=k=>{const v=[0,0,0];v[k]=1;return v;};
 // ---- the eyedropper: the next click on a surface puts its texture in the Texture box ---------
 const DROPICON='<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M10.2 3.3l1.3-1.3a1.8 1.8 0 0 1 2.5 2.5l-1.3 1.3 .8.8-1.2 1.2-4.6-4.6 1.2-1.2z"/><path d="M8.5 5.5 2.8 11.2 2.2 13.8 4.8 13.2 10.5 7.5"/></svg>';
 const DROPCUR='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 16 16" fill="white" stroke="black" stroke-width="1.2" stroke-linejoin="round"><path d="M10.2 3.3l1.3-1.3a1.8 1.8 0 0 1 2.5 2.5l-1.3 1.3 .8.8-1.2 1.2-4.6-4.6 1.2-1.2z"/><path d="M8.5 5.5 2.8 11.2 2.2 13.8 4.8 13.2 10.5 7.5z"/></svg>')+'") 2 18, crosshair';
+// Each tool's cursor in the view: a crosshair (its middle is the spot clicked) with a small
+// picture at its lower right, the one on the tool's button, so the cursor tells which tool is
+// on. Each line is drawn twice, a wide black one under a thin light one, so it shows on light
+// and dark surfaces alike: the crosshair bright white, the picture a dimmer grey, so the eye
+// goes to the crosshair. Select keeps the ordinary arrow. A browser that can't show the picture
+// falls back to the plain crosshair.
+const ED_CUR_PICS={
+  draw:'M18 20H30V29H18Z',
+  resize:'M24 17.5V30.5M21 20.5L24 17.5L27 20.5M21 27.5L24 30.5L27 27.5',
+  move:'M24 17.5V30.5M17.5 24H30.5M22 19.5L24 17.5L26 19.5M22 28.5L24 30.5L26 28.5M19.5 22L17.5 24L19.5 26M28.5 22L30.5 24L28.5 26',
+  clip:'M18.5 28a2 2 0 1 0 4 0a2 2 0 1 0-4 0M25.5 28a2 2 0 1 0 4 0a2 2 0 1 0-4 0M21.8 26.4L28 17.5M26.2 26.4L20 17.5',
+  texture:'M18 18H30V30H18ZM22 18V30M26 18V30M18 22H30M18 26H30',
+  terrain:'M17.5 29.5L21.5 22L24 25L27 19L30.5 29.5Z'};
+const ED_CUR_CROSS='M10 1V7M10 13V19M1 10H7M13 10H19';
+function edCurUrl(pic){
+  const line=(d,w,c,o)=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-opacity="'+o+'" stroke-linecap="round" stroke-linejoin="round"/>';
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">'+
+    line(pic,2.6,'#000',0.55)+line(pic,1,'#a8a8a8',0.85)+line(ED_CUR_CROSS,3.4,'#000',1)+line(ED_CUR_CROSS,1.6,'#fff',1)+'</svg>';
+  return 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'") 10 10, crosshair';}
+const ED_CURSORS={};
+for(const k in ED_CUR_PICS)ED_CURSORS[k]=edCurUrl(ED_CUR_PICS[k]);
+// the view's cursor for what the editor is doing now: the eyedropper's pipette, Match's copy
+// arrow, else the tool's own (the ordinary arrow with Edit map off or Select on)
+function edCursor(){
+  if(!EON())return '';
+  if(ED.drop)return DROPCUR;
+  if(ED.match)return 'copy';
+  return ED.tool==='select'?'':(ED_CURSORS[ED.tool]||'crosshair');}
 let edDropAt=null;
 function edDrop(on){
   ED.drop=!!on;edDropAt=null;
   if(ED.drop&&ED.txAdj){ED.txAdj=null;edPanel();}      // the Dropper and Rotate / Slide are never on together
-  glcv.style.cursor=ED.drop?DROPCUR:(ED.tool==='select'?'':'crosshair');
+  glcv.style.cursor=edCursor();
   edDropBtn();
   if(ED.drop)flash('Eyedropper: click a surface to take its texture (Esc cancels)');}
 // the eyedropper's button is green only while it is picking (the cursor is the pipette)
@@ -4180,7 +4238,7 @@ function edMatchFaces(old,T,M){
 }
 function edMatchBtn(){const b=$('bEdMatch');if(b)b.classList.toggle('on',!!ED.match);try{edPanel();}catch(_e){}}
 function edMatchEnd(msg){ED.match=null;edMatchAt=null;
-  if(!ED.drop&&glcv)glcv.style.cursor=ED.tool==='select'?'':'crosshair';edMatchBtn();if(msg)flash(msg);}
+  if(glcv)glcv.style.cursor=edCursor();edMatchBtn();if(msg)flash(msg);}
 function edMatchToggle(){
   if(ED.match){edMatchEnd('Match dimensions: cancelled');return;}
   const pis=selectedPrims().filter(pi=>{const r=SC.prims[pi],pr=r&&MAP.ents[r.ent]&&MAP.ents[r.ent].prims[r.bn];return pr&&pr.kind===0;});
@@ -4331,7 +4389,7 @@ window.addEventListener('mousedown',e=>{
     else if(ED.tool==='resize')took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(a,b,ev)||edResizeDown(a,b,ev));
     else if(ED.tool==='texture')took=edPaintDown(x,y,e);
     else if(ED.tool==='move')took=edMoveDown(x,y,e);
-    else if(ED.tool==='clip'){edClipCtrl=e.ctrlKey||e.metaKey;took=(ED.clip&&ED.clip.pts.length)?edClipDown(x,y):edShiftPick(x,y,e,false,(a,b)=>edClipDown(a,b));}
+    else if(ED.tool==='clip'){edClipCtrl=e.ctrlKey||e.metaKey;took=e.altKey?edClipAltDown(x,y,e):(ED.clip&&ED.clip.pts.length)?edClipDown(x,y):edShiftPick(x,y,e,false,(a,b)=>edClipDown(a,b));}
     else if(ED.tool==='terrain'){
       // Shift only selects (terrain blocks, or a brush to join them to). Drawing a new block is the exception: there it
       // raises the block while dragging. Ctrl takes the whole cell
@@ -4435,7 +4493,7 @@ function edDrawDown(x,y){
   d.up=()=>{
     if(d.phase!=='rect')return;
     const u=(ax+1)%3,w=(ax+2)%3;
-    if(Math.abs(d.b[u]-d.a[u])<snapG()||Math.abs(d.b[w]-d.a[w])<snapG()){EDDRAG=null;edShow();flash('Drag out an outline at least one grid square ('+snapG()+') each way');return;}
+    if(Math.abs(d.b[u]-d.a[u])<snapG()||Math.abs(d.b[w]-d.a[w])<snapG()){EDDRAG=null;edShow();flash('Drag out an outline at least '+(GRID.on?'one grid square ('+snapG()+')':'1 unit')+' each way');return;}
     d.phase='height';d.depth=Math.max(8,snapG())*s;d.mid=[0,1,2].map(k=>(d.a[k]+d.b[k])/2);
     $('edToolHelp')&&($('edToolHelp').textContent=edHelp());edDrawPrev();};
   EDDRAG=d;ED.lastZ=ax===2?c:ED.lastZ;edDrawPrev();return true;}
@@ -4471,7 +4529,7 @@ function edDrawSlope(x,y,P,pl,dm){
     edDrawPrev();};
   d.up=()=>{
     if(d.phase!=='rect')return;
-    if(Math.abs(d.b[0]-d.a[0])<snapG()||Math.abs(d.b[1]-d.a[1])<snapG()){EDDRAG=null;edShow();flash('Drag out an outline at least one grid square ('+snapG()+') each way');return;}
+    if(Math.abs(d.b[0]-d.a[0])<snapG()||Math.abs(d.b[1]-d.a[1])<snapG()){EDDRAG=null;edShow();flash('Drag out an outline at least '+(GRID.on?'one grid square ('+snapG()+')':'1 unit')+' each way');return;}
     d.phase='height';d.depth=Math.max(8,snapG());d.mid=edSlopeW(S,[(d.a[0]+d.b[0])/2,(d.a[1]+d.b[1])/2,0]);
     $('edToolHelp')&&($('edToolHelp').textContent=edHelp());edDrawPrev();};
   EDDRAG=d;edDrawPrev();return true;}
@@ -4578,7 +4636,7 @@ function edFreeStart(base,raw,world,normal,depth0,x,y){
     if(n&&(d.pts.some(q=>edFhSame(q,p))||edFhBlocked(d.pts,p,false))){d.warn='No corner there: that side would cross the outline';return false;}
     d.pts.push(p);d.warn='';return true;};
   d.close=()=>{
-    const P=edFhClean(edFhSteady(d.pts,snapG()));
+    const P=edFhClean(edFhSteady(d.pts,GRID.on?snapG():ED_FH_WOBBLE));
     if(P.length<3){flash('A shape needs at least three corners that are not in one straight line');return false;}
     const n=d.pts.length;
     if(edFhBlocked(d.pts.slice(0,n),d.pts[0],true)||Math.abs(edFhArea(P))<1){flash('The closing side would cross the outline: add another corner first (Backspace takes one back)');return false;}
@@ -5215,8 +5273,11 @@ function edBrushRun(fn,what){
     pieces+=L.length;ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:L.map(edBrushText).join('\n'),sel:null});}
   if(!ops.length)throw new Error('nothing to change: '+(skipped?'it can\'t be done to the selected brush'+(pis.length>1?'es':''):'select a brush'));
   edDoMany(ops,what(pis.length-skipped,pieces)+(skipped?' ('+skipped+' brush'+(skipped===1?'':'es')+' left as '+(skipped===1?'it was':'they were')+')':''));
-  // the pieces: the text each op put in, found where it now starts (edDoMany wrote them from the
-  // end of the text back, so each starts where its op did, moved on by the ops before it)
+  edSelectOpBrushes(ops);}
+// the brushes the ops just wrote, selected: the text each op put in, found where it now starts
+// (edDoMany wrote them from the end of the text back, so each starts where its op did, moved on
+// by the ops before it)
+function edSelectOpBrushes(ops){
   const asc=ops.slice().sort((a,b)=>a.at-b.at),spans=[];let shift=0;
   for(const op of asc){spans.push([op.at+shift,op.at+shift+op.ins.length]);shift+=op.ins.length-op.del.length;}
   SEL.clear();lastHit=null;
@@ -5438,7 +5499,7 @@ function edClipDown(x,y){
   if(!pr||(edClipCtrl&&q)){if(!q)return false;edSelectHit(h);ED.clip={pts:[],flip:false};edClipPrev();edPanel();return true;}
   if(!h||!h.point)return true;
   const p=edClipSnap(h);
-  if(ED.clip.pts.length>=3)ED.clip.pts=[];
+  if(ED.clip.pts.length>=3){ED.clip.pts=[];ED.clip.alt=false;}
   // the first point's face: a two-point cut stands square to it
   if(!ED.clip.pts.length){const pl=h.face>=0&&SC.faceKind&&SC.faceKind[h.face]===0&&SC.facePlane?SC.facePlane[h.face]:null;
     ED.clip.n=pl?[pl[0],pl[1],pl[2]]:null;}
@@ -5458,20 +5519,57 @@ function edClipSnap(h){
   q[k]=Math.round(s/pl[k]*1000)/1000;return q;}
 // the point the next click would put, under the mouse (and the cut it would make)
 let _edClipHovT=0,_edClipHovTo=0,_edClipHov=null;
-function edClipHover(x,y){
-  _edClipHov=null;
-  if(ED.tool==='clip'&&ED.clip&&edPrim()&&!(ED.clip.pts.length>=3)){
+function edClipHover(x,y,m){
+  _edClipHov=null;ED.clipAltPrev=null;_edClipLast=[x,y];
+  // Alt held: the one-click cut it would make there, shown before the click
+  if(m&&m.alt&&ED.tool==='clip'){const h=edHit(x,y),q=edPrimOfHit(h);
+    if(h&&h.point&&(edPrim()||(q&&q.kind===0)))ED.clipAltPrev=edClipAltPts(edClipSnap(h),m,edPrim()?null:q);}
+  else if(ED.tool==='clip'&&ED.clip&&edPrim()&&!(ED.clip.pts.length>=3)){
     const h=edHit(x,y);if(h&&h.point)_edClipHov=edClipSnap(h);}
   edClipPrev(true);}
+const edClipMods=e=>({alt:!!e.altKey,shift:!!e.shiftKey,ctrl:!!(e.ctrlKey||e.metaKey)});
+let _edClipLast=null;
 window.addEventListener('mousemove',e=>{
   if(!EON()||!MAP||ED.tool!=='clip'||EDDRAG||ED.carry||ED.drop)return;
-  if(e.target!==glcv){if(_edClipHov){_edClipHov=null;edClipPrev(true);}return;}
-  const[x,y]=edXY(e),now=performance.now();clearTimeout(_edClipHovTo);
-  if(now-_edClipHovT<40){_edClipHovTo=setTimeout(()=>{_edClipHovT=performance.now();edClipHover(x,y);},40);return;}
-  _edClipHovT=now;edClipHover(x,y);},true);
+  if(e.target!==glcv){_edClipLast=null;if(_edClipHov||ED.clipAltPrev){_edClipHov=null;ED.clipAltPrev=null;edClipPrev(true);}return;}
+  const[x,y]=edXY(e),m=edClipMods(e),now=performance.now();clearTimeout(_edClipHovTo);
+  if(now-_edClipHovT<40){_edClipHovTo=setTimeout(()=>{_edClipHovT=performance.now();edClipHover(x,y,m);},40);return;}
+  _edClipHovT=now;edClipHover(x,y,m);},true);
+// pressing or letting go of Alt, Shift or Ctrl changes the cut shown without moving the mouse
+// (a bare Alt press doesn't go on to the browser, which would take it for its menu)
+function edClipModKey(e){
+  if(!(e.key==='Alt'||e.key==='Shift'||e.key==='Control'||e.key==='Meta'))return;
+  if(!EON()||!MAP||ED.tool!=='clip'||EDDRAG||ED.carry||ED.drop)return;
+  if(e.type==='keydown'&&e.key==='Alt')e.preventDefault();
+  if(_edClipLast)edClipHover(_edClipLast[0],_edClipLast[1],edClipMods(e));}
+window.addEventListener('keydown',edClipModKey,true);
+window.addEventListener('keyup',edClipModKey,true);
+window.addEventListener('blur',()=>{if(ED.clipAltPrev){ED.clipAltPrev=null;try{edClipPrev(true);}catch(_e){}}});
+// ---- Alt+click: a one-click cut through the point under the mouse --------------------------
+// All three points go down at once, so the cut runs right through the brush through the point
+// clicked, standing as you see it, without having to find points on its faces:
+//   Alt+click: on the world's own planes (x, y or z), the one that looks most upright on the
+//     screen: a clean vertical slice as you look at it
+//   Alt+Shift+click: the same, the one that looks flattest: a level slice
+//   Ctrl+Alt+click: exactly along your line of sight, upright on the screen (Ctrl+Alt+Shift: flat)
+// With no brush selected yet, the brush clicked is selected and cut. The cut is shown while Alt
+// is held, before the click; then Enter, Shift+Enter and Tab work as for any cut.
+function edClipAltPts(p,m,q){
+  const a=camAxes();let d1,d2;
+  if(m.ctrl){d1=vnorm(vsub(p,cam.pos))||a.f;d2=m.shift?a.r:a.u;}
+  else{const s=m.shift?a.u:a.r;let k=0;for(let i=1;i<3;i++)if(Math.abs(s[i])>Math.abs(s[k]))k=i;
+    d1=[0,0,0];d2=[0,0,0];d1[(k+1)%3]=1;d2[(k+2)%3]=1;}
+  const r=v=>v.map(x=>Math.round(x*1000)/1000);
+  return{pts:[r(p),r(vadd(p,vscale(d1,64))),r(vadd(p,vscale(d2,64)))],prim:q||null};}
+function edClipAltDown(x,y,e){
+  const h=edHit(x,y);if(!h||!h.point)return false;
+  if(!edPrim()){const q=edPrimOfHit(h);if(!q||q.kind!==0)return false;edSelectHit(h);if(!edPrim())return false;}
+  const c=edClipAltPts(edClipSnap(h),edClipMods(e));
+  ED.clip={pts:c.pts,flip:false,alt:true,eye:cam.pos.map(v=>Math.round(v))};ED.clipAltPrev=null;
+  edClipPrev();edPanel();return true;}
 // the cutting face: through the points, keeping the side the flip says
-function edClipFace(){
-  const c=ED.clip,P=c.pts;if(!P||P.length<2)return null;
+function edClipFace(alt){
+  const c=ED.clip||{pts:[],flip:false},P=alt?alt.pts:c.pts;if(!P||P.length<2)return null;
   // two points: the cut runs through them square to the face the first was clicked on (a
   // line across a cube's top cuts straight down through it), or, with "2 points: through
   // the eye", through them and the eye, following the line drawn on the screen. A third point
@@ -5484,10 +5582,12 @@ function edClipFace(){
   if(Math.hypot(n[0],n[1],n[2])<1e-6)return null;
   let pts=[a,b,k];
   if(c.flip)pts=[k,b,a];
-  return{p:[].concat(pts[0],pts[1],pts[2]),tex:edCutTex(edFaces(edPrim())),sh:[0,0],rot:0,sc:[0.5,0.5],cont:0,flags:0,val:0,extra:'',tm:null};}
+  return{p:[].concat(pts[0],pts[1],pts[2]),tex:edCutTex(edFaces(edClipPr(alt))),sh:[0,0],rot:0,sc:[0.5,0.5],cont:0,flags:0,val:0,extra:'',tm:null};}
+// the brush a cut is for: the selected one, or the one under the mouse an Alt preview shows
+function edClipPr(alt){return edPrim()||(alt&&alt.prim&&alt.prim.pr&&alt.prim.kind===0?alt.prim.pr:null);}
 function edFlipFace(f){const g=Object.assign({},f);g.p=f.p.slice(6,9).concat(f.p.slice(3,6),f.p.slice(0,3));return g;}
 function edClipHalves(){
-  const pr=edPrim(),nf=edClipFace();if(!pr||!nf)return null;const faces=edFaces(pr),nfo=edFlipFace(nf);
+  const alt=ED.tool==='clip'?ED.clipAltPrev:null,pr=edClipPr(alt),nf=edClipFace(alt);if(!pr||!nf)return null;const faces=edFaces(pr),nfo=edFlipFace(nf);
   let keep=null,other=null;try{keep=edPrune(faces.concat([nf]));}catch(_e){}try{other=edPrune(edFaces(pr).concat([nfo]));}catch(_e){}
   return{keep:keep,other:other,nf:nf,nfo:nfo};}
 // The cut: the half that stays is tinted and outlined like the selection (the brush's own
@@ -5500,7 +5600,9 @@ function edFillW(T,w,c){const m=w.length/3;
 function edClipPrev(hover){
   const H=[],L=[],T=[];
   const P=(ED.clip&&ED.clip.pts)||[];
-  for(const p of P){for(let k=0;k<3;k++){const a=p.slice(),b=p.slice();a[k]-=8;b[k]+=8;segPush(H,a,b,C_GOOD);}}
+  // an Alt cut's other two points are only there to set its slant: the cross is on the one clicked
+  const crosses=ED.clipAltPrev?[ED.clipAltPrev.pts[0]]:ED.clip&&ED.clip.alt?P.slice(0,1):P;
+  for(const p of crosses){for(let k=0;k<3;k++){const a=p.slice(),b=p.slice();a[k]-=8;b[k]+=8;segPush(H,a,b,ED.clipAltPrev?C_NEXT:C_GOOD);}}
   const n=_edClipHov&&ED.tool==='clip'?_edClipHov:null;
   if(n){for(let k=0;k<3;k++){const a=n.slice(),b=n.slice();a[k]-=6;b[k]+=6;segPush(H,a,b,C_NEXT);}
     if(P.length===1)segPush(H,P[0],n,C_NEXT);}
@@ -5518,12 +5620,128 @@ function edClipPrev(hover){
   if(show!==!!ED.clipShow){ED.clipShow=show;try{rebuildSelection();}catch(_e){}}
   edShow(H,L);}
 function edClipDo(split){
+  ED.clipAltPrev=null;                                        // the cut made is the one clicked, not one Alt shows
   const hv=edClipHalves();if(!hv)throw new Error('click two points on the brush first');
   if(!hv.keep||!hv.other)throw new Error('the cut doesn\'t cross the brush: one side would be all of it');
   const pr=edPrim(),del=D.srcText.slice(pr.ts,pr.te);
   ED.clip={pts:[],flip:false};EDFILL=null;ED.clipShow=false;edShow();
   if(!split){edSetFaces(hv.keep,'Brush clipped ('+hv.keep.length+' faces)');return;}
   edDo(pr.ts,del,edBrushText(hv.keep)+'\n'+edBrushText(hv.other),{ei:ED.sel.ei,bn:ED.sel.bn},'Brush split in two');}
+
+// ---- Cut intersects: the brush selected first cuts away the overlap from the others -------
+// The selection is taken in the order it was clicked. The first brush (or brush entity) keeps
+// its shape, and every brush selected after it that overlaps it loses the part inside it. Each
+// one after that is cut the same way by all the brushes selected before it, so in the end none
+// overlap. A brush that the cut leaves out of shape for one brush (a notch, an L) becomes the
+// few pieces of it that lie outside, as MOHRadiant's CSG Subtract does; one wholly inside an
+// earlier brush is deleted. A pair that only touches is left alone.
+const ED_IX_MIN=1;          // cubic units: an overlap smaller than this only touches
+const ED_IX_ORIGIN=/(^|\/)common\/origin$/i;
+// the solid the faces close into: {vol, mid (the average of its corners), c (edCheck's)}, or
+// null when they close into nothing bigger than ED_IX_MIN
+function edIxSolid(faces){
+  let c;try{c=edCheck(faces);}catch(_e){return null;}
+  const m=[0,0,0];let n=0;
+  for(const k of c.live){const w=c.ws[k];for(let i=0;i<w.length;i+=3){m[0]+=w[i];m[1]+=w[i+1];m[2]+=w[i+2];n++;}}
+  if(!n)return null;
+  for(let k=0;k<3;k++)m[k]/=n;
+  let vol=0;for(const k of c.live){const pl=c.planes[k];vol+=windingArea(c.ws[k])*(pl[3]-vdot(pl,m))/3;}
+  return vol>=ED_IX_MIN?{vol:vol,mid:m,c:c}:null;}
+function edIxVol(faces){const s=edIxSolid(faces);return s?s.vol:0;}
+// a face on the plane of the points p (9 numbers, facing out of the brush it is added to), with
+// the texture Clip gives a cut face
+function edIxFace(p,tex){return{p:p.slice(),tex:tex,sh:[0,0],rot:0,sc:[0.5,0.5],cont:0,flags:0,val:0,extra:'',tm:null};}
+const edIxRev=p=>p.slice(6,9).concat(p.slice(3,6),p.slice(0,3));
+// brush K with the part inside brush C taken away: [] when K is wholly inside C, [K] when they
+// don't overlap, else the pieces of K outside C. Each face of C that K reaches past cuts off a
+// piece (what lies past the face), and the rest goes on to the next face; the face that cuts
+// off the biggest piece goes first, which keeps the pieces few and large. Null when a piece
+// can't be made.
+function edIxCarve(K,C,tex){
+  if(!edIxSolid(K.concat(C)))return[K];
+  const out=[],left=C.slice();let rem=K;
+  while(left.length){
+    let best=-1,bv=0;
+    for(let i=0;i<left.length;i++){const v=edIxVol(rem.concat([edIxFace(edIxRev(left[i].p),tex)]));if(v>bv){bv=v;best=i;}}
+    if(best<0)break;                                          // nothing more of it outside C
+    const g=left.splice(best,1)[0];
+    try{out.push(edPrune(rem.concat([edIxFace(edIxRev(g.p),tex)])));rem=edPrune(rem.concat([edIxFace(g.p,tex)]));}catch(_e){return null;}}
+  return out;}
+// groups of brushes (lists of faces) in selection order: every brush of a later group loses
+// what lies inside any brush of an earlier group; brushes of one group don't cut each other.
+// Returns each brush's pieces (none when deleted), which changed, which failed, and counts
+function edIxCutAll(G){
+  const pieces=G.map(g=>g.map(f=>[f])),changed=G.map(g=>g.map(()=>false)),failed=G.map(g=>g.map(()=>false));
+  let cut=0,gone=0;
+  for(let j=1;j<G.length;j++)for(let b=0;b<G[j].length;b++){
+    const tex=edCutTex(G[j][b]),bbB=edBounds(G[j][b]);let P=[G[j][b]],hit=false,bad=false;
+    for(let i=0;i<j&&P.length&&!bad;i++)for(const C of G[i]){
+      const a=edBounds(C);if([0,1,2].some(k=>a.mx[k]<=bbB.mn[k]+0.01||bbB.mx[k]<=a.mn[k]+0.01))continue;
+      const next=[];
+      for(const K of P){const r=edIxCarve(K,C,tex);if(!r){bad=true;break;}if(r.length!==1||r[0]!==K)hit=true;next.push(...r);}
+      if(bad)break;P=next;if(!P.length)break;}
+    if(bad){failed[j][b]=true;continue;}
+    if(!hit)continue;
+    pieces[j][b]=P;changed[j][b]=true;if(P.length)cut++;else gone++;}
+  return{pieces:pieces,changed:changed,failed:failed,cut:cut,gone:gone};}
+// the selected brushes as groups in the order they were selected: one group per selection (a
+// brush, or a brush entity's brushes), or one per brush when only one thing is selected.
+// Origin brushes, patches and terrain are left out. Each group is a list of primitive numbers;
+// G.keys holds the selection key each group came from
+function edIxGroups(){
+  const seen=new Set(),G=[],keys=[];
+  const ok=pi=>{const r=SC.prims[pi],pr=r&&r.kind===0?edPrOfPi(pi):null;return!!(pr&&pr.d&&!pr.d.faces.every(f=>ED_IX_ORIGIN.test(f.tex)));};
+  for(const k of SEL){const n=+k.slice(1),L=[];
+    if(k[0]==='p'){if(ok(n))L.push(n);}
+    else if(k[0]==='e'&&n>0)for(const pi of primsOfEnt(n))if(ok(pi))L.push(pi);
+    const g=L.filter(pi=>!seen.has(pi));g.forEach(pi=>seen.add(pi));if(g.length){G.push(g);keys.push(k);}}
+  const out=G.length===1?G[0].map(pi=>[pi]):G;
+  out.keys=G.length===1?G[0].map(pi=>'p'+pi):keys;return out;}
+function edIxPis(){return[].concat(...edIxGroups());}
+const edIxName=pi=>{const r=SC.prims[pi];return'brush '+r.bn+(r.ent>0?' of '+entName(r.ent):'');};
+function edIxRun(){
+  const G=edIxGroups(),n=G.reduce((s,g)=>s+g.length,0);
+  if(n<2||G.length<2)throw new Error('Cut intersects: select 2 or more brushes first (Select tool: click the brush that cuts, then Shift+click the ones it cuts)');
+  const R=edIxCutAll(G.map(g=>g.map(pi=>edFaces(edPrOfPi(pi)))));
+  // a brush entity never loses its last brush: those are kept as they were
+  const kept=new Set();
+  for(let j=1;j<G.length;j++)G[j].forEach((pi,b)=>{const ei=SC.prims[pi].ent;
+    if(!R.changed[j][b]||R.pieces[j][b].length||ei<=0)return;
+    const rest=primsOfEnt(ei).filter(q=>{const r=SC.prims[q];if(r.kind===0){const pr=edPrOfPi(q);if(pr&&pr.d&&pr.d.faces.every(f=>ED_IX_ORIGIN.test(f.tex)))return false;}
+      const at=G.findIndex(g=>g.includes(q));if(at<1)return true;const c=G[at].indexOf(q);return!(R.changed[at][c]&&!R.pieces[at][c].length);});
+    if(!rest.length)primsOfEnt(ei).forEach(q=>kept.add(q));});
+  let cut=0,gone=0,split=0,failed=0,keptN=0;
+  const ops=[];
+  G.forEach((g,j)=>g.forEach((pi,b)=>{const pr=edPrOfPi(pi),old=D.srcText.slice(pr.ts,pr.te);let ins=old;
+    if(R.failed[j][b])failed++;
+    else if(R.changed[j][b]){
+      if(kept.has(pi)&&!R.pieces[j][b].length)keptN++;
+      else{const P=R.pieces[j][b];ins=P.map(edBrushText).join('\n');if(P.length){cut++;if(P.length>1)split++;}else gone++;}}
+    // every brush is written, unchanged ones as they were, so they all stay selected after
+    ops.push({at:pr.ts,del:old,ins:ins,sel:null,grp:j});}));
+  const who=G[0].length===1?edIxName(G[0][0])+' (selected first)':'the '+G[0].length+' brushes selected first';
+  const note=(failed?'; '+failed+(failed===1?' brush':' brushes')+' couldn\'t be cut and '+(failed===1?'is':'are')+' left as before':'')+
+    (keptN?'; '+keptN+(keptN===1?' brush is':' brushes are')+' wholly inside but kept, as the last of '+(keptN===1?'its':'their')+' entity (delete the entity in Modify if not needed)':'');
+  if(!cut&&!gone){flash('Cut intersects: '+(failed||keptN?'nothing was cut':'nothing selected after '+who+' overlaps it, or one another, so nothing was cut')+note);return;}
+  const did=[cut?'cut '+cut+(cut===1?' brush':' brushes')+(split?' ('+split+' of them'+' split into pieces to keep the shape outside it)':''):'',
+    gone?'deleted '+gone+(gone===1?' brush':' brushes')+' wholly inside':''].filter(Boolean).join(' and ');
+  edDoMany(ops,'Cut intersects: '+who+' '+did+note);
+  edSelectOpBrushes(ops);
+  // the selection back in its first order (a brush entity selected whole stays whole), so the
+  // brushes that cut stay first and pressing it again works the same way
+  const asc=ops.slice().sort((a,b)=>a.at-b.at),spans=G.map(()=>[]);let shift=0;
+  for(const op of asc){spans[op.grp].push([op.at+shift,op.at+shift+op.ins.length]);shift+=op.ins.length-op.del.length;}
+  const all=[...SEL],order=[];
+  G.forEach((_g,j)=>{const k=G.keys[j];
+    if(k[0]==='e'&&MAP.ents[+k.slice(1)]){order.push(k);return;}
+    for(const q of all){const pr=edPrOfPi(+q.slice(1));if(pr&&spans[j].some(([a,b])=>pr.ts>=a&&pr.te<=b))order.push(q);}});
+  const inE=new Set();for(const k of order)if(k[0]==='e')for(const pi of primsOfEnt(+k.slice(1)))inE.add('p'+pi);
+  SEL.clear();for(const k of order.concat(all))if(!inE.has(k))SEL.add(k);selectionChanged();}
+// the button, on Clip's row: on with 2 or more brushes selected
+function edIxBtnHtml(){
+  const n=edIxPis().length;
+  return'<button class="sm" id="bEdCutX"'+(n<2?' disabled':'')+' title="'+esc('Cut intersects: the brush selected first cuts through the others. It keeps its shape, and each brush selected after it loses the part of it inside it (one Undo). Select a big brush first and a small one poking into it is cut back to its face; select the small one first and it cuts a notch out of the big one. A brush that can\'t stay one brush with the notch is split into the few pieces outside; one wholly inside the first is deleted. With three or more, each is cut by all those selected before it, so none overlap after. Select in that order: the Select tool, click the brush that cuts, then Shift+click the others. Patches and terrain blocks are left out.'+
+    (n<2?'\n\nSelect 2 or more brushes first.':''))+'">Cut intersects</button>';}
 
 // ---- Terrain: triangles, heights -------------------------------------------------------------
 function tVert(t,i,j){return[t.org[0]+i*TER_STEP,t.org[1]+j*TER_STEP,t.org[2]+t.heights[j*t.W+i]];}
@@ -7136,6 +7354,8 @@ function edMode(on){
     try{if(typeof MAP!=='undefined'&&MAP)ED.wasPrims=[...SEL].filter(k=>k[0]==='p').map(k=>+k.slice(1)).filter(pi=>SC.prims[pi]&&SC.prims[pi].ent>0&&!isWorldlike(SC.prims[pi].ent));}catch(_e){ED.wasPrims=null;}
     ED.sel=null;ED.face=-1;ED.pp=null;ED.tv=null;try{edSelWhole();}catch(err){console.error(err);}}
   try{if(typeof MAP!=='undefined'&&MAP){edPanel();lineDirty=true;requestDraw();}}catch(err){console.error(err);}
+  // the tool's cursor with Edit map on, the ordinary arrow with it off
+  try{if(typeof glcv!=='undefined'&&glcv)glcv.style.cursor=edCursor();}catch(_e){}
   // Modify takes more with the editor on (brush entities, a .bsp's static props): the
   // selection's rows and the note on what can't be taken, made again for the new mode
   try{if(typeof MAP!=='undefined'&&MAP)modSyncSel();}catch(err){console.error(err);}

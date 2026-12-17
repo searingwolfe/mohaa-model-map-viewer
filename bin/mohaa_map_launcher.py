@@ -2410,8 +2410,11 @@ function windingArea(w){
   return 0.5*Math.hypot(ax,ay,az);
 }
 // Polygons of a brush given its planes [nx,ny,nz,d] (null planes give null).
-// Bevel and duplicate planes come back as null: they have no face.
-function brushWindings(planes){
+// Bevel and duplicate planes come back as null: they have no face. eps: how near a plane a
+// corner counts as on it (0.01 unless given; the editor's checks pass a tiny one to work a
+// brush out exactly).
+function brushWindings(planes,eps){
+  const on=eps==null?0.01:eps;
   const out=new Array(planes.length);
   for(let i=0;i<planes.length;i++){
     const P=planes[i]; if(!P){out[i]=null;continue;}
@@ -2419,7 +2422,7 @@ function brushWindings(planes){
     for(let j=0;j<planes.length&&w;j++){
       if(j===i)continue; const Q=planes[j]; if(!Q)continue;
       if(P[0]*Q[0]+P[1]*Q[1]+P[2]*Q[2]>0.999999&&Math.abs(P[3]-Q[3])<0.001){if(j<i)w=null;continue;}
-      w=clipWinding(w,Q[0],Q[1],Q[2],Q[3],0.01);
+      w=clipWinding(w,Q[0],Q[1],Q[2],Q[3],on);
     }
     out[i]=(w&&windingArea(w)>=0.01)?w:null;
   }
@@ -4094,7 +4097,9 @@ function modelR(M,A){
 // pass: it is clicked through)
 function modelsDrawn(mode){
   let L=(mode===0&&SIM.R&&SIM.R.n)?MODELS.concat([SIM.R]):MODELS;
-  if(mode===0&&MOD.ents.length){const mr=modModelsInst();if(mr.length)L=L.concat(mr);}
+  // (also while the first entity is being placed, and once more after a cancel, so the model
+  // that followed the cursor is let go of)
+  if(mode===0&&(MOD.ents.length||MOD.ghost||(MOD.mr&&MOD.mr.size))){const mr=modModelsInst();if(mr.length)L=L.concat(mr);}
   if(mode===0&&(ACT.cur||TUR.gun)){const ar=actDrawn();if(ar&&ar.length)L=L.concat(ar);}
   // models left in the pose of the animation picked for them: drawn (and clicked) as the entities they stand for
   if(AIK.map.size&&(mode===0||mode===1))for(const k of AIK.map.values())L=L.concat([k.R]);
@@ -10772,7 +10777,8 @@ const CAM_KEYS_FREE=new Set(['w','a','s','d','q','e','c',' ','arrowup','arrowdow
 const CAM_KEYS_RAD=new Set(['arrowup','arrowdown','arrowleft','arrowright',',','.','d','c','a','z']);
 const FILTER_KEYS={'alt+1':C_WORLD,'alt+2':C_ENTITIES,'alt+3':C_PATCH,'alt+4':C_TRANS,'alt+5':C_LIQUID,'alt+6':C_CAULK,
   'alt+7':C_CLIP,'alt+8':C_PATH,'alt+9':C_AINODE,'alt+0':C_LIGHT,'ctrl+d':C_DETAIL,'ctrl+h':C_HINT|C_VIS,'ctrl+m':C_MODEL,
-  'ctrl+r':C_TERRAIN,'ctrl+u':C_TRIGGER,'ctrl+p':C_PORTAL,'ctrl+k':C_SKY,'ctrl+o':C_NODRAW,'ctrl+i':C_RAIN,'ctrl+g':C_FOLIAGE,'ctrl+e':C_SCRIPT,'ctrl+b':C_SCRTRIG};
+  'ctrl+r':C_TERRAIN,'ctrl+u':C_TRIGGER,'ctrl+p':C_PORTAL,'ctrl+k':C_SKY,'ctrl+o':C_NODRAW,'ctrl+i':C_RAIN,'ctrl+g':C_FOLIAGE,'ctrl+e':C_SCRIPT,'ctrl+b':C_SCRTRIG,
+  'alt+o':C_ORIGIN,'alt+p':C_POINT};
 window.addEventListener('keydown',e=>{
   // never the browser's reload or back / forward, even from a text box: they would throw
   // away Modify's work (the launcher turns the pane's own browser keys off too)
@@ -10968,8 +10974,8 @@ const FILTERS=[
  {m:C_NODRAW,l:'Nodraw',key:'Ctrl+O',t:'Other editor-only surfaces: nodraw, ladders, patharea, and the flat tree pictures that only cast a tree\'s shadow (misc_outside/commontreeshadow)'},
  {m:C_RAIN,l:'Rain',key:'Ctrl+I',t:'common/rain: the volumes of func_rain entities, where rain or snow falls in game. Hidden until you show them'},
  {m:C_FOLIAGE,l:'Foliage clips',key:'Ctrl+G',t:'common/foliageclip: walk-through brushes around trees and bushes that make foliage effects when shot'},
- {m:C_ORIGIN,l:'Origin',key:'',t:'common/origin brushes (the pivot of doors and movers)'},
- {m:C_POINT,l:'Point ents',key:'',t:'Other point entities: player starts, script origins, info_* ...'},
+ {m:C_ORIGIN,l:'Origin',key:'Alt+O',t:'common/origin brushes (the pivot of doors and movers)'},
+ {m:C_POINT,l:'Point ents',key:'Alt+P',t:'Other point entities: player starts, script origins, info_* ...'},
  {m:C_SCRIPT,l:'Script ents',key:'Ctrl+E',t:'Entities the map\'s level script spawns (spawn lines in its .scr), placed where its lines say: waypoints, script models and origins, actors... They are drawn as their kind (a waypoint with the Paths, a model with the Models) and this hides them all. The map\'s stats line opens the list'},
  {m:C_NEWBR,l:'New brushes',key:'',t:'Brushes, patches and terrain blocks added or changed in the Map Editor and not saved yet (outlined in amber). Shown, they are drawn whatever the other buttons hide; hidden, they go (a changed one leaves a gap) until shown again. The In-game look and the Editor look each keep what you set here while they are on'},
  {m:C_NEWENT,l:'New entities',key:'',t:'Modify\'s entities added or changed and not saved yet (see-through until saved). Hidden: they aren\'t drawn (a changed map entity is hidden, not shown as it was) unless one is being moved or edited. The In-game look and the Editor look each keep what you set here while they are on'},
@@ -12693,8 +12699,14 @@ function modInst(m){
 function modModelsInst(){
   if(!gl)return [];
   const G=new Map();
-  MOD.ents.forEach((m,i)=>{if(!modDrawn(i)||aiHidM(m))return;const R=modModelR(modTik(m));if(!R)return;
+  // Move carries the model to the cursor: none is left where it was (its box outline stays
+  // there), so only one shows. A Copy leaves the original, so both show then.
+  const P=MOD.placing,carried=P&&P.move!=null&&!P.copy&&MOD.ghost?new Set([MOD.ents[P.move]].concat(P.group||[])):null;
+  MOD.ents.forEach((m,i)=>{if(!modDrawn(i)||aiHidM(m)||(carried&&carried.has(m)))return;const R=modModelR(modTik(m));if(!R)return;
     let l=G.get(R);if(!l){l=[];G.set(R,l);}l.push(m);});
+  // what Add, Move or Copy is placing, under the cursor: with its model, as it will look there
+  for(const gm of modGhostEnts()){const R=modModelR(modTik(gm));if(!R||modTiny(R.M))continue;
+    let l=G.get(R);if(!l){l=[];G.set(R,l);}l.push(gm);}
   const out=[];
   for(const[R,list]of G){
     const key=list.map(m=>modOrigin(m).join(',')+'|'+(modKv(m,'angles')||'')+'|'+(modKv(m,'angle')||'')+'|'+(modKv(m,'scale')||'')).join(';');
@@ -12704,6 +12716,14 @@ function modModelsInst(){
   if(MOD.mr)for(const R of MOD.mr.values())if(R&&!G.has(R)){R.n=0;R.modKey='';}
   return out;
 }
+// What Add, Move or Copy is placing, where the cursor puts it: one stand-in {kv} for the
+// entity under the cursor and one for each that comes along (a group keeps its offsets).
+// They are not Modify's entities, only what drawModify and modModelsInst draw.
+function modGhostEnts(){
+  const P=MOD.placing,G0=MOD.ghost;if(!P||!G0)return [];
+  const lead=P.move!=null?MOD.ents[P.move]:null,list=[[lead,G0]];
+  if(P.group&&P.offs)P.group.forEach((m,k)=>{const d=P.offs[k];if(d)list.push([m,[G0[0]+d[0],G0[1]+d[1],G0[2]+d[2]]]);});
+  return list.map(([src,g])=>({kv:(src?src.kv.filter(x=>x[0].toLowerCase()!=='origin'):modNewKvs(P.cls,P.mdl)).concat([['origin',g.join(' ')]])}));}
 // whether Modify's entity m is drawn with its model (then its box is only outlined)
 function modHasModel(m){const p=modTik(m),R=p&&MOD.mr&&MOD.mr.get(p);return !!(R&&!modTiny(R.M));}
 function modText(m){return '{\n'+m.kv.map(([k,v])=>'"'+k+'" "'+v+'"').join('\n')+'\n}';}
@@ -13347,6 +13367,7 @@ function modTrim(on){
     MOD.sel=MOD.ents.indexOf(L[0]);for(const x of L.slice(1))MOD.multi.add(x);
     MOD.trimSnap=modSnap();MOD.trimHist=false;}
   if(on&&MOD.placing&&MOD.placing.move!=null)return;
+  if(!on)modTrimRunEnd();                                     // the last presses' line first
   MOD.trim=on;if(on){stopCamera();}
   paDirty();modRender();
   flash(on?'Trim origin: W A S D / arrows move it, Space / C up and down, Esc or T stops':'Trim origin off');
@@ -13366,8 +13387,27 @@ function modTrimKey(e){
   if(!MOD.trimHist){modHist(MOD.trimSnap);MOD.trimHist=true;}     // one step for the whole trim
   for(const m of L){const o=modOrigin(m);modSetKv(m,'origin',[o[0]+d[0]*st,o[1]+d[1]*st,o[2]+d[2]*st].map(v=>+v.toFixed(3)).join(' '));}
   MOD.flash[dir]=performance.now();setTimeout(requestDraw,230);
+  modTrimRunAdd(d,st,L);
   modRender();requestDraw();return true;
 }
+// The status line (and the Output console) while Trim origin moves something, as Edit map's
+// Trim does for brushes: each press says how far the presses in a row have moved it so far,
+// and once they stop (a short pause, or Trim origin going off) one line says where it ended up.
+// Each press is made at once, so nothing waits on the pause; it only groups the presses.
+const MOD_TRIM_QUIET=600;   // ms: longer than a held key's pause before it starts repeating
+let modTrimRunQ=null;
+const modTrimFmt=v=>String((Math.round(v*1000)/1000)||0);
+function modTrimRunAdd(d,st,L){
+  const q=modTrimRunQ||(modTrimRunQ={off:[0,0,0],ents:L,timer:0});
+  q.off=q.off.map((x,k)=>x+d[k]*st);q.ents=L;
+  clearTimeout(q.timer);q.timer=setTimeout(modTrimRunEnd,MOD_TRIM_QUIET);
+  flash('Trim origin: move '+q.off.map(modTrimFmt).join(' ')+' so far');}
+function modTrimRunEnd(){
+  const q=modTrimRunQ;if(!q)return;
+  modTrimRunQ=null;clearTimeout(q.timer);
+  if(!q.off.some(v=>Math.abs(v)>1e-6))return;                // there and back again
+  const L=q.ents||[],one=L.length===1?L[0]:null;
+  flash('Trim origin: moved '+q.off.map(modTrimFmt).join(' ')+(one?': '+modName(one)+' is now at ( '+modOrigin(one).map(modTrimFmt).join(' ')+' )':': '+L.length+' entities'));}
 
 // ---- the volumes of the level script's triggers (Script trigs) ---------------------------
 // Each trigger the .scr spawns with a setsize, as a see-through box in the common/trigger
@@ -13503,10 +13543,11 @@ function drawModify(vp){
     const Y=[1,0.9,0.35,1],p=MODX.p,q=MODX.q;lin(p,q,Y);
     for(let k=0;k<3;k++){const a=p.slice(),b=p.slice();a[k]-=6;b[k]+=6;lin(a,b,Y);}}
   // the one being placed, under the cursor
-  if(MOD.placing&&MOD.ghost){const G0=MOD.ghost,P0=MOD.placing,lead=P0.move!=null?MOD.ents[P0.move]:null;
-    const list=[[lead,G0]];if(P0.group)P0.group.forEach((m,k)=>{const d=P0.offs[k];list.push([m,[G0[0]+d[0],G0[1]+d[1],G0[2]+d[2]]]);});
-    for(const[src,g]of list){
-    const gm={kv:(src?src.kv.filter(x=>x[0].toLowerCase()!=='origin'):modNewKvs(MOD.placing.cls,MOD.placing.mdl)).concat([['origin',g.join(' ')]])},b=modBox(gm),c=modColour(gm);
+  // (one with a model is drawn as that model, modModelsInst, inside the outline of its box;
+  // one without, or whose model hasn't loaded yet, as a see-through box)
+  if(MOD.placing&&MOD.ghost){
+    for(const gm of modGhostEnts()){
+    const g=modOrigin(gm),b=modBox(gm),c=modColour(gm),gHasM=modHasModel(gm);
     const mn=[g[0]+b.mins[0],g[1]+b.mins[1],g[2]+b.mins[2]],mx=[g[0]+b.maxs[0],g[1]+b.maxs[1],g[2]+b.maxs[2]];
     // (turned with its angles, like the entity's own box)
     const tax=modBoxAxes(gm),Pc=tax?boxCorners({mins:b.mins,maxs:b.maxs,ax:tax},g):null;
@@ -13515,8 +13556,8 @@ function drawModify(vp){
         up=[g[0],g[1],g[2]+r],dn=[g[0],g[1],g[2]-r];
       for(let k=0;k<4;k++){const a=v[k],q=v[(k+1)%4];tri(up,q,a,gc);tri(dn,a,q,gc);lin(up,a,[1,1,1,0.85]);lin(dn,a,[1,1,1,0.85]);lin(a,q,[1,1,1,0.85]);}}
     else{
-    for(const q of[[0,2,3,1],[4,5,7,6],[0,1,5,4],[2,6,7,3],[0,4,6,2],[1,3,7,5]]){tri(P(q[0]),P(q[1]),P(q[2]),fc);tri(P(q[0]),P(q[2]),P(q[3]),fc);}
-    for(const[a,d]of E)lin(P(a),P(d),[1,1,1,0.85]);}
+    if(!gHasM)for(const q of[[0,2,3,1],[4,5,7,6],[0,1,5,4],[2,6,7,3],[0,4,6,2],[1,3,7,5]]){tri(P(q[0]),P(q[1]),P(q[2]),fc);tri(P(q[0]),P(q[2]),P(q[3]),fc);}
+    for(const[a,d]of E)lin(P(a),P(d),[1,1,1,gHasM?0.6:0.85]);}
     lin([g[0],g[1],mn[2]-24],[g[0],g[1],mx[2]+24],[1,1,1,0.6]);}}
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
   gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
@@ -17222,7 +17263,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 222
+MAPV_MAP_VIEWER_REV = 228
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 13
@@ -18256,6 +18297,9 @@ MAPV_MAP_VIEWER_KEYS = {
                 "models, actors... placed where its lines say)", ("Ctrl+E", "Script", "show / hide the level script's entities")),
             _mapv_kx("Ctrl+B", "Script trigs: show / hide the volumes (boxes) of the triggers the level script spawns",
                 ("Ctrl+B", "Script trigs", "show / hide the level script's trigger volumes")),
+            _mapv_kx("Alt+O|P", "Origin · Point ents",
+                ("Alt+O", "Origin", "show / hide the origin brushes (the pivot of doors and movers)"),
+                ("Alt+P", "Point ents", "show / hide the other point entities: player starts, script origins, info_* ...")),
             _mapv_kx("I", "AI routes on / off: the connections the AI can walk between path nodes (ai_showroutes)",
                 ("I", "AI routes")),
             _mapv_kx("Alt+I", "AI routes: switch between the game's .pth and the viewer's own paths (worked out here as the "
@@ -23906,7 +23950,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 222
+MAP_VIEWER_REV_REQUIRED = 228
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

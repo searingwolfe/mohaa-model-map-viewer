@@ -297,8 +297,11 @@ opened in a plain browser shows everything already built into it.
   * **Adding and placing**
     - The button beside **Add** chooses what it places, any class or model in your paks. It says
       *Search for a classname / model* until you choose one.
-    - Then click **Add**, and click on the map where it goes. A new entity is drawn see-through
-      until saved, and its parameters edit as entity-lump text (applied as you type).
+    - Then click **Add**, and click on the map where it goes. Until you click, it follows the
+      cursor drawn as its model (as it will look there, inside the white outline of its box); an
+      entity without a model, or one whose model is still loading, follows as a see-through box.
+      A new entity is drawn see-through until saved, and its parameters edit as entity-lump text
+      (applied as you type).
   * **Choosing what to add**
     - The list has four choices: **Classnames in this map**, **Models in this map**, **All
       classnames** and **All models**. Open the folders (**← Back** returns), or type to search the
@@ -322,12 +325,17 @@ opened in a plain browser shows everything already built into it.
     - The paks' lists need the Map Viewer window. A page opened in a browser offers only what the
       map has.
   * **Moving**
-    - **Move** picks it up again with the mouse. With Add, Move and Copy alike, hold **Shift** to
+    - **Move** picks it up again with the mouse: its model goes with the cursor, as Add's does,
+      and only the white outline of its box stays where it was until you click.
+      With Add, Move and Copy alike, hold **Shift** to
       lift it off the face it is on along that face's normal, with a yellow line back to the spot,
       as far as the mouse or the camera takes it. Let go of Shift and it follows the surfaces again.
     - **Trim origin** nudges it with W A S D / the arrows by a trim step of 1 to 50 units while the
       camera stays put. White arrows come out of its sides, red the way it just went. A door or
       other brush entity's arrows come from round its brushes, faint where a wall is in front.
+      Each press shows how far the presses in a row have moved it ("Trim origin: move -1 0 0 so
+      far"), and once you stop, one line says where it ended up ("Trim origin: moved -3 0 0:
+      ... is now at ( x y z )"), in the status line and the Output console alike.
   * **Turning**
     - **angles** (under trim step) shows the selected entity's pitch, yaw and roll to type over
       (Enter sets them on every selected entity), with **⟳ Rotate** (a circle facing you: drag
@@ -568,7 +576,10 @@ way here.
   MOHRadiant's do in its 2D views. Everything snaps to the grid (the Grid slider, 8 at first), is
   shown as outlines while you drag, and is written on release as one Undo step. Use Modify's Undo
   (Alt+Z), or Ctrl+Z when it is the latest step, hides included. Undo and Redo of a brush change
-  select again what was selected when it was made, so you can carry on fixing it:
+  select again what was selected when it was made, so you can carry on fixing it. Each tool but
+  Select has its own cursor in the view: a crosshair with the tool's button picture at its lower
+  right (▭ ⇕ ✥ ✂ ▦ and a hill for Terrain), in a dimmer grey than the bright crosshair, so
+  you can tell which one is on:
   * **▭ Draw brush**: drag on a floor, wall or ceiling to draw the outline on it, let go, move
     the mouse to set the height, click to make it (Esc or right-click cancels).
     * **Shape**: single brushes, ready-made groups of brushes or curved patches (listed below).
@@ -721,12 +732,14 @@ way here.
       - A selected brush is outlined the same way: red where it shows, purple where the world is in
         front of it (at any camera distance), and the yellow line where its sides cut the world,
         drawn over the red. The colours never mix: each point of an outline is hidden or shown.
-      - Move and Resize go in single units, or in the grid's size with Grid on. With Grid on,
+      - Move, Resize, Draw brush, Clip and copies being placed go in whole units, or in the
+        grid's size with Grid on: the size alone changes nothing while Grid is off. With Grid on,
         Move lands the low corner of what it moves on the grid, so a brush drawn off the grid
         is brought onto it by the first move and stays on it. Under Region,
         Move and Resize have copies of Modify's **trim step** and Display's **grid** (Grid XY /
         XZ / YZ / all, its size and **Grid +** on / off), Draw brush and Clip the grid ones: the
-        same settings, moved either place.
+        same settings, moved either place. (A traced Draw brush outline is still straightened
+        where it wobbles less than 8 units off a side with Grid off.)
       - Press on a brush that is part of a bigger selection and the whole selection moves (or is
         copied) together; an entity whose every brush is selected takes its `origin` key along.
       - Texture lock keeps the textures in place.
@@ -745,6 +758,9 @@ way here.
         points between follow evenly (a sag stays) and the texture keeps its size; Shift+key
         shortens that end (Shift+A the left one, Shift+D the right).
       - While Trim is on, a grey note above the tool's help lists the keys.
+      - Move's Trim takes only brushes, patches and terrain blocks: with an entity selected
+        too, it doesn't start and says so (take the entity out of the selection, or use
+        Modify's **Trim origin**, Alt+T, for entities).
       - Holding a key or tapping it quickly adds the steps up: an outline in the selection
         colour shows where they lead, and the brushes are changed once, just after you stop, so
         a big map doesn't lag behind the keys. Esc or T stops, one Undo for it all.
@@ -797,6 +813,35 @@ way here.
       half cut away a faint outline; **Tab** moves the red to the other half.
     * **Enter** cuts, **Shift+Enter** splits it into two brushes. Cuts make any shape: bevels,
       wedges, stairs, roofs. Ctrl+click picks another brush.
+    * **Alt+click** makes the whole cut in one click, through the point clicked and right through
+      the brush, without finding points on its faces. The cut is shown while Alt is held, before
+      the click; then Enter, Shift+Enter and Tab work as for any cut. With no brush selected, the
+      brush clicked is selected and cut.
+      - **Alt+click**: on the world's own x, y or z plane that looks most upright on the screen: a
+        clean vertical slice as you look at it.
+      - **Alt+Shift+click**: the same, the plane that looks flattest: a level slice.
+      - **Ctrl+Alt+click**: exactly along your line of sight, upright on the screen
+        (**Ctrl+Alt+Shift**: flat on the screen).
+    * Brushes with many faces meeting at very shallow creases (the Make material clips brushes, for
+      one) cut anywhere: a cut is checked again exactly before it is refused.
+    * **Cut intersects** (beside the 2 points button, on with 2 or more brushes selected) lets
+      the brush selected first cut through the others, one Undo for all of them. Select in that
+      order: the Select tool, click the brush that cuts, then Shift+click the ones it cuts, then
+      pick Clip.
+      - The first brush keeps its shape. Every brush selected after it loses the part of it
+        that lies inside the first. Select a big brush first and a small one poking into it is
+        cut back to its face; select the small one first and it cuts a notch out of the big one.
+      - A brush that can't stay one brush once cut (a notch, an L, a hole right through) becomes
+        the few pieces of it that lie outside, as MOHRadiant's CSG Subtract does. The biggest
+        piece is taken off first, which keeps the pieces few and large.
+      - A brush wholly inside the first is deleted. It is kept, and the message says so, when it
+        is the last brush of a brush entity (delete the entity in Modify instead).
+      - With three or more, each brush is cut by every brush selected before it, so nothing
+        overlaps afterwards. A selected brush entity counts as one: its brushes cut together
+        and don't cut each other.
+      - The brushes that cut stay first in the selection, so pressing the button again works the
+        same way. The new faces get the texture Clip gives a cut face. Pairs that only touch,
+        patches, terrain blocks and origin brushes are left alone.
   * **▦ Texture**: a click selects the face it lands on (Ctrl+click: the whole brush), for
     **Fit** (once across the face), turn ⟲ ⟳, flip, shift, scale up or down, or **Natural**
     (reset).

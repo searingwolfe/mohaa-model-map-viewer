@@ -5314,3 +5314,85 @@ look of the walk and the doors should be confirmed by eye in the launcher.
     the Model Viewer. Nothing else changes: the built map and model pages are byte for byte the same.
 - Tests: the harness reaches each part in the file it now lives in, and a new check fails any text
   file of the project over 1.8 MiB, so none grows past what GitHub shows again.
+
+## 1.0.337 (December 2026)
+
+- Version 1.0.337. The Map Viewer's Show panel gives its last two buttons without a key their own:
+  **Alt+O** shows or hides **Origin** (the `common/origin` brushes, the pivot of doors and movers)
+  and **Alt+P** shows or hides **Point ents** (player starts, script origins, `info_*` ...). Both
+  are listed in the viewer's keyboard shortcuts (H) and on the buttons themselves.
+
+## 1.0.338 (December 2026)
+
+- Version 1.0.338. Modify and the Map Editor:
+  - **Add, Move and Copy** draw the entity under the cursor as its model (lit by the map's light
+    grid there, inside a thin white outline of its box) instead of a big see-through box, so it is
+    easy to see where it will stand. An entity without a model, or one whose model is still
+    loading, still follows as a box. A group being moved or copied shows every model. Move carries
+    the model: only its box outline stays where it was; Copy leaves the original in place.
+  - **Trim origin** says what it does, as Edit map's Trim does for brushes: each press prints
+    "Trim origin: move x y z so far", and once the presses stop, "Trim origin: moved x y z: <entity>
+    is now at ( x y z )" (or how many entities moved), in the status line and the Output console.
+  - **Move's Trim** no longer turns on with an entity in the selection along with brushes. It says,
+    in the status line, that Trim only works with just brushes, patches or terrain blocks selected,
+    and that Modify's Trim origin (Alt+T) moves entities. The keys stay the camera's.
+  - **Tool cursors**: every Map Editor tool but Select shows a crosshair with its button's picture
+    at the lower right (Draw brush, Resize, Move, Clip, Texture, Terrain), so the cursor tells which
+    tool is on. With Edit map off the view's cursor is the ordinary arrow again (it used to stay a
+    crosshair when the editor was turned off with a tool other than Select on).
+
+## 1.0.339 (December 2026)
+
+- Version 1.0.339. Map Editor:
+  - **Clip → Cut intersects** (beside the *2 points* button, on with 2 or more brushes selected)
+    cuts the selected brushes apart where they overlap, in one Undo. Each overlapping pair is cut
+    by one plane, so both stay one convex brush and meet where the cut runs. The plane is the one
+    that keeps the pair's outside exactly as it was: a brush poking into another is cut back to the
+    other's face (the other is left as it was), and two boxes overlapping at a corner along two
+    axes are both cut on a slant across the overlap, each becoming a seven-sided brush. Where no
+    single plane can keep the outside (a corner overlapping on all three axes, a beam pushed right
+    through a box), the smaller brush is split into the pieces of it outside the other, as
+    MOHRadiant's CSG Subtract does, and the message says how many it became. A brush wholly inside
+    another, brushes that only touch, patches and terrain blocks are left alone.
+  - The tool cursors' pictures are drawn in a dimmer grey and the crosshair brighter and a little
+    bolder, so the crosshair stands out.
+
+## 1.0.340 (December 2026)
+
+- Version 1.0.340. Map Editor, Clip:
+  - Clip no longer refuses cuts through brushes whose faces meet at very shallow creases, such as
+    the brushes Make material clips builds ("the cut misses the brush: move a point" for a cut that
+    plainly crossed it). The check that a brush's faces close into a solid works out each face's
+    polygon with the view's 0.01-unit leeway; along a crease of a few degrees that leeway let a face
+    run a little past the crease, enough for a sound half to look open. A brush that fails it is now
+    worked out again exactly before it is refused. Every editor tool that checks a brush (Clip, Cut
+    intersects, Split, Resize...) gains from it.
+  - **Alt+click** makes a whole cut in one click, through the point clicked and right through the
+    brush, shown while Alt is held: **Alt** on the world's x, y or z plane that looks most upright on
+    the screen (a vertical slice as you see it), **Alt+Shift** the flattest one (a level slice),
+    **Ctrl+Alt** exactly along the line of sight, upright on the screen (**Ctrl+Alt+Shift** flat).
+    With no brush selected, the brush clicked is selected and cut.
+
+## 1.0.341 (December 2026)
+
+- Version 1.0.341. Map Editor, Clip:
+  - **Cut intersects** follows the order the brushes were selected in. The brush selected first
+    keeps its shape and cuts through the others: each brush selected after it loses the part
+    inside it. A big brush selected first cuts back a small one poking into it; a small brush
+    selected first cuts a notch out of a big one. A brush that can't keep its new shape as one
+    brush becomes the few pieces of it outside (the biggest taken off first); one wholly inside
+    is deleted, unless it is the last brush of a brush entity. With three or more, each is cut by
+    every brush selected before it. The brushes that cut stay first in the selection. This
+    replaces 1.0.339's cut of each pair by one shared plane.
+  - Clip's help keeps its Ctrl+click, Alt+click and Cut intersects lines after the first point
+    of a cut is placed (they used to disappear).
+
+## 1.0.342 (December 2026)
+
+- Version 1.0.342. Map Editor: with Grid off, the grid size no longer snaps anything. A copy being
+  placed, a brush dragged with the Select tool, a brush being drawn and the editor's other
+  placing all went in steps of the grid size even with Grid off (only Move and Resize kept to
+  whole units). The New brush and New patch buttons put the new one on an 8-unit
+  step with Grid off; they now use whole units too. Now everything goes in whole units until Grid is turned on (+), and only then
+  snaps to its size. A traced Draw brush outline is still straightened where it wobbles less
+  than 8 units off a side.
