@@ -446,7 +446,7 @@ Everything Modify does works here too.
   * **✥ Move**: drag, copy with Alt, and nudge with **Trim**.
   * **Copy** (`Alt+C`): the selection follows the mouse until a click puts it down.
     * **Ctrl** keeps the copy level, and **Ctrl+Alt** stacks it.
-    * **Turn** (`Alt+Q`) and **Yaw** (`Alt+R`).
+    * **Turn** (`Alt+Q`) and **Yaw** (`Alt+R`); a turned brush keeps its textures in place (texture lock).
   * **✂ Clip**: cut a brush through two or three points, or in one **Alt+click** straight through it as you see it.
     * **Cut intersects**: the brush selected first cuts through the others it overlaps; they lose the part inside it (into pieces where one brush can't keep the shape, deleted when wholly inside).
   * **▦ Texture**: select faces, then fit, turn, flip, shift or scale their texture, or lay a held one.

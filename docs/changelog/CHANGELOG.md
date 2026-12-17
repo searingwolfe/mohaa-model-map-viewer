@@ -5396,3 +5396,40 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   step with Grid off; they now use whole units too. Now everything goes in whole units until Grid is turned on (+), and only then
   snaps to its size. A traced Draw brush outline is still straightened where it wobbles less
   than 8 units off a side.
+
+## 1.0.343 (December 2026)
+
+- Version 1.0.343. Map Editor and Modify:
+  - **Turning brushes keeps their textures** (Alt+Q, Yaw, Turn, Rotate, Axes, and a copy turned
+    with Alt+Q). A turned face used to keep its old shift, rotate and scale, which MOHAA lays along
+    the world axes the face points along, so a door face turned 90 degrees showed another part of
+    its picture. With texture lock on, each face's shift, rotate and scale (or brush-primitive
+    matrix) are now worked out again so every point shows what it showed before: exactly for any
+    turn about the face's own line, as near as the format allows for a slant.
+  - **Modify's Add, Move and Copy** take the Map Editor's Move keys: hold **Shift** to go straight
+    up and down, hold **Ctrl** to lift off the face along its normal (what Shift did before), and
+    with Move, **Alt+click** puts a copy down and leaves the original. The help under Modify's
+    buttons is grey and lists these keys (and Make path's and Trim origin's) while they are on.
+  - Modify's buttons run Edit parameters, Trim origin, Turn, Yaw; then Make path, Eye view, Fly to,
+    Spawnflags; then Move, Copy, Undo, Redo, Delete.
+  - **Editor Move**: **Ctrl+drag** moves a brush or patch along the normal of the face pressed on.
+  - **Resize**: **Ctrl+Shift** on a corner makes every edge meeting it longer or shorter alike; on
+    an edge, makes the edge longer or shorter at both ends; on a face, grows or shrinks the whole
+    face as before. **Ctrl+Alt+click** removes a corner (cut off flat) or an edge (its corners join
+    at its middle). The hover outline shows what each would take (red for removing).
+  - Move's and Resize's help says "Whole units" with Grid off instead of "Grid 1".
+
+## 1.0.344 (December 2026)
+
+- Version 1.0.344. Map Editor, Resize: what the mouse is over shows more plainly.
+  - A corner it would take (or both corners of an edge) has its white cross turned green, or red
+    when Ctrl+Alt would remove it. Only the green lines showed before, under the white crosses.
+  - The face it would pull (or grow and shrink with Ctrl+Shift) is filled green instead of the
+    selection's red, as well as outlined.
+
+## 1.0.345 (December 2026)
+
+- Version 1.0.345. The help under the Editor's tools and Modify's buttons (and Trim's and Match dimensions') shows
+  each bullet's keys or button in the accent colour, green in the dark theme: "• Ctrl+Shift+click:"
+  stands out and what it does follows in grey. Trim's key lines are bullets too. The Editor's
+  notes name Compile..., Save as .map and Save as .bsp in the same colour.

@@ -463,6 +463,51 @@ function edLockFace(f,d){
   const V=texVecs(pl,f.sh,f.rot,f.sc);
   f.sh=[f.sh[0]-(V[0]*d[0]+V[1]*d[1]+V[2]*d[2]),f.sh[1]-(V[4]*d[0]+V[5]*d[1]+V[6]*d[2])];
 }
+// where a face puts point p on its texture: texels for the standard format, the matrix's own
+// units for brush primitives (the same sums the page draws it with)
+function edTexST(f,pl,p){
+  if(f.tm){const a=bpAxes(pl),u=vdot(a[0],p),v=vdot(a[1],p);return[f.tm[0][0]*u+f.tm[0][1]*v+f.tm[0][2],f.tm[1][0]*u+f.tm[1][1]*v+f.tm[1][2]];}
+  const V=texVecs(pl,f.sh,f.rot,f.sc);return[V[0]*p[0]+V[1]*p[1]+V[2]*p[2]+V[3],V[4]*p[0]+V[5]*p[1]+V[6]*p[2]+V[7]];}
+// a, b, e with a*x + b*y + e = z through three points (x, y, z), or null when they lie on a line
+function edFit3(X,Y,Z){
+  const det=X[0]*(Y[1]-Y[2])-Y[0]*(X[1]-X[2])+(X[1]*Y[2]-X[2]*Y[1]);if(Math.abs(det)<1e-9)return null;
+  const a=(Z[0]*(Y[1]-Y[2])-Y[0]*(Z[1]-Z[2])+(Z[1]*Y[2]-Z[2]*Y[1]))/det;
+  const b=(X[0]*(Z[1]-Z[2])-Z[0]*(X[1]-X[2])+(X[1]*Z[2]-X[2]*Z[1]))/det;
+  return[a,b,Z[0]-a*X[0]-b*Y[0]];}
+// Texture lock for a turned face. A face's texture is laid along the world axes the face points
+// most along, so a face turned to point another way would take the same shift, rotate and scale
+// somewhere else on the picture. nf is old with its three points turned (point i of one is point
+// i of the other): its shift, rotate and scale (or matrix) are worked out again so each of
+// its points shows the part of the picture the same point showed before. A turn about the
+// face's own line always fits; a slant the standard format can't hold is matched as near as it
+// allows. Returns nf.
+function edTurnLock(old,nf){
+  const po=planeOf(old),pn=planeOf(nf);if(!po||!pn)return nf;
+  const P=[0,3,6].map(i=>old.p.slice(i,i+3)),Q=[0,3,6].map(i=>nf.p.slice(i,i+3)),ST=P.map(p=>edTexST(old,po,p));
+  const S=ST.map(v=>v[0]),T=ST.map(v=>v[1]);
+  if(nf.tm){const a=bpAxes(pn),U=Q.map(q=>vdot(a[0],q)),V=Q.map(q=>vdot(a[1],q)),rs=edFit3(U,V,S),rt=edFit3(U,V,T);
+    if(rs&&rt)nf.tm=[rs.map(x=>+x.toFixed(9)),rt.map(x=>+x.toFixed(9))];return nf;}
+  // the base axes texVecs picks for the new normal: the world axis s runs along (sv, its sign
+  // xs) and the one t runs along (tv, its sign yt)
+  let best=0,bi=0;
+  for(let i=0;i<6;i++){const d=pn[0]*BASE_AXIS[i*9]+pn[1]*BASE_AXIS[i*9+1]+pn[2]*BASE_AXIS[i*9+2];if(d>best){best=d;bi=i;}}
+  const xv=BASE_AXIS.slice(bi*9+3,bi*9+6),yv=BASE_AXIS.slice(bi*9+6,bi*9+9);
+  const sv=xv[0]?0:(xv[1]?1:2),tv=yv[0]?0:(yv[1]?1:2),xs=xv[sv],yt=yv[tv];
+  const U=Q.map(q=>q[sv]),V=Q.map(q=>q[tv]),rs=edFit3(U,V,S),rt=edFit3(U,V,T);if(!rs||!rt)return nf;
+  // s = xs (c U + s V) / sx + shift, t = yt (c V - s U) / sy + shift: the s row gives the turn
+  // and sx (keeping sx's sign as it was), the t row then sy
+  const hs=Math.hypot(rs[0],rs[1]);if(hs<1e-12)return nf;
+  const sx=(old.sc[0]<0?-1:1)/hs,c=rs[0]*sx*xs,sn=rs[1]*sx*xs,den=-sn*rt[0]+c*rt[1];if(Math.abs(den)<1e-12)return nf;
+  const sy=yt/den,snap=(x,q)=>{const r=Math.round(x);return Math.abs(x-r)<q?r:x;};
+  let rot=Math.atan2(sn,c)*180/Math.PI;rot=snap(((rot%360)+360)%360,1e-6);if(rot>=360)rot-=360;
+  nf.rot=+rot.toFixed(6);nf.sc=[+snap(sx,1e-9).toFixed(9),+snap(sy,1e-9).toFixed(9)];
+  // a shift of a whole picture's width (or height) more looks the same: kept within one, when the
+  // picture's size is known
+  let sh=[rs[2],rt[2]];
+  const te=typeof TEXI!=='undefined'?TEXI.get('textures/'+String(nf.tex).toLowerCase()):null;
+  if(te&&!te.standin&&te.w&&te.h)sh=sh.map((v,k)=>{const w=k?te.h:te.w;return Math.abs(v)>=w?v-w*Math.trunc(v/w):v;});
+  nf.sh=sh.map(v=>+snap(v,1e-6).toFixed(6));
+  return nf;}
 function edMoveFaces(faces,d,lock){for(const f of faces){if(lock)edLockFace(f,d);for(let i=0;i<9;i++)f.p[i]+=d[i%3];}return faces;}
 // a box's six faces, each with three of its corners in the order q3map reads as outward
 function edBoxFaces(mn,mx,tex){
@@ -571,6 +616,8 @@ infoPrim=function(pi){
 // The page's scene from the text again: main()'s steps after loading, the GL buffers
 // written again in place, the lazily built tables thrown away so they are built anew.
 function edRebuild(sel){
+  // the rebuild numbers the brushes anew: Resize's hover fill and lit corners start over
+  selHot=null;_edRzMk=null;_edRzMkKey='';
   if(ED.carry)edCarryEnd();
   // script objects posed by Simulate stay posed through the rebuild (see objStash)
   let poses=[];try{poses=objStash();}catch(err){console.error(err);}
@@ -1198,7 +1245,7 @@ ctlCopiesHook=()=>{
   const gp=$('edGridPC');if(gp)gp.textContent=$('bGrid').textContent;
   const gs=$('edGridSzC');if(gs){gs.value=GRID.i;$('edGridVC').textContent=gridSize();}
   const go=$('edGridOnC');if(go)go.classList.toggle('on',GRID.on);
-  if(ED.tool==='draw'||ED.tool==='resize'||ED.tool==='move'){const th=$('edToolHelp');if(th)th.textContent=edHelp();}};
+  if(ED.tool==='draw'||ED.tool==='resize'||ED.tool==='move'){const th=$('edToolHelp');if(th)th.innerHTML=helpLinesHtml(edHelp());}};
 const _drawModifyEd=drawModify;
 drawModify=function(vp){_drawModifyEd(vp);try{edDrawTrim(vp);}catch(_e){}try{edDrawRot(vp);}catch(_e){}};
 
@@ -2747,10 +2794,10 @@ function edToolHtml(){
   if(ED.tool==='clip'&&ED.clip&&ED.clip.pts.length>=2)
     h+=edRow(edBtn('bEdCut','Clip','Cut the brush and keep the red side (Enter)')+edBtn('bEdSplit','Split in two','Cut it and keep both halves as two brushes (Shift+Enter)')+
       edBtn('bEdFlipC','Other side','Keep the other side (Tab)')+edBtn('bEdClrC','Start over','Clear the points (Esc)'));
-  if(ED.match&&ED.tool==='draw')h+='<div class="co" id="edMatchHelp" style="margin-top:4px;margin-bottom:10px;line-height:1.35;white-space:pre-line">'+esc(edMatchHelp())+'</div>';
-  if(ED.trim&&(ED.tool==='move'||ED.tool==='resize'))h+='<div class="co" id="edTrimHelp" style="margin-top:4px;margin-bottom:10px;line-height:1.35;white-space:pre-line">'+esc(edTrimHelp())+'</div>';
+  if(ED.match&&ED.tool==='draw')h+='<div class="co" id="edMatchHelp" style="margin-top:4px;margin-bottom:10px;line-height:1.35;white-space:pre-line">'+helpLinesHtml(edMatchHelp())+'</div>';
+  if(ED.trim&&(ED.tool==='move'||ED.tool==='resize'))h+='<div class="co" id="edTrimHelp" style="margin-top:4px;margin-bottom:10px;line-height:1.35;white-space:pre-line">'+helpLinesHtml(edTrimHelp())+'</div>';
   // nothing can be drawn while Match dimensions waits for its click: its own help shows alone
-  if(!(ED.match&&ED.tool==='draw'))h+='<div class="co" id="edToolHelp" style="margin-top:4px;line-height:1.35;white-space:pre-line">'+esc(edHelp())+'</div>';
+  if(!(ED.match&&ED.tool==='draw'))h+='<div class="co" id="edToolHelp" style="margin-top:4px;line-height:1.35;white-space:pre-line">'+helpLinesHtml(edHelp())+'</div>';
   return h;}
 // what the keys do while Trim is on (W A S D go along the world axes nearest the way you look),
 // a line each
@@ -2769,16 +2816,16 @@ function edMatchHelp(){
     '• Alt+click: match its exact X and Y position too','• Hold two or all three to combine them: Ctrl+Alt+Shift makes an exact copy right over it',
     '• Esc or press the button again to cancel'].join('\n');}
 function edTrimHelp(){
-  const L=['Trim on:','W / S: forward and back','A / D: left and right (or the arrow keys)','Space / C: up and down'];
+  const L=['Trim on:','• W / S: forward and back','• A / D: left and right (or the arrow keys)','• Space / C: up and down'];
   if(ED.tool==='move')L.push('Each key moves the selection that way by Modify\'s trim step.');
   else L.push('Each key pushes the side facing that way out by Modify\'s trim step.',
-    'Hold Shift to pull it in instead (Shift+A shortens the left end, Shift+D the right).',
+    '• Hold Shift: pull it in instead (Shift+A shortens the left end, Shift+D the right)',
     'A pipe or wire: the keys that point along it make that end longer or shorter.');
   L.push('Quick or held presses add up (see the outline) and are made together when you stop.');
-  L.push('The camera stays still; Esc or T stops (one Undo for it all).');
+  L.push('The camera stays still (one Undo for it all).','• Esc or T: stop');
   return L.join('\n');}
-// the grey help under the tool buttons, after the selection or a copy changes
-function edHelpSync(){const th=$('edToolHelp');if(th)th.textContent=edHelp();}
+// the help under the tool buttons (keys in the accent colour), after the selection or a copy changes
+function edHelpSync(){const th=$('edToolHelp');if(th)th.innerHTML=helpLinesHtml(edHelp());}
 // Clip's help lines for its held-key cuts and the Cut intersects button, shown whichever point
 // the cut is at
 const ED_CLIP_ALT_TIP='Alt+click: a cut right through the brush there in one click (upright as you see it; Alt+Shift: level; Ctrl+Alt: along your line of sight), shown while Alt is held';
@@ -2803,10 +2850,10 @@ function edHelp(){
       B(ED_TURNS[ED.shape]?'It rises toward where the drag ends, along its longer side':'',ED_TURNS[ED.shape]?'Tab: turn it a quarter round (Shift+Tab back)':'',
         any?'Ctrl: draw the first plane square to the face, standing up it':'',any?'Alt: square to the face, along its level line':'',any?'Ctrl+Alt: flat, level with the world':'',
         'Shift+click: select brushes without drawing',sn?sn:'');}
-  if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it.\n'+B('With a patch selected, drag its control points','Shift: left / right (along edge)','Ctrl: forward / backward (across edge)','Alt: split edge (adds new vertex)','Ctrl+Shift: the whole face, every edge in or out together','Ctrl on a face: it and the opposite face together','Grid '+g);
+  if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it.\n'+B('With a patch selected, drag its control points','Shift: left / right (along edge)','Ctrl: forward / backward (across edge)','Alt: split edge (adds new vertex)','Ctrl+Shift on a face: the whole face, every edge in or out together','Ctrl+Shift on a corner: every edge meeting it longer or shorter alike (start near edge)','Ctrl+Shift on an edge: the edge longer or shorter, both ends alike (start near vertex)','Ctrl+Alt+click a corner: remove it; an edge: its corners join at its middle','Ctrl on a face: it and the opposite face together',GRID.on?'Grid '+g:'Whole units (Grid + snaps to the grid)');
   if(t==='texture')return ED.hold?'Click: lay '+ED.hold.tx+' on that face.\n'+B('Ctrl+click: the whole brush (patches and terrain too)','Esc or Let go: stop laying it'):
     'Click: select that face, then fit, turn, flip, shift or scale its texture below.\n'+B('Ctrl+click: the whole brush','Shift+click: add a face or take one out','On terrain a click picks one 512 patch','To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures)');
-  if(t==='move')return'Drag a brush, patch or terrain block across the floor.\n'+B('Grid '+g+' (terrain moves in 64s)','Press on one that is in a selection of more and they all move','Shift+drag: up and down','Alt+drag: a copy');
+  if(t==='move')return'Drag a brush, patch or terrain block across the floor.\n'+B((GRID.on?'Grid '+g:'Whole units (Grid + snaps to the grid)')+' (terrain moves in 64s)','Press on one that is in a selection of more and they all move','Shift+drag: up and down','Ctrl+drag: along the normal of the face pressed on, out from it or in','Alt+drag: a copy');
   if(t==='clip'){const n=ED.clip?ED.clip.pts.length:0;
     if(!edPrim())return'Click the brush to cut (it is selected), then click two points for the cut.\n'+B(ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP);
     return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+'.\n'+B('Ctrl+click: select a different brush',ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP):
@@ -3089,11 +3136,12 @@ function edMoveSelDown(h,q,e){
   let c;try{c=edCopySet();}catch(_e){return false;}
   if(c.pts)return false;
   const C=edCarryBuild(c);if(C.n<2)return false;
-  const P0=h.point,vert=e.shiftKey,copy=e.altKey,keep=[...SEL];
+  const P0=h.point,vert=e.shiftKey,copy=e.altKey,keep=[...SEL],nrm=edMoveNormal(h,e,C.terr);
   const d={kind:'move',off:[0,0,0]};
   const low=C.terr?null:edMoveLow(c.prims.concat(...c.ents.map(ei=>primsOfEnt(ei))));
   d.move=(mx,my)=>{let o;
-    if(vert){o=[0,0,C.terr?0:(low?edMoveSnapped(low,[0,0,rayLineT(mx,my,P0,[0,0,1])],snapV)[2]:snapV(rayLineT(mx,my,P0,[0,0,1])))];}
+    if(nrm)o=edMoveAlong(nrm,low,P0,mx,my);
+    else if(vert){o=[0,0,C.terr?0:(low?edMoveSnapped(low,[0,0,rayLineT(mx,my,P0,[0,0,1])],snapV)[2]:snapV(rayLineT(mx,my,P0,[0,0,1])))];}
     else{const p=rayPlane(mx,my,[0,0,1],P0[2]);if(!p)return;const sn=C.terr?(v=>Math.round(v/64)*64):snapV;
       o=low?edMoveSnapped(low,[p[0]-P0[0],p[1]-P0[1],0],sn):[sn(p[0]-P0[0]),sn(p[1]-P0[1]),0];o[2]=0;}
     d.off=o;edCarryShow(o,C);flash((copy?'copy ':'move ')+C.n+' by '+o.map(fmt).join(' '));};
@@ -3104,6 +3152,16 @@ function edMoveSelDown(h,q,e){
   EDDRAG=d;return true;}
 // Resize: the face the mouse is over (or the corner / edge it would take) outlined in green
 let _edRzT=0,_edRzOn=false,_edRzKey='';
+// what the hover lights up besides the green lines: the white crosses of the corners it would
+// take turned green (red: Ctrl+Alt would remove them), {sel, ids, c}; and the face it would pull
+// filled green instead of the selection's red (the page's selHot). True when the fill changed.
+let _edRzMk=null,_edRzMkKey='';
+function edRzHot(mk,face){
+  const k=mk?mk.sel+'|'+mk.ids.join(',')+'|'+mk.c.join(','):'';
+  if(k!==_edRzMkKey){_edRzMkKey=k;_edRzMk=mk;lineDirty=true;requestDraw();}
+  const fk=face?face.pi+':'+face.side:'',ok=selHot?selHot.pi+':'+selHot.side:'';
+  if(fk===ok)return false;
+  selHot=face;try{rebuildSelection();}catch(_e){}requestDraw();return true;}
 // The green lines take the place of the selection's red (and the mouse-over's) outline on
 // that face or edge: those outlines are drawn after every other line, so the edges under
 // the green are left out of them while it shows (edRzOutlines), and put back after.
@@ -3122,15 +3180,25 @@ function edRzOutlines(pi,skip){
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.hovE);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(he.length?he:[0,0]),gl.DYNAMIC_DRAW);hovEdgeCount=he.length;}
   requestDraw();}
 function edRzRestore(){try{rebuildSelection();refreshHover();}catch(_e){}}
-function edResizeHover(x,y,alt,scale){
-  const H=[],G=C_GOOD;let key='',pi=-1,skip=null;
+function edResizeHover(x,y,alt,scale,ctrl){
+  const H=[],G=C_GOOD;let key='',pi=-1,skip=null,mk=null,hotF=null;
   const P=SC.pos,near=(v,q)=>Math.abs(P[v*3]-q[0])<0.05&&Math.abs(P[v*3+1]-q[1])<0.05&&Math.abs(P[v*3+2]-q[2])<0.05;
-  try{const g=edGrabAt(x,y,alt&&!scale);
-    if(scale){
-      // Ctrl+Shift: the whole face that would grow or shrink
-      const hq=g?null:edPrimOfHit(edHit(x,y)),T=edScaleTarget(g,hq);
+  try{const g=edGrabAt(x,y,alt&&!scale&&!ctrl);
+    // the corners it would take light up: the corner, or both ends of the edge (not the new
+    // middle corner of an Alt split)
+    if(g&&g.kind!=='ppt'&&ED.sel&&!(alt&&!ctrl&&!scale&&g.kind==='edge'))mk={sel:ED.sel.ei+':'+ED.sel.bn,ids:g.ids.slice(),c:ctrl&&alt&&!scale?C_BAD:G};
+    const cross=(i,c)=>{const p=g.G.V[i],r=edVertR(g.G,i);for(let k=0;k<3;k++){const a=p.slice(),b=p.slice();a[k]-=r;b[k]+=r;segPush(H,a,b,c);}};
+    if(g&&g.kind!=='ppt'&&(scale||(ctrl&&alt))){
+      // Ctrl+Shift on a corner: its edges; on an edge: the edge. Ctrl+Alt: what would be removed, in red
+      const c=scale?G:C_BAD,i=g.ids[0];
+      if(g.kind==='vert'){cross(i,c);if(scale)for(const e of g.G.E){const o=e[0]===i?e[1]:e[1]===i?e[0]:-1;if(o>=0)segPush(H,g.G.V[i],g.G.V[o],c);}}
+      else{g.ids.forEach(k=>cross(k,c));segPush(H,g.G.V[g.ids[0]],g.G.V[g.ids[1]],c);}
+      key=(scale?'S':'R')+g.kind+':'+g.ids.join(',');}
+    else if(scale){
+      // Ctrl+Shift away from the corners and edges: the whole face that would grow or shrink
+      const hq=edPrimOfHit(edHit(x,y)),T=edScaleTarget(null,hq);
       if(T){const sp=T.pl;wEdges(H,T.w,G);pi=hq?hq.pi:SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn);
-        key='s:'+pi+':'+T.k;
+        key='s:'+pi+':'+T.k;hotF={pi:pi,side:T.k};
         skip=(a,b)=>{const on=v=>Math.abs(P[v*3]*sp[0]+P[v*3+1]*sp[1]+P[v*3+2]*sp[2]-sp[3])<0.05;return on(a)&&on(b);};}}
     else if(g&&(g.kind==='vert'||g.kind==='edge')){
       // Alt: the edge that would be split, with a cross where the new corner goes (its middle)
@@ -3142,18 +3210,20 @@ function edResizeHover(x,y,alt,scale){
       key=g.kind+(alt?'a':'')+':'+g.ids.join(',');}
     else if(!g){const h=edHit(x,y),q=edPrimOfHit(h);
       if(q&&q.kind===0){const fs=edFaces(q.pr),w=edCheck(fs).ws[q.side],pl=planeOf(fs[q.side]);
-        if(w){wEdges(H,w,G);pi=q.pi;key='f:'+q.pi+':'+q.side;
+        if(w){wEdges(H,w,G);pi=q.pi;key='f:'+q.pi+':'+q.side;hotF={pi:q.pi,side:q.side};
           if(pl)skip=(a,b)=>{const on=v=>Math.abs(P[v*3]*pl[0]+P[v*3+1]*pl[1]+P[v*3+2]*pl[2]-pl[3])<0.05;return on(a)&&on(b);};}}}}catch(_e){}
   key+='|'+setHover.key+'|'+[...SEL].slice(0,32).join(',');
+  // (a new fill rebuilds the selection's lines too, so the outline under the green is taken out again)
+  if(edRzHot(H.length?mk:null,H.length?hotF:null))_edRzKey='';
   if(H.length){_edRzOn=true;edShow(H,null);if(key!==_edRzKey){_edRzKey=key;if(skip)edRzOutlines(pi,skip);else edRzRestore();}}
   else if(_edRzOn){_edRzOn=false;_edRzKey='';edShow();edRzRestore();}}
 window.addEventListener('mousemove',e=>{
-  if(ED.tool!=='resize'||!EON()||!MAP||EDDRAG||ED.carry||ED.drop){if(_edRzOn&&!EDDRAG){_edRzOn=false;_edRzKey='';edRzRestore();}return;}
-  if(e.target!==glcv){if(_edRzOn){_edRzOn=false;_edRzKey='';edShow();edRzRestore();}return;}
+  if(ED.tool!=='resize'||!EON()||!MAP||EDDRAG||ED.carry||ED.drop){if(!EDDRAG)edRzHot(null,null);if(_edRzOn&&!EDDRAG){_edRzOn=false;_edRzKey='';edRzRestore();}return;}
+  if(e.target!==glcv){edRzHot(null,null);if(_edRzOn){_edRzOn=false;_edRzKey='';edShow();edRzRestore();}return;}
   const now=performance.now();if(now-_edRzT<50)return;_edRzT=now;
   // the corner crosses keep their size on screen: redraw them once the camera has moved a good way
   if(_edMkCam&&Math.hypot(cam.pos[0]-_edMkCam[0],cam.pos[1]-_edMkCam[1],cam.pos[2]-_edMkCam[2])>40){lineDirty=true;requestDraw();}
-  const[x,y]=edXY(e);edResizeHover(x,y,e.altKey,(e.ctrlKey||e.metaKey)&&e.shiftKey);},true);
+  const[x,y]=edXY(e);edResizeHover(x,y,e.altKey,(e.ctrlKey||e.metaKey)&&e.shiftKey,e.ctrlKey||e.metaKey);},true);
 // ---- the Dropper and the Texture tool: what the next click takes or paints, in yellow ------
 // a brush face (every face of the brush with Ctrl on the Texture tool), a whole patch, the
 // terrain patch (512 units) under the mouse, or a .bsp surface; where the selection's red
@@ -4286,8 +4356,8 @@ window.addEventListener('keydown',e=>{
 // line you look along (Shift: tumble it, left / right about the screen's up line, up / down
 // about its side line); Axes - three rings, the world's X (red), Y (green) and Z (blue): drag
 // one to turn about that axis. Whole degrees (Ctrl: 15s). The fields show the turn as it is
-// dragged; letting go makes it (one Undo). Points land on 1/1000 of a unit; textures are laid
-// anew on the turned faces. An entity turned with all its brushes turns its origin key too.
+// dragged; letting go makes it (one Undo). Points land on 1/1000 of a unit; with texture lock
+// on, each turned face's texture is turned with it (edTurnLock), else laid anew. An entity turned with all its brushes turns its origin key too.
 // Terrain blocks stay as they are (MOHAA's terrain lies square on the grid).
 ED.rmode=null;let EDROT=null,edRotHov=-1;
 // (the turn maths and the gizmo itself are the page's: m3*, gz*, shared with Modify's Angles)
@@ -4302,7 +4372,8 @@ function edRotCenter(){
 // a brush's or patch's text turned by G about C
 function edRotText(pr,G,C){
   const rp=(A,o)=>{const v=m3v(G,[A[o]-C[0],A[o+1]-C[1],A[o+2]-C[2]]);for(let k=0;k<3;k++)A[o+k]=Math.round((C[k]+v[k])*1000)/1000;};
-  if(pr.kind===0){const fs=edFaces(pr);for(const f of fs)for(let i=0;i<9;i+=3)rp(f.p,i);
+  if(pr.kind===0){const fs=edFaces(pr),lock=ED.lock!==false;
+    for(const f of fs){const was=lock?structuredClone(f):null;for(let i=0;i<9;i+=3)rp(f.p,i);if(was)edTurnLock(was,f);}
     try{edCheck(fs);}catch(_e){throw new Error('a brush turned that way comes apart: try a rounder angle');}return{faces:fs,text:edBrushText(fs)};}
   const P=edPatchData(pr);for(let o=0;o<P.pts.length;o+=5)rp(P.pts,o);
   edPatchCheck(P);const t=D.srcText.slice(pr.ts,pr.te),q=edPatchParts(t),mx=t.slice(q.m0,q.m1);
@@ -4495,7 +4566,7 @@ function edDrawDown(x,y){
     const u=(ax+1)%3,w=(ax+2)%3;
     if(Math.abs(d.b[u]-d.a[u])<snapG()||Math.abs(d.b[w]-d.a[w])<snapG()){EDDRAG=null;edShow();flash('Drag out an outline at least '+(GRID.on?'one grid square ('+snapG()+')':'1 unit')+' each way');return;}
     d.phase='height';d.depth=Math.max(8,snapG())*s;d.mid=[0,1,2].map(k=>(d.a[k]+d.b[k])/2);
-    $('edToolHelp')&&($('edToolHelp').textContent=edHelp());edDrawPrev();};
+    $('edToolHelp')&&($('edToolHelp').innerHTML=helpLinesHtml(edHelp()));edDrawPrev();};
   EDDRAG=d;ED.lastZ=ax===2?c:ED.lastZ;edDrawPrev();return true;}
 // a sloped face: the outline in the face's own frame (u along the slope's level line, w up it,
 // n out of it), from the point clicked, on the grid in that frame; the depth along n
@@ -4531,7 +4602,7 @@ function edDrawSlope(x,y,P,pl,dm){
     if(d.phase!=='rect')return;
     if(Math.abs(d.b[0]-d.a[0])<snapG()||Math.abs(d.b[1]-d.a[1])<snapG()){EDDRAG=null;edShow();flash('Drag out an outline at least '+(GRID.on?'one grid square ('+snapG()+')':'1 unit')+' each way');return;}
     d.phase='height';d.depth=Math.max(8,snapG());d.mid=edSlopeW(S,[(d.a[0]+d.b[0])/2,(d.a[1]+d.b[1])/2,0]);
-    $('edToolHelp')&&($('edToolHelp').textContent=edHelp());edDrawPrev();};
+    $('edToolHelp')&&($('edToolHelp').innerHTML=helpLinesHtml(edHelp()));edDrawPrev();};
   EDDRAG=d;edDrawPrev();return true;}
 // ---- Draw: a freehand outline --------------------------------------------------------------
 // Corners are placed by clicking, or by holding the button and tracing: a corner is made where
@@ -4645,7 +4716,7 @@ function edFreeStart(base,raw,world,normal,depth0,x,y){
     if(d.slope){d.a=lo;d.b=hi;d.mid=edSlopeW(d.slope,[(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,0]);}
     else{d.a=world(lo);d.b=world(hi);d.mid=world([(lo[0]+hi[0])/2,(lo[1]+hi[1])/2]);}
     d.phase='height';d.depth=depth0;
-    $('edToolHelp')&&($('edToolHelp').textContent=edHelp());edDrawPrev();return true;};
+    $('edToolHelp')&&($('edToolHelp').innerHTML=helpLinesHtml(edHelp()));edDrawPrev();return true;};
   d.down=(mx,my)=>{
     const r=raw(mx,my),p=snap(r);if(!p)return;
     const now=performance.now(),c=d.clicked,twice=c&&now-c.t<400&&Math.hypot(c.x-mx,c.y-my)<6;
@@ -4680,7 +4751,7 @@ function edFreeStart(base,raw,world,normal,depth0,x,y){
     if(!d.pts.length){EDDRAG=null;edShow();edPanel();return;}
     edFreePrev(d,world,snap);};
   EDDRAG=d;d.down(x,y);
-  $('edToolHelp')&&($('edToolHelp').textContent=edHelp());return true;}
+  $('edToolHelp')&&($('edToolHelp').innerHTML=helpLinesHtml(edHelp()));return true;}
 // the outline so far: its sides, the one to the mouse, a cross on each corner (bigger on the
 // first once it can be clicked to close)
 function edFreePrev(d,world,snap){
@@ -5457,17 +5528,28 @@ function edMoveLow(pis){
 // the offset for a drag of `raw` units from that low corner, ending on the grid (sn is the snap)
 function edMoveSnapped(lo,raw,sn){
   return[0,1,2].map(k=>lo?Math.round((sn(lo[k]+raw[k])-lo[k])*1000)/1000:sn(raw[k]));}
+// Ctrl+drag: the normal of the face pressed on (null for terrain, which moves only across)
+function edMoveNormal(h,e,terr){
+  if(terr||!(e.ctrlKey||e.metaKey)||e.shiftKey)return null;
+  try{return hitNormal(h);}catch(_e){return null;}}
+// the offset along normal n for the mouse at mx, my (pressed at P0): on a face that faces along
+// an axis the low corner lands on the grid, as a Move across does; on a slant, whole steps along it
+function edMoveAlong(n,low,P0,mx,my){
+  const t=rayLineT(mx,my,P0,n),ax=[0,1,2].find(k=>Math.abs(n[k])>0.9999);
+  if(ax!=null){const raw=[0,0,0],o=[0,0,0];raw[ax]=n[ax]*t;o[ax]=low?edMoveSnapped(low,raw,snapV)[ax]:snapV(raw[ax]);return o;}
+  const st=snapV(t);return n.map(v=>Math.round(v*st*1000)/1000);}
 function edMoveDown0(x,y,e){
   const h=edHit(x,y),q=edPrimOfHit(h);if(!q||!h.point)return false;
   if(edMoveSelDown(h,q,e))return true;
   edSelectHit(h);
-  const P0=h.point,vert=e.shiftKey,copy=e.altKey,step=q.kind===2?64:0;
+  const P0=h.point,vert=e.shiftKey,copy=e.altKey,step=q.kind===2?64:0,nrm=edMoveNormal(h,e,!!step);
   const d={kind:'move',q:q,off:[0,0,0]};
   const base=q.kind===0?edFaces(q.pr):q.kind===1?edPatchData(q.pr):null;
   const low=step?null:edMoveLow([q.pi]);
   d.move=(mx,my)=>{
     let o;
-    if(vert){o=low?edMoveSnapped(low,[0,0,rayLineT(mx,my,P0,[0,0,1])],snapV):[0,0,snapV(rayLineT(mx,my,P0,[0,0,1]))];o[0]=0;o[1]=0;if(step)o[2]=0;}
+    if(nrm)o=edMoveAlong(nrm,low,P0,mx,my);
+    else if(vert){o=low?edMoveSnapped(low,[0,0,rayLineT(mx,my,P0,[0,0,1])],snapV):[0,0,snapV(rayLineT(mx,my,P0,[0,0,1]))];o[0]=0;o[1]=0;if(step)o[2]=0;}
     else{const p=rayPlane(mx,my,[0,0,1],P0[2]);if(!p)return;const sn=step?(v=>Math.round(v/64)*64):snapV;
       o=low?edMoveSnapped(low,[p[0]-P0[0],p[1]-P0[1],0],sn):[sn(p[0]-P0[0]),sn(p[1]-P0[1]),0];o[2]=0;}
     d.off=o;const H=[],c=C_HOT();
@@ -6066,10 +6148,14 @@ function edGrabAt(x,y,edgeOnly){
   return null;}
 function segDist2(px,py,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy;let t=l2?((px-a[0])*dx+(py-a[1])*dy)/l2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);}
 function edGrabDown(x,y,e){
-  let g=edGrabAt(x,y,e.altKey&&!e.shiftKey);if(!g)return false;
   const ctrl=!!(e.ctrlKey||e.metaKey);
-  // Ctrl+Shift: the whole face the corner or edge belongs to grows or shrinks (a patch point has no face)
-  if(ctrl&&e.shiftKey&&g.kind!=='ppt')return edScaleFaceDown(x,y,g);
+  let g=edGrabAt(x,y,e.altKey&&!e.shiftKey&&!ctrl);if(!g)return false;
+  // Ctrl+Alt+click: the corner or edge is taken away (a patch point stays)
+  if(ctrl&&e.altKey&&!e.shiftKey&&g.kind!=='ppt')return edRemoveDown(g);
+  // Ctrl+Shift: a corner's edges all longer or shorter, or an edge longer or shorter (the whole
+  // face is Ctrl+Shift on the face itself, away from its corners and edges)
+  if(ctrl&&e.shiftKey&&g.kind==='vert')return edCornerEdgesDown(g);
+  if(ctrl&&e.shiftKey&&g.kind==='edge')return edEdgeLengthDown(x,y,g);
   // Alt: split the edge. A brush is the solid through its corners, so the new corner (the middle of
   // the edge) changes nothing until it is dragged: the press starts dragging it
   if(e.altKey&&!e.shiftKey&&g.kind==='edge'){
@@ -6105,6 +6191,64 @@ function edGrabDown(x,y,e){
     edSetFaces(d.out,(g.split?'Edge split, new corner moved':g.kind==='vert'?'Corner moved':'Edge moved')+' '+d.off.map(fmt).join(' ')+' ('+d.out.length+' faces)');};
   EDDRAG=d;return true;}
 
+// a 3 x 3 matrix's determinant, and x with M x = b by Cramer's rule (det: M's determinant, not 0)
+function edDet3(M){return M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])-M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])+M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);}
+function edSolve3(M,b,det){return[0,1,2].map(c=>edDet3(M.map((row,r)=>row.map((v,k)=>k===c?b[r]:v)))/det);}
+// A drag that reshapes the selected brush by moving some of its corners: step(mx, my) gives the
+// corners as they would be ({V, msg, what}; V null while nothing has changed). The brush is the
+// solid through its corners, so faces that are no longer flat split, as with a corner drag.
+function edCornersDrag(g,step){
+  const old=edFaces(g.pr),d={kind:'reshape',out:null,what:''};
+  d.move=(mx,my)=>{const r=step(mx,my);if(!r)return;let ok=true;d.out=null;d.what=r.what;
+    if(r.V){try{d.out=facesFromCorners(r.V,old);}catch(_e){ok=false;}}
+    const H=[];if(d.out)facesEdges(H,d.out,C_HOT());else facesEdges(H,old,ok?C_HOT():C_BAD);
+    edShow(H,null);flash(r.msg+(ok?'':' - that doesn\'t make a solid'));};
+  d.up=()=>{EDDRAG=null;edShow();if(!d.out)return;edSetFaces(d.out,d.what+' ('+d.out.length+' faces)');};
+  EDDRAG=d;return true;}
+// Ctrl+Shift on a corner: every edge meeting it longer (or shorter) by the same amount. The corner
+// moves along the one line that stretches all its edges alike (for three edges it always exists;
+// with more, the nearest to it); the other corners stay. The amount is in whole units or grid steps.
+function edCornerEdgesDown(g){
+  const i=g.ids[0],V0=g.G.V,A=V0[i],nb=[];
+  for(const e of g.G.E){const o=e[0]===i?e[1]:e[1]===i?e[0]:-1;if(o>=0)nb.push(o);}
+  const U=nb.map(o=>vnorm(vsub(A,V0[o]))).filter(Boolean);if(U.length<2){flash('That corner has too few edges');return true;}
+  // w with u.w = 1 for each edge u (least squares when there are more than three)
+  const M=[0,1,2].map(r=>[0,1,2].map(c=>U.reduce((t,u)=>t+u[r]*u[c],0))),b=[0,1,2].map(r=>U.reduce((t,u)=>t+u[r],0));
+  const det=edDet3(M);let w=Math.abs(det)>1e-9?edSolve3(M,b,det):null;
+  if(!w||!isFinite(w[0])){const av=vnorm(U.reduce((a,u)=>vadd(a,u),[0,0,0]));if(!av){flash('That corner can\'t be pulled that way');return true;}
+    const k=U.reduce((t,u)=>t+vdot(u,av),0)/U.length;w=vscale(av,1/Math.max(k,1e-6));}
+  const dir=vnorm(w),wl=vlen3(w),len0=nb.map(o=>vlen3(vsub(A,V0[o])));
+  return edCornersDrag(g,(mx,my)=>{
+    const s=snapV(rayLineT(mx,my,A,dir)/wl);if(!s)return{V:null,msg:'its '+nb.length+' edges as they are',what:''};
+    const P=vadd(A,vscale(w,s)).map(v=>Math.round(v*1000)/1000),V=V0.map((v,k)=>k===i?P:v.slice());
+    const ch=nb.map((o,k)=>vlen3(vsub(P,V0[o]))-len0[k]),av=ch.reduce((a,c)=>a+c,0)/ch.length;
+    return{V:V,msg:'corner '+(s>0?'out':'in')+': its '+nb.length+' edges each about '+fmt(Math.round(Math.abs(av)*100)/100)+(av>=0?' longer':' shorter'),
+      what:'Corner pulled '+(s>0?'out':'in')+': its '+nb.length+' edges each about '+fmt(Math.round(Math.abs(av)*100)/100)+(av>=0?' longer':' shorter')};});}
+// Ctrl+Shift on an edge: the edge longer or shorter, both its ends sliding along its line by the
+// same amount (whole units or grid steps each), the middle staying where it is
+function edEdgeLengthDown(x,y,g){
+  const A=g.G.V[g.ids[0]],B=g.G.V[g.ids[1]],u=vnorm(vsub(B,A));if(!u)return true;
+  const L=vlen3(vsub(B,A)),M=vscale(vadd(A,B),0.5),t0=rayLineT(x,y,M,u),sg=t0<0?-1:1;
+  return edCornersDrag(g,(mx,my)=>{
+    const e=snapV((rayLineT(mx,my,M,u)-t0)*sg);if(!e)return{V:null,msg:'edge '+fmt(Math.round(L*1000)/1000)+' long',what:''};
+    if(L+2*e<0.5)return{V:null,msg:'the edge can\'t get any shorter',what:''};
+    const r=v=>v.map(c=>Math.round(c*1000)/1000),pA=r(vsub(A,vscale(u,e))),pB=r(vadd(B,vscale(u,e)));
+    const V=g.G.V.map((v,k)=>k===g.ids[0]?pA:k===g.ids[1]?pB:v.slice()),nl=fmt(Math.round((L+2*e)*1000)/1000);
+    return{V:V,msg:'edge '+(e>0?'longer':'shorter')+' by '+fmt(Math.abs(2*e))+' (now '+nl+')',what:'Edge made '+(e>0?'longer':'shorter')+' by '+fmt(Math.abs(2*e))+' (now '+nl+')'};});}
+// Ctrl+Alt+click on a corner or edge: it is taken away. A corner goes and the brush is the solid
+// through the rest (the corner cut off flat); an edge's two corners become one at its middle, so
+// the faces beside it close up over it. Shown while the button is down; letting go makes it.
+function edRemoveDown(g){
+  const old=edFaces(g.pr),V0=g.G.V;let V,what;
+  if(g.kind==='vert'){V=V0.filter((_v,k)=>k!==g.ids[0]);what='Corner removed';}
+  else{const m=vscale(vadd(V0[g.ids[0]],V0[g.ids[1]]),0.5).map(v=>Math.round(v*1000)/1000);
+    V=V0.filter((_v,k)=>k!==g.ids[0]&&k!==g.ids[1]).concat([m]);what='Edge removed (its corners joined at its middle)';}
+  let out=null;try{out=facesFromCorners(V,old);}catch(_e){}
+  if(!out){flash('Taking that '+(g.kind==='vert'?'corner':'edge')+' away leaves no solid');return true;}
+  const H=[];facesEdges(H,out,C_HOT());edShow(H,null);
+  flash(what.replace(/ removed/,' to be removed')+': let go to remove it, right-click to keep it');
+  const d={kind:'remove',move:()=>{},up:()=>{EDDRAG=null;edShow();edSetFaces(out,what+' ('+out.length+' faces)');},cancel:()=>{edShow();flash('Kept');}};
+  EDDRAG=d;return true;}
 // The two ways square to an edge: a, level across it (the view's, for an upright edge), and b, square to both
 function edPerpAxes(e){
   const u=vnorm(e);if(!u)return null;
@@ -6199,7 +6343,9 @@ function edCornerMarks(L){
   if(ED.tool!=='resize'||!ED.sel)return;
   _edMkCam=cam.pos.slice();const pr=MAP.ents[ED.sel.ei]&&MAP.ents[ED.sel.ei].prims[ED.sel.bn];if(!pr||pr.kind!==0)return;
   let G;try{G=brushGeom(edFaces(pr));}catch(_e){return;}
-  G.V.forEach((p,i)=>{const r=edVertR(G,i);for(let k=0;k<3;k++){const a=p.slice(),b=p.slice();a[k]-=r;b[k]+=r;segPush(L,a,b,[1,1,1,0.9]);}});}
+  // the corners the mouse would take are green (red: Ctrl+Alt would remove them), the rest white
+  const hot=_edRzMk&&_edRzMk.sel===ED.sel.ei+':'+ED.sel.bn?_edRzMk:null;
+  G.V.forEach((p,i)=>{const r=edVertR(G,i),c=hot&&hot.ids.includes(i)?hot.c:[1,1,1,0.9];for(let k=0;k<3;k++){const a=p.slice(),b=p.slice();a[k]-=r;b[k]+=r;segPush(L,a,b,c);}});}
 
 // ---- textures on faces -------------------------------------------------------------------
 function edTexBox(){return edTexOk(($('edTex')&&$('edTex').value||'').trim()||'common/caulk');}
@@ -7241,9 +7387,9 @@ function edNote(){
   const li=t=>'<li style="margin:2px 0">'+t+'</li>';
   el.innerHTML='<div>Editing <b>'+esc((D.name||'map')+kind)+'</b></div>'+
     '<ul style="margin:4px 0 0;padding-left:16px;line-height:1.35">'+
-    li('<b>Compile...</b>: a .bsp of what you see, changes included; the .map it is built from is kept beside it')+
+    li('<b style="color:var(--accent)">Compile...:</b> a .bsp of what you see, changes included; the .map it is built from is kept beside it')+
     li('Baked light comes back once it is compiled')+
-    li('<b>Save as .map</b>: keeps your work to carry on later'+(D.kind==='bsp'?' (<b>Save as .bsp</b>: entity changes only)':''))+
+    li('<b style="color:var(--accent)">Save as .map:</b> keeps your work to carry on later'+(D.kind==='bsp'?' (<b style="color:var(--accent)">Save as .bsp:</b> entity changes only)':''))+
     li('Nothing is written over this map without asking')+
     li('Doors, triggers and other brush entities change, move and delete as a whole (their origin: the middle of their brushes, or their origin brush)')+
     '</ul>';

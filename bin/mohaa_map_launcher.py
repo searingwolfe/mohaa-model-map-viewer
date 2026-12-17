@@ -2050,15 +2050,15 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
      </div>
      <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:6px">
        <button class="sm" id="bModEdit" title="Edit the entity as the .bsp's entity lump holds it: &quot;key&quot; &quot;value&quot; lines, applied as you type. A path node joins the AI's paths again when you're done&#10;&#10;Hotkey: Alt+E">Edit parameters</button>
-       <button class="sm" id="bModMove" title="Move: the selected entity follows the mouse again; a click on the map puts it there (Esc or Move again cancels). Off while Trim origin is on&#10;&#10;Hotkey: Alt+M">Move</button>
        <button class="sm" id="bModTrim" title="Trim origin: the camera stops and W A S D / the arrow keys move the entity along the map's axes (the way you face), Space / C up and down, by the trim step. Esc or T stops&#10;&#10;Hotkey: Alt+T">Trim origin</button>
+       <button class="sm" id="bModTurn" title="Turn: what is selected turned 90 degrees about its middle, so it lies the other way (a ladder long along Y becomes long along X): with Edit map on, the selected brushes and patches (their brush entity's origin too) and the point entities selected with them; else several selected entities, moved round their middle. A copy following the mouse (Copy, Alt+C) turns before it is put down. Arrows (angle / angles) turn with the entities that have them (a copy following the mouse keeps its arrows: Yaw turns those). One Undo each&#10;&#10;Greyed out until two or more entities are selected (one has nothing to turn about: use Yaw), or, with Edit map on, brushes or patches&#10;&#10;Hotkey: Alt+Q (Alt+Shift+Q the other way)">Turn</button>
        <button class="sm" id="bModYaw" title="Yaw: turn the selected entity to the next of 0, 90, 180 and 270 degrees (one that faces none of those starts at 0). An info_ class, a func_ladder or anything else that faces by &quot;angle&quot; keeps &quot;angle&quot;; anything else gets &quot;angles&quot; &quot;0 yaw 0&quot;. Every selected row turns to the same yaw; each press is one Undo step&#10;&#10;Hotkey: Alt+R">Yaw</button>
        <button class="sm" id="bModLink" title="Make path: click another entity to set this one's &quot;target&quot; to its targetname (only entities that have one can be picked), drawn as a target link. The clicked one is selected after, so pressing Make path again goes on along the path (info_waypoint, info_splinepath, script_origin...). Esc cancels">Make path</button>
        <button class="sm" id="bModEye" title="Eye view: put the camera where the entity sees from, as Eye view does for the map's entities: a path node, a player start or an AI 82 units above the floor under it, anything else at its origin, facing its angles, else its target, else yaw 0">Eye view</button>
        <button class="sm" id="bModFly" title="Fly the camera to the entity&#10;&#10;Hotkey: click its row in the list again once it is selected (green), or double-click the row">Fly to</button>
        <button class="sm" id="bModSf" title="Spawnflags: tick the selected entity's spawnflags from the list of its class (a path node: DONT_LINK, DUCK, COVER, CONCEALMENT, CORNER_LEFT, CORNER_RIGHT, SNIPER, CRATE, and LOW_WALL_ARC for Spearhead / Breakthrough only)&#10;&#10;Hotkey: Alt+S">Spawnflags</button>
        <div id="bModClipsRow" style="display:none;flex-basis:100%;gap:4px;align-items:center;flex-wrap:wrap"><button class="sm" id="bModClips" title="">Make material clips</button><span class="clipOpts" style="display:flex;gap:4px"></span></div>
-       <button class="sm" id="bModTurn" title="Turn: what is selected turned 90 degrees about its middle, so it lies the other way (a ladder long along Y becomes long along X): with Edit map on, the selected brushes and patches (their brush entity's origin too) and the point entities selected with them; else several selected entities, moved round their middle. A copy following the mouse (Copy, Alt+C) turns before it is put down. Arrows (angle / angles) turn with the entities that have them (a copy following the mouse keeps its arrows: Yaw turns those). One Undo each&#10;&#10;Greyed out until two or more entities are selected (one has nothing to turn about: use Yaw), or, with Edit map on, brushes or patches&#10;&#10;Hotkey: Alt+Q (Alt+Shift+Q the other way)">Turn</button>
+       <button class="sm" id="bModMove" title="Move: the selected entity follows the mouse again; a click on the map puts it there (Esc or Move again cancels). Off while Trim origin is on&#10;&#10;Hotkey: Alt+M">Move</button>
        <button class="sm" id="bModDup" title="Copy: the selected entities again (Shift+click adds more to the selection, the map's own entities selected in the view too), without targetname or target. An entity the level script spawns is copied as a new entity of the map, as if its classname and model were picked and Add placed it. They follow the mouse together, spaced as they are, until a click puts them down; Esc takes them away. With Edit map on and brushes, patches, terrain blocks or brush entities selected, it copies those the same way (one Undo takes them away); it doesn't copy brushes and entities at once&#10;&#10;Hotkey: Alt+C">Copy</button>
        <button class="sm" id="bModHUndo" title="Undo the last change to Modify's entities, back to none added&#10;&#10;Hotkey: Alt+Z">Undo</button>
        <button class="sm" id="bModHRedo" title="Redo the last change undone&#10;&#10;Hotkey: Alt+Y or Alt+Shift+Z">Redo</button>
@@ -2883,7 +2883,8 @@ const GRID_MODES=['xy','xz','yz','all'];
 function gridNormal(){return GRID.mode==='xy'?2:GRID.mode==='xz'?1:GRID.mode==='yz'?0:-1;}
 function gridModeBtn(){$('bGrid').textContent='Grid '+(GRID.mode==='all'?'all':GRID.mode.toUpperCase());ctlCopiesSync();}
 // copies of these controls elsewhere (Edit map's panel) follow them: it sets ctlCopiesHook
-let ctlCopiesHook=null;function ctlCopiesSync(){if(ctlCopiesHook)try{ctlCopiesHook();}catch(_e){}}
+let ctlCopiesHook=null;function ctlCopiesSync(){if(ctlCopiesHook)try{ctlCopiesHook();}catch(_e){}
+  try{if(MOD&&MOD.placing)modRender();}catch(_e){}}      // Modify's help shows the grid while placing
 function setGridMode(m,quiet){GRID.mode=GRID_MODES.includes(m)?m:'xy';gridModeBtn();GRID.key='';gridSave();requestDraw();
   if(!quiet)flash('Grid '+(GRID.mode==='all'?'all: the whole 3D lattice':GRID.mode.toUpperCase()+': one plane')+(GRID.on?'':' (Grid is off: + turns it on)'));}
 function gridColour(c,save){GRID.col=c||null;$('gridcol').value=GRID.col||gridDefCol();GRID.key='';if(save!==false)gridSave();requestDraw();}
@@ -3777,6 +3778,10 @@ const B={};                            // buffers / vertex arrays
 let drawOps=[], drawTrans=[];          // world draw calls (solid / see-through)
 let drawTransG=[], drawTransE=[];      // the see-through ones: the game's / the editor's volumes
 let selTriCount=0, selEdgeCount=0, hovEdgeCount=0, hovBoxVerts=0, wireCount=0, boxCount=0;
+// one face of the selection drawn in the hover colour instead of the selection's red (the face
+// the Map Editor's Resize would pull): {pi, side}, or null; its triangles go after the red ones
+let selHot=null, selHotCount=0;
+const SEL_HOT_RGB=[0.4,1,0.5];
 let lineVerts=0, hotVerts=0, lineDirty=true;
 
 function compile(vs,fs){
@@ -6675,12 +6680,13 @@ function cullModels(F){
 }
 // The selection: tinted red like MOHRadiant, plus an outline that shows through walls.
 function drawSelection(vp){
-  if(!selTriCount&&!markSelCount&&!MODELS.some(R=>R.nsel)&&!hovEdgeCount&&!hovBoxVerts)return;
+  if(!selTriCount&&!selHotCount&&!markSelCount&&!MODELS.some(R=>R.nsel)&&!hovEdgeCount&&!hovBoxVerts)return;
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
   gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-2);gl.disable(gl.CULL_FACE);
   const sc=hexRGB(TH.sel),hs=selHidden();
-  if(selTriCount&&!hs){setCommon(PW,vp,2);gl.uniform4f(PW.u.uTint,sc[0],sc[1],sc[2],0.38);gl.bindVertexArray(B.vSel);
-    gl.drawElements(gl.TRIANGLES,selTriCount,gl.UNSIGNED_INT,0);}
+  if((selTriCount||selHotCount)&&!hs){setCommon(PW,vp,2);gl.bindVertexArray(B.vSel);
+    if(selTriCount){gl.uniform4f(PW.u.uTint,sc[0],sc[1],sc[2],0.38);gl.drawElements(gl.TRIANGLES,selTriCount,gl.UNSIGNED_INT,0);}
+    if(selHotCount){gl.uniform4f(PW.u.uTint,SEL_HOT_RGB[0],SEL_HOT_RGB[1],SEL_HOT_RGB[2],0.38);gl.drawElements(gl.TRIANGLES,selHotCount,gl.UNSIGNED_INT,selTriCount*4);}}
   if(markSelCount&&!hs){setCommon(PC,vp,2);gl.uniform4f(PC.u.uTint,sc[0],sc[1],sc[2],0.5);gl.bindVertexArray(B.vMarkSel);
     gl.drawElements(gl.TRIANGLES,markSelCount,gl.UNSIGNED_INT,0);}
   // a model's tint follows what is drawn of it: its alpha-tested leaves, its sprite version
@@ -10195,19 +10201,21 @@ function primsOfEnt(ei){
 let selFaceOf=null;
 function rebuildSelection(){
   if(!gl)return;
-  const tri=[];let edg=[];
+  const tri=[],hot=[];let edg=[];
   const addPrim=pi=>{const p=SC.prims[pi],fo=selFaceOf?selFaceOf(pi):-1;if(fo===-2)return;for(let f=p.f0;f<p.f1;f++){
     if(typeof fo==='object'?!fo.has(SC.faceSide[f]):fo>=0&&SC.faceSide[f]!==fo)continue;
     // a face that isn't drawn (nodraw, caulk, a hidden kind) gets no fill, but its edges are
     // still the brush's: the outline of a brush is all of its edges, even those behind walls
-    if(!faceVis||faceVis[f]){const a=SC.faceI0[f],c=SC.faceIN[f];for(let k=a;k<a+c;k++)tri.push(SC.tri[k]);}
+    const into=selHot&&selHot.pi===pi&&SC.faceSide[f]===selHot.side?hot:tri;
+    if(!faceVis||faceVis[f]){const a=SC.faceI0[f],c=SC.faceIN[f];for(let k=a;k<a+c;k++)into.push(SC.tri[k]);}
     const ea=SC.faceE0[f],ec=SC.faceEN[f];for(let k=ea;k<ea+ec;k++)edg.push(SC.edge[k]);}};
   const selE=selectedEnts();
   for(const pi of selectedPrims())addPrim(pi);
   for(const ei of selE)for(const pi of primsOfEnt(ei))addPrim(pi);
+  selTriCount=tri.length;selHotCount=hot.length;for(const v of hot)tri.push(v);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.sel);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(tri.length?tri:[0,0,0]),gl.DYNAMIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.selE);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(edg.length?edg:[0,0]),gl.DYNAMIC_DRAW);
-  selTriCount=tri.length;selEdgeCount=edg.length;
+  selEdgeCount=edg.length;
   const mi=[];for(const ei of selE){const X=ENTS[ei];if(X.mvn&&entShown(ei))for(let k=0;k<X.mvn;k++)mi.push(X.mv0+k);}
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,B.mSel);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(mi.length?mi:[0,0,0]),gl.DYNAMIC_DRAW);
   markSelCount=mi.length;
@@ -10720,7 +10728,7 @@ window.addEventListener('mouseup',e=>{
   if(d.b===0&&ACT.pick){actPickClick(x,y);return;}
   if(d.b===0&&MOD.linking){modLinkClick(x,y);return;}
   if(d.b===0&&!d.m.shift&&!d.m.ctrl&&!d.m.alt&&!MOD.placing&&leakClick(x,y))return;
-  if(d.b===0&&MOD.placing){modPlaceClick(x,y);return;}
+  if(d.b===0&&MOD.placing){modPlaceClick(x,y,d.m);return;}
   if(d.b===0&&!d.m.alt){const mi=modPick(x,y);if(mi>=0){
     if(d.m.shift&&(MOD.sel>=0||MOD.multi.size))modToggleSel(mi);   // Shift+click: into or out of the selection
     else{
@@ -13024,10 +13032,12 @@ function modMove(){
   modGroupStart(m,L.slice(1),false);
   flash('Move: click anywhere on the map to put the '+(L.length>1?L.length+' selected (as they are spaced now)':modCls(m))+' there (Esc or Move again cancels)');
 }
-// ---- Shift while placing (Add, Move, Copy): off the face it is on, along the face's normal ---
+// ---- Keys held while placing (Add, Move, Copy), as the Map Editor's Move ------------------------
+// Shift: straight up and down. Ctrl: out from the face under the cursor, along its normal.
 // Held down, the point the cursor was on stays (MODX.p) and the mouse (or the camera) slides
-// the entity out from it along the face's normal (MODX.n, toward the camera), whole units or
-// grid steps, never into the face; a yellow line joins them. Let go: back on the surfaces.
+// the entity along the line from it (MODX.n: straight up, or the face's normal toward the
+// camera), whole units or grid steps; a yellow line joins them. Up and down goes either way,
+// out from a face never into it. Let go: back on the surfaces.
 let MODX=null;
 // the normal of the surface a hit is on, facing the camera: a brush face's plane, else the
 // triangle the point lies on (patch, terrain, model surface); straight up for an entity
@@ -13060,20 +13070,21 @@ function extPoint(X,x,y){
     const dz=Math.hypot(X.p[0]-cam.pos[0],X.p[1]-cam.pos[1],X.p[2]-cam.pos[2]),k=2*Math.tan(fovX*Math.PI/360)/W;
     t=(X.t0||0)+((X.y0!=null?X.y0:y)-y)*Math.max(dz,256)*k;}   // (a near face: as if 256 away, so the mouse still gets somewhere)
   else t=rayLineAt(x,y,X.p,X.n);
-  if(!isFinite(t))t=0;t=Math.max(0,t);
+  if(!isFinite(t))t=0;if(!X.both)t=Math.max(0,t);
   t=GRID.on?Math.round(t/gridSize())*gridSize():Math.round(t);X.t=t;
   return X.q=[X.p[0]+X.n[0]*t,X.p[1]+X.n[1]*t,X.p[2]+X.n[2]*t];}
-function modExtStart(){
+function modExtStart(key){
   if(!MOD.placing||MODX||!hoverAt)return;
   const[x,y]=hoverAt,h=hitInfo(pickAt(x,y),x,y);if(!h||!h.point)return;
-  MODX={p:h.point.slice(),n:hitNormal(h),h:h,t:0,x0:x,y0:y};MODX.q=MODX.p.slice();
-  flash('Shift: the mouse moves it out from the face, along its normal (let go of Shift: back on the surfaces)');requestDraw();}
-function modExtEnd(){if(!MODX)return;MODX=null;
+  const up=key==='Shift';
+  MODX={p:h.point.slice(),n:up?[0,0,1]:hitNormal(h),both:up,key:key,h:h,t:0,x0:x,y0:y};MODX.q=MODX.p.slice();
+  flash(up?'Shift: the mouse moves it straight up and down (let go of Shift: back on the surfaces)':'Ctrl: the mouse moves it out from the face, along its normal (let go of Ctrl: back on the surfaces)');requestDraw();}
+function modExtEnd(key){if(!MODX||(key&&MODX.key!==key))return;MODX=null;
   if(MOD.placing&&hoverAt){const[x,y]=hoverAt;modGhost(hitInfo(pickAt(x,y),x,y));}requestDraw();}
-// the hit a placing click or the ghost uses: out along the normal while Shift is held
+// the hit a placing click or the ghost uses: along MODX's line while Shift or Ctrl is held
 function modExtHit(x,y){const q=extPoint(MODX,x,y);return Object.assign({},MODX.h,{point:q.slice()});}
-window.addEventListener('keydown',e=>{if(e.key==='Shift'&&!e.repeat&&MOD&&MOD.placing)modExtStart();},true);
-window.addEventListener('keyup',e=>{if(e.key==='Shift')modExtEnd();},true);
+window.addEventListener('keydown',e=>{if((e.key==='Shift'||e.key==='Control')&&!e.repeat&&MOD&&MOD.placing)modExtStart(e.key);},true);
+window.addEventListener('keyup',e=>{if(e.key==='Shift'||e.key==='Control')modExtEnd(e.key);},true);
 window.addEventListener('blur',()=>modExtEnd());
 // where a click at hit h puts a new entity of class cls: a path node 16 units over the
 // spot (the game drops it to the floor from 36 up), anything else with its box's bottom on it
@@ -13095,11 +13106,12 @@ function modFaces(cls){
   if(n)return a*2>=n;
   return /^(info_player|ai_|actor|turret|vehicle|script_vehicle)|turret/.test(cls);
 }
-function modPlaceClick(x,y){
+function modPlaceClick(x,y,mods){
   const P=MOD.placing;if(!P)return false;
   const o=modPlaceAt(MODX?modExtHit(x,y):hitInfo(pickAt(x,y),x,y),P.cls);
   if(o)MODX=null;
   if(!o){flash('Nothing under the cursor there: click on the map (Esc cancels)');return true;}
+  if(P.move!=null&&!P.copy&&mods&&mods.alt)return modPlaceCopy(P,o);
   if(P.move!=null){const m=MOD.ents[P.move];MOD.placing=null;MOD.ghost=null;
     if(!P.copy)modHist();                       // (a Copy's step was kept when it was made)
     // a beam whose end is still its start (a new one) goes with it
@@ -13120,6 +13132,22 @@ function modPlaceClick(x,y){
   modChanged(true);modPlacedSel();flash('Placed '+P.cls+' at ( '+o.join(' ')+' ): Edit parameters, Move or Trim origin to adjust it');
   return true;
 }
+// Alt+click while moving: copies of what is moving are put there (no targetname or target, as
+// Copy makes them) and the originals stay where they were. One Undo.
+function modPlaceCopy(P,o){
+  const L=[MOD.ents[P.move]].concat(P.group||[]).filter(Boolean);
+  if(L.some(m=>(typeof brRow==='function'&&brRow(m))||(m.ei!=null&&MAP.ents[m.ei]&&(MAP.ents[m.ei].prims||[]).some(Boolean)))){
+    flash('A brush entity is copied with its brushes: the Editor\'s Copy (Alt+C). Click without Alt to move it');return true;}
+  for(const m of L)if(!modLimitCheck(modCls(m)))return true;
+  MOD.placing=null;MOD.ghost=null;modHist();
+  const copies=[];let dropped=false;
+  L.forEach((m,k)=>{const kv=m.kv.filter(x=>{const n=x[0].toLowerCase();if(n==='targetname'||n==='target'){dropped=true;return false;}return n!=='origin';}).map(x=>x.slice());
+    const d=k?P.offs[k-1]:[0,0,0];kv.push(['origin',[o[0]+d[0],o[1]+d[1],o[2]+d[2]].map(v=>+v.toFixed(3)).join(' ')]);
+    const c={id:MOD.nid++,kv:kv};MOD.ents.push(c);copies.push(c);});
+  MOD.sel=MOD.ents.indexOf(copies[0]);MOD.multi=new Set(copies.slice(1));
+  modChanged(true);modPlacedSel();
+  flash('Copied '+(copies.length>1?copies.length+' ':'')+'to ( '+o.join(' ')+' ), the original'+(copies.length>1?'s':'')+' left where '+(copies.length>1?'they were':'it was')+(dropped?' (the copies have no targetname or target)':''));
+  return true;}
 // The one just put down is the selection: a new one (added or a copy) lets go of the map's
 // selected brushes and entities, as a click on it does, and More info (N), when open,
 // turns to it, so Edit parameters there edits it and not what was selected before.
@@ -13537,7 +13565,7 @@ function drawModify(vp){
     // (its facing arrow and target links are drawn with the map's: rebuildLines)
     if(sel&&MOD.trim)trimArrows(mn,mx);
   });
-  // Shift held: where it is out along the face's normal (the camera may have moved), and a
+  // Shift or Ctrl held: where it is along that line (the camera may have moved), and a
   // yellow line back to the spot on the face, with a small cross there
   if(MOD.placing&&MODX&&hoverAt){const g=modPlaceAt(modExtHit(hoverAt[0],hoverAt[1]),MOD.placing.cls);if(g)MOD.ghost=g;
     const Y=[1,0.9,0.35,1],p=MODX.p,q=MODX.q;lin(p,q,Y);
@@ -13747,10 +13775,32 @@ function modRowHtml(m,i){
   const al=alignOf(m),atag=al==='off'?'':'<span class="mtag al" title="'+esc(ALIGN_NAMES[al])+' Align lines from its origin (the Align button, by trim step, turns them off)">'+ALIGN_TAGS[al]+'</span>';
   return '<div class="li'+(modIsSel(i)?' sel':'')+(m.hid||m.del?' hid':'')+'" data-mi="'+i+'"><span class="sw" style="'+(map?'border:2px solid '+rgb+';background:transparent':'background:'+rgb)+'"></span><span class="nm">'+esc(modName(m))+'</span>'+tag+atag+'<span class="ct">( '+o.map(v=>+v.toFixed(1)).join(' ')+' )'+(modBusy(i)?' · editing':'')+'</span></div>';
 }
+// Help text as HTML for a box with white-space: pre-line. A bullet line "• keys: what they do"
+// shows its bullet and keys (up to the first ": ") in the accent colour and the rest grey; any
+// other line, and a bullet without such a lead-in, stays grey.
+function helpLinesHtml(text){
+  return String(text).split('\n').map(line=>{
+    if(!line.startsWith('• '))return esc(line);
+    const r=line.slice(2),k=r.indexOf(': ');
+    if(k<=0||k>60||/\.\s/.test(r.slice(0,k)))return esc(line);
+    return'<span style="color:var(--accent)">'+esc('• '+r.slice(0,k+1))+'</span>'+esc(r.slice(k+1));}).join('\n');}
+// The grey help under Modify's buttons while Add, Move, Copy, Make path or Trim origin is on:
+// what a click does, then the keys that change it
+function modHelpHtml(){
+  const B=(head,L)=>'<div class="co" style="white-space:pre-line">'+helpLinesHtml(head+'\n'+L.filter(Boolean).map(x=>'• '+x).join('\n'))+'</div>';
+  if(MOD.linking)return B('Click an entity that has a targetname to set '+modName(MOD.linking.from)+'\'s "target" to it.',['Only entities with a targetname can be picked','Esc or Make path again cancels']);
+  const P=MOD.placing;
+  if(P){const mv=P.move!=null&&!P.copy,n=1+(P.group?P.group.length:0);
+    return B(mv?'Click on the map to move '+(n>1?'the '+n+' selected':'the '+P.cls)+' there.':P.copy?'Click on the map to put the cop'+(n>1?'ies':'y')+' down.':'Click on the map to place the '+P.cls+'.',
+      ['Hold Shift: straight up and down','Hold Ctrl: out from the face under the mouse, along its normal',mv?'Alt+click: put a copy there, the original stays':'',
+       n>1?'They keep their spacing':'',GRID.on?'Grid '+gridSize()+' (Grid + turns it off)':'Whole units (Grid + snaps to the grid)',
+       'Esc or '+(mv?'Move':P.copy?'Copy':'Add')+' again cancels'+(P.copy?' (the copies go)':'')]);}
+  if(MOD.trim)return B('Trim origin: the camera stays still and the keys move the selection.',['W A S D / arrow keys: across, by the trim step','Space / C: up and down','Esc, T or Trim origin again stops']);
+  return'';}
 function modListDraw(L){
   modListSetup(L);
   const n=MOD.ents.length,vp=L._vp;
-  const msg=(MOD.linking?'<div class="co" style="color:var(--accent)">Click an entity that has a targetname to set '+esc(modName(MOD.linking.from))+'\'s "target" to it (Esc or Make path again cancels).</div>':'')+(MOD.placing?'<div class="co" style="color:var(--accent)">Click anywhere on the map to '+(MOD.placing.move!=null?'move':'place')+' the '+esc(MOD.placing.cls)+' (Esc or '+(MOD.placing.move!=null?'Move':'Add')+' again cancels).</div>':'')+
+  const msg=modHelpHtml()+
     (n||MOD.placing?'':'<div class="co">Nothing added yet. Add, then click on the map to place it; new entities stay see-through until saved.</div>');
   if(L._msgH!==msg){L._msgH=msg;L._msg.innerHTML=msg;}
   vp.style.display=n?'':'none';
@@ -17263,7 +17313,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 228
+MAPV_MAP_VIEWER_REV = 231
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 13
@@ -23950,7 +24000,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 228
+MAP_VIEWER_REV_REQUIRED = 231
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

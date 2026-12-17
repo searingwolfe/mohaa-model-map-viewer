@@ -327,9 +327,17 @@ opened in a plain browser shows everything already built into it.
   * **Moving**
     - **Move** picks it up again with the mouse: its model goes with the cursor, as Add's does,
       and only the white outline of its box stays where it was until you click.
-      With Add, Move and Copy alike, hold **Shift** to
-      lift it off the face it is on along that face's normal, with a yellow line back to the spot,
-      as far as the mouse or the camera takes it. Let go of Shift and it follows the surfaces again.
+      With Add, Move and Copy alike, the keys work as the Map Editor's Move:
+      - hold **Shift** to take it straight up or down from the spot under the mouse;
+      - hold **Ctrl** to lift it off the face it is on along that face's normal (never into it);
+      - with either, a yellow line runs back to the spot, and it goes as far as the mouse or the
+        camera takes it, in whole units or grid steps. Let go and it follows the surfaces again.
+      - With Move, **Alt+click** puts a copy there (no targetname or target, as Copy makes them)
+        and leaves the original where it was. A brush entity is copied with the Editor's Copy.
+      - While Add, Move, Copy, Make path or Trim origin is on, grey lines under the buttons list
+        what a click does and the keys that change it.
+    - The buttons run **Edit parameters · Trim origin · Turn · Yaw**, then **Make path · Eye view ·
+      Fly to · Spawnflags**, then **Move · Copy · Undo · Redo · Delete**.
     - **Trim origin** nudges it with W A S D / the arrows by a trim step of 1 to 50 units while the
       camera stays put. White arrows come out of its sides, red the way it just went. A door or
       other brush entity's arrows come from round its brushes, faint where a wall is in front.
@@ -682,8 +690,10 @@ way here.
   * **⇕ Resize**: drag a face of a brush to pull it out or push it in, along its own direction. The
     brush's corners show as white crosses: drag a **corner** or an **edge** to reshape the brush
     freely. It stays a closed, convex brush, and the faces keep their textures. On a patch, drag any
-    **control point**. The face under the mouse (the one a drag pulls), or the corner or edge a drag
-    would take, is outlined in green. The keys held while you drag choose the way:
+    **control point**. The face under the mouse (the one a drag pulls) is outlined in green and,
+    on a selected brush, filled green instead of red; the corner or edge a drag would take is
+    outlined in green, its corners' white crosses turning green too (red when Ctrl+Alt would
+    remove them). The keys held while you drag choose the way:
     - **Shift**: along the edge (left / right). An edge slides along itself, a corner runs along the
       one of its edges that lies most across the screen, and a patch point runs along its row.
     - **Ctrl**: across the edge, either way square to it: for a level edge, forward / backward (level
@@ -692,17 +702,28 @@ way here.
       A corner or patch point goes forward / backward.
     - **Alt+Shift**: up and down.
     - **Alt**: split an edge. The new corner starts in its middle and is dragged at once.
-    - **Ctrl+Shift**: the whole face grows or shrinks in its own plane, every edge moving out or in
-      by the same distance (an octagon stays an octagon). Press on the face, or on a corner or edge
-      of it. Moving the mouse away from the face's middle grows it, toward the middle shrinks it,
-      and the faces beside it tilt to meet it.
+    - **Ctrl+Shift** on a face: the whole face grows or shrinks in its own plane, every edge moving
+      out or in by the same distance (an octagon stays an octagon). Press on the face away from
+      its corners and edges. Moving the mouse away from the face's middle grows it, toward the
+      middle shrinks it, and the faces beside it tilt to meet it.
+    - **Ctrl+Shift** on a corner: every edge meeting it gets longer (or shorter) by about the same
+      amount. The corner moves along the one line that stretches its edges alike (a pyramid's tip
+      goes straight up or down); the other corners stay.
+    - **Ctrl+Shift** on an edge: the edge gets longer or shorter, both its ends sliding along its
+      line by the same amount, its middle staying put.
+    - **Ctrl+Alt+click** a corner to remove it: the brush becomes the solid through the other
+      corners (the corner is cut off flat). On an edge, its two corners join into one at its
+      middle, so the faces beside it close up over it. It shows in red while hovering and as the
+      new outline while the button is down; letting go makes it, a right-click keeps it.
     - **Ctrl** on a face: it and the opposite face move together, so the brush grows or shrinks
       from its middle.
   * **✥ Move**: move, trim and delete brushes.
     * **Dragging**
       - Drag a brush, patch or terrain block across the floor; Shift+drag moves it up and down,
-        Alt+drag makes a moved copy, and Shift+click (no drag) adds a brush to the selection or
-        takes it out, without going back to Select.
+        **Ctrl+drag** moves it along the normal of the face you press on (out from that face or
+        into it: a brush pressed on its side slides sideways, on a slanted face along the slant's
+        normal), Alt+drag makes a moved copy, and Shift+click (no drag) adds a brush to the
+        selection or takes it out, without going back to Select. Terrain moves only across.
       - The outline of a brush being moved, copied or drawn is red where it is in the air and
         purple where it is inside the ground, a wall or another brush, with a yellow line where
         its sides cut those surfaces, so it can be lined up with terrain cell edges.
@@ -888,6 +909,10 @@ way here.
   * **Angles** (above Exact values, with brushes or patches selected): a turn typed in as pitch,
     yaw and roll, then **Turn** at the end of that line.
     * **Yaw** underneath turns the selection 90 degrees of yaw at once (as `Alt+Q`).
+    * With **texture lock** on, each turned face's texture turns with it: its shift, rotate and
+      scale are worked out again so every point of the face shows the same part of the picture as
+      before (exactly for turns about the face's own line, such as every Alt+Q; as near as the
+      .map's texture format allows for a slant). Copies turned with Alt+Q keep theirs too.
     * With the mouse: **⟳ Rotate** draws a circle round the selection facing you (drag inside it
       to turn it about the line you look along, Shift+drag tumbles it), **⊕ Axes** three rings
       for the world's X, Y and Z (drag one to turn about it).
