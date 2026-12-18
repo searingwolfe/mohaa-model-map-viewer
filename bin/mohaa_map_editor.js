@@ -1065,7 +1065,7 @@ function edTrim(on){
     if(ED.tool==='move'&&edCopySet().pts){flash(ED_TRIM_ENTS);return;}
     stopCamera();ED.trimN=0;}
   ED.trim=!!on;edPanel();
-  flash(on?(ED.tool==='move'?'Trim: W A S D / arrows move the selection, Space / C up and down':'Trim: W A S D / arrows / Space / C push the brush\'s face that way out, Shift+key pulls it in')+
+  flash(on?(ED.tool==='move'?'Trim: W A S D / arrows move the selection, Space / C up and down':'Trim: W A S D / arrows / Space / C push the brush\'s face (or a wire\'s end) that way out, Shift+key pulls it in')+
     ', '+MOD_STEPS[MOD.stepI]+' at a time (Modify\'s trim step). Esc or T stops':'Trim off');}
 // ---- gathering the key presses -----------------------------------------------------------
 // Changing a brush means rewriting the map's text and rebuilding the view, which takes long
@@ -2779,7 +2779,7 @@ function edToolHtml(){
     (ED.tool==='texture'?edBtn('bTxNat','Natural','No shift or turn; scale 0.5 on a brush face (the editor\'s default), the texture\'s own size on terrain'):'')+
     (same?edBtn('bEdSame','Same faces','On each selected brush, select the faces that wear the texture in the Texture box below'):'')+
     (ED.tool==='terrain'?edDropHtml():'')+
-    (ED.tool==='move'||ED.tool==='resize'?'<button class="sm'+(ED.trim?' on':'')+'" id="bEdTrim"'+(off?' data-off="1"':'')+(off||(!ED.trim&&!edHasBrush())?' disabled':'')+' title="'+esc((off?'Trim (brushes): Modify\'s Trim origin moves the selected entity.\n\n':'')+'Greyed out until a brush is selected.\n\n'+(ED.tool==='move'?
+    (ED.tool==='move'||ED.tool==='resize'?'<button class="sm'+(ED.trim?' on':'')+'" id="bEdTrim"'+(off?' data-off="1"':'')+(off||(!ED.trim&&!edHasTrimmable())?' disabled':'')+' title="'+esc((off?'Trim (brushes): Modify\'s Trim origin moves the selected entity.\n\n':'')+(ED.tool==='move'?'Greyed out until a brush, patch or terrain block is selected.\n\n':'Greyed out until a brush or patch is selected.\n\n')+(ED.tool==='move'?
       'Trim: W A S D / arrows move the selected brushes along the world axis nearest the way you look, Space / C up and down, one trim step (the slider below, as Modify\'s Trim origin) per key press. Esc or T stops. One Undo for the whole trim.':
       'Trim: W A S D / arrows / Space / C push the face of each selected brush that faces that way out by one trim step (the slider below) per key press (Shift+key pulls it in): a way to stretch a brush too thin to grab a side of (a wire). Esc or T stops. One Undo for the whole trim.'))+'">'+(ED.tool==='move'?'✥':'⇕')+' Trim</button>':''));
   h+=same&&ED.tool!=='texture'?regRow.replace('gap:4px;flex-wrap:wrap','gap:3px;flex-wrap:nowrap;white-space:nowrap')
@@ -2803,10 +2803,13 @@ function edToolHtml(){
 // a line each
 // whether a brush is selected (what Trim and Match dimensions work on)
 function edHasBrush(){try{return typeof MAP!=='undefined'&&!!MAP&&selectedPrims().some(pi=>{const r=SC.prims[pi],pr=r&&MAP.ents[r.ent]&&MAP.ents[r.ent].prims[r.bn];return pr&&pr.kind===0;});}catch(_e){return false;}}
-// Trim and Match dimensions are greyed out while no brush is selected
+// something selected that Trim works on: Resize stretches brushes and patches (a wire or
+// pipe made longer), Move moves terrain blocks as well
+function edHasTrimmable(){try{const top=ED.tool==='move'?2:1;return typeof MAP!=='undefined'&&!!MAP&&selectedPrims().some(pi=>{const r=SC.prims[pi],pr=r&&MAP.ents[r.ent]&&MAP.ents[r.ent].prims[r.bn];return pr&&pr.kind<=top;});}catch(_e){return false;}}
+// Trim is greyed out while nothing it works on is selected, Match dimensions while no brush is
 function edBrushBtnSync(){
   const has=edHasBrush(),t=$('bEdTrim'),m=$('bEdMatch');
-  if(t&&!t.dataset.off)t.disabled=!has&&!ED.trim;
+  if(t&&!t.dataset.off)t.disabled=!edHasTrimmable()&&!ED.trim;
   if(m)m.disabled=!has&&!ED.match;}
 function edMatchHelp(){
   return['Match dimensions on:','Click the brush or entity whose size and angles the selected brush should take.',

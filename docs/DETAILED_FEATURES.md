@@ -142,6 +142,10 @@ opened in a plain browser shows everything already built into it.
 * **Leak trail** (`P`): when a map leaks, the compiler's `.lin` trail is drawn through
   walls from the void to the entity it reaches; the place it gets in is worked out and
   marked (the gap's size and the brushes either side), and its card says how to fix it.
+  When a whole floor, sky or outer wall is missing (the void is straight below, above or
+  beside a long stretch of the trail, as under terrain with no caulk floor beneath it), the
+  view says so ("no floor under this area") and outlines that area with a dashed line, and
+  the card says to close the whole area and overlap the outer walls rather than stop short.
 * **Level script entities** (Show → Script ents, `Ctrl+E`): what the map's `.scr` (and the map
   scripts it runs) spawns: waypoints and their `target` paths (set in loops too), script models
   and origins, actors, placed where its lines say, with the threads it runs read for the entity
@@ -338,12 +342,18 @@ opened in a plain browser shows everything already built into it.
         what a click does and the keys that change it.
     - The buttons run **Edit parameters · Trim origin · Turn · Yaw**, then **Make path · Eye view ·
       Fly to · Spawnflags**, then **Move · Copy · Undo · Redo · Delete**.
+    - **Edit parameters** left open follows the selection: select another entity and the box
+      keeps what you typed for the one it showed and shows the new one (the keyboard stays with
+      the 3D view). While its text has a mistake it stays, says what is wrong, and moves on the
+      next selection once fixed or closed.
     - **Trim origin** nudges it with W A S D / the arrows by a trim step of 1 to 50 units while the
       camera stays put. White arrows come out of its sides, red the way it just went. A door or
       other brush entity's arrows come from round its brushes, faint where a wall is in front.
       Each press shows how far the presses in a row have moved it ("Trim origin: move -1 0 0 so
       far"), and once you stop, one line says where it ended up ("Trim origin: moved -3 0 0:
-      ... is now at ( x y z )"), in the status line and the Output console alike.
+      ... is now at ( x y z )"), in the status line and the Output console alike. These notes
+      have their own place in the status line, beside what is under the mouse, so the cursor's
+      brush, texture and coordinates stay in sight while a note shows.
   * **Turning**
     - **angles** (under trim step) shows the selected entity's pitch, yaw and roll to type over
       (Enter sets them on every selected entity), with **⟳ Rotate** (a circle facing you: drag
@@ -638,7 +648,8 @@ way here.
         three to combine them: Ctrl+Alt+Shift makes an exact copy right over it.
       * The one clicked is only read, never changed. One Undo; Esc or the button again
         cancels. Grey instructions show under the buttons meanwhile, and the button is
-        greyed out until a brush is selected (so is **Trim** in Move and Resize).
+        greyed out until a brush is selected. **Trim** is greyed out until something it works
+        on is selected: a brush or patch in Resize, a brush, patch or terrain block in Move.
     * Clicking the **shape** button pops the list out beside the panel, like the game cvars
       list, with a **filter box** at its top: type part of a name or a use (*roof*, *stairs*,
       *crater*), click a shape or use Up / Down and Enter (Esc closes). The list starts with the

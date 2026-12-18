@@ -5433,3 +5433,37 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   each bullet's keys or button in the accent colour, green in the dark theme: "• Ctrl+Shift+click:"
   stands out and what it does follows in grey. Trim's key lines are bullets too. The Editor's
   notes name Compile..., Save as .map and Save as .bsp in the same colour.
+
+## 1.0.346 (December 2026)
+
+- Version 1.0.346. Map Viewer, leak trail: a map with a whole side left open now says so.
+  - When the void is in a straight line below, above or beside a long stretch of the trail inside
+    the map (1024 units or more), the missing part is a floor, sky or outer wall, not a crack.
+    Open space under terrain with no caulk floor beneath it is the usual case: terrain doesn't
+    seal. The view tags it "no floor under this area, close the whole area" and draws a dashed
+    outline round the part the trail runs along, instead of marking one spot to fix.
+  - Its card gives how much of the trail sees the void that way, the area, where the floor (or
+    sky or wall) would be, and the fix: close the whole area with structural caulk (or sky), and
+    overlap the outer walls rather than stop short of them or pass below them, which leaves a
+    thin gap all along where they meet.
+  - Small gaps are reported as before ("3-unit gap" and the brushes either side).
+
+## 1.0.347 (December 2026)
+
+- Version 1.0.347. Map Editor, Trim: a selected wire or pipe patch can be stretched again.
+  - The Trim button in Move and Resize was greyed out unless a brush was selected, so with
+    only a patch (such as `general_industrial/ge_wires_para`) selected it couldn't be turned on,
+    although Trim knows how to make a patch longer, shorter, wider or narrower. It now turns on
+    for whatever it works on: brushes and patches in Resize, and terrain blocks too in Move.
+    Match dimensions still needs a brush.
+
+## 1.0.348 (December 2026)
+
+- Version 1.0.348. Map Viewer and Map Editor: two everyday annoyances.
+  - **Status line**: a note ("Brush moved -16 -2 0", Trim's steps, a warning) has its own place
+    beside what is under the mouse instead of taking that place for a moment, so the cursor's
+    brush, texture and coordinates stay in sight during Trim, Move and the rest.
+  - **Edit parameters** left open follows the selection: select another entity (in the view, the
+    list, or one just placed) and the box keeps what was typed for the one it showed and shows
+    the new one, leaving the keyboard with the 3D view. While its text has a mistake it stays on
+    that entity and says what is wrong.

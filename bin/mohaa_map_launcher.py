@@ -1560,6 +1560,7 @@ PAGE_HTML_TEMPLATE = r"""<!DOCTYPE html>
  #hint{position:absolute;left:10px;bottom:8px;right:10px;color:var(--dim);font-size:11px;pointer-events:none;
    display:flex;gap:10px;flex-wrap:wrap}
  #hint span{background:rgba(var(--labelbg),.62);padding:2px 8px;border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+ #hint span:empty{display:none}
  #hint span.chip{pointer-events:auto;cursor:pointer}
  #hint span.chip:hover{color:var(--accent)}
  #sideTab{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:15;
@@ -1775,7 +1776,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
 </script></head>
 <body><div id="wrap">
  <div id="stage"><canvas id="gl"></canvas><canvas id="c"></canvas>
-  <div id="hint"><span class="chip" id="hintHelp" title="Keyboard shortcuts (H)"><kbd>H</kbd> hotkeys</span><span class="chip" id="hintLeg" title="What the colours, markers and editor surfaces mean (L)"><kbd>L</kbd> legend</span><span id="hintCam"></span><span id="hintHover"></span></div>
+  <div id="hint"><span class="chip" id="hintHelp" title="Keyboard shortcuts (H)"><kbd>H</kbd> hotkeys</span><span class="chip" id="hintLeg" title="What the colours, markers and editor surfaces mean (L)"><kbd>L</kbd> legend</span><span id="hintCam"></span><span id="hintHover"></span><span id="hintFlash"></span></div>
   <div id="sideTab" title="Collapse the control panel (\)">&#10095;</div>
   <div id="info"><div id="infoHead"><span class="t" id="infoTitle">info</span>
     <button class="sm" id="infoCopy" title="Copy everything in this card as text">Copy</button>
@@ -2815,10 +2816,10 @@ let _flashT=null,_flashLog='',_flashLogT=0;
 // too (in a browser, the console), once: the same note again within 2 s (a held key, a
 // repeated click) isn't written again
 // a note in yellow, for something that can't be done (it stays a little longer)
-function flashWarn(msg){const h=$('hintHover');h.textContent=msg;h.style.color='var(--warn)';
+function flashWarn(msg){const h=$('hintFlash');h.textContent=msg;h.style.color='var(--warn)';
   clearTimeout(_flashT);_flashT=setTimeout(()=>{h.style.color='';h.textContent='';},4000);
   hostLog('warn',msg);_flashLog=String(msg);_flashLogT=performance.now();}
-function flash(msg){const h=$('hintHover');h.textContent=msg;h.style.color='var(--accent)';
+function flash(msg){const h=$('hintFlash');h.textContent=msg;h.style.color='var(--accent)';
   clearTimeout(_flashT);_flashT=setTimeout(()=>{h.style.color='';h.textContent='';},1600);
   const s=String(msg==null?'':msg),now=performance.now();
   if(s&&(s!==_flashLog||now-_flashLogT>2000))hostLog('ok',s);
@@ -5029,19 +5030,21 @@ function leakFix(){
   // the void in sight from the entity too: it is out in the void itself when most ways
   // from it are open, else the gap is within its sight
   if(first<0&&S[last].out.length>=18)R.entOut=true;
-  const sp=S[last][0];R.i=S[last][1];R.out=S[last].out;
+  let sp=S[last][0];R.i=R.il=S[last][1];R.out=S[last].out;
   // the way(s) out, the axis ones first
   const ax=R.out.filter(d=>Math.abs(d[0])>0.99||Math.abs(d[1])>0.99||Math.abs(d[2])>0.99);
   R.dir=(ax.length?ax:R.out)[0];
   // The gap itself: from there toward the void, the last place the way out is still
   // between sealing brushes (a crack at once; the far edge of a missing wall further on)
   let fp=sp;
+  if(!R.entOut)leakShell(R,S,last,len);
+  if(R.shell){fp=R.shell.at;sp=R.shell.from;R.i=R.shell.i;R.dir=R.shell.d;}
   // something the game collides with on the way out (terrain, a patch, a detail brush) that
   // the compiler doesn't take as a seal: the void comes in through that
-  if(!R.entOut)try{const e=[sp[0]+R.dir[0]*len,sp[1]+R.dir[1]*len,sp[2]+R.dir[2]*len],t=pgTrace(sp,e,[0,0,0],[0,0,0],false);
+  if(!R.entOut&&!R.shell)try{const e=[sp[0]+R.dir[0]*len,sp[1]+R.dir[1]*len,sp[2]+R.dir[2]*len],t=pgTrace(sp,e,[0,0,0],[0,0,0],false);
     if(t&&t.f<1){const at=[0,1,2].map(k=>sp[k]+(e[k]-sp[k])*t.f);R.cover=Object.assign({at:at.map(v=>Math.round(v*100)/100),ent:t.ent},leakWhatAt(at,R.dir));}}catch(_e){}
   if(R.cover)fp=R.cover.at;
-  else if(!R.entOut){
+  else if(!R.entOut&&!R.shell){
     const d=R.dir,lk=[0,1,2].map(k=>Math.abs(d[k])),along=lk.indexOf(Math.max(...lk));
     let tx=len;for(let k=0;k<3;k++){if(Math.abs(d[k])<1e-9)continue;const t=((d[k]>0?w.maxs[k]+64:w.mins[k]-64)-sp[k])/d[k];if(t>0&&t<tx)tx=t;}
     const st=Math.max(2,tx/600);const FL=[];
@@ -5065,6 +5068,59 @@ function leakFix(){
   R.ms=performance.now()-t0;
   return LEAKFIX=R;
 }
+// A whole floor, sky or outer wall left out, not a crack: along a long stretch of the trail,
+// inside the box of the sealing brushes, the void is in a straight line the same way (open
+// space under terrain with no caulk floor below it, say). Then the fix is that whole side, not
+// one point, so the stretch is kept in R.shell: which way, how much of the trail, and the area
+// it spans on that side (at least that much is open; the trail only crosses part of it).
+function leakShell(R,S,last,len){
+  const bn=[Infinity,Infinity,Infinity],bx=[-Infinity,-Infinity,-Infinity];
+  for(const B of leakSeal())for(let k=0;k<3;k++){bn[k]=Math.min(bn[k],B.mn[k]);bx[k]=Math.max(bx[k],B.mx[k]);}
+  if(!isFinite(bn[0]))return;
+  const run=[0,0,0,0,0,0],ext=[],js=[];
+  for(let j=0;j<=last;j++){const q=S[j][0],o=S[j].out;
+    // points out in the void itself (before the trail reaches the map's box) don't count
+    if(!o||![0,1,2].every(k=>q[k]>bn[k]+8&&q[k]<bx[k]-8))continue;
+    const n=S[j+1]?S[j+1][0]:q,sl=Math.hypot(n[0]-q[0],n[1]-q[1],n[2]-q[2]);
+    // only where the void is straight out one way and no other: under a missing floor the sky
+    // and the walls still close the other five, while open void beside an odd-shaped map's
+    // hull (still inside its box) is open more ways than one and isn't counted
+    const open=[];for(let a=0;a<6;a++){const d=LEAK_AX[a];
+      if(o.some(v=>Math.abs(v[0]-d[0])<1e-6&&Math.abs(v[1]-d[1])<1e-6&&Math.abs(v[2]-d[2])<1e-6))open.push(a);}
+    if(open.length!==1)continue;
+    {const a=open[0];
+      run[a]+=sl;const e=ext[a];
+      ext[a]=e?[e[0].map((v,k)=>Math.min(v,q[k])),e[1].map((v,k)=>Math.max(v,q[k]))]:[q.slice(),q.slice()];
+      (js[a]=js[a]||[]).push(j);}}
+  let a=0;for(let b=1;b<6;b++)if(run[b]>run[a])a=b;
+  // through a crack the void is in sight from a few points only; along 1024 units of the
+  // trail it is a side that isn't there
+  if(run[a]<1024)return;
+  const d=LEAK_AX[a],k=a>>1,lv=d[k]>0?bx[k]:bn[k],e=ext[a];
+  const at=[0,1,2].map(m=>m===k?lv:(e[0][m]+e[1][m])/2);
+  // the trail point nearest the middle of that area, to look from
+  let bj=js[a][0],bd=Infinity;
+  for(const j of js[a]){const q=S[j][0];let dd=0;for(let m=0;m<3;m++)if(m!==k)dd+=(q[m]-at[m])**2;if(dd<bd){bd=dd;bj=j;}}
+  const from=S[bj][0].map(v=>Math.round(v*100)/100);
+  const sh={d:d,k:k,lv:lv,run:run[a],at:at.map(v=>Math.round(v*100)/100),from:from,i:S[bj][1],
+    i0:S[js[a][0]][1],i1:S[js[a][js[a].length-1]][1],
+    mn:e[0].map((v,m)=>m===k?lv:Math.max(bn[m],v-64)),mx:e[1].map((v,m)=>m===k?lv:Math.min(bx[m],v+64))};
+  // what is on the far side of the trail from the void (terrain over a missing floor, say):
+  // the game collides with it, so the map looks closed there, but the compiler sees through it
+  try{const e2=[from[0]-d[0]*len,from[1]-d[1]*len,from[2]-d[2]*len],t=pgTrace(from,e2,[0,0,0],[0,0,0],false);
+    if(t&&t.f<1){const p=[0,1,2].map(m=>from[m]+(e2[m]-from[m])*t.f),w=leakWhatAt(p,[-d[0],-d[1],-d[2]]);
+      if(w.kind==='terrain'||w.kind==='patch'||w.kind==='detail brush')sh.over=w;}}catch(_e){}
+  // terrain is solid from above only, so for a missing floor its blocks are looked at
+  // directly: one whose square is over that trail point and wholly above it
+  if(!sh.over&&d[2]<-0.5)for(let pi=0;pi<SC.prims.length;pi++){const P=SC.prims[pi];
+    if(P.kind===2&&isFinite(P.mins[0])&&from[0]>=P.mins[0]&&from[0]<=P.maxs[0]&&from[1]>=P.mins[1]&&from[1]<=P.maxs[1]&&P.mins[2]>from[2]){sh.over={kind:'terrain',pi:pi};break;}}
+  R.shell=sh;
+}
+// the side of the map a leak's missing part is on, from the way out of it
+function leakSideName(d){
+  return d[2]<-0.5?'floor':d[2]>0.5?'sky':'outer wall on the '+(d[0]>0.5?'+x':d[0]<-0.5?'-x':d[1]>0.5?'+y':'-y')+' side';}
+// what is on the other side of the trail from it, in a few words
+function leakOverName(w){return w.kind==='terrain'?'the terrain':w.kind==='patch'?'a patch':'a detail brush';}
 // what the game collides with at a point that doesn't seal the map: terrain, a patch, a
 // detail brush, or a clip / see-through / liquid brush (and its prim, to select it)
 function leakWhatAt(p,d){
@@ -5099,6 +5155,17 @@ function drawLeak2D(){
     else if(zb<N){const t=(N-zb)/(za-zb);Bq=[Bq[0]+(A[0]-Bq[0])*t,Bq[1]+(A[1]-Bq[1])*t,Bq[2]+(A[2]-Bq[2])*t];}
     const pa=project(A),pb=project(Bq);if(pa&&pb)segs.push([pa,pb]);}
   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+  // a missing floor, sky or wall: the area of it the trail runs along, dashed
+  const F=leakFix();
+  if(F&&F.shell){const s=F.shell,u=(s.k+1)%3,v=(s.k+2)%3,c=(i,j)=>{const q=s.mn.slice();q[u]=i?s.mx[u]:s.mn[u];q[v]=j?s.mx[v]:s.mn[v];return q;};
+    const C=[c(0,0),c(1,0),c(1,1),c(0,1)],N=NEAR+0.5;
+    ctx.setLineDash([8,6]);ctx.lineWidth=2;ctx.strokeStyle='#40e0ff';ctx.beginPath();
+    for(let i=0;i<4;i++){let A=C[i],Bq=C[(i+1)%4],za=depth(A),zb=depth(Bq);
+      if(za<N&&zb<N)continue;
+      if(za<N){const t=(N-za)/(zb-za);A=[A[0]+(Bq[0]-A[0])*t,A[1]+(Bq[1]-A[1])*t,A[2]+(Bq[2]-A[2])*t];}
+      else if(zb<N){const t=(N-zb)/(za-zb);Bq=[Bq[0]+(A[0]-Bq[0])*t,Bq[1]+(A[1]-Bq[1])*t,Bq[2]+(A[2]-Bq[2])*t];}
+      const pa=project(A),pb=project(Bq);if(pa&&pb){ctx.moveTo(pa[0],pa[1]);ctx.lineTo(pb[0],pb[1]);}}
+    ctx.stroke();ctx.setLineDash([]);}
   for(const[w,c]of[[6,'rgba(0,0,0,.55)'],[3,'#ff3030']]){ctx.lineWidth=w;ctx.strokeStyle=c;ctx.beginPath();
     for(const[pa,pb]of segs){ctx.moveTo(pa[0],pa[1]);ctx.lineTo(pb[0],pb[1]);}ctx.stroke();}
   // the points along it, the hole and the entity marked
@@ -5110,10 +5177,11 @@ function drawLeak2D(){
     ctx.lineWidth=2;ctx.strokeStyle=col;ctx.beginPath();ctx.arc(s[0],s[1],9,0,Math.PI*2);ctx.stroke();
     const tw=ctx.measureText(txt).width;ctx.fillStyle='rgba('+TH.labelbg+',.85)';ctx.fillRect(s[0]+13,s[1]-8,tw+8,16);
     ctx.fillStyle=col;ctx.fillText(txt,s[0]+17,s[1]);};
-  const ei=leakEnt(),F=leakFix();
+  const ei=leakEnt();
   tag(pts[pts.length-1],'leak: reaches '+(ei>0?(MAP.ents[ei].kvl.classname||'entity')+' (entity '+ei+')':'an entity'),'#ffd040');
   tag(pts[0],'leak: starts in the void','#ff3030');
-  if(F&&F.p&&!F.entOut)tag(F.p,'leak: gets in here, fix this'+(F.nk>=0&&F.ax[F.nk].w<64?' ('+fnum(Math.round(F.ax[F.nk].w*10)/10)+'-unit gap)':''),'#40e0ff');
+  if(F&&F.shell)tag(F.p,'leak: no '+leakSideName(F.shell.d)+(F.shell.d[2]<-0.5?' under ':F.shell.d[2]>0.5?' over ':' along ')+(F.shell.over?leakOverName(F.shell.over):'this area')+', close the whole area (dashed)','#40e0ff');
+  else if(F&&F.p&&!F.entOut)tag(F.p,'leak: gets in here, fix this'+(F.nk>=0&&F.ax[F.nk].w<64?' ('+fnum(Math.round(F.ax[F.nk].w*10)/10)+'-unit gap)':''),'#40e0ff');
   if(LEAKSEL>=0&&pts[LEAKSEL]){const s=project(pts[LEAKSEL]);if(s){ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.beginPath();ctx.arc(s[0],s[1],6,0,Math.PI*2);ctx.stroke();}}
   ctx.restore();
 }
@@ -5144,20 +5212,29 @@ function leakCard(){
     h+='<h4>Recommended fix</h4><div class="note warn">The entity itself is out in the void: from its origin nothing that seals the map is in the way. Move '+(ei>0?esc(entName(ei)):'it')+' inside the map (or delete it), then compile again.</div>';
   }else if(F&&F.p){
     // (where the void comes through terrain or the like, the space round it isn't the gap)
-    const gaps=F.cover?[]:F.ax.map((a,k)=>[a,k]).filter(([a])=>isFinite(a.w)&&a.w<1024).sort((x,y)=>x[0].w-y[0].w);
+    const gaps=F.cover||F.shell?[]:F.ax.map((a,k)=>[a,k]).filter(([a])=>isFinite(a.w)&&a.w<1024).sort((x,y)=>x[0].w-y[0].w);
     const nm=['x','y','z'],gw=gaps.length?gaps[0][0].w:Infinity;
     const prims=[...new Set(gaps.length?gaps[0][0].pr:[])];
     const rows=[];
     if(gaps.length)rows.push(['the gap',gaps.map(([a,k])=>'<b>'+fnum(Math.round(a.w*100)/100)+'</b> unit'+(a.w===1?'':'s')+' along '+nm[k]+' ('+fnum(Math.round(a.lo*100)/100)+' to '+fnum(Math.round(a.hi*100)/100)+')').join(', ')]);
-    rows.push(['the void','in a straight line '+esc(leakDirName(F.dir))+' from there'+(F.out.length>1?' ('+F.out.length+' of 26 ways)':'')]);
+    const sh=F.shell;
+    if(sh){const u=[0,1,2].filter(m=>m!==sh.k);
+      rows.push(['the void','in a straight line '+esc(leakDirName(sh.d))+' from the trail along <b>'+fnum(Math.round(sh.run))+'</b> units of it (points '+(sh.i0+1)+' to '+(sh.i1+1)+'), inside the map']);
+      rows.push(['the area','at least '+u.map(m=>nm[m]+' '+fnum(Math.round(sh.mn[m]))+' to '+fnum(Math.round(sh.mx[m]))).join(', ')+' (the dashed outline), where the '+esc(leakSideName(sh.d))+' would be: '+nm[sh.k]+' '+fnum(Math.round(sh.lv))]);
+      if(sh.over)rows.push([sh.d[2]<-0.5?'over it':sh.d[2]>0.5?'under it':'in front',esc(leakOverName(sh.over))+(sh.over.pi!=null?' <button class="sm" data-selprims="'+sh.over.pi+'" title="Select it and fly to it">Select it</button>':'')+': the game collides with it, but the compiler doesn\'t take it as a seal']);}
+    else rows.push(['the void','in a straight line '+esc(leakDirName(F.dir))+' from there'+(F.out.length>1?' ('+F.out.length+' of 26 ways)':'')]);
     if(prims.length)rows.push(['either side',prims.map(pi=>'brush '+SC.prims[pi].bn+(SC.prims[pi].ent?'/e'+SC.prims[pi].ent:'')).join(', ')+' <button class="sm" data-selprims="'+prims.join(',')+'" title="Select the brushes on either side of the gap and fly to them">Select them</button>']);
-    rows.push(['in sight','the void is in a straight line from the trail along its first '+fnum(Math.round(F.run))+' units (points 1 to '+(F.i+1)+')']);
+    rows.push(['in sight','the void is in a straight line from the trail along its first '+fnum(Math.round(F.run))+' units (points 1 to '+(F.il+1)+')']);
     if(F.cover)rows.push(['through',esc(F.cover.kind)+(F.cover.pi!=null?' ('+(SC.prims[F.cover.pi].kind===2?'terrain block ':SC.prims[F.cover.pi].kind===1?'patch ':'brush ')+SC.prims[F.cover.pi].bn+(SC.prims[F.cover.pi].ent?'/e'+SC.prims[F.cover.pi].ent:'')+') <button class="sm" data-selprims="'+F.cover.pi+'" title="Select it and fly to it">Select it</button>':'')+(F.cover.ent>0?' of '+linkEnt(F.cover.ent):'')+': the game collides with it, but the compiler doesn\'t take it as a seal, so the void comes in behind it']);
-    h+='<h4>Where it gets in</h4><div class="note">Found from the last place along the trail from which the void is still in a straight line, before sealing brushes shut it in, looking that way: '+(F.cover?'the first thing in the way is something that doesn\'t seal':'where the way out passes closest to the sealing brushes')+' (the light blue circle).</div>'+kvTable(rows);
+    if(sh)h+='<h4>Where it gets in</h4><div class="note">Along a long stretch of the trail inside the map, the void is in a straight line the same way: a whole '+esc(leakSideName(sh.d))+' is missing there, not a crack between two brushes. The light blue circle is the middle of the part the trail runs along, and the dashed outline is that part (the open area may be bigger).</div>'+kvTable(rows);
+    else h+='<h4>Where it gets in</h4><div class="note">Found from the last place along the trail from which the void is still in a straight line, before sealing brushes shut it in, looking that way: '+(F.cover?'the first thing in the way is something that doesn\'t seal':'where the way out passes closest to the sealing brushes')+' (the light blue circle).</div>'+kvTable(rows);
     h+='<h4>Recommended fix</h4><ul class="note" style="margin:4px 0 4px 16px;padding:0">';
     // the gap's sides off the grid: fractions of a unit
     const fr=gaps.length&&[gaps[0][0].lo,gaps[0][0].hi].some(v=>v!=null&&Math.abs(v-Math.round(v))>0.01);
-    if(F.cover){const k=F.cover.kind;
+    if(sh){const fl=sh.d[2]<-0.5,sk=sh.d[2]>0.5;
+      h+='<li>'+(fl?'There is no floor under this part of the map':sk?'There is no sky over this part of the map':'There is no '+esc(leakSideName(sh.d))+' here')+(sh.over?' (only '+esc(leakOverName(sh.over))+', which the compiler doesn\'t take as a seal)':'')+'. '+(fl?'Put structural caulk under the whole area: simplest is one caulk floor right across the bottom of the map.':sk?'Put a structural sky brush over the whole area: simplest is one right across the top of the map.':'Put a structural brush (sky or caulk) along that whole side, from the floor up to the sky.')+'</li>';
+      h+='<li>Make it overlap the '+(fl?'bottoms of the outer walls and sky brushes':sk?'tops of the outer walls':'floor and the sky')+', not stop short of them. If it has to go '+(fl?'lower':sk?'higher':'further out')+' than they reach, extend them '+(fl?'down':sk?'up':'out')+' to match, or a thin gap opens all along where they meet.</li>';}
+    else if(F.cover){const k=F.cover.kind;
       h+='<li>The void comes in behind '+(k==='terrain'?'the terrain':k==='patch'?'a patch':'a '+esc(k))+', which the compiler doesn\'t take as a seal'+(k==='terrain'?' (it is only a surface)':'')+'. Put structural caulk brushes '+(F.dir[2]<-0.5?'under':'behind')+' it, the whole way along, so the open space is shut in by brushes alone'+(k==='detail brush'?', or make that brush structural':'')+'.</li>';}
     else if(gw<2||fr)h+='<li>A hairline crack: two brushes that should meet don\'t quite'+(fr?', their faces at fractions of a unit (off the grid)':'')+'. Select them (Select them above), snap them to the grid in MOHRadiant (Ctrl+G) or pull one face so they overlap.</li>';
     else if(gw<16)h+='<li>A small gap between brushes: stretch one of them so they meet or overlap.</li>';
@@ -6247,7 +6324,7 @@ function hostLog(tag,msg){
   try{console.log(msg);}catch(_e){}
 }
 function ltStep(label,fn){fn.label=label;return fn;}
-function ltProgress(msg){const h=$('hintHover');clearTimeout(_flashT);h.textContent=msg;h.style.color='var(--accent)';}
+function ltProgress(msg){const h=$('hintFlash');clearTimeout(_flashT);h.textContent=msg;h.style.color='var(--accent)';}
 function ltRun(){
   if(gl.isContextLost()){LT.queue=[];LT.busy=false;return;}
   if(LT.fence){
@@ -10759,7 +10836,7 @@ glcv.addEventListener('mouseleave',()=>{hoverAt=null;setHover(null);updateHoverT
 setInterval(()=>{if(!hoverDirty||!hoverAt||drag||!SC||keys.size||flyAnim||radFly)return;hoverDirty=false;
   const h=hitInfo(pickAt(hoverAt[0],hoverAt[1]),hoverAt[0],hoverAt[1]);modGhost(h);setHover(h);updateHoverText(h);requestDraw();},90);
 function updateHoverText(h){
-  const el=$('hintHover');if(_flashT&&el.style.color)return;
+  const el=$('hintHover');
   if(!h){el.textContent='';return;}
   let s='';
   if(h.face>=0&&(h.ent===0||isWorldlike(h.ent))){const p=SC.prims[h.prim];s=(p.kind===1?'patch ':p.kind===2?'terrain ':'brush ')+p.bn+(h.ent?' ('+MAP.ents[h.ent].cls+')':'')+' · '+(TEX[SC.faceTex[h.face]]||{n:'?'}).n.replace(/^textures\//,'');}
@@ -12754,7 +12831,7 @@ function paStartJob(){
   PA_PEND=true;let lastPct=-1;
   flash(why+': working out its AI paths... (Esc cancels)');
   PA_JOB=pgCreateJob(org,fl,(i,n)=>{const pct=Math.floor(i*100/n);if(pct===lastPct)return;lastPct=pct;
-      const h=$('hintHover');if(h){h.textContent='Working out the AI paths: '+pct+' % ('+i+' of '+n+' nodes) - Esc cancels';h.style.color='var(--accent)';clearTimeout(_flashT);}},
+      const h=$('hintFlash');if(h){h.textContent='Working out the AI paths: '+pct+' % ('+i+' of '+n+' nodes) - Esc cancels';h.style.color='var(--accent)';clearTimeout(_flashT);}},
     G=>{PA_JOB=null;PA_PEND=false;
       const O=new Float32Array(G.o.length*3);G.o.forEach((p,i)=>O.set(p,i*3));
       PA_GEN={n:G.o.length,o:O,f:Int32Array.from(G.f),c:Float32Array.from(G.c),gen:true,over:G.over||[],ms:Math.round(performance.now()-t0),saved:Date.now()};
@@ -13340,17 +13417,30 @@ function modParse(txt){
   if(kv.some(x=>x[0].toLowerCase()==='origin')&&!parseVec(kv.find(x=>x[0].toLowerCase()==='origin')[1],3))throw new Error('"origin" needs three numbers');
   return kv;
 }
-let _modT=0;
-function modEditOpen(i){
+let _modT=0,_modFollowLast=null;
+// Edit parameters left open follows the selection: when another entity is selected (in the
+// view, the list, or one just placed), the box keeps what was typed for the one it showed (as
+// closing it does) and shows the new one, without taking the keyboard from the 3D view. While
+// the old text doesn't parse the box stays on it and says so; it moves only on the next change
+// of selection, never by itself once the text is fixed.
+function modEditFollow(){
+  if(MOD.edit<0||MOD.sel<0||MOD.placing||MOD.trim)return;
+  const to=MOD.ents[MOD.sel];if(!to||to===_modFollowLast)return;
+  _modFollowLast=to;if(MOD.sel===MOD.edit)return;
+  modEditClose(true);
+  if(MOD.edit>=0){flashWarn('Edit parameters stays on '+modName(MOD.ents[MOD.edit])+': '+$('modErr').textContent+'. Fix it or close the box, then select the other entity again');return;}
+  const i=MOD.ents.indexOf(to);if(i>=0)modEditOpen(i,true);
+}
+function modEditOpen(i,keepFocus){
   if(i<0||i>=MOD.ents.length)return;
   if(MOD.placing)modPlaceCancel();
   if(MOD.trim)modTrim(false);
-  MOD.edit=i;MOD.sel=i;MOD.editKv=MOD.ents[i].kv.map(x=>x.slice());MOD.editSnap=modSnap();
+  MOD.edit=i;MOD.sel=i;_modFollowLast=MOD.ents[i];MOD.editKv=MOD.ents[i].kv.map(x=>x.slice());MOD.editSnap=modSnap();
   MOD.hist=[modText(MOD.ents[i])];MOD.hpos=0;
   $('modEdT').textContent='Edit parameters: '+modName(MOD.ents[i]);
   $('modTxt').value=modText(MOD.ents[i]);$('modErr').textContent='';
   $('modEd').classList.add('on');modEdPlace();modHistBtns();paDirty();modRender();
-  setTimeout(()=>$('modTxt').focus(),0);
+  if(!keepFocus)setTimeout(()=>$('modTxt').focus(),0);
 }
 function modEditApply(){
   const m=MOD.ents[MOD.edit];if(!m)return;
@@ -13818,6 +13908,7 @@ function modListDraw(L){
 }
 function modRender(){
   const L=$('modList');if(!L)return;
+  modEditFollow();
   try{alignRows();}catch(err){console.error(err);}
   modMultiPrune();modHideSync();
   modListDraw(L);                                   // windowed: only the rows in view
@@ -17313,7 +17404,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 231
+MAPV_MAP_VIEWER_REV = 234
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 13
@@ -24000,7 +24091,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 231
+MAP_VIEWER_REV_REQUIRED = 234
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
