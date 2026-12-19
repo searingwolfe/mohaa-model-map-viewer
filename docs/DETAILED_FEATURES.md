@@ -163,6 +163,8 @@ opened in a plain browser shows everything already built into it.
 * **Run exploder** sets off an exploder's `#set` as `global/exploder.scr` does: the
   building goes and its chunks fly toward their targets, land and sink away. **Reset
   exploder** puts it back.
+  - Its `$exploderfire` effects (fire, sparks, smoke) are quiet until it goes off, as in game;
+    then they play for 3 seconds, unless **Emitters off** is on.
 * **Simulate**: what it does depends on what you select.
   * **Spline paths** (`info_splinepath`)
     - Select an `info_splinepath` and press **Simulate** to fly a model along its path the way a

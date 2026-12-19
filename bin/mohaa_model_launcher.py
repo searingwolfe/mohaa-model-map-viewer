@@ -17583,7 +17583,7 @@ _runtime_ready=False
 #  in docs/version.txt there. On each release, bump VERSION here and in docs/version.txt,
 #  then tag the release commit v<version>. The number is 1.0.N, and N goes up by one
 #  with every delivered change.
-VERSION="1.0.353"
+VERSION="1.0.354"
 VERSION_LABEL="version "+VERSION
 # GitHub coordinates for the update check. The check compares every program file here
 # with the same file on GitHub's main branch, by its Git fingerprint (the blob SHA-1 the

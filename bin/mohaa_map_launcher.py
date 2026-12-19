@@ -8479,7 +8479,7 @@ function expInfo(ei){
   const S=EXP.sets.get(set),p=expKey(ei,'pause'),rows=[];
   rows.push(['#set',esc(String(set))+' · '+[['exploder','exploders'],['smashed','smashed'],['chunk','chunks'],['fire','fires'],['trigger','triggers']].map(([k,pl],i)=>S[['exploder','smashed','chunk','fire','trigger'][i]].length+' '+(S[['exploder','smashed','chunk','fire','trigger'][i]].length===1?k:pl)).join(', ')]);
   const what={exploder:'hides and goes notsolid',smashed:'shows and goes solid (drawn here all the time)',chunk:'is thrown toward its target, lands, and 10 s after it stops spinning is deleted',
-    fire:'plays its model\'s effects (its emitters) as its "start" animation, unless Emitters off (Selection) is on',trigger:'sets the exploder off when triggered'}[r];
+    fire:'plays its model\'s effects (its emitters) as its "start" animation for 3 s, unless Emitters off (Selection) is on; until then it is quiet (the level script gives it fx/dummy.tik)',trigger:'sets the exploder off when triggered'}[r];
   rows.push(['when it goes off',esc('it '+what+(r!=='trigger'?(p>0?', after "#pause" '+p+' s':', at once'):''))]);
   if(r==='chunk'){const tg=gameKey(ei,'target'),t=tg?gameTn(tg)[0]:null;
     rows.push(['thrown toward',t!=null?linkEnt(t):'<span class="warn">no target: the script stops with an error</span>']);}
@@ -17507,7 +17507,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 238
+MAPV_MAP_VIEWER_REV = 239
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 13
@@ -24214,7 +24214,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 238
+MAP_VIEWER_REV_REQUIRED = 239
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

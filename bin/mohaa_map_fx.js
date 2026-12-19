@@ -18,8 +18,10 @@
 //   - models near the camera run their emitters, as in the game (the rest are asleep);
 //   - Simulate (Selection) on one model plays an animation of it: start, stop, ...;
 //   - Show > Simple models turns every emitter off and draws the models as they were;
-//   - an exploder's $exploderfire plays its model's "start" animation when it goes off,
-//     unless Emitters off (Selection) is on.
+//   - an exploder's $exploderfire is quiet until it goes off: global/exploder.scr swaps its
+//     model for fx/dummy.tik as the level starts, so in game its emitters don't exist yet.
+//     When it goes off (Run exploder) its model plays its "start" animation, unless Emitters
+//     off (Selection) is on; Simulate's Play plays it the same way, for 3 seconds.
 //  Known limits: debris meshes (.tik particles) are drawn as flat cards, volumetric smoke
 //  without its moving grain, alpha-tested sprites without their erosion, tags as the model's
 //  origin, and no fog or baked light on particles.
@@ -95,18 +97,30 @@ function rotV(R,x,y,z){if(!R)return[x,y,z];
 //  [03] INSTANCES
 // =============================================================================
 // an instance: one placed model's effects
+// An emitter is on from the moment its model exists unless it says startoff
+// (emitterthing_t::GetEmitTime, cg_commands.h).
 function defaultActive(e){return !hasFlag(e,'startoff');}
+// an exploder's $exploderfire: global/exploder.scr gives it fx/dummy.tik as the level starts,
+// so until its exploder goes off it has no emitters at all
+function isDormant(kvl){return !!kvl&&String(kvl.targetname||'').toLowerCase()==='exploderfire';}
 function mkInst(key,M,rows,org,kvl,transient){
-  const fx=M.fx,EM=fx.em;
-  const s={key:key,M:M,fx:fx,EM:EM,parts:[],acc:EM.map(()=>0),act:EM.map(defaultActive),effT:0,pend:[],streams:[],
+  const fx=M.fx,EM=fx.em,dormant=!transient&&isDormant(kvl);
+  const s={key:key,M:M,fx:fx,EM:EM,parts:[],acc:EM.map(()=>0),act:EM.map(e=>!dormant&&defaultActive(e)),effT:0,pend:[],streams:[],
     rep:0.25,R:placeR(kvl),sc:Math.max(0.05,Math.hypot(rows[0],rows[4],rows[8])||1),org:org.slice(),fresh:true,
-    anim:null,transient:!!transient,age:0,dead:false,dist:0};
+    anim:null,transient:!!transient,dormant:dormant,quietAt:null,age:0,dead:false,dist:0};
   return s;
 }
+// back as the model is placed: a dormant $exploderfire quiet, anything else running
 function resetInst(s){
-  s.parts.length=0;s.pend.length=0;s.streams.length=0;s.effT=0;s.rep=0.25;
-  s.acc=s.EM.map(()=>0);s.act=s.EM.map(defaultActive);s.anim=null;
-  fireInitFx(s);
+  s.parts.length=0;s.pend.length=0;s.streams.length=0;s.effT=0;s.rep=0.25;s.quietAt=null;
+  s.acc=s.EM.map(()=>0);s.act=s.EM.map(e=>!s.dormant&&defaultActive(e));s.anim=null;
+  if(!s.dormant)fireInitFx(s);
+}
+// a dormant $exploderfire played (Simulate's Play): as global/model.scr spawns its model, with
+// its emitters on as a new model has them and its one-shots fired, then quiet again 3 s later
+function wakeDormant(s){
+  s.parts.length=0;s.pend.length=0;s.streams.length=0;s.effT=0;s.acc=s.EM.map(()=>0);
+  s.act=s.EM.map(defaultActive);fireInitFx(s);s.quietAt=3;
 }
 function queueFx(s,delay,fn){if(delay>0.001)s.pend.push({t:s.effT+delay,fn:fn});else fn();}
 function runPending(s){if(!s.pend.length)return;const keep=[];for(const p of s.pend){if(s.effT>=p.t)p.fn();else keep.push(p);}s.pend=keep;}
@@ -429,7 +443,7 @@ function refresh(){
     let s=EMX.inst.get(key);
     if(s&&(s.M!==c.M)){EMX.inst.delete(key);s=null;}
     if(!s){s=mkInst(key,c.M,c.rows,c.org,c.kvl,false);EMX.inst.set(key,s);
-      fireInitFx(s);prewarm(s);s.fresh=false;}
+      if(!s.dormant){fireInitFx(s);prewarm(s);}s.fresh=false;}
     else{s.org=c.org;s.sc=Math.max(0.05,Math.hypot(c.rows[0],c.rows[4],c.rows[8])||1);s.R=placeR(c.kvl);}
     s.dist=c.d;
   }
@@ -453,6 +467,9 @@ function emxTick(now){
   for(const[key,s]of [...EMX.inst]){
     if(s.sleep)continue;
     advance(s,dt);
+    // a played $exploderfire: global/model.scr deletes its model after 3 s (what it threw out
+    // lives on until it fades)
+    if(s.dormant&&s.quietAt!=null&&s.effT>=s.quietAt){s.quietAt=null;s.act=s.act.map(()=>false);s.streams.length=0;s.pend.length=0;}
     if(s.transient&&s.until!=null&&s.effT>=s.until){
       // global/model.scr: wait 3, anim stop, delete
       if(!s.stopped){s.stopped=true;const si=s.fx.an.findIndex(a=>a.n==='stop');if(si>=0){animStart(s,si);s.until=s.effT+2;}else EMX.inst.delete(key);}
@@ -535,23 +552,31 @@ function quadFor(s,p,e,ent,a,out,ax){
     const wW=VSS_UNIT*entS*ss*(asp>=1?1:asp),wH=VSS_UNIT*entS*ss*(asp>=1?1/asp:1);
     hw=wW/2;hh=wH/2;
   }else if(p.basesize>0){
-    // a mesh particle (a spark, a splinter): a streak along its way, as long as its model
-    const spd=Math.hypot(p.vx,p.vy,p.vz);
-    let L=scl*p.basesize;
+    // A mesh particle (a spark, a splinter): a thin streak along its way, as the Model Viewer
+    // draws it. Its length is the model's, times alignstretch's one 10 Hz step of travel
+    // (T2_ALIGNSTRETCH, cg_tempmodels.cpp); its width comes from the model's own length and
+    // shape, not the stretched one, so a fast spark gets longer, not fatter.
+    const spd=Math.hypot(p.vx,p.vy,p.vz),base=scl*p.basesize;
+    let L=base;
     if(p.stretch>0)L*=Math.max(0.05,spd*0.1*p.stretch);
-    const sh=Math.max(0.4,L/(p.baseaspect>1?p.baseaspect:1)*0.8);
+    const sh=Math.max(0.3,base/(p.baseaspect>1?p.baseaspect:1)*0.8);
+    let A=null,C=null;                                // along its way, and across it
     if(spd>0.01){
       // the way it goes, in the map's axes, seen face on
       let d=[p.vx,p.vz,p.vy];const dl=Math.hypot(d[0],d[1],d[2])||1;d=[d[0]/dl,d[1]/dl,d[2]/dl];
       const k=d[0]*f[0]+d[1]*f[1]+d[2]*f[2];
       let t=[d[0]-f[0]*k,d[1]-f[1]*k,d[2]-f[2]*k];const tl=Math.hypot(t[0],t[1],t[2]);
+      // coming straight at the camera, a stretched streak shrinks to nothing (it isn't drawn)
       if(tl<0.05&&p.stretch>0)return false;
       if(tl>1e-4){t=[t[0]/tl,t[1]/tl,t[2]/tl];
-        const n=[f[1]*t[2]-f[2]*t[1],f[2]*t[0]-f[0]*t[2],f[0]*t[1]-f[1]*t[0]];
-        R=t;U=n;hw=L/2;hh=sh/2;}
-      else{hw=L/2;hh=sh/2;}
-    }else{hw=L/2;hh=sh/2;U=[0,0,1];R=[ax.r[0],ax.r[1],0];const rl=Math.hypot(R[0],R[1])||1;R=[R[0]/rl,R[1]/rl,0];hh=L/2;hw=sh/2;}
-    if(ent&&p.texh>p.texw){const t=hw;hw=hh;hh=t;}
+        A=t;C=[f[1]*t[2]-f[2]*t[1],f[2]*t[0]-f[0]*t[2],f[0]*t[1]-f[1]*t[0]];}
+    }
+    if(!A){                                           // not moving: standing upright
+      A=[0,0,1];C=[ax.r[0],ax.r[1],0];const cl=Math.hypot(C[0],C[1])||1;C=[C[0]/cl,C[1]/cl,0];}
+    // the quad's first texture axis runs along R and its second along U: a tall picture (the
+    // 8 x 32 spark) has its long side along the way it goes, a wide one across
+    if(ent&&p.texh>p.texw){R=C;hw=sh/2;U=A;hh=L/2;}
+    else{R=A;hw=L/2;U=C;hh=sh/2;}
   }else{
     const kk=scl*SPR_K*(p.sscale||1);
     hw=kk*tw/2;hh=kk*th/2;
@@ -729,7 +754,7 @@ function focusInst(f){
   if(s&&s.M!==f.M){EMX.inst.delete(f.key);s=null;}
   if(!s){
     s=mkInst(f.key,f.M,f.rows,[f.rows[3],f.rows[7],f.rows[11]],f.kvl,false);EMX.inst.set(f.key,s);
-    fireInitFx(s);prewarm(s);
+    if(!s.dormant){fireInitFx(s);prewarm(s);}
   }
   return s;
 }
@@ -839,7 +864,7 @@ function playBtn(){
   if(!A){flash('Choose an animation first (start, stop, ...)');return;}
   if(A.playing){A.playing=false;}
   else{
-    if(A.idle||A.done||A.t>=A.fr-1){animStart(s,A.i,EMX.sim.spd);}
+    if(A.idle||A.done||A.t>=A.fr-1){if(s.dormant)wakeDormant(s);animStart(s,A.i,EMX.sim.spd);}
     else A.playing=true;
   }
   emPanel(f);requestDraw();

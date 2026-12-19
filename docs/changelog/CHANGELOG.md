@@ -5537,3 +5537,16 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   started, in the Editor's Move and Copy and Modify's Move and Copy (Add has no original, so
   there it works as Alt). **Alt** now reads "across only, keeping its current height". Alt+Shift
   used to count as Shift.
+
+## 1.0.354 (December 2026)
+
+- Version 1.0.354. Map Viewer exploders: an `$exploderfire` (such as m6l3a's
+  `emitters/adamspark.tik` sparks) is quiet until its exploder goes off, as in game, where
+  global/exploder.scr gives it `fx/dummy.tik` as the level starts. Its emitters used to run
+  all the time.
+  - **Run exploder** plays its model's `start` animation for 3 seconds, as global/model.scr
+    does, unless **Emitters off** is on.
+  - Simulate's **Play** plays it the same way, and it goes quiet again 3 seconds later.
+- Map Viewer emitters: mesh particles (sparks, splinters) are drawn as thin streaks along the
+  way they fly, as the Model Viewer draws them. They were fat bars lying across their path:
+  the picture's long side ran sideways, and the width grew with the stretched length.
