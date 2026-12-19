@@ -331,13 +331,21 @@ opened in a plain browser shows everything already built into it.
   * **Moving**
     - **Move** picks it up again with the mouse: its model goes with the cursor, as Add's does,
       and only the white outline of its box stays where it was until you click.
-      With Add, Move and Copy alike, the keys work as the Map Editor's Move:
-      - hold **Shift** to take it straight up or down from the spot under the mouse;
-      - hold **Ctrl** to lift it off the face it is on along that face's normal (never into it);
-      - with either, a yellow line runs back to the spot, and it goes as far as the mouse or the
-        camera takes it, in whole units or grid steps. Let go and it follows the surfaces again.
-      - With Move, **Alt+click** puts a copy there (no targetname or target, as Copy makes them)
-        and leaves the original where it was. A brush entity is copied with the Editor's Copy.
+      With Add, Move and Copy alike, the held keys are the same as the Map Editor's Move and
+      Copy (see **Keys held while moving or placing** under Edit map):
+      - **Shift** takes it straight up or down from where it is;
+      - **Ctrl** takes it from where it is along the normal of the face under the mouse, out or
+        back in (no face there: straight up and down);
+      - **Alt** keeps its current height and moves it only across, passing over the surfaces;
+      - **Alt+Shift** does the same at the height where it started: the original's height for
+        Move and Copy (Add has no original, so there it works as Alt);
+      - **Ctrl+Shift** does the same along one axis only;
+      - **Ctrl+Alt** stacks it: back over where it started, up or down, flush at whole numbers of
+        its own height (Add has nothing to stack on, so there it goes up and down as Shift);
+      - a yellow line runs back to where the held key took over, and it goes as far as the mouse
+        or the camera takes it, in whole units or grid steps. Let go and it follows the surfaces
+        again. Changing keys carries on from where it is, so it never jumps.
+      - Copy makes copies (no targetname or target); Alt+click no longer copies while moving.
       - While Add, Move, Copy, Make path or Trim origin is on, grey lines under the buttons list
         what a click does and the keys that change it.
     - The buttons run **Edit parameters · Trim origin · Turn · Yaw**, then **Make path · Eye view ·
@@ -429,7 +437,8 @@ opened in a plain browser shows everything already built into it.
 
 * **Two cameras:** Free-look (the Model Viewer's WASD fly, with `Q` / `E` tilt) and
   **Radiant-look**, which flies with MOHRadiant's own keys and right-drag. `V` switches
-  between them.
+  between them. `U` takes the tilt off (where you look up or down stays), and `Alt+U`
+  levels the view completely.
 * **Click anything:** a face, brush, patch, model or entity.
   * `N` or `Ctrl+click` opens its card: every key, origin, angles, targets and targetnames,
     spawnflags, the `setsize` (taken from its brushes for triggers and doors) and ready-to-paste
@@ -577,7 +586,7 @@ way here.
   the workspace, with the Compile window's switches, and nothing is saved or written beside your
   map.
   * It works on a `.map` too, which has no vis data until then.
-  * It isn't instant (about half a minute for m3l1b on 24 cores; Shift+Esc stops it). The result
+  * It isn't instant (about half a minute for m3l1b on 24 cores; Esc stops it, without asking). The result
     stays until the next Recompute vis, so after more changes, run it again.
   * On a `.bsp` it compiles the decompiled map, so some spots can differ a little from the
     `.bsp` even with no changes: run it once before editing to have something to compare with.
@@ -730,11 +739,22 @@ way here.
       from its middle.
   * **✥ Move**: move, trim and delete brushes.
     * **Dragging**
-      - Drag a brush, patch or terrain block across the floor; Shift+drag moves it up and down,
-        **Ctrl+drag** moves it along the normal of the face you press on (out from that face or
-        into it: a brush pressed on its side slides sideways, on a slanted face along the slant's
-        normal), Alt+drag makes a moved copy, and Shift+click (no drag) adds a brush to the
-        selection or takes it out, without going back to Select. Terrain moves only across.
+      - Drag a brush, patch or terrain block across at its height. Shift+click (no drag) adds a
+        brush to the selection or takes it out, without going back to Select.
+      - **Keys held while moving or placing** (read as they go down and up, here and in Copy and
+        Modify's Add, Move and Copy; each change carries on from where it is, so nothing jumps):
+        - **Shift**: straight up and down, X and Y stay.
+        - **Ctrl**: along the normal of the face pressed on (out from that face or into it: a
+          brush pressed on its side slides sideways, on a slanted face along the slant's normal).
+        - **Alt**: across, keeping its current height (a plain Move drag does this too; Copy and
+          Modify put things on the surface under the mouse without it).
+        - **Alt+Shift**: across, back at the height where it started, so a brush lifted or
+          lowered on the way returns to its own height while it keeps going across.
+        - **Ctrl+Shift**: across along one axis only, X or Y, whichever the mouse goes along more.
+        - **Ctrl+Alt**: stack, back over where it started, up or down; near a whole number of its
+          own heights it snaps there, so it sits flush on top or underneath.
+        - Terrain moves only across, in 64s (Ctrl+Shift keeps it to one axis).
+      - A copy is made with Copy (Alt+C); Alt+drag no longer copies.
       - The outline of a brush being moved, copied or drawn is red where it is in the air and
         purple where it is inside the ground, a wall or another brush, with a yellow line where
         its sides cut those surfaces, so it can be lined up with terrain cell edges.
@@ -811,15 +831,18 @@ way here.
     deletes only the selected brushes.
   * **Copy (Alt+C)**, with any tool: the selected brushes, patches, terrain blocks and brush
     entities (Shift+click selects more) follow the mouse, their middle under it and their bottom
-    on the surface it is over, on the grid, until a click puts them down (hold **Shift** to lift
-    them off that face along its normal, a yellow line back to the spot); a drag still turns the
-    camera.
-    * Hold **Ctrl** (Cmd on a Mac) to keep the copy at the original's height: it slides level
-      under the mouse and ignores whatever is in front. Click while holding it to put the copy
-      down there.
-    * Hold **Ctrl+Alt** to stack: the copy jumps back over the original and the mouse moves it
-      only up and down. It snaps when it is close to a whole number of the original's height,
-      so it sits flush on top (or underneath). Click while holding both.
+    on the surface it is over, on the grid, until a click puts them down; a drag still turns the
+    camera. The held keys are Move's (Ctrl is Cmd on a Mac):
+    * **Alt** keeps the copy at the height it has (the original's, while Alt is still down from
+      Alt+C): it slides level under the mouse and ignores whatever is in front. **Ctrl+Shift**
+      keeps it to one axis as well, and **Alt+Shift** keeps it at the original's height
+      wherever it has been taken.
+    * **Ctrl+Alt** stacks: the copy jumps back over the original and the mouse moves it only up
+      and down. It snaps when it is close to a whole number of the original's height, so it sits
+      flush on top (or underneath). Click while holding both.
+    * **Shift** takes it straight up and down from where it is, **Ctrl** from where it is along
+      the normal of the face under the mouse, out or back in, a yellow line back to the spot.
+    * Before 1.0.350 Ctrl kept the height and Shift went along the normal; they now match Move.
     * **Turn** (Alt+Q) turns the copy 90 degrees about its middle so it lies the other way.
     * Modify's own **Turn** swings two or more selected entities 90 degrees about their common middle,
       their arrows (`angle` / `angles`) turning with them. It is greyed out until two or more are selected
@@ -1204,8 +1227,8 @@ way here.
      * Off Windows, `MOHAA.exe` is started through Wine.
 
   The compile runs in the background (its lines and each step's time in the Output pane),
-  then offers to open the new `.bsp`, with its baked light. **Shift+Esc** (in the launcher or
-  on the page) or F9 again stops it, after asking: no `.bsp` is written, and the `.map` it
+  then offers to open the new `.bsp`, with its baked light. **Esc** or **Shift+Esc** (in the launcher
+  or on the page) or F9 again stops it, after asking: no `.bsp` is written, and the `.map` it
   wrote to build from is put back as it was (removed if it made it; the `.map` you have open
   is kept). A question that comes while the window is minimized (the compile finishing)
   waits until you restore it, its taskbar button flashing.

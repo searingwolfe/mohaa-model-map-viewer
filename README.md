@@ -21,8 +21,8 @@ that open in the launcher's embedded 3D pane or in any browser.
 
 <img src="screenshots/model-viewer/model_character.jpg" alt="Model Viewer: a soldier mid-animation with its tags and bones" width="49%"> <img src="screenshots/map-viewer/look-and-lighting/map_ingame.jpg" alt="Map Viewer: Omaha Beach in the In-game look" width="49%">
 
-New here? [Install it](#how-to-install--uninstall-1), then follow
-[Getting Started](#getting-started-1). No game files are included, so you need your own copy
+New here? [Install it](#how-to-install--uninstall), then follow
+[Getting Started](#getting-started). No game files are included, so you need your own copy
 of the game.
 
 This page lists what the programs do. How each feature works, with its keys, limits and the
@@ -30,39 +30,45 @@ reasoning behind it, is in [`docs/DETAILED_FEATURES.md`](docs/DETAILED_FEATURES.
 
 # Table of Contents
 
-### [How To Install / Uninstall](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#how-to-install--uninstall-1)<br>
-### [Getting Started](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#getting-started-1)<br>
-## [MOHAA .tik Model Viewer](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#mohaa-tik-model-viewer)<br><br>[MOHAA .bsp Map Viewer](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#mohaa-bsp-map-viewer)<br><br>[Edit animations (in the Model Viewer)](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#edit-animations-in-the-model-viewer)<br><br>[Edit map (in the Map Viewer)](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#edit-map-in-the-map-viewer)<br><br>
-### [Updating](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#updating-1)<br>
-### [Where Your Files Go](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#where-your-files-go-1)<br>
-### [Privacy & Security](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#privacy--security-1)<br>
-### [Licence & Legal](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#licence--legal-1)<br>
-### [For Developers](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#for-developers-1)<br>
-### [Contact & Credits](https://github.com/searingwolfe/mohaa-model-map-viewer?tab=readme-ov-file#contact--credits-1)
+* [How To Install / Uninstall](#how-to-install--uninstall):
+  [Windows](#windows) · [macOS and Linux](#macos-and-linux) ·
+  [Shortcut with the logo](#shortcut-with-the-logo-optional) · [Uninstall](#uninstall)
+* [Getting Started](#getting-started)
+* [MOHAA .tik Model Viewer](#mohaa-tik-model-viewer): [features](#model-viewer-features) ·
+  [screenshots](#model-viewer-screenshots)
+* [MOHAA .bsp Map Viewer](#mohaa-bsp-map-viewer): [features](#map-viewer-features) ·
+  [screenshots](#map-viewer-screenshots)
+* [Edit animations (in the Model Viewer)](#edit-animations-in-the-model-viewer)
+* [Edit map (in the Map Viewer)](#edit-map-in-the-map-viewer)
+* [Updating](#updating)
+* [Where Your Files Go](#where-your-files-go)
+* [Privacy & Security](#privacy--security)
+* [Licence & Legal](#licence--legal)
+* [For Developers](#for-developers)
+* [Contact & Credits](#contact--credits)
 
 # How To Install / Uninstall
 
 **Requirements** (the same for both viewers):
 
-* **Python 3.8 or newer** (3.11+ recommended), with the `tkinter` GUI module.
-* **Pillow 10.3 or newer**: required. MOHAA textures are `.tga` files, and nothing else decodes
-  them. Pillow 10.3 is also why Python 3.8 is the minimum.
-* A full copy of the game (and/or SH and BT expansions), for its `.pk3` files.
-* Optional, Windows 8.1 and newer: allows for an embedded 3D pane instead of a browser tab
-  (`pythonnet`, `pywebview==4.4.1`, `tkwebview2` and the Microsoft Edge WebView2 Runtime,
-  which ships with Windows 10 and 11).
-* Optional, Linux: the same embedded pane, with Qt WebEngine (`PySide6-Essentials==6.11.1`
-  and `PySide6-Addons==6.11.1`, about 650 MB once installed, plus the system library
-  `libxcb-cursor0`). It needs an X11 desktop or Wayland with XWayland (KDE Plasma and GNOME
-  both have it), glibc 2.34 or newer and Python 3.10 to 3.14.
-* Without the embedded pane, HTML pages auto-open in your browser. The Map Viewer needs WebGL 2 to work,
-  which every current browser has, but the Model Viewer falls back to a 2D renderer without WebGL.
+| What | Needed for | Required? |
+|---|---|---|
+| **Python 3.8 or newer** (3.11+ recommended) with `tkinter` | running the programs | required |
+| **Pillow 10.3 or newer** | textures: MOHAA's are `.tga` files, which nothing else decodes | required |
+| Your own copy of the game (and/or the SH and BT expansions) | its `.pk3` files | required |
+| `pythonnet`, `pywebview 4.4.1`, `tkwebview2` and the Microsoft Edge WebView2 Runtime | the embedded 3D pane on Windows 8.1 and newer (the Runtime ships with Windows 10 and 11) | optional |
+| `PySide6-Essentials 6.11.1`, `PySide6-Addons 6.11.1` and the system library `libxcb-cursor0` | the embedded 3D pane on Linux: about 650 MB, glibc 2.34+, Python 3.10 to 3.14, X11, or Wayland with XWayland (KDE Plasma and GNOME have it) | optional |
+| A browser with WebGL 2 | pages without the embedded pane: the Map Viewer needs it, the Model Viewer falls back to a 2D renderer | without the pane |
 
-The packages are listed in [`docs/requirements.txt`](docs/requirements.txt). The RUN files
-(`.bat` on Windows, `.sh` on Linux and macOS) check for all of these and install what's
-missing **into the program's own `bin` folder** (`bin\libs`, `bin/libs-linux` or
-`bin/libs-mac`), never into Python itself, so nothing else on your PC is changed and the
-program keeps working when other software updates Python's packages.
+* Pillow 10.3 is also why Python 3.8 is the minimum.
+* Without the embedded pane, pages open in your browser by themselves.
+* You don't install the packages yourself. The RUN files (`.bat` on Windows, `.sh` on Linux and
+  macOS) check for all of them and install what's missing **into the program's own `bin`
+  folder** (`bin\libs`, `bin/libs-linux` or `bin/libs-mac`), never into Python itself. Nothing
+  else on your PC changes, and the program keeps working when other software updates Python's
+  packages.
+* To install them by hand, [`docs/requirements.txt`](docs/requirements.txt) has the same list
+  in the format `python -m pip install -r` reads.
 
 ## Windows
 
@@ -155,7 +161,7 @@ Down and Enter (or Space). Give it a file to skip the menu:
 ./"MOH Model-Map Viewer (Linux - Mac OS).sh" models/dog.tik      # straight into the Model Viewer
 ```
 
-Once a viewer is open, carry on with [Getting Started](#getting-started-1).
+Once a viewer is open, carry on with [Getting Started](#getting-started).
 
 Like the `.bat`, it finds Python 3.8+ with tkinter and installs Pillow into
 `bin/libs-linux` (`bin/libs-mac` on macOS) with `python -m pip install --target`. That
@@ -194,7 +200,7 @@ The logos themselves are in `assets/logos`, and both viewers' windows use them.
 1. Close both programs. Each deletes its temporary workspace as it closes.
    * If a crash left any behind, **File → Clear %temp% files** removes them.
 2. Delete the program folder. Everything the programs keep is inside it:
-   * settings, logs and pages in `output/` (see [Where Your Files Go](#where-your-files-go-1));
+   * settings, logs and pages in `output/` (see [Where Your Files Go](#where-your-files-go));
    * the Python packages in `bin/libs*`.
 
 Python itself stays installed. Remove it from Windows Settings → Apps if nothing else needs it.
@@ -255,7 +261,7 @@ Start it with **`MOH Model-Map Viewer (Windows x86-x64).bat`** and press **2** (
 in a self-contained HTML viewer with animation playback, tag display, texture resolution
 through the shader chain, and live particle effects.
 
-## Why this exists
+## Why the Model Viewer exists
 
 Plenty of tools open MOHAA's static geometry: vehicles, weapons and props load fine in
 LightRay3D or Milkshape 3D. None of them show you a *running* asset: the particle
@@ -264,38 +270,41 @@ with its effects firing on the right frames. This viewer does, rebuilding each e
 the `.tik` / `.shader` commands the way the engine would, so what you see on screen is
 what the game draws.
 
-## Features
+## Model Viewer features
 
 **Loading & browsing**
 
-* Open `.pk3` archives and browse the `models/` tree, or drag a `.skd` / `.tik` onto the launcher.
-* Paks and preferences are remembered, with recent files, tree search (`Ctrl+F`) and batch builds.
-* Right-click a file to open it in your text editor or legacy model viewer.
-* Every built model is also exported as a Wavefront `.obj`.
-* Esc asks before closing a model.
+| Feature | What it does |
+|---|---|
+| **Paks and models** | Open `.pk3` archives and browse the `models/` tree, or drag a `.skd` / `.tik` onto the launcher. |
+| **Remembered setup** | Paks and preferences are kept, with recent files, tree search (`Ctrl+F`) and batch builds. |
+| **Right-click a file** | Opens it in your text editor or legacy model viewer. |
+| **`.obj` export** | Every built model is also saved as a Wavefront `.obj`. |
+| **Esc** | Asks before closing a model. |
 
 **Rendering & animation**
 
-* Skeletal `.skd` / `.skb` models with textures resolved through the full `.shader` chain.
-* `.skc` / `.tik` animation playback: play, loop, reset, per-frame scrub and speed.
-* An animation browser that follows the model's own `$include` structure, so every animation it can play is reachable.
-* **Particle emitters, FX scripts and explosions**, rebuilt from the effect commands and fired on their real frames.
-* **Baked in**: adjust what an animation carries besides the body's motion (eyes, blinks, lip sync, head, movement) and save it as a new `.skc`.
-* Show or hide surfaces, and hang other models off any bone or tag with **attach-to-bone**.
-* WebGL rendering, with a 2D fallback.
+| Feature | What it does |
+|---|---|
+| **Skeletal models** | `.skd` / `.skb`, with textures resolved through the full `.shader` chain. |
+| **Animation playback** | `.skc` / `.tik`: play, loop, reset, per-frame scrub and speed. |
+| **Animation browser** | Follows the model's own `$include` structure, so every animation it can play is reachable. |
+| **Effects** | Particle emitters, FX scripts and explosions, rebuilt from the effect commands and fired on their real frames. |
+| **Baked in** | Adjust what an animation carries besides the body's motion (eyes, blinks, lip sync, head, movement) and save it as a new `.skc`. |
+| **Surfaces and attach-to-bone** | Show or hide surfaces, and hang other models off any bone or tag. |
+| **Renderer** | WebGL, with a 2D fallback. |
 
 On-demand animations and attach-to-bone need the launcher's embedded pane.
 
 **Inspect & tweak**
 
-* Display toggles for texture, mesh, wire, setsizes, nodes, labels and more.
-* Edit a model's `setsize` box live, and copy it or an attachment as a ready-to-paste script line.
-* Free-look and Tag-lock cameras, and a placement-angle dial.
-* Light and dark theme, a custom backdrop and a full keyboard-shortcut set (`H` in the viewer, `F1` in the launcher).
-
-**Self-contained by design**
-
-* Each page is a single `.html` file with no network access (see [Privacy & Security](#privacy--security-1)).
+| Feature | What it does |
+|---|---|
+| **Display toggles** | Texture, mesh, wire, setsizes, nodes, labels and more. |
+| **Setsize** | Edit a model's `setsize` box live, and copy it or an attachment as a ready-to-paste script line. |
+| **Cameras** | Free-look and Tag-lock, and a placement-angle dial. |
+| **Look and keys** | Light and dark theme, a custom backdrop and a full keyboard-shortcut set (`H` in the viewer, `F1` in the launcher). |
+| **Self-contained pages** | Each page is a single `.html` file with no network access (see [Privacy & Security](#privacy--security)). |
 
 Every feature in full: [Model Viewer in the detailed features](docs/DETAILED_FEATURES.md#model-viewer).
 
@@ -317,7 +326,7 @@ Start it with **`MOH Model-Map Viewer (Windows x86-x64).bat`** and press **1** (
 `.map` / `.bak` onto it), add your `.pk3` paks, and open any map from the `maps/` tree (`dm`, `obj`, the
 single-player levels), or a loose `.bsp` / `.map` / `.bak` from disk with File → `Open File...`.
 
-## Why this exists
+## Why the Map Viewer exists
 
 MOHRadiant, the game's level editor, only opens `.map` sources, and the game's maps, like
 most custom maps, ship only as compiled `.bsp` files. This viewer turns any `.bsp` back
@@ -325,52 +334,66 @@ into `.map` source and lets you explore the map in a modern 3D view, the way the
 draws it or the way MOHRadiant does, with every entity, trigger, path node and brush one
 click away: its targetname, origin, `setsize`, targets and ready-to-paste script lines.
 
-## Features
+## Map Viewer features
 
 **Opening maps**
 
-* A compiled `.bsp` is decompiled back into `.map` source by a built-in decompiler: brushes, patches, terrain, entities and static models.
-* A `.map` opens directly, and so does MOHRadiant's `.bak` backup.
-* Right-click a `.bsp` to decompile it only, and double-click a map's `.scr` to edit it.
-* Pages rebuild themselves when a file they were built from changes, and several maps can be built in one batch.
-* Esc asks before closing a map.
+| Feature | What it does |
+|---|---|
+| **Decompile a `.bsp`** | The built-in decompiler turns it back into `.map` source: brushes, patches, terrain, entities and static models. |
+| **Open a `.map`** | Directly, and MOHRadiant's `.bak` backup too. |
+| **Right-click, double-click** | Right-click a `.bsp` to decompile it only; double-click a map's `.scr` to edit it. |
+| **Rebuilds** | Pages rebuild themselves when a file they were built from changes, and several maps can be built in one batch. |
+| **Esc** | Asks before closing a map. |
 
 **Seeing the map**
 
-* **The whole map, textured**: brushes, patches, LOD terrain, models and every entity, drawn the way MOHRadiant draws them.
-* **Lit like the game**: lightmaps, vertex light, the light grid, the sky box and its clouds.
-* **Moving surfaces** play as in game: water, flows, shorelines, scrolling and animated textures, and trees in the wind.
-* **Looks**: Full Brightness (`B`), Simple Sky (`K`) and the Sun flare (`J`).
-* **Lights off** (`0`) and **Sun light** (`-`) show what each light gives the map.
-* **Light preview** for a `.map`: the lighting the compiler would bake, without compiling.
-* **Weather** (`Y`): the game's rain and snow, with its cvars and presets.
-* **Decals** (`=`) and the **leak trail** (`P`), which marks where a map leaks.
-* **Level script entities** (`Ctrl+E`): what the map's `.scr` spawns, hides and sets at the start.
-* **Open door** (`O`), **Run exploder** and **Reset exploder**.
-* **Simulate** acts on what you select:
-  * **Spline paths**: fly a model along an `info_splinepath`.
-  * **Path nodes**: stand an armed human on the node, play its spawnflag animations and walk him over the AI's routes.
-  * **Actors**: play any animation of an `ai_` entity's model.
-  * **Turrets**: aim an MG42, the 88mm flak, a jeep's 30 cal or a tank turret at an entity or the camera with `setaimtarget`, `turnspeed` and the caps, and stand a gunner behind an MG42 to see where a wall stops him following it.
-  * **Script objects**: move and turn a `script_object` about its origin brush with the game's `rotateyup`, `moveup` and the rest, with a time, to open and close doors such as `$door_bunker_exit`.
-  * **Models**: play any animation of a script model, a static weapon or prop, or one a level script spawns (the 20mm flak's 0, 30 and 60 degrees).
-  * **Ladders**: an unarmed human climbs a `func_ladder` as a player does.
-* **Modify**: add, change, move and delete entities.
-  * Add any class or model from your paks, in folders with a search; it follows the cursor as its model until you click.
-  * Move, Trim origin, angles, Align, Spawnflags, Make path and Grid.
-  * AI routes, worked out the way the game builds its `.pth`.
-  * Unlimited Undo, **Save as .bsp** and **Save as .map**.
-* **Game cvars** (`` ` ``): `r_showtris`, `ai_showroutes`, `sv_showbboxes` and more, working in the page.
-* **MOHRadiant-style filters**, with **In-game look** and **Editor look** presets, setsize boxes, target arrows, labels and X-ray.
-* **Legend** (`L`): what every colour, marker and editor brush means.
+| Feature | Key | What it does |
+|---|---|---|
+| **The whole map, textured** | | Brushes, patches, LOD terrain, models and every entity, drawn the way MOHRadiant draws them. |
+| **Lit like the game** | | Lightmaps, vertex light, the light grid, the sky box and its clouds. |
+| **Moving surfaces** | | Water, flows, shorelines, scrolling and animated textures, and trees in the wind, as in game. |
+| **Looks** | <kbd>B</kbd> <kbd>K</kbd> <kbd>J</kbd> | Full Brightness, Simple Sky and the Sun flare. |
+| **Lights off, Sun light** | <kbd>0</kbd> <kbd>-</kbd> | What each light gives the map. |
+| **Light preview** | | For a `.map`: the lighting the compiler would bake, without compiling. |
+| **Weather** | <kbd>Y</kbd> | The game's rain and snow, with its cvars and presets. |
+| **Decals, leak trail** | <kbd>=</kbd> <kbd>P</kbd> | The map's decals, and a trail marking where a map leaks. |
+| **Level script entities** | <kbd>Ctrl</kbd>+<kbd>E</kbd> | What the map's `.scr` spawns, hides and sets at the start. |
+| **Doors and exploders** | <kbd>O</kbd> | Open door, Run exploder and Reset exploder. |
+| **Game cvars** | <kbd>`</kbd> | `r_showtris`, `ai_showroutes`, `sv_showbboxes` and more, working in the page. |
+| **Filters** | | MOHRadiant-style, with In-game look and Editor look presets, setsize boxes, target arrows, labels and X-ray. |
+| **Legend** | <kbd>L</kbd> | What every colour, marker and editor brush means. |
+
+**Simulate** acts on what you select:
+
+| Selected | What it does |
+|---|---|
+| **Spline paths** | Fly a model along an `info_splinepath`. |
+| **Path nodes** | Stand an armed human on the node, play its spawnflag animations and walk him over the AI's routes. |
+| **Actors** | Play any animation of an `ai_` entity's model. |
+| **Turrets** | Aim an MG42, the 88mm flak, a jeep's 30 cal or a tank turret at an entity or the camera with `setaimtarget`, `turnspeed` and the caps. A gunner behind an MG42 shows where a wall stops him following it. |
+| **Script objects** | Move and turn a `script_object` about its origin brush with the game's `rotateyup`, `moveup` and the rest, with a time, to open and close doors such as `$door_bunker_exit`. |
+| **Models** | Play any animation of a script model, a static weapon or prop, or one a level script spawns (the 20mm flak's 0, 30 and 60 degrees). |
+| **Ladders** | An unarmed human climbs a `func_ladder` as a player does. |
+
+**Modify** adds, changes, moves and deletes entities:
+
+| Feature | What it does |
+|---|---|
+| **Add** | Any class or model from your paks, in folders with a search. It follows the cursor as its model until you click. |
+| **Change** | Move, Trim origin, angles, Align, Spawnflags, Make path and Grid. |
+| **AI routes** | Worked out the way the game builds its `.pth`. |
+| **Undo and save** | Unlimited Undo, **Save as .bsp** and **Save as .map**. |
 
 **Moving and finding**
 
-* Two cameras: Free-look and **Radiant-look** (`V` switches).
-* **Click anything**: `N` or `Ctrl+click` opens its card with every key, origin, target and ready-to-paste script lines.
-* `Alt+click` selects everything of the same kind, and `Ctrl+Alt+click` a whole path.
-* **Find** (`Ctrl+F`): any class, targetname, key or texture, with exact, `$targetname`, `key: value` and `-term` searches.
-* **The world's keys** (`$world`): see them and change them.
+| Feature | Key | What it does |
+|---|---|---|
+| **Two cameras** | <kbd>V</kbd> | Free-look and **Radiant-look**. |
+| **Click anything** | <kbd>N</kbd>, <kbd>Ctrl</kbd>+click | Its card with every key, origin, target and ready-to-paste script lines. |
+| **Select alike** | <kbd>Alt</kbd>+click | Everything of the same kind; `Ctrl+Alt+click` takes a whole path. |
+| **Find** | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Any class, targetname, key or texture, with exact, `$targetname`, `key: value` and `-term` searches. |
+| **The world's keys** | `$world` | See them and change them. |
 
 Press `H` in the viewer or `F1` in the launcher for every shortcut.
 
@@ -399,16 +422,18 @@ straight away, and every model opens with it until you turn it off. Open a human
 `.skd`, and start an edit from the selected animation, the neutral A-pose or the pose the
 model opened in.
 
-* **Three posing tools**: **✋ Drag** pulls a joint with the mouse, **⟳ Rotate** turns it about the line you look along, and **⊕ Axes** gives exact turns and moves.
-* **Shift+drag** moves the whole body, and **Ctrl+drag** moves a part as one piece.
-* **Snap to origin** (`O`) and **… and onto the ground** (`Shift+O`) bring an off-centre animation back.
-* Every tool works on **this frame** or on **every key** at once.
-* A bone list, typed turns and places, **Reset bone**, **Copy from other side**, **Mirror pose** and 60 steps of Undo.
-* **Face**: key brows, eyes, mouth and visemes, add blinks, or import a `.lip` file.
-* **Head turn / nod** and **Movement** (how far the game moves and turns the actor).
-* **Timeline**: keys, copy and paste, frame count and frames per second.
-* **Save .skc...** writes a standard `.skc` (the old file kept as `.bak`) and checks every value.
-* **Add to game...** names the animation and puts it in a `.pk3` for the game's `main` folder.
+| Feature | What it does |
+|---|---|
+| **Posing tools** | **✋ Drag** pulls a joint with the mouse, **⟳ Rotate** turns it about the line you look along, and **⊕ Axes** gives exact turns and moves. |
+| **Whole body, one part** | `Shift+drag` moves the whole body, and `Ctrl+drag` moves a part as one piece. |
+| **Snap to origin** | `O`, or `Shift+O` for onto the ground too: brings an off-centre animation back. |
+| **This frame or every key** | Every tool works on either. |
+| **Bones** | A bone list, typed turns and places, **Reset bone**, **Copy from other side**, **Mirror pose** and 60 steps of Undo. |
+| **Face** | Key brows, eyes, mouth and visemes, add blinks, or import a `.lip` file. |
+| **Head turn / nod, Movement** | How far the game moves and turns the actor. |
+| **Timeline** | Keys, copy and paste, frame count and frames per second. |
+| **Save .skc...** | Writes a standard `.skc` (the old file kept as `.bak`) and checks every value. |
+| **Add to game...** | Names the animation and puts it in a `.pk3` for the game's `main` folder. |
 
 Limits: human (Bip01) animations only, and only files saved in the same session can be added
 to the game.
@@ -429,45 +454,62 @@ or `Ctrl+Shift+E`). The open page shows an **Editor** section at the top of the 
 with **Modify** under it straight away, and every map opens that way until you turn it off.
 Everything Modify does works here too.
 
-* **New map...** (`Ctrl+N`) writes a starter `.map`: a sealed 512 x 512 x 256 room with a player start, a deathmatch start and a light.
-* **Brush entities** (doors, triggers) and a `.bsp`'s **static props** get a row in Modify, to change, move and delete them.
-* **Recompute vis** works out `r_showtris` again after `hint` or `vis` brushes change.
-* **Level script**: edit the map's `.scr` in a box over the view, and the page rebuilds.
-* **Building in the view**: the tools work with the mouse in the 3D view, snap to the grid and write each change as one Undo step. Each tool's cursor carries its button's picture, so you can tell which one is on.
-  * **▭ Draw brush**: drag an outline (or draw any freehand shape), set the height and click.
-    * About 70 shapes in a searchable list: solids, ramps and stairs, roofs, walls, trim, terrain and curved patches.
-    * **Draw any axis** draws on a slope or an upright surface; hold Ctrl, Alt or Ctrl+Alt to turn the first plane off the face.
-    * **Shift+click** selects brushes without drawing.
-    * **Match dimensions** makes the selected brushes the size and angles of another brush or entity, a script-spawned trigger too; Shift also copies its exact clipped shape, Ctrl its Z position, Alt its X and Y position.
-    * **Browse...** picks a texture from this map or all of your paks, folder by folder, with a search.
-    * A list of tool textures: caulk, hint, vis, skip, clip, playerclip, nodraw, trigger, origin and more.
-  * **Brush rows**: **Split**, **top / base** and **mirror**.
-  * **⇕ Resize**: drag a face, corner, edge or patch control point.
-  * **✥ Move**: drag, copy with Alt, and nudge with **Trim**.
-  * **Copy** (`Alt+C`): the selection follows the mouse until a click puts it down.
-    * **Ctrl** keeps the copy level, and **Ctrl+Alt** stacks it.
-    * **Turn** (`Alt+Q`) and **Yaw** (`Alt+R`); a turned brush keeps its textures in place (texture lock).
-  * **✂ Clip**: cut a brush through two or three points, or in one **Alt+click** straight through it as you see it.
-    * **Cut intersects**: the brush selected first cuts through the others it overlaps; they lose the part inside it (into pieces where one brush can't keep the shape, deleted when wholly inside).
-  * **▦ Texture**: select faces, then fit, turn, flip, shift or scale their texture, or lay a held one.
-    * The **eyedropper** takes a surface's texture and tiling.
-    * **Same faces** and **Apply** retexture many brushes at once.
-    * **Shift+click** selects several faces, and **Ctrl** takes the whole brush.
-  * **Angles**: turn the selection by typing, or with **⟳ Rotate** and **⊕ Axes**.
-  * **Classname**: make brushes into a door, trigger or other brush entity, and **Move into** another entity.
-  * **Surface content**: whether brushes block vis.
-  * **Class specs**: every key a brush entity's class takes, including `func_ladder`.
-  * **▲ Terrain**: cut and fill triangles, raise, flatten, smooth, paint, draw new blocks, fill holes and fill gaps.
-    * **Join edges** and **Fit to neighbours** close steps between blocks.
-  * **Patches**: add or remove rows and columns, **Cap ends** and **Thicken**.
-  * **Region** limits the view to a margin round the selection, and **Exact values** types every number.
-* New and changed geometry stays outlined in amber until it is saved.
-* **Compile...** (`F9`) builds a `.bsp` from the map as you see it, with the built-in compiler.
-  * Full, quick test, bsp only or map file only, with each step's switches.
-  * Writes into a folder you choose or the game's `maps` folder, and can start the game with the map.
-  * **Shift+Esc** stops it.
-  * Full vis takes minutes, not hours, with vis groups and a cap on the work per portal.
-* **Save as .map** and **Save as .bsp** always write a new file, never over the map you opened.
+**The map**
+
+| Feature | Key | What it does |
+|---|---|---|
+| **New map...** | <kbd>Ctrl</kbd>+<kbd>N</kbd> | Writes a starter `.map`: a sealed 512 x 512 x 256 room with a player start, a deathmatch start and a light. |
+| **Brush entities, static props** | | Doors, triggers and a `.bsp`'s static props get a row in Modify, to change, move and delete them. |
+| **Recompute vis** | | Works out `r_showtris` again after `hint` or `vis` brushes change. |
+| **Level script** | | Edit the map's `.scr` in a box over the view, and the page rebuilds. |
+| **Unsaved changes** | | New and changed geometry stays outlined in amber until it is saved. |
+| **Save as .map, Save as .bsp** | | Always write a new file, never over the map you opened. |
+
+**Building in the view**
+
+The tools work with the mouse in the 3D view, snap to the grid and write each change as one
+Undo step. Each tool's cursor carries its button's picture, so you can tell which one is on.
+
+| Tool | What it does |
+|---|---|
+| **▭ Draw brush** | Drag an outline (or draw any freehand shape), set the height and click.<br>• About 70 shapes in a searchable list: solids, ramps and stairs, roofs, walls, trim, terrain and curved patches.<br>• **Draw any axis** draws on a slope or an upright surface; hold `Ctrl`, `Alt` or `Ctrl+Alt` to turn the first plane off the face.<br>• `Shift+click` selects brushes without drawing. |
+| **Match dimensions** | Makes the selected brushes the size and angles of another brush or entity, a script-spawned trigger too.<br>• `Shift` also copies its exact clipped shape, `Ctrl` its Z position, `Alt` its X and Y position. |
+| **Textures** | **Browse...** picks one from this map or all of your paks, folder by folder, with a search.<br>• A list of tool textures: caulk, hint, vis, skip, clip, playerclip, nodraw, trigger, origin and more. |
+| **Brush rows** | **Split**, **top / base** and **mirror**. |
+| **⇕ Resize** | Drag a face, corner, edge or patch control point. |
+| **✥ Move** | Drag, and nudge with **Trim**. |
+| **Copy** (`Alt+C`) | The selection follows the mouse until a click puts it down.<br>• **Turn** (`Alt+Q`) and **Yaw** (`Alt+R`); a turned brush keeps its textures in place (texture lock). |
+| **✂ Clip** | Cut a brush through two or three points, or in one `Alt+click` straight through it as you see it.<br>• **Cut intersects**: the brush selected first cuts through the others it overlaps. They lose the part inside it, split into pieces where one brush can't keep the shape, deleted when wholly inside. |
+| **▦ Texture** | Select faces, then fit, turn, flip, shift or scale their texture, or lay a held one.<br>• The **eyedropper** takes a surface's texture and tiling.<br>• **Same faces** and **Apply** retexture many brushes at once.<br>• `Shift+click` selects several faces, and `Ctrl` takes the whole brush. |
+| **Angles** | Turn the selection by typing, or with **⟳ Rotate** and **⊕ Axes**. |
+| **Classname** | Make brushes into a door, trigger or other brush entity, and **Move into** another entity. |
+| **Surface content** | Whether brushes block vis. |
+| **Class specs** | Every key a brush entity's class takes, including `func_ladder`. |
+| **▲ Terrain** | Cut and fill triangles, raise, flatten, smooth, paint, draw new blocks, fill holes and fill gaps.<br>• **Join edges** and **Fit to neighbours** close steps between blocks. |
+| **Patches** | Add or remove rows and columns, **Cap ends** and **Thicken**. |
+| **Region, Exact values** | **Region** limits the view to a margin round the selection, and **Exact values** types every number. |
+
+**Keys held while moving or placing**, the same for the Editor's Move and Copy and Modify's
+Add, Move and Copy:
+
+| Hold | It moves |
+|---|---|
+| <kbd>Shift</kbd> | Straight up and down |
+| <kbd>Ctrl</kbd> | Along the face's normal |
+| <kbd>Alt</kbd> | Across, keeping its current height |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd> | Across, keeping the height where it started |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd> | Along one axis only |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd> | Stacked over where it started, flush by its own height |
+
+**Compile...** (`F9`) builds a `.bsp` from the map as you see it, with the built-in compiler:
+
+| Feature | What it does |
+|---|---|
+| **Modes** | Full, quick test, bsp only or map file only, with each step's switches. |
+| **Where it goes** | Into a folder you choose or the game's `maps` folder, and it can start the game with the map. |
+| **Stopping** | `Esc` stops it, after asking. |
+| **One window** | The button greys out until its window closes, so extra clicks don't open it again. |
+| **Vis** | Full vis takes minutes, not hours, with vis groups and a cap on the work per portal. |
 
 Every map page carries the editor, so turning Edit map off just hides the Editor section.
 
@@ -578,6 +620,8 @@ number, so both new and changed files are found.
   unsaved work.
   * Clear built maps deletes only the pages and `.map` files the Map Viewer wrote.
   * A decompile never replaces a `.map` of your own: it's saved as `<name>_decompiled.map`.
+  * A `.map` you save from a decompiled `.bsp` counts as your own, so a later decompile or Clear
+    built maps leaves it alone.
 * **File → Clear %temp% files** removes the scratch space.
 * **File → Clear unsaved geometry** (Map Viewer, under Clear %temp% files) throws away the unsaved
   brush, patch and terrain changes kept for every map, so they aren't offered back.

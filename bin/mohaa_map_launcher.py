@@ -113,7 +113,7 @@ import mohaa_model_launcher as ML
 from mohaa_model_launcher import (
     App, apply_theme, BOTTOM_ROW_HEIGHT, BOTTOM_ROW_MIN, bsp_brush_windings, bsp_Bsp, bsp_BspError,
     bsp_canonical_layout, bsp_color_shift, _bsp_cross, bsp_decompile, bsp_ent_get,
-    bsp_grid_normals, bsp_is_decompiled_map, bsp_kv_dict, bsp_LightGrid, BSP_LIGHTMAP_SIZE,
+    BSP_DECOMPILE_TAG, bsp_grid_normals, bsp_is_decompiled_map, bsp_kv_dict, bsp_LightGrid, BSP_LIGHTMAP_SIZE,
     BSP_LUMP_LIGHTMAPS, bsp_lumps_in_order, BSP_MAX_WORLD_COORD, BSP_MST_PATCH, BSP_MST_PLANAR,
     BSP_MST_TRIANGLE_SOUP, _bsp_norm, bsp_output_map_path, BSP_OVERBRIGHT_SHIFT,
     bsp_parse_entity_string, bsp_parse_vec, bsp_patch_subdivide_value, bsp_plane_from_points,
@@ -1989,7 +1989,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <div class="row co"><kbd>Q</kbd>/<kbd>E</kbd> tilt</div>
        <div class="row co"><kbd>Space</kbd>/<kbd>C</kbd> up/down</div>
        <div class="row co"><kbd>Shift</kbd> fast camera</div>
-       <div class="row co"><kbd>U</kbd> level camera</div>
+       <div class="row co"><kbd>U</kbd> untilt, <kbd>Alt</kbd>+<kbd>U</kbd> level</div>
        <div class="row co"><kbd>X</kbd> stop camera</div>
      </div>
      <div id="camHelpRad" style="display:none">
@@ -1999,7 +1999,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <div class="row co"><kbd>,</kbd><kbd>.</kbd> strafe</div>
        <div class="row co"><kbd>D</kbd>/<kbd>C</kbd> up/down</div>
        <div class="row co"><kbd>A</kbd>/<kbd>Z</kbd> look</div>
-       <div class="row co"><kbd>U</kbd> level camera</div>
+       <div class="row co"><kbd>U</kbd> untilt, <kbd>Alt</kbd>+<kbd>U</kbd> level</div>
        <div class="row co"><kbd>Shift</kbd> fast camera</div>
        <div class="row co"><kbd>Ctrl</kbd> grid step</div>
        <div class="row co"><kbd>X</kbd> stop camera</div>
@@ -7225,6 +7225,19 @@ window.MOHAA_VIS=async function(b64,tag){
 };
 window.MOHAA_VIS_FAIL=function(why,tag){if(tag&&tag!==VISREQ)return;VISREQ='';visDone('Recompute vis: '+why);};
 function visAsked(){VISREQ=String(D.srcFile||D.name||'map')+'#'+Date.now()+'.'+(++VISN);return VISREQ;}
+// CMPRUN: the launcher is compiling this map (it says so as a compile starts and ends), so Esc
+// can stop it. A Recompute vis stops at once (it writes nothing beside the map); a compile
+// asks first in the launcher, since its vis can take an hour on a big map.
+let CMPRUN=false;
+window.MOHAA_COMPILING=function(on){CMPRUN=!!on;};
+function jobStop(){
+  if(!VISREQ&&!CMPRUN)return false;
+  try{if(!(window.chrome&&window.chrome.webview))return false;window.chrome.webview.postMessage('mohaa-edit-compile-stop');}catch(_e){return false;}
+  flash(VISREQ?'Recompute vis: stopping...':'Compile: stop it? (the launcher asks)');return true;}
+// Stop whatever is still being worked out (the AI paths, a Recompute vis, a compile): true when
+// there was one. Esc with Alt or Ctrl held, and the launcher (an Esc in its window), call it.
+function escJobs(){return paCancel()||jobStop();}
+window.MOHAA_ESC_JOBS=escJobs;
 function visDone(msg){const b=$('bEdVis');if(b){b.disabled=false;b.textContent='Recompute vis';}
   flash(msg);const n=$('edNote2');if(n)n.textContent=msg;}
 
@@ -10916,6 +10929,8 @@ window.addEventListener('keydown',e=>{
   // Alt+Q Turn (Alt+Shift+Q the other way)
   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&kl==='i'){if(e.shiftKey)paRework();else paToggle();e.preventDefault();return;}
   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&kl==='q'){modTurn(e.shiftKey?-90:90);e.preventDefault();return;}
+  // Alt+U: the view level, no tilt and no looking up or down (U alone takes only the tilt off)
+  if(e.altKey&&!e.ctrlKey&&!e.metaKey&&kl==='u'){cam.pitch=0;cam.roll=0;camChanged();requestDraw();e.preventDefault();return;}
   // Alt+A Add: Modify's Add, as clicked (again cancels the placing)
   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&kl==='a'){const b=$('bModAdd');if(b&&!b.disabled)b.click();e.preventDefault();return;}
   // Alt+M Move, Alt+T Trim origin, Alt+R Yaw, Alt+E Edit parameters, Alt+S Spawnflags:
@@ -10925,6 +10940,9 @@ window.addEventListener('keydown',e=>{
     if(MOD.sel<0)flash('Select an entity in Modify first (Alt+M Move, Alt+T Trim origin, Alt+R Yaw, Alt+E Edit parameters, Alt+S Spawnflags)');
     else if(!b.disabled)b.click();
     e.preventDefault();return;}
+  // Esc with Alt or Ctrl still held (Alt+I, then Esc before Alt is let go) still stops what is
+  // being worked out; the rest of Esc's work is for Esc alone
+  if(e.key==='Escape'&&(e.ctrlKey||e.metaKey||e.altKey)){if(escJobs())e.preventDefault();return;}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code==='Backquote'){toggleCvarMenu();e.preventDefault();return;}   // as the game's console key
   switch(kl){
@@ -10947,9 +10965,10 @@ window.addEventListener('keydown',e=>{
     case 'r':resetCam();break;
     case 'x':stopCamera();flash('Camera stopped');break;
     case 'l':toggleLegend();break;
-    // U levels the view (no pitch, no tilt). Not End: in a browser End scrolls whatever has
-    // the focus to its end, so the side panel would jump to its bottom.
-    case 'u':cam.pitch=0;cam.roll=0;camChanged();requestDraw();break;
+    // U takes the tilt (roll, from Q and E) off and leaves where it looks up or down; Alt+U
+    // levels both. Not End: in a browser End scrolls whatever has the focus to its end, so
+    // the side panel would jump to its bottom.
+    case 'u':cam.roll=0;camChanged();requestDraw();break;
     case 'pageup':changeFloor(true);e.preventDefault();break;
     case 'pagedown':changeFloor(false);e.preventDefault();break;
     case '[':setClipDist(clipDist-256);if(!clipOn)toggleClip();break;
@@ -11013,6 +11032,9 @@ function escape(){
   if(MOD.sel>=0){const m=MOD.ents[MOD.sel],all=m&&modIsMap(m)&&SEL.size>1&&SEL.has('e'+m.ei);
     modDeselect();if(all&&SEL.size){SEL.clear();selectionChanged();if(MOD.sel>=0)modDeselect();}return;}
   if(SEL.size){SEL.clear();selectionChanged();return;}
+  // a Recompute vis or a compile running: Esc stops it once nothing else is left for it to let
+  // go of (never the question about closing the map while one runs)
+  if(jobStop())return;
   // With changes not saved, closing already asks about them. Otherwise ask first, so that
   // one Esc too many doesn't close the map.
   if((typeof modUnsaved==='function'&&modUnsaved())||typeof askClose!=='function'){closeViewer();return;}
@@ -12490,7 +12512,12 @@ function modEdited(m){
   for(let i=0;i<a.length;i++){if(a[i][0]!==b[i][0]||a[i][1]!==b[i][1])return true;}
   return false;}
 // drawn by Modify (and the map's own marker hidden): new ones, changed ones, and any being edited
-function modDrawn(i){const m=MOD.ents[i];return !!m&&!m.hid&&!m.del&&(!modIsMap(m)||modEdited(m)||modBusy(i))&&!(modNewHid(m)&&!modBusy(i));}
+function modDrawn(i){const m=MOD.ents[i];return !!m&&!m.hid&&!m.del&&!modCopyHeld(m)&&(!modIsMap(m)||modEdited(m)||modBusy(i))&&!(modNewHid(m)&&!modBusy(i));}
+// a Copy not put down yet: its rows start on top of the originals, so they are only drawn under
+// the cursor (modGhostEnts) until a click puts them down. Drawn where they start, a Yaw or an
+// angle change on the copy would look like the original turning.
+function modCopyHeld(m){const P=MOD.placing;
+  return !!P&&!!P.copy&&P.move!=null&&(MOD.ents[P.move]===m||(!!P.group&&P.group.includes(m)));}
 // New entities off: Modify's added and changed entities aren't drawn (one being moved or
 // edited still is)
 function modNewHid(m){return !!(hiddenMask&C_NEWENT)&&!!m&&(!modIsMap(m)||modEdited(m));}
@@ -12785,7 +12812,8 @@ function modModelsInst(){
   if(!gl)return [];
   const G=new Map();
   // Move carries the model to the cursor: none is left where it was (its box outline stays
-  // there), so only one shows. A Copy leaves the original, so both show then.
+  // there), so only one shows. A Copy leaves the original where it is, and the copy is drawn
+  // only under the cursor (modDrawn leaves out a copy not put down yet).
   const P=MOD.placing,carried=P&&P.move!=null&&!P.copy&&MOD.ghost?new Set([MOD.ents[P.move]].concat(P.group||[])):null;
   MOD.ents.forEach((m,i)=>{if(!modDrawn(i)||aiHidM(m)||(carried&&carried.has(m)))return;const R=modModelR(modTik(m));if(!R)return;
     let l=G.get(R);if(!l){l=[];G.set(R,l);}l.push(m);});
@@ -13109,12 +13137,36 @@ function modMove(){
   modGroupStart(m,L.slice(1),false);
   flash('Move: click anywhere on the map to put the '+(L.length>1?L.length+' selected (as they are spaced now)':modCls(m))+' there (Esc or Move again cancels)');
 }
-// ---- Keys held while placing (Add, Move, Copy), as the Map Editor's Move ------------------------
-// Shift: straight up and down. Ctrl: out from the face under the cursor, along its normal.
-// Held down, the point the cursor was on stays (MODX.p) and the mouse (or the camera) slides
-// the entity along the line from it (MODX.n: straight up, or the face's normal toward the
-// camera), whole units or grid steps; a yellow line joins them. Up and down goes either way,
-// out from a face never into it. Let go: back on the surfaces.
+// ---- Keys held while moving or placing ---------------------------------------------------------
+// The same everywhere: Modify's Add, Move and Copy, and the Map Editor's Move and Copy (Alt+C).
+// They are read as they go down and up, and each change starts the new way from where the thing
+// is at that moment, so nothing jumps.
+//  Shift       straight up and down: X and Y stay
+//  Ctrl        along the normal of the face under the mouse, out from it or in
+//  Alt         across only, at the height it has now; the surfaces are passed over
+//  Alt+Shift   across only, at the height where it started (the original's; Add has none:
+//              as Alt)
+//  Ctrl+Shift  across along one axis only, X or Y (whichever the mouse goes along more)
+//  Ctrl+Alt    stack: back over where it started, up or down; near a whole number of its own
+//              heights it snaps there, so a copy sits flush on the original
+// Nothing held: Modify and Copy put it on the surface under the
+// mouse, the Editor's Move slides it across at its height.
+function moveMode(e){
+  const c=!!(e&&(e.ctrlKey||e.metaKey)),sh=!!(e&&e.shiftKey),a=!!(e&&e.altKey);
+  if(c&&a)return'stack';if(c&&sh)return'axis';if(c)return'normal';if(a&&sh)return'start';if(sh)return'up';if(a)return'level';return'';}
+const MOVE_MODE_TXT={up:'Shift: straight up and down',normal:'Ctrl: along the normal of the face',level:'Alt: across, at its current height',start:'Alt+Shift: across, at the height where it started',
+  axis:'Ctrl+Shift: across, along one axis',stack:'Ctrl+Alt: stacked over where it started'};
+// the help lines for those keys (Modify's and the Editor's panels say the same)
+function moveKeyLines(pressed){return['Shift: straight up and down, X and Y stay','Ctrl: along the normal of the face '+(pressed?'pressed on':'under the mouse')+', out or back in',
+  'Alt: across only, keeping its current height','Alt+Shift: across only, keeping the height where it started','Ctrl+Shift: across along one axis only (X or Y)','Ctrl+Alt: stack it over where it started, up or down by whole heights of itself'];}
+// world units a pixel covers at point p (as if at least 256 away, so a near one still gets somewhere)
+function unitsPerPx(p){const d=Math.max(256,Math.hypot(p[0]-cam.pos[0],p[1]-cam.pos[1],p[2]-cam.pos[2]));return d*2*Math.tan(fovX*Math.PI/360)/W;}
+// a rise of z units for a stack: a whole number of heights (tall) when within 10 pixels of one
+// (seen at p), else null (the caller snaps it to the grid or whole units)
+function stackSnap(z,tall,p){if(!(tall>0))return null;const n=Math.round(z/tall);
+  return Math.abs(z-n*tall)<=Math.min(10*unitsPerPx(p),tall/4)?Math.round(n*tall*1000)/1000:null;}
+// across along one axis: the smaller of the two across set to 0
+function axisOnly(v){return Math.abs(v[0])>=Math.abs(v[1])?[v[0],0,v[2]]:[0,v[1],v[2]];}
 let MODX=null;
 // the normal of the surface a hit is on, facing the camera: a brush face's plane, else the
 // triangle the point lies on (patch, terrain, model surface); straight up for an entity
@@ -13146,22 +13198,78 @@ function extPoint(X,x,y){
   if(!a||!b||Math.hypot(b[0]-a[0],b[1]-a[1])<24){
     const dz=Math.hypot(X.p[0]-cam.pos[0],X.p[1]-cam.pos[1],X.p[2]-cam.pos[2]),k=2*Math.tan(fovX*Math.PI/360)/W;
     t=(X.t0||0)+((X.y0!=null?X.y0:y)-y)*Math.max(dz,256)*k;}   // (a near face: as if 256 away, so the mouse still gets somewhere)
-  else t=rayLineAt(x,y,X.p,X.n);
+  else t=rayLineAt(x,y,X.p,X.n)-(X.tz||0);
   if(!isFinite(t))t=0;if(!X.both)t=Math.max(0,t);
   t=GRID.on?Math.round(t/gridSize())*gridSize():Math.round(t);X.t=t;
   return X.q=[X.p[0]+X.n[0]*t,X.p[1]+X.n[1]*t,X.p[2]+X.n[2]*t];}
-function modExtStart(key){
-  if(!MOD.placing||MODX||!hoverAt)return;
-  const[x,y]=hoverAt,h=hitInfo(pickAt(x,y),x,y);if(!h||!h.point)return;
-  const up=key==='Shift';
-  MODX={p:h.point.slice(),n:up?[0,0,1]:hitNormal(h),both:up,key:key,h:h,t:0,x0:x,y0:y};MODX.q=MODX.p.slice();
-  flash(up?'Shift: the mouse moves it straight up and down (let go of Shift: back on the surfaces)':'Ctrl: the mouse moves it out from the face, along its normal (let go of Ctrl: back on the surfaces)');requestDraw();}
-function modExtEnd(key){if(!MODX||(key&&MODX.key!==key))return;MODX=null;
-  if(MOD.placing&&hoverAt){const[x,y]=hoverAt;modGhost(hitInfo(pickAt(x,y),x,y));}requestDraw();}
-// the hit a placing click or the ghost uses: along MODX's line while Shift or Ctrl is held
-function modExtHit(x,y){const q=extPoint(MODX,x,y);return Object.assign({},MODX.h,{point:q.slice()});}
-window.addEventListener('keydown',e=>{if((e.key==='Shift'||e.key==='Control')&&!e.repeat&&MOD&&MOD.placing)modExtStart(e.key);},true);
-window.addEventListener('keyup',e=>{if(e.key==='Shift'||e.key==='Control')modExtEnd(e.key);},true);
+// X.tz: where along X's line the mouse was when the line started, so the line starts where the
+// thing is even when the mouse isn't exactly over it (a key changed: nothing jumps)
+function extZero(X){const t=rayLineAt(X.x0,X.y0,X.p,X.n);X.tz=isFinite(t)?t:0;}
+// the point under screen spot x, y at height z (null looking along it or away from it)
+function rayAtZ(x,y,z){const o=cam.pos,r=screenRay(x,y);if(Math.abs(r[2])<1e-6)return null;const t=(z-o[2])/r[2];
+  if(t<=0)return null;const p=[o[0]+r[0]*t,o[1]+r[1]*t,z];return Math.hypot(p[0]-o[0],p[1]-o[1])<32768?p:null;}
+// what a stack goes from: the first of what is moving, where it was (Add has none: it goes
+// straight up and down instead)
+function modStackSrc(){const P=MOD.placing;return P&&P.move!=null?MOD.ents[P.move]||null:null;}
+// The keys held now (moveMode) give the way it follows the mouse. A change starts the new way
+// from where it is: MODX.p is the spot it starts from (a point on a surface, as a click's hit
+// is), MODX.q where the mouse has taken it, joined by a yellow line.
+function modExtSync(e){
+  if(!MOD||!MOD.placing){if(MODX)modExtEnd();return;}
+  let m=moveMode(e);if(m==='stack'&&!modStackSrc())m='up';if(m==='start'&&!modStackSrc())m='level';
+  if(MODX&&MODX.mode===m)return;
+  if(!m){modExtEnd();return;}
+  if(!hoverAt)return;
+  const[x,y]=hoverAt,h=hitInfo(pickAt(x,y),x,y);
+  let at=MODX&&MODX.q?MODX.q.slice():(h&&h.point?h.point.slice():null);
+  // (a stack's point is the origin itself: back to the spot its box stands on, as a hit is)
+  if(MODX&&MODX.mode==='stack'&&at){const P=MOD.placing,src=modStackSrc();at[2]-=P.cls==='info_pathnode'?16:Math.max(0,-modBox(src).mins[2]);}
+  if(!at&&m!=='stack')return;
+  // Ctrl: the line runs from where it is along the normal of the face under the mouse (no face
+  // there: straight up and down, as Shift)
+  let n=[0,0,1];
+  if(m==='normal'){let ok=false;if(h&&h.point)try{n=hitNormal(h);ok=!!n;}catch(_e){}
+    if(!ok){n=[0,0,1];flash('Ctrl: no face under the mouse, so straight up and down');}}
+  const hh=(MODX&&MODX.h)||h;
+  MODX={mode:m,p:at,n:n,both:true,h:hh,t:0,x0:x,y0:y};
+  // Alt+Shift: the mouse is read across at the height it has (where the cursor is), and it is
+  // put at the height the original stands at (its origin, less what its box reaches below it,
+  // as a hit point is)
+  if(m==='start'){const P=MOD.placing,src=modStackSrc();MODX.zs=modOrigin(src)[2]-(P.cls==='info_pathnode'?16:Math.max(0,-modBox(src).mins[2]));}
+  if(m==='stack'){const o=modOrigin(modStackSrc());MODX.p=o.slice();}
+  MODX.q=MODX.p.slice();if(m==='start')MODX.q[2]=MODX.zs;
+  // measured from where the mouse is now, so it carries on from where it is
+  if(m==='up'||m==='normal')extZero(MODX);
+  else if(m==='level'||m==='axis'||m==='start')MODX.d0=rayAtZ(x,y,MODX.p[2]);
+  if(m!=='normal'||(h&&h.point))flash(MOVE_MODE_TXT[m]+' (let go: back on the surfaces)');modRender();requestDraw();}
+function modExtEnd(){if(!MODX)return;MODX=null;
+  if(MOD.placing&&hoverAt){const[x,y]=hoverAt;modGhost(hitInfo(pickAt(x,y),x,y));}modRender();requestDraw();}
+// the hit a placing click or the ghost uses while a key is held (not for a stack: modExtPlace)
+function modExtHit(x,y){
+  let q;
+  if(MODX.mode==='level'||MODX.mode==='axis'||MODX.mode==='start'){const p=rayAtZ(x,y,MODX.p[2]),z0=MODX.d0||MODX.p;
+    if(p){let d=[p[0]-z0[0],p[1]-z0[1],0];if(MODX.mode==='axis')d=axisOnly(d);
+      q=[MODX.p[0]+d[0],MODX.p[1]+d[1],MODX.zs!=null?MODX.zs:MODX.p[2]];}
+    else q=(MODX.q||MODX.p).slice();                          // looking along that height: it stays
+    MODX.q=q;}
+  else q=extPoint(MODX,x,y);
+  return Object.assign({},MODX.h,{point:q.slice()});}
+// where the entity under the cursor goes while a key is held: its origin
+function modExtPlace(x,y,cls){
+  // (where it started is the original's own height, not snapped to the grid)
+  if(MODX.mode==='start'){const g=modPlaceAt(modExtHit(x,y),cls);if(g)g[2]=modOrigin(modStackSrc())[2];return g;}
+  if(MODX.mode!=='stack')return modPlaceAt(modExtHit(x,y),cls);
+  const src=modStackSrc(),o=modOrigin(src),b=modBox(src),tall=b.maxs[2]-b.mins[2];
+  let t=rayLineAt(x,y,o,[0,0,1]);if(!isFinite(t))t=0;
+  let r=stackSnap(t,tall,o);if(r==null)r=GRID.on?gridSnap(o[2]+t)-o[2]:Math.round(t);
+  const q=[o[0],o[1],+(o[2]+r).toFixed(3)];MODX.q=q;return q;}
+const modExtKey=e=>{
+  if(e.key!=='Shift'&&e.key!=='Control'&&e.key!=='Alt'&&e.key!=='Meta')return;
+  if(!MOD||!MOD.placing){if(MODX)modExtEnd();return;}
+  if(e.key==='Alt')e.preventDefault();            // or the window's menu takes the keyboard when Alt is let go
+  if(!e.repeat)modExtSync(e);};
+window.addEventListener('keydown',modExtKey,true);
+window.addEventListener('keyup',modExtKey,true);
 window.addEventListener('blur',()=>modExtEnd());
 // where a click at hit h puts a new entity of class cls: a path node 16 units over the
 // spot (the game drops it to the floor from 36 up), anything else with its box's bottom on it
@@ -13185,10 +13293,9 @@ function modFaces(cls){
 }
 function modPlaceClick(x,y,mods){
   const P=MOD.placing;if(!P)return false;
-  const o=modPlaceAt(MODX?modExtHit(x,y):hitInfo(pickAt(x,y),x,y),P.cls);
+  const o=MODX?modExtPlace(x,y,P.cls):modPlaceAt(hitInfo(pickAt(x,y),x,y),P.cls);
   if(o)MODX=null;
   if(!o){flash('Nothing under the cursor there: click on the map (Esc cancels)');return true;}
-  if(P.move!=null&&!P.copy&&mods&&mods.alt)return modPlaceCopy(P,o);
   if(P.move!=null){const m=MOD.ents[P.move];MOD.placing=null;MOD.ghost=null;
     if(!P.copy)modHist();                       // (a Copy's step was kept when it was made)
     // a beam whose end is still its start (a new one) goes with it
@@ -13209,22 +13316,6 @@ function modPlaceClick(x,y,mods){
   modChanged(true);modPlacedSel();flash('Placed '+P.cls+' at ( '+o.join(' ')+' ): Edit parameters, Move or Trim origin to adjust it');
   return true;
 }
-// Alt+click while moving: copies of what is moving are put there (no targetname or target, as
-// Copy makes them) and the originals stay where they were. One Undo.
-function modPlaceCopy(P,o){
-  const L=[MOD.ents[P.move]].concat(P.group||[]).filter(Boolean);
-  if(L.some(m=>(typeof brRow==='function'&&brRow(m))||(m.ei!=null&&MAP.ents[m.ei]&&(MAP.ents[m.ei].prims||[]).some(Boolean)))){
-    flash('A brush entity is copied with its brushes: the Editor\'s Copy (Alt+C). Click without Alt to move it');return true;}
-  for(const m of L)if(!modLimitCheck(modCls(m)))return true;
-  MOD.placing=null;MOD.ghost=null;modHist();
-  const copies=[];let dropped=false;
-  L.forEach((m,k)=>{const kv=m.kv.filter(x=>{const n=x[0].toLowerCase();if(n==='targetname'||n==='target'){dropped=true;return false;}return n!=='origin';}).map(x=>x.slice());
-    const d=k?P.offs[k-1]:[0,0,0];kv.push(['origin',[o[0]+d[0],o[1]+d[1],o[2]+d[2]].map(v=>+v.toFixed(3)).join(' ')]);
-    const c={id:MOD.nid++,kv:kv};MOD.ents.push(c);copies.push(c);});
-  MOD.sel=MOD.ents.indexOf(copies[0]);MOD.multi=new Set(copies.slice(1));
-  modChanged(true);modPlacedSel();
-  flash('Copied '+(copies.length>1?copies.length+' ':'')+'to ( '+o.join(' ')+' ), the original'+(copies.length>1?'s':'')+' left where '+(copies.length>1?'they were':'it was')+(dropped?' (the copies have no targetname or target)':''));
-  return true;}
 // The one just put down is the selection: a new one (added or a copy) lets go of the map's
 // selected brushes and entities, as a click on it does, and More info (N), when open,
 // turns to it, so Edit parameters there edits it and not what was selected before.
@@ -13237,8 +13328,7 @@ function modPlacedSel(){
 // while placing: where it would go under the cursor (the hover read-out finds it)
 function modGhost(h){
   if(!MOD.placing)return;
-  if(MODX&&hoverAt)h=modExtHit(hoverAt[0],hoverAt[1]);
-  const o=modPlaceAt(h,MOD.placing.cls),k=o?o.join(','):'',was=MOD.ghost?MOD.ghost.join(','):'';
+  const o=MODX&&hoverAt?modExtPlace(hoverAt[0],hoverAt[1],MOD.placing.cls):modPlaceAt(h,MOD.placing.cls),k=o?o.join(','):'',was=MOD.ghost?MOD.ghost.join(','):'';
   MOD.ghost=o;if(k!==was)requestDraw();
 }
 function modRemove(i){
@@ -13657,7 +13747,7 @@ function drawModify(vp){
   });
   // Shift or Ctrl held: where it is along that line (the camera may have moved), and a
   // yellow line back to the spot on the face, with a small cross there
-  if(MOD.placing&&MODX&&hoverAt){const g=modPlaceAt(modExtHit(hoverAt[0],hoverAt[1]),MOD.placing.cls);if(g)MOD.ghost=g;
+  if(MOD.placing&&MODX&&hoverAt){const g=modExtPlace(hoverAt[0],hoverAt[1],MOD.placing.cls);if(g)MOD.ghost=g;
     const Y=[1,0.9,0.35,1],p=MODX.p,q=MODX.q;lin(p,q,Y);
     for(let k=0;k<3;k++){const a=p.slice(),b=p.slice();a[k]-=6;b[k]+=6;lin(a,b,Y);}}
   // the one being placed, under the cursor
@@ -13676,7 +13766,15 @@ function drawModify(vp){
     else{
     if(!gHasM)for(const q of[[0,2,3,1],[4,5,7,6],[0,1,5,4],[2,6,7,3],[0,4,6,2],[1,3,7,5]]){tri(P(q[0]),P(q[1]),P(q[2]),fc);tri(P(q[0]),P(q[2]),P(q[3]),fc);}
     for(const[a,d]of E)lin(P(a),P(d),[1,1,1,gHasM?0.6:0.85]);}
-    lin([g[0],g[1],mn[2]-24],[g[0],g[1],mx[2]+24],[1,1,1,0.6]);}}
+    lin([g[0],g[1],mn[2]-24],[g[0],g[1],mx[2]+24],[1,1,1,0.6]);
+    // one without a model that faces a way: its arrow (as rebuildLines draws a placed one's),
+    // so a Yaw (Alt+R) on a copy still being placed shows where it will face
+    const gk=modKvl(gm);
+    if(!gHasM&&!isLight(gm)&&(gk.angle!=null||gk.angles!=null)){
+      const ax=anglesAxis(entAngles(gk)),f=ax[0],u=ax[2],c=[(mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2];
+      const hw=Math.max(4,(b.maxs[0]-b.mins[0])/2),len=hw*2.5,t=hw*0.5,tip=[c[0]+f[0]*len,c[1]+f[1]*len,c[2]+f[2]*len];
+      const h1=[tip[0]-f[0]*t-u[0]*t,tip[1]-f[1]*t-u[1]*t,tip[2]-f[2]*t-u[2]*t],h2=[h1[0]+u[0]*2*t,h1[1]+u[1]*2*t,h1[2]+u[2]*2*t];
+      lin(c,tip,[1,1,1,0.9]);lin(tip,h1,[1,1,1,0.9]);lin(tip,h2,[1,1,1,0.9]);}}}
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
   gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   if(M.length){
@@ -13882,9 +13980,9 @@ function modHelpHtml(){
   const P=MOD.placing;
   if(P){const mv=P.move!=null&&!P.copy,n=1+(P.group?P.group.length:0);
     return B(mv?'Click on the map to move '+(n>1?'the '+n+' selected':'the '+P.cls)+' there.':P.copy?'Click on the map to put the cop'+(n>1?'ies':'y')+' down.':'Click on the map to place the '+P.cls+'.',
-      ['Hold Shift: straight up and down','Hold Ctrl: out from the face under the mouse, along its normal',mv?'Alt+click: put a copy there, the original stays':'',
+      ['Nothing held: on the surface under the mouse'].concat(moveKeyLines(),[
        n>1?'They keep their spacing':'',GRID.on?'Grid '+gridSize()+' (Grid + turns it off)':'Whole units (Grid + snaps to the grid)',
-       'Esc or '+(mv?'Move':P.copy?'Copy':'Add')+' again cancels'+(P.copy?' (the copies go)':'')]);}
+       'Esc or '+(mv?'Move':P.copy?'Copy':'Add')+' again cancels'+(P.copy?' (the copies go)':'')]));}
   if(MOD.trim)return B('Trim origin: the camera stays still and the keys move the selection.',['W A S D / arrow keys: across, by the trim step','Space / C: up and down','Esc, T or Trim origin again stops']);
   return'';}
 function modListDraw(L){
@@ -14873,7 +14971,12 @@ function selAll(){
   const add=(k,m,ei)=>{if(seen.has(k))return;seen.add(k);const it=actItem(m,ei);if(it)items.push(it);else bad=true;};
   const ml=[];if(MOD.sel>=0&&MOD.ents[MOD.sel])ml.push(MOD.ents[MOD.sel]);for(const m of MOD.multi)ml.push(m);
   for(const m of ml)add(modIsMap(m)?'e'+m.ei:'m'+m.id,m,m.ei);
-  for(const k of SEL)if(k[0]==='e')add(k,null,+k.slice(1));else{seen.add(k);bad=true;}
+  // (with Edit map on a click picks a brush entity's brushes, "p" keys: they count as the entity,
+  // as its "e" key does with Edit map off, or a door, ladder or turret would hide Simulate)
+  for(const k of SEL){
+    if(k[0]==='e'){add(k,null,+k.slice(1));continue;}
+    const r=k[0]==='p'&&window.__EDITON__&&SC.prims?SC.prims[+k.slice(1)]:null;
+    if(r&&r.ent>0&&MAP.ents[r.ent]&&!isWorldlike(r.ent))add('e'+r.ent,null,r.ent);else{seen.add(k);bad=true;}}
   return{n:seen.size,items:items,bad:bad};
 }
 // The node Simulate works on. One node selected: it. Several: only when they are all nodes
@@ -17404,7 +17507,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 234
+MAPV_MAP_VIEWER_REV = 238
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 13
@@ -18321,7 +18424,8 @@ MAPV_MAP_VIEWER_KEYS = {
             _mapv_kx("V", "switch Free-look / Radiant-look", ("V", "camera")),
             _mapv_kx("R", "back to the player start", ("R", "start")),
             _mapv_kx("F|double-click", "fly to the selection", ("F", "fly to"), ("DblClick", "fly to")),
-            _mapv_kx("U", "level the view (no pitch, no tilt)", ("U", "level", "level the view")),
+            _mapv_kx("U", "take the tilt off the view (Q / E roll); where it looks up or down stays", ("U", "untilt", "take the tilt off the view")),
+            _mapv_kx("Alt+U", "level the view: no tilt and no looking up or down", ("Alt+U", "level", "level the view")),
             _mapv_kx("PgUp|PgDn", "up / down one floor", ("PgUp", "floor up", "up one floor"),
                 ("PgDn", "floor dn", "down one floor")),
             _mapv_kx("[|]", "cubic clip nearer / further", ("[", "clip -", "cubic clip nearer"),
@@ -18365,10 +18469,18 @@ MAPV_MAP_VIEWER_KEYS = {
             _mapv_kx("Ctrl+click", "Edit map: Texture tool, the whole brush; Terrain tool, the whole cell"),
             _mapv_kx("Shift+click", "Edit map: Texture tool, add a face to the selection or take it out (Ctrl+Shift+click: "
                 "a whole brush); Terrain tool, add or take out a terrain block"),
-            _mapv_kx("Ctrl (hold)", "Edit map: while a copy of brushes follows the mouse, keep it at the original's height",
-                ("Ctrl", "same height", "hold while a copy of brushes follows the mouse")),
-            _mapv_kx("Ctrl+Alt (hold)", "Edit map: while a copy of brushes follows the mouse, keep it over the original and move it only up and down (to stack)",
-                ("Ctrl+Alt", "stack", "hold while a copy of brushes follows the mouse")),
+            _mapv_kx("Shift (hold)", "Move, Add and Copy (Modify's and Edit map's): straight up and down, X and Y stay",
+                ("Shift", "up / down", "hold while moving or placing")),
+            _mapv_kx("Ctrl (hold)", "Move, Add and Copy: along the normal of the face under the mouse",
+                ("Ctrl", "normal", "hold while moving or placing")),
+            _mapv_kx("Alt (hold)", "Move, Add and Copy: across only, keeping its current height",
+                ("Alt", "same height", "hold while moving or placing")),
+            _mapv_kx("Alt+Shift (hold)", "Move and Copy: across only, keeping the height where it started",
+                ("Alt+Shift", "start height", "hold while moving or placing")),
+            _mapv_kx("Ctrl+Shift (hold)", "Move, Add and Copy: across along one axis only (X or Y)",
+                ("Ctrl+Shift", "one axis", "hold while moving or placing")),
+            _mapv_kx("Ctrl+Alt (hold)", "Move and Copy: stack it over where it started, up or down by whole heights of itself",
+                ("Ctrl+Alt", "stack", "hold while moving or placing")),
             _mapv_kx("Alt+Z|Y", "Modify: Undo / Redo its changes (Alt+Shift+Z redoes too)",
                 ("Alt+Z", "Undo", "undo the last change to Modify's entities"),
                 ("Alt+Y", "Redo", "redo the last change undone")),
@@ -18405,7 +18517,7 @@ MAPV_MAP_VIEWER_KEYS = {
             _mapv_kx("L", "the legend: what the colours, markers and editor surfaces mean", ("L", "legend")),
             _mapv_kx("Ctrl+T", "light / dark theme (the launcher's and the page's)", ("Ctrl+T", "theme")),
             _mapv_kx("\\", "collapse / expand the control panel", ("\\", "panel")),
-            _mapv_kx("Esc", "close a card / clear the selection (Modify's too) / close the map, after asking (one a press)", ("Esc", "back")),
+            _mapv_kx("Esc", "stop working out AI paths / close a card / clear the selection (Modify's too) / stop a Recompute vis or a compile / close the map, after asking (one a press)", ("Esc", "back")),
         ]},
         {"title": "Show / hide and display", "rows": [
             _mapv_kx_sub("Show / hide (as in MOHRadiant)", "show"),
@@ -23146,6 +23258,17 @@ def comp_restore_leafgroups(text, bsp_data, log=print, keep_lines=False):
     return text[:w0] + "{" + inner + "}" + text[w1 + 1:] + "\n" + "\n".join(ents) + "\n"
 
 
+def comp_untag_decompile(text):
+    """The text of a .map the user saves (Save as .map, Compile's .map, Save .map) with the
+    decompiler's first line reworded. A page opened from a .bsp edits the decompiled text,
+    whose first line marks it as a file this program wrote, free to be replaced by the next
+    decompile or removed by Clear built maps. A saved .map is the user's own work, so it
+    mustn't carry that mark. One line for one, so no line below it moves."""
+    if not isinstance(text, str) or not text.startswith(BSP_DECOMPILE_TAG):
+        return text
+    return "// MOHAA map source, saved from a decompile of " + text[len(BSP_DECOMPILE_TAG):]
+
+
 def comp_keep_vis_groups(text, bsp_path, log=print):
     """The text of a map decompiled from the .bsp at bsp_path, with that .bsp's vis groups
     written into it. Anything that isn't a readable .bsp gives the text back unchanged."""
@@ -24091,7 +24214,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 234
+MAP_VIEWER_REV_REQUIRED = 238
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
@@ -24115,14 +24238,13 @@ MAP_KEYS_LAUNCHER = {
             _kx("Ctrl+O", "add .pk3 pak(s)", ("Ctrl+O", "add paks")),
             _kx("Ctrl+Shift+O", "open a loose .bsp / .map / .bak file", ("Ctrl+Shift+O", "open file")),
             _kx("Ctrl+F", "focus the search box", ("Ctrl+F", "search")),
-            _kx("Esc", "clear the search / close a menu / cancel loading", ("Esc", "cancel")),
+            _kx("Esc", "clear the search / close a menu / cancel loading, a Recompute vis or a compile (a compile asks first)", ("Esc", "cancel")),
             _kx("F5", "reload all loaded paks", ("F5", "reload")),
             _kx("Ctrl+T", "dark / light theme", ("Ctrl+T", "theme")),
             _kx("Ctrl+Shift+T", "old (OS-default) popup windows on / off", ("Ctrl+Shift+T", "old pop")),
             _kx("Ctrl+Shift+E", "Edit map on / off (the map editor)", ("Ctrl+Shift+E", "edit")),
             _kx("Ctrl+N", "New map: a starter room, opened in the map editor", ("Ctrl+N", "new map")),
             _kx("F9", "Compile map: the open .map into a .bsp (again: stop it)", ("F9", "compile")),
-            _kx("Shift+Esc", "Stop the compile that is running (asks first; the .map it wrote is put back)", ("Shift+Esc", "stop compile")),
             _kx("F1", "this window", ("F1", "keys", "the keyboard shortcuts (this window)")),
             _kx("F2", "the legend: colours, markers and editor surfaces", ("F2", "legend")),
             _kx("right-click", "on the Output console or the details panel: copy menu",
@@ -24521,7 +24643,7 @@ class map_MapApp(App):
         self._log.bind("<Button-3>", self._show_log_menu)
         self._log.bind("<Button-1>", lambda e: self._log.focus_set(), add="+")
         self._log.bind("<Escape>", self._cancel_build)
-        self._tip(self._log, "Build / decompile log.\nRight-click to copy or clear.\nEscape to cancel loading / building.")
+        self._tip(self._log, "Build / decompile log.\nRight-click to copy or clear.\nEscape to cancel loading / building, or stop a compile.")
 
         # Map details: name, counts, then the entity breakdown (as MOHRadiant's Map Info).
         # one scrollable column: title, stats, Rebuild / Browser / .map, then the list (a small
@@ -25415,8 +25537,8 @@ class map_MapApp(App):
                 if req.get("mapText") and req.get("isBsp"):
                     text = comp_keep_vis_groups(text, req.get("src"), lambda line: self._log_line(line, "dim"))
                 # atomic; overwriting an earlier Save-as copy keeps that copy as .bak
-                com_atomic_write_text(out, text, encoding="latin-1", errors="replace", newline="\n",
-                                     backup=os.path.exists(out))
+                com_atomic_write_text(out, comp_untag_decompile(text), encoding="latin-1", errors="replace",
+                                     newline="\n", backup=os.path.exists(out))
                 msg = f"saved {os.path.basename(out)} with {added.count('{')} new and {len(req.get('set') or [])} changed entities"
                 try: nbr = max(0, int(req.get("brushes") or 0))       # the Map Editor's brush changes
                 except (TypeError, ValueError): nbr = 0
@@ -26849,6 +26971,15 @@ class edit_EditApp(map_MapApp):
         self.bind_all("<Control-n>", lambda e: (self._edit_new(), "break"))
         self.bind_all("<F9>", lambda e: (self._edit_compile(), "break"))
         self.bind_all("<Shift-Escape>", lambda e: (self._edit_compile_stop() if getattr(self, "_compiling", False) else None))
+        # Esc in the launcher's window stops what is under way (only this window's widgets:
+        # a dialog's Esc closes that dialog and nothing else)
+        self.bind("<Escape>", self._esc_cancel, add="+")
+        # the Output pane, where a compile's lines come in: its Esc stops a compile too (it
+        # cancelled only a build before)
+        try:
+            self._log.bind("<Escape>", self._esc_cancel)
+        except (AttributeError, tk.TclError):
+            com_swallowed()
 
     # ---- New map ------------------------------------------------------------------
     def _new_maps_dir(self):
@@ -27431,7 +27562,8 @@ class edit_EditApp(map_MapApp):
                 try:
                     if text is None:
                         with open(src, "r", encoding="latin-1", newline="") as f: text = f.read()
-                    com_atomic_write_text(dest + ".bak", text, encoding="latin-1", errors="replace", newline="")
+                    com_atomic_write_text(dest + ".bak", comp_untag_decompile(text), encoding="latin-1",
+                                         errors="replace", newline="")
                 except OSError as e:
                     com_swallowed(); self._log_line(f"Save .map: could not write {dest}.bak: {e}", "err"); return
                 self._log_line(f"Save .map: your changes are in {dest}.bak; {nm}, open in the viewer, is as it was "
@@ -27445,8 +27577,8 @@ class edit_EditApp(map_MapApp):
             if text is None:
                 with open(src, "r", encoding="latin-1", newline="") as f:
                     text = f.read()
-            com_atomic_write_text(dest, text, encoding="latin-1", errors="replace", newline="",
-                                 backup=os.path.exists(dest))
+            com_atomic_write_text(dest, comp_untag_decompile(text), encoding="latin-1", errors="replace",
+                                 newline="", backup=os.path.exists(dest))
         except OSError as e:
             com_swallowed(); self._log_line(f"Save .map: could not write {dest}: {e}", "err"); return
         made.add(os.path.normcase(dest))
@@ -27509,10 +27641,23 @@ class edit_EditApp(map_MapApp):
             com_swallowed()
             self._log_line("Compile: the game couldn't be started: %s" % e, "err")
 
+    def _edit_compile_page(self, body):
+        """The page's Compile button (or F9 through the page): the Compile window, then the
+        page's button is given back however it ended (cancelled, started, refused)."""
+        try:
+            self._edit_compile(body)
+        finally:
+            self._compile_pending = False
+            self._page_js("try{edCompileIdle()}catch(e){}")
+
     def _edit_compile(self, body=None):
         """File > Compile map... (F9), or the page's Compile button: what the page shows
         (changes included) into a .bsp where the user chooses, on a worker thread."""
         if getattr(self, "_compiling", False):
+            if getattr(self, "_compile_kind", None) == "vis":
+                # (stopping a Recompute vis is Esc's job: Compile only waits for it)
+                self._log_line("Compile: a Recompute vis is running; try again when it's done (Esc stops it).", "dim")
+                return
             # F9 again while it runs: offer to stop it (vis can take an hour on a big map)
             self._edit_compile_stop(); return
         src = self._last_build[0] if self._last_build else None
@@ -27684,7 +27829,8 @@ class edit_EditApp(map_MapApp):
                 try:
                     os.makedirs(os.path.dirname(pend), exist_ok=True)
                     keep(map_out + ".bak")
-                    com_atomic_write_text(map_out + ".bak", write_text, encoding="latin-1", errors="replace", newline="")
+                    com_atomic_write_text(map_out + ".bak", comp_untag_decompile(write_text), encoding="latin-1",
+                                         errors="replace", newline="")
                     com_atomic_write_text(pend, write_text, encoding="latin-1", errors="replace", newline="")
                 except OSError as e:
                     com_swallowed(); self._log_line(f"Compile: could not write {map_out}.bak: {e}", "err"); return
@@ -27704,8 +27850,8 @@ class edit_EditApp(map_MapApp):
             if write_text is not None:
                 keep(map_out)
                 if os.path.exists(map_out): keep(map_out + ".bak")
-                com_atomic_write_text(map_out, write_text, encoding="latin-1", errors="replace", newline="",
-                                     backup=os.path.exists(map_out))
+                com_atomic_write_text(map_out, comp_untag_decompile(write_text), encoding="latin-1",
+                                     errors="replace", newline="", backup=os.path.exists(map_out))
                 made.add(os.path.normcase(map_out))
                 self._cfg["compile_written"] = sorted(made)[-200:]
         except OSError as e:
@@ -27716,9 +27862,9 @@ class edit_EditApp(map_MapApp):
         made.add(os.path.normcase(dest))
         self._cfg["compile_written"] = sorted(made)[-200:]
         self._save_config()
-        self._compiling = True
+        self._compile_running("compile")
         self._compile_undo, self._compile_stopped = undo, False
-        self._log_line(f"Compile: {map_out} ({' + '.join(steps)}) with {exe}  (Shift+Esc stops it)", "ok")
+        self._log_line(f"Compile: {map_out} ({' + '.join(steps)}) with {exe}  (Esc stops it)", "ok")
         vfs, work = self._vfs, self._tmp
         procs = self._compile_procs = []
         saved = (info.get("edN"), info.get("modKey")) if changed else None
@@ -27744,13 +27890,52 @@ class edit_EditApp(map_MapApp):
                                                                          then if then in ("close", "reopen") else None))
         threading.Thread(target=work_fn, daemon=True).start()
 
+    def _compile_running(self, kind):
+        """A compile ("compile") or a Recompute vis ("vis") starts, or (None) the one running
+        has ended: kept here, and told to the page so its Esc can stop it."""
+        self._compiling = kind is not None
+        self._compile_kind = kind
+        self._page_js("try{MOHAA_COMPILING(%s)}catch(e){}" % ("true" if kind else "false"))
+
+    def _esc_cancel(self, e=None):
+        """Esc in the launcher's own window (a dialog keeps its Esc): stop what is under way,
+        the map being opened or built, a compile or a Recompute vis, else what the page is
+        working out (its AI paths). A text box keeps Esc for itself, and an open menu closes."""
+        w = getattr(e, "widget", None)
+        try:
+            cls = w.winfo_class() if w is not None else ""
+        except (tk.TclError, AttributeError):
+            com_swallowed(); cls = ""
+        log = w is not None and w is getattr(self, "_log", None)
+        if cls in ("Entry", "TEntry", "Text", "TCombobox", "Spinbox", "TSpinbox") and not log:
+            return None
+        if getattr(self, "_open_popup", None) is not None:
+            return None
+        if getattr(self, "_building_name", None):
+            return self._cancel_build()
+        if getattr(self, "_compiling", False):
+            self._edit_compile_stop(); return "break"
+        if getattr(self, "_webview", None) is not None:
+            self._page_js("try{MOHAA_ESC_JOBS()}catch(e){}")
+        return "break" if log else None
+
+    def _edit_compile_stop_page(self):
+        """The page's stop request (Esc, Shift+Esc), one at a time."""
+        try:
+            self._edit_compile_stop()
+        finally:
+            self._stop_pending = False
+
     def _edit_compile_stop(self, ask=True):
-        """Stop the compile that is running (Shift+Esc, or F9 again), asking first: vis can
-        take an hour on a big map. What it wrote beside the map before the compiler ran (the
-        .map it builds from, a .map.bak) is put back as it was once the compiler has stopped;
-        the .bsp and the files beside it are only written when a compile finishes."""
+        """Stop the compile that is running (Esc, Shift+Esc, or F9 again), asking first: vis
+        can take an hour on a big map. What it wrote beside the map before the compiler ran
+        (the .map it builds from, a .map.bak) is put back as it was once the compiler has
+        stopped; the .bsp and the files beside it are only written when a compile finishes.
+        A Recompute vis stops without asking: it only ever writes in the workspace."""
         if not getattr(self, "_compiling", False):
             self._log_line("Compile: no compile is running.", "dim"); return
+        if getattr(self, "_compile_kind", None) == "vis":
+            ask = False
         if ask and self._unsaved_dialog("Compile", "A compile is running.",
                                         "Stop it? The .bsp isn't written until it finishes, and the .map it wrote "
                                         "to build from is put back as it was (the .map you have open is kept).",
@@ -27762,7 +27947,8 @@ class edit_EditApp(map_MapApp):
         for p in list(getattr(self, "_compile_procs", [])):
             try: p.kill()
             except OSError: com_swallowed()
-        self._log_line("Compile: stopping.", "dim")
+        self._log_line("Recompute vis: stopping." if getattr(self, "_compile_kind", None) == "vis"
+                       else "Compile: stopping.", "dim")
 
     def _edit_compile_undo(self, undo):
         """Put back what a stopped compile wrote: a file it made is deleted, one it replaced
@@ -27782,7 +27968,7 @@ class edit_EditApp(map_MapApp):
         asked, offer the .bsp. then: "close" (the map, as the viewer's Esc, once it is done) or
         "reopen" (the .map just written, in the viewer again), from the question asked when it
         was compiled over the .map the viewer had open."""
-        self._compiling = False
+        self._compile_running(None)
         undo, self._compile_undo = getattr(self, "_compile_undo", None) or [], None
         if not res.get("ok") and getattr(self, "_compile_stopped", False):
             self._compile_stopped = False
@@ -27859,7 +28045,7 @@ class edit_EditApp(map_MapApp):
         # sent back with the answer, so a page opened meanwhile doesn't take it
         tag = str(req.get("tag") or "")[:1000]
         if getattr(self, "_compiling", False):
-            self._edit_vis_fail("a compile is already running (Shift+Esc stops it)", tag); return
+            self._edit_vis_fail("a compile is already running (Esc stops it)", tag); return
         text = req.get("mapText")
         if not isinstance(text, str) or not text.strip():
             self._edit_vis_fail("the page didn't send the map's text", tag); return
@@ -27888,10 +28074,10 @@ class edit_EditApp(map_MapApp):
             com_atomic_write_text(path, text, encoding="latin-1", errors="replace", newline="")
         except OSError as e:
             com_swallowed(); self._edit_vis_fail(f"couldn't write the working copy: {e}", tag); return
-        self._compiling = True
+        self._compile_running("vis")
         self._compile_undo, self._compile_stopped = [], False
         used = " | ".join("%s: %s" % (k, " ".join(switches[k]) or "no switches") for k in ("bsp", "vis"))
-        self._log_line(f"Recompute vis: compiling bsp + vis in the workspace ({used}; Shift+Esc stops it)", "ok")
+        self._log_line(f"Recompute vis: compiling bsp + vis in the workspace ({used}; Esc stops it)", "ok")
         for word, what in (("-nohint", "hint brushes"), ("-nomanvis", "vis_leafgroup entities")):
             if word in switches["bsp"] or word in switches["vis"]:
                 self._log_line(f"Recompute vis: the Compile window has {word} set, so {what} have no effect.", "warn")
@@ -27918,7 +28104,7 @@ class edit_EditApp(map_MapApp):
 
     def _edit_vis_done(self, res, packet, tag):
         """Recompute vis finished (main thread)."""
-        self._compiling = False
+        self._compile_running(None)
         if getattr(self, "_compile_stopped", False):
             self._compile_stopped = False
             self._edit_vis_fail("stopped", tag); return
@@ -28028,7 +28214,10 @@ class edit_EditApp(map_MapApp):
         self._load(*lb)
 
     def _edit_ready(self, body):
-        """An editor page has loaded: give it back the camera a script save kept."""
+        """An editor page has loaded: give it back the camera a script save kept, and tell it
+        when a compile is still running (so its Esc can stop it)."""
+        if getattr(self, "_compiling", False):
+            self._page_js("try{MOHAA_COMPILING(true)}catch(e){}")
         cam = getattr(self, "_edit_cam", None)
         self._edit_cam = None
         try: name = str(json.loads(body[:2000]).get("map") or "")
@@ -28204,11 +28393,20 @@ class edit_EditApp(map_MapApp):
             self._page_requests.append(lambda b=body: self._edit_vis(b))
             return True
         if m == "mohaa-edit-compile-stop":
-            self._page_requests.append(self._edit_compile_stop)
+            # Esc pressed again while "Stop it?" is open (or before it opens) asks only once
+            if getattr(self, "_stop_pending", False):
+                return True
+            self._stop_pending = True
+            self._page_requests.append(self._edit_compile_stop_page)
             return True
         if m == "mohaa-edit-compile" or m.startswith("mohaa-edit-compile\n"):
+            # one request at a time: clicks made before the Compile window opens (or while it
+            # is open) are dropped, or each would open the window again once it closes
+            if getattr(self, "_compile_pending", False):
+                return True
+            self._compile_pending = True
             body = m.split("\n", 1)[1] if "\n" in m else ""
-            self._page_requests.append(lambda b=body: self._edit_compile(b))
+            self._page_requests.append(lambda b=body: self._edit_compile_page(b))
             return True
         if m.startswith("mohaa-edit-ready\n"):
             body = m.split("\n", 1)[1]

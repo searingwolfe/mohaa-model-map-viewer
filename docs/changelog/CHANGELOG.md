@@ -5467,3 +5467,73 @@ look of the walk and the doors should be confirmed by eye in the launcher.
     list, or one just placed) and the box keeps what was typed for the one it showed and shows
     the new one, leaving the keyboard with the 3D view. While its text has a mistake it stays on
     that entity and says what is wrong.
+
+## 1.0.349 (December 2026)
+
+- Version 1.0.349. Map Viewer and Map Editor: five fixes.
+  - **Copy, then Yaw (Alt+R)**: turning a copy before it is put down no longer looks like the
+    original turning too. A copy that hasn't been put down yet is only drawn under the cursor,
+    not also on top of the original. One without a model (a path node, a player start) shows
+    its facing arrow there, so the turn can be seen.
+  - **Compile...**: clicking it several times opened the Compile window again after each close.
+    The button now greys out ("Compile window open...") from the click until the window has
+    closed, and the launcher takes one request at a time. Compile or F9 during a Recompute vis
+    no longer stops the vis.
+  - **Esc stops what is still working**:
+    - The AI paths being worked out stop first, as before, now also with Alt still held after
+      Alt+I or Alt+Shift+I.
+    - A Recompute vis stops at once (it writes nothing beside the map).
+    - A compile asks first, and pressing Esc again while it asks doesn't stack more questions.
+    - On the page, Esc first lets go of whatever else it is for (placing, a card, the
+      selection), then stops the vis or compile.
+    - In the launcher's window and its Output pane, Esc stops them too. Shift+Esc still works.
+  - **Edit map on**: the Editor and Modify sections now sit under Selection and Simulate, so
+    those two stay at the top of the panel instead of being pushed out of sight. Simulate also
+    stays for a door, ladder, script_object or turret whose brushes a click selects.
+  - **Saved .map files**: a .map saved from a decompiled .bsp (Save as .map, Compile, Save .map)
+    no longer starts with the decompiler's marker line, so a later decompile and Clear built
+    maps treat it as your own and never replace or remove it.
+
+## 1.0.350 (December 2026)
+
+- Version 1.0.350. Map Editor and Modify: one set of held keys for moving and placing.
+  - The Editor's **Move**, the Editor's **Copy** (Alt+C) and Modify's **Add**, **Move** and
+    **Copy** now take the same keys, read as they go down and up during the drag or the
+    placing. Each change carries on from where the thing is, so it never jumps:
+    - **Shift**: straight up and down; X and Y stay.
+    - **Ctrl**: along the normal of the face under the mouse, out from it or in.
+    - **Alt**: across only, keeping its height and passing over the surfaces.
+    - **Ctrl+Shift**: across along one axis only, X or Y.
+    - **Ctrl+Alt**: stack it back over where it started, up or down. Near a whole number of its
+      own heights it snaps there, so it sits flush on top or underneath. (Add has nothing to
+      stack on: there it goes up and down.)
+  - Modify gains Alt, Ctrl+Shift and Ctrl+Alt; the Editor's Move gains Ctrl+Shift and Ctrl+Alt,
+    and its keys now work when pressed in the middle of a drag.
+  - The Editor's Copy had Ctrl for the same height and Shift for the face's normal. Those two
+    now match Move: Alt keeps the height and Ctrl goes along the normal. Ctrl+Alt still stacks.
+  - Alt+drag in the Editor's Move and Alt+click in Modify's Move no longer make a copy:
+    Copy (Alt+C) does that.
+  - The help under both panels lists the keys in the same words.
+
+## 1.0.351 (December 2026)
+
+- Version 1.0.351. Map Viewer camera: **U** takes only the tilt (roll, from Q and E) off the view
+  and keeps where it looks up or down. **Alt+U** levels the view completely, as U did before.
+
+## 1.0.352 (December 2026)
+
+- Version 1.0.352. README reworked.
+  - The table of contents is a plain list of links within the page, so its links (and the
+    "Install it" and "Getting Started" links) work in every view of the README, not only on the
+    repository's front page. Every heading is now unique, so no link needs a numbered anchor.
+  - The requirements are a table: what, what it's for, and whether it's required.
+    `docs/requirements.txt` is now described as the same list for installing by hand.
+  - The feature lists of both viewers, Edit animations and Edit map are tables, with a Key column
+    where keys matter and the keys shown as key caps.
+
+## 1.0.353 (December 2026)
+
+- Version 1.0.353. Moving and placing: **Alt+Shift** moves across only, at the height where it
+  started, in the Editor's Move and Copy and Modify's Move and Copy (Add has no original, so
+  there it works as Alt). **Alt** now reads "across only, keeping its current height". Alt+Shift
+  used to count as Shift.

@@ -2721,7 +2721,7 @@ const snapV=v=>Math.round(v/snapG())*snapG();
 const EDTOOLS=[['select','Select','↖','Click to select; the view and Modify work as usual.'],
   ['draw','Draw brush','▭','Drag on a floor, wall or ceiling to draw the brush\'s outline on it; let go, move the mouse to set its height, click to make it (Esc cancels).'],
   ['resize','Resize','⇕','Drag a face of a brush to pull it out or push it in; drag a corner or an edge (the white crosses) to reshape it; drag a patch\'s control point. Shift+drag: along the edge; Ctrl+drag: across it, either way square to it (the way the mouse goes first picks); Ctrl+Shift+drag: the whole face grows or shrinks, every edge together; Ctrl+drag a face: it and the opposite face together; Alt+drag on an edge: add a corner in its middle and drag it; Alt+Shift+drag: up and down.'],
-  ['move','Move','✥','Drag a brush, patch or terrain block to slide it across the floor (a brush in a selection of more: all of them); Shift+click: add to the selection; Shift+drag: up and down; Alt: drag a copy.'],
+  ['move','Move','✥','Drag a brush, patch or terrain block to slide it across at its height (a brush in a selection of more: all of them); Shift+click: add to the selection. Held while dragging: Shift up and down; Ctrl along the face\'s normal; Ctrl+Shift along one axis; Ctrl+Alt stacked over where it started.'],
   ['clip','Clip','✂','Click the brush to cut, then two points: the cut runs through them straight through the brush from the face clicked (or, set below, along the line as you see it). A third point tilts it: the cut then passes through all three. With Grid on, the points snap to the grid on the face clicked. The part that stays is tinted red, the cut face cyan, the part cut away a faint outline. Enter cuts, Shift+Enter splits it in two, Tab swaps the side kept. Ctrl+click picks another brush.'],
   ['texture','Texture','▦','Click a face to select it (Ctrl+click: the whole brush), to fit, turn, flip, shift or scale its texture. Take a texture with the eyedropper or Alt+click (or choose one with Browse or tool textures) and each click lays it, until Let go or Esc. Shift+click adds a face to the selection or takes it out, Ctrl+Shift+click a whole brush; neither lays the texture.'],
   ['terrain','Terrain','▲','Click or drag on terrain: cut or fill single triangles, raise or lower ground, flatten or smooth it.']];
@@ -2838,7 +2838,7 @@ function edHelp(){
   if(ED._entOnly)return'An entity, path node or static prop is selected: Modify (below) moves it (Move, Trim origin), turns it (Yaw, angles) and edits its keys. The tools here work on brushes, patches and terrain: select one (or click an empty spot) to use them.';
   const B=(...L)=>L.filter(Boolean).map(x=>'• '+x).join('\n');
   // a copy following the mouse: its keys, in any tool
-  if(ED.carry)return'Copy: click on the map to put it down.\n'+B('Hold Ctrl: keep it at the same height','Hold Ctrl+Alt: stack it, moving only up and down','Hold Shift: push it straight out from the face under the mouse','Alt+Q: turn it 90° (Alt+Shift+Q back)','Alt+R: turn only the arrows','Esc or Alt+C: take it away');
+  if(ED.carry)return'Copy: click on the map to put it down.\n'+B.apply(null,['Nothing held: on the surface under the mouse'].concat(moveKeyLines(),['Alt+Q: turn it 90° (Alt+Shift+Q back)','Alt+R: turn only the arrows','Esc or Alt+C: take it away']));
   if(t==='select'){
     if(edHasBrush())return'Brushes selected.\n'+B('Alt+C: copy them (the copy follows the mouse until you click)','Alt+Delete or Delete: delete them','Alt+Q: turn them 90° (Alt+Shift+Q back)','Alt+Z / Alt+Y: undo / redo','Alt+click: select every brush with that texture','Ctrl+click a script_object or other brush entity: select all its brushes','Shift+click: add to the selection or take out','Esc: let go of the selection','Grid '+g);
     return'Pick a tool above to build in the view.\n'+B('Click a brush, patch or terrain block to select it','Ctrl+click a script_object or other brush entity: select all its brushes','Shift+click: add to the selection or take out','Grid '+g);}
@@ -2856,7 +2856,7 @@ function edHelp(){
   if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it.\n'+B('With a patch selected, drag its control points','Shift: left / right (along edge)','Ctrl: forward / backward (across edge)','Alt: split edge (adds new vertex)','Ctrl+Shift on a face: the whole face, every edge in or out together','Ctrl+Shift on a corner: every edge meeting it longer or shorter alike (start near edge)','Ctrl+Shift on an edge: the edge longer or shorter, both ends alike (start near vertex)','Ctrl+Alt+click a corner: remove it; an edge: its corners join at its middle','Ctrl on a face: it and the opposite face together',GRID.on?'Grid '+g:'Whole units (Grid + snaps to the grid)');
   if(t==='texture')return ED.hold?'Click: lay '+ED.hold.tx+' on that face.\n'+B('Ctrl+click: the whole brush (patches and terrain too)','Esc or Let go: stop laying it'):
     'Click: select that face, then fit, turn, flip, shift or scale its texture below.\n'+B('Ctrl+click: the whole brush','Shift+click: add a face or take one out','On terrain a click picks one 512 patch','To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures)');
-  if(t==='move')return'Drag a brush, patch or terrain block across the floor.\n'+B((GRID.on?'Grid '+g:'Whole units (Grid + snaps to the grid)')+' (terrain moves in 64s)','Press on one that is in a selection of more and they all move','Shift+drag: up and down','Ctrl+drag: along the normal of the face pressed on, out from it or in','Alt+drag: a copy');
+  if(t==='move')return'Drag a brush, patch or terrain block across at its height.\n'+B.apply(null,[(GRID.on?'Grid '+g:'Whole units (Grid + snaps to the grid)')+' (terrain moves in 64s, across only)','Press on one that is in a selection of more and they all move'].concat(moveKeyLines(true),['Keys can change during a drag; each goes on from where it is','Shift+click (no drag): add to the selection or take out']));
   if(t==='clip'){const n=ED.clip?ED.clip.pts.length:0;
     if(!edPrim())return'Click the brush to cut (it is selected), then click two points for the cut.\n'+B(ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP);
     return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+'.\n'+B('Ctrl+click: select a different brush',ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP):
@@ -3132,24 +3132,20 @@ function edMoveOps(C,o){
     if(m){const v=m[1].trim().split(/\s+/).map(Number);if(v.length===3&&v.every(isFinite))
       ops.push({at:e.ts+m.index,del:m[0],ins:'"origin" "'+v.map((x,i)=>fmt(x+o[i])).join(' ')+'"',sel:null});}}
   return ops;}
-// Move with the brush pressed already in a selection of more: the whole selection moves
-// (Alt+drag: copies of it), an entity whose every brush is in it with its origin key
+// Move with the brush pressed already in a selection of more: the whole selection moves, an
+// entity whose every brush is in it with its origin key
 function edMoveSelDown(h,q,e){
   const inSel=SEL.has('p'+q.pi)||SEL.has('e'+q.ei);if(!inSel)return false;
   let c;try{c=edCopySet();}catch(_e){return false;}
   if(c.pts)return false;
   const C=edCarryBuild(c);if(C.n<2)return false;
-  const P0=h.point,vert=e.shiftKey,copy=e.altKey,keep=[...SEL],nrm=edMoveNormal(h,e,C.terr);
+  const keep=[...SEL];
   const d={kind:'move',off:[0,0,0]};
   const low=C.terr?null:edMoveLow(c.prims.concat(...c.ents.map(ei=>primsOfEnt(ei))));
-  d.move=(mx,my)=>{let o;
-    if(nrm)o=edMoveAlong(nrm,low,P0,mx,my);
-    else if(vert){o=[0,0,C.terr?0:(low?edMoveSnapped(low,[0,0,rayLineT(mx,my,P0,[0,0,1])],snapV)[2]:snapV(rayLineT(mx,my,P0,[0,0,1])))];}
-    else{const p=rayPlane(mx,my,[0,0,1],P0[2]);if(!p)return;const sn=C.terr?(v=>Math.round(v/64)*64):snapV;
-      o=low?edMoveSnapped(low,[p[0]-P0[0],p[1]-P0[1],0],sn):[sn(p[0]-P0[0]),sn(p[1]-P0[1]),0];o[2]=0;}
-    d.off=o;edCarryShow(o,C);flash((copy?'copy ':'move ')+C.n+' by '+o.map(fmt).join(' '));};
-  d.up=()=>{EDDRAG=null;edShow();const o=d.off;if(!o[0]&&!o[1]&&!o[2])return;
-    if(copy){edCopyDo(C,o);return;}
+  const S=edMoveState(h,low,C.terr,C.tall);
+  d.move=(mx,my,ev)=>{edMoveXY=[mx,my];const o=edMoveSolve(S,mx,my,ev);if(!o)return;
+    d.off=o;edCarryShow(o,C);flash('move '+C.n+' by '+o.map(fmt).join(' ')+edMoveTxt(S));};
+  d.up=()=>{EDDRAG=null;edMoveXY=null;edShow();const o=d.off;if(!o[0]&&!o[1]&&!o[2])return;
     edDoMany(edMoveOps(C,o),C.n+' moved '+o.map(fmt).join(' '));
     SEL.clear();for(const k of keep)SEL.add(k);selectionChanged();lineDirty=true;requestDraw();};
   EDDRAG=d;return true;}
@@ -3989,7 +3985,7 @@ function edEditRow(){
   if(typeof MAP==='undefined'||!MAP)return'';
   return'<div class="row" id="bEdClipsRow" style="gap:4px;margin-top:6px;display:none;flex-wrap:wrap;align-items:center">'+edBtn('bEdClips','Make material clips','')+'<span class="clipOpts" style="display:flex;gap:4px"></span></div>'+
     '<div class="row" style="gap:4px;margin-top:6px;flex-wrap:wrap">'+
-    edBtn('bEdCopy','Copy','Copy: the selected brushes, patches, terrain blocks and brush entities follow the mouse until a click puts them down (hold Ctrl to keep them at the same height, Ctrl+Alt to move them only up and down; Turn, Alt+Q, turns them first; Esc takes them away). One Undo.&#10;&#10;Hotkey: Alt+C')+
+    edBtn('bEdCopy','Copy','Copy: the selected brushes, patches, terrain blocks and brush entities follow the mouse until a click puts them down (hold Shift for up and down, Ctrl along a face\'s normal, Alt to keep their height, Ctrl+Shift along one axis, Ctrl+Alt to stack over the original; Turn, Alt+Q, turns them first; Esc takes them away). One Undo.&#10;&#10;Hotkey: Alt+C')+
     edBtn('bEdUndo','Undo','Undo the last change (brushes and Modify\'s entities are one history, in the order made: this and Modify\'s Undo are the same)&#10;&#10;Hotkey: Alt+Z, or Ctrl+Z')+
     edBtn('bEdRedo','Redo','Redo the last change undone&#10;&#10;Hotkey: Alt+Y, or Ctrl+Y')+
     edBtn('bEdDel','Delete','Delete the selected brushes, patches and terrain blocks (a brush entity with all its brushes selected: the entity, flagged DEL). One Undo.&#10;&#10;Hotkey: Alt+Delete (Delete too, when brushes are selected)')+
@@ -4022,7 +4018,7 @@ function edCarryStart(c){
   edCopyBtn();edHelpSync();
   const n=ED.carry.n,what=n===1?'it':'them',nm=(c.prims.length===1&&!c.ents.length)?'the '+edCarryItem(MAP.ents[SC.prims[c.prims[0]].ent].prims[SC.prims[c.prims[0]].bn]).label:
     (c.ents.length===1&&!c.prims.length)?entName(c.ents[0]):(c.prims.length+c.ents.length)+' (as they are spaced)';
-  flash('Copied '+nm+': click on the map to put '+what+' down (hold Ctrl for the same height, Ctrl+Alt to stack; Esc or Alt+C takes '+what+' away)'+(c.ents.some(ei=>MAP.ents[ei].kv.some(kv=>/^(targetname|target)$/i.test(kv[0])))?'. Their targetname and target are left out':''));
+  flash('Copied '+nm+': click on the map to put '+what+' down (hold Alt to keep the height, Ctrl+Alt to stack, Shift for up and down; Esc or Alt+C takes '+what+' away)'+(c.ents.some(ei=>MAP.ents[ei].kv.some(kv=>/^(targetname|target)$/i.test(kv[0])))?'. Their targetname and target are left out':''));
 }
 // what a copy or a move takes: brushes by the entity they are in, whole entities, the bounds
 function edCarryBuild(c){
@@ -4096,17 +4092,25 @@ modYaw=function(){if(ED.carry){edCarryYaw(90);return;}_modYaw();};
 
 function edCarryEnd(){if(!ED.carry)return;ED.carry=null;ED.cx=null;edCarryAt=null;edShow();try{edCopyBtn();modRender();modTurnSync();edHelpSync();}catch(_e){}}
 // the offset that puts the copies' middle under the mouse and their bottom on what it is over.
-// With Ctrl held (C.mode 'level') they stay at the original's height and ignore every
-// surface; with Ctrl+Alt (C.mode 'stack') they stay over the original and only go up and down.
+// The held keys (moveMode, C.mode) change that: Alt keeps its height, Ctrl+Shift one axis too,
+// Ctrl+Alt stacks over the original, Shift goes up and down, Ctrl out along a face's normal.
 function edCarryOff(x,y){
   const C=ED.carry;let p=null;
-  const xy=C.terr?(v=>Math.round(v/64)*64):snapV;
-  if(C.mode==='stack')return[0,0,edCarryRise(C,y)];
-  if(C.mode==='level'){p=rayPlane(x,y,[0,0,1],C.base[2]);
+  const xy=C.terr?(v=>Math.round(v/64)*64):snapV,A=C.anchor||[0,0,0],m=C.mode||'';
+  if(m==='stack')return[0,0,edCarryRise(C,y)];
+  // Alt, Ctrl+Shift: across at the height it has (the original's when the copy starts with Alt
+  // still held from Alt+C); Alt+Shift: at the original's height. Every surface is ignored
+  if(m==='level'||m==='axis'||m==='start'){const hz=m==='start'?0:A[2],z=C.base[2]+A[2];p=rayPlane(x,y,[0,0,1],z);
     // looking along that height or away from it would throw the copy off into the distance
     if(!p||Math.hypot(p[0]-cam.pos[0],p[1]-cam.pos[1])>32768)return null;
-    return[xy(p[0]-C.base[0]),xy(p[1]-C.base[1]),0];}
-  if(ED.cx)p=extPoint(ED.cx,x,y);                 // Shift: out from the face along its normal
+    // (from where the mouse was when the key went down, C.z0, so it doesn't jump; at the start,
+    // with Alt still down from Alt+C, its middle goes under the mouse)
+    const Z=C.z0,o=Z?[A[0]+xy(p[0]-Z[0]),A[1]+xy(p[1]-Z[1]),hz]:[xy(p[0]-C.base[0]),xy(p[1]-C.base[1]),hz];
+    if(m==='axis'){if(Math.abs(o[0]-A[0])>=Math.abs(o[1]-A[1]))o[1]=A[1];else o[0]=A[0];}
+    return o;}
+  // Shift: straight up and down from where it is; Ctrl: out from the face along its normal
+  if(m==='up'&&ED.cx){const q=extPoint(ED.cx,x,y);return[A[0],A[1],snapV(q[2]-C.base[2])];}
+  if(m==='normal'&&ED.cx){const q=extPoint(ED.cx,x,y);return[xy(q[0]-C.base[0]),xy(q[1]-C.base[1]),snapV(q[2]-C.base[2])];}
   else try{const h=edHit(x,y);if(h&&h.face>=0&&h.point)p=h.point;}catch(_e){}
   if(!p)p=rayPlane(x,y,[0,0,1],C.base[2]);if(!p)return null;
   return[xy(p[0]-C.base[0]),xy(p[1]-C.base[1]),snapV(p[2]-C.base[2])];}
@@ -4120,10 +4124,24 @@ function edCarryRise(C,y){
   if(C.tall>0){const n=Math.round(up/C.tall);
     if(Math.abs(up-n*C.tall)<=Math.min(10*C.from.k,C.tall/4))return n*C.tall;}
   return snapV(up);}
-// which keys are held decides how the copy follows the mouse (Cmd counts as Ctrl on a Mac)
+// which keys are held decides how the copy follows the mouse (moveMode, as Move and Modify's
+// placing; Cmd counts as Ctrl on a Mac). A change starts the new way from where the copy is
+// (C.anchor, its offset then). True when the way changed.
 function edCarryMode(C,e){
-  const ctrl=e.ctrlKey||e.metaKey,mode=ctrl?(e.altKey?'stack':'level'):'';
-  if(mode!==C.mode){C.mode=mode;C.from=null;if(mode)ED.cx=null;}}
+  const mode=moveMode(e);if(mode===C.mode)return false;
+  const A=C.off?C.off.slice():[0,0,0];
+  C.mode=mode;C.from=null;C.anchor=A;ED.cx=null;C.z0=null;
+  const xy=edCarryXY;
+  if(mode==='up'&&xy){const p=[C.base[0]+A[0],C.base[1]+A[1],C.base[2]+A[2]];
+    ED.cx={p:p,n:[0,0,1],both:true,t:0,x0:xy[0],y0:xy[1]};ED.cx.q=p.slice();extZero(ED.cx);}
+  else if((mode==='level'||mode==='axis'||mode==='start')&&xy&&C.off){const z=rayPlane(xy[0],xy[1],[0,0,1],C.base[2]+A[2]);
+    if(z&&Math.hypot(z[0]-cam.pos[0],z[1]-cam.pos[1])<32768)C.z0=z;}
+  else if(mode==='normal'&&xy){let h=null,n=null;try{h=edHit(xy[0],xy[1]);if(h&&h.face>=0&&h.point)n=hitNormal(h);}catch(_e){}
+    // from where the copy is, along the normal of the face under the mouse (none: straight up)
+    if(!n){n=[0,0,1];C.noFace=true;}else C.noFace=false;
+    const p=[C.base[0]+A[0],C.base[1]+A[1],C.base[2]+A[2]];
+    ED.cx={p:p,n:n,both:true,t:0,x0:xy[0],y0:xy[1]};ED.cx.q=p.slice();extZero(ED.cx);}
+  return true;}
 function edCarryShow(o,C0){
   const C=C0||ED.carry,H=[],c=C_HOT();
   for(const g of C.groups.values())for(const it of g)it.lines(H,o,c);
@@ -4204,27 +4222,19 @@ window.addEventListener('mouseup',e=>{
   if(Math.abs(e.clientX-a[0])+Math.abs(e.clientY-a[1])>4)return;
   e.stopPropagation();try{drag=null;}catch(_e){}
   const[x,y]=edXY(e);edCarryMode(ED.carry,e);
-  try{const o=edCarryOff(x,y);if(!o){flash(ED.carry.mode==='level'?'Look down (or up) toward the height of the original to put the copy down':'Point at the map to put the copy down');return;}edCarryPlace(o);}catch(err){flash(err.message);}},true);
-// Shift while carrying a copy: out from the face under the cursor along its normal (as
-// Modify's placing: MODX), a yellow line back to the spot; let go: back on the surfaces
+  try{const o=edCarryOff(x,y);if(!o){flash(ED.carry.mode==='level'||ED.carry.mode==='axis'||ED.carry.mode==='start'?'Look down (or up) toward the height the copy is at to put it down':'Point at the map to put the copy down');return;}edCarryPlace(o);}catch(err){flash(err.message);}},true);
+// a line (up and down, or out along a face's normal) is drawn yellow back to where it started
 function edCarryRedo(){const C=ED.carry;if(!C||!edCarryXY)return;try{const o=edCarryOff(edCarryXY[0],edCarryXY[1]);if(o){C.off=o;edCarryShow(o);}}catch(err){console.error(err);}}
-window.addEventListener('keydown',e=>{
-  if(e.key!=='Shift'||e.repeat||!ED.carry||ED.carry.mode||ED.cx||!edCarryXY||!MAP)return;
-  let h=null;try{h=edHit(edCarryXY[0],edCarryXY[1]);}catch(_e){}
-  if(!h||h.face<0||!h.point)return;
-  ED.cx={p:h.point.slice(),n:hitNormal(h),t:0,x0:edCarryXY[0],y0:edCarryXY[1]};ED.cx.q=ED.cx.p.slice();
-  flash('Shift: the mouse moves the copy out from the face, along its normal (let go of Shift: back on the surfaces)');edCarryRedo();},true);
-window.addEventListener('keyup',e=>{if(e.key!=='Shift'||!ED.cx)return;ED.cx=null;edCarryRedo();},true);
-// Ctrl or Alt pressed or let go while carrying a copy: show it the new way at once
+// Shift, Ctrl or Alt pressed or let go while carrying a copy: show it the new way at once
 function edCarryKey(e){
-  if((e.key!=='Control'&&e.key!=='Alt'&&e.key!=='Meta')||!ED.carry||!MAP)return;
+  if((e.key!=='Shift'&&e.key!=='Control'&&e.key!=='Alt'&&e.key!=='Meta')||!ED.carry||!MAP)return;
   if(e.key==='Alt')e.preventDefault();             // or the window's menu takes the keyboard
   if(e.repeat)return;
-  const was=ED.carry.mode||'';edCarryMode(ED.carry,e);if(ED.carry.mode===was)return;
-  if(ED.carry.mode==='level')flash('Ctrl: the copy stays at the height of the original (let go of Ctrl: back on the surfaces)');
-  else if(ED.carry.mode==='stack'){flash('Ctrl+Alt: the copy stays over the original; move the mouse up or down, then click');
-    // before the mouse has moved there is no spot to measure from: show it on the original
-    if(!edCarryXY){ED.carry.off=[0,0,0];edCarryShow(ED.carry.off);return;}}
+  if(!edCarryMode(ED.carry,e))return;
+  const m=ED.carry.mode;
+  if(m)flash(m==='normal'&&ED.carry.noFace?'Ctrl: no face under the mouse, so straight up and down':MOVE_MODE_TXT[m]+' (let go: back on the surfaces)');
+  // before the mouse has moved there is no spot to measure from: a stack shows on the original
+  if(m==='stack'&&!edCarryXY){ED.carry.off=[0,0,0];edCarryShow(ED.carry.off);return;}
   edCarryRedo();}
 window.addEventListener('keydown',edCarryKey,true);
 window.addEventListener('keyup',edCarryKey,true);
@@ -5531,44 +5541,81 @@ function edMoveLow(pis){
 // the offset for a drag of `raw` units from that low corner, ending on the grid (sn is the snap)
 function edMoveSnapped(lo,raw,sn){
   return[0,1,2].map(k=>lo?Math.round((sn(lo[k]+raw[k])-lo[k])*1000)/1000:sn(raw[k]));}
-// Ctrl+drag: the normal of the face pressed on (null for terrain, which moves only across)
-function edMoveNormal(h,e,terr){
-  if(terr||!(e.ctrlKey||e.metaKey)||e.shiftKey)return null;
-  try{return hitNormal(h);}catch(_e){return null;}}
 // the offset along normal n for the mouse at mx, my (pressed at P0): on a face that faces along
 // an axis the low corner lands on the grid, as a Move across does; on a slant, whole steps along it
-function edMoveAlong(n,low,P0,mx,my){
-  const t=rayLineT(mx,my,P0,n),ax=[0,1,2].find(k=>Math.abs(n[k])>0.9999);
+function edMoveAlong(n,low,P0,mx,my,t0){
+  const t=rayLineT(mx,my,P0,n)-(t0||0),ax=[0,1,2].find(k=>Math.abs(n[k])>0.9999);
   if(ax!=null){const raw=[0,0,0],o=[0,0,0];raw[ax]=n[ax]*t;o[ax]=low?edMoveSnapped(low,raw,snapV)[ax]:snapV(raw[ax]);return o;}
   const st=snapV(t);return n.map(v=>Math.round(v*st*1000)/1000);}
+// Move's held keys (moveMode, the same as Modify's placing), read on every mouse move and when a
+// key goes down or up, so they can change during one drag. S holds the drag: P0 the point
+// pressed, P that point carried along to where the drag is now when the keys last changed,
+// base the offset then (each way starts from there, so nothing jumps), low the bounds' low
+// corner (snapping), tall their height (a stack), terr for terrain (only across, in 64s).
+function edMoveState(h,low,terr,tall){return{P0:h.point.slice(),P:h.point.slice(),base:[0,0,0],off:[0,0,0],h:h,low:low,terr:!!terr,tall:tall||0,mode:null,n:null};}
+function edMoveSolve(S,mx,my,e){
+  let m=moveMode(e||{});
+  if(S.terr&&m!=='axis')m='';                          // terrain: across only (Ctrl+Shift: one axis)
+  if(m==='normal'&&!S.n){try{S.n=hitNormal(S.h);}catch(_e){S.n=null;}if(!S.n)m='';}
+  if(m!==S.mode){
+    // a change: from where it is now, measured from where the mouse is now (S.z0 a point on
+    // the new plane, S.t0 how far along the new line), so it carries on without a jump. The
+    // first way, at the press, is measured from the point pressed.
+    S.z0=null;S.t0=0;
+    if(S.mode!==null){S.base=S.off.slice();S.P=[0,1,2].map(k=>S.P0[k]+S.off[k]);
+      if(m==='up'||m==='normal'){const t=rayLineT(mx,my,S.P,m==='up'?[0,0,1]:S.n);S.t0=isFinite(t)?t:0;}
+      else if(m!=='stack')S.z0=rayPlane(mx,my,[0,0,1],S.P[2]);}
+    S.mode=m;if(m)flash(MOVE_MODE_TXT[m]);}
+  const B=S.base,lo=S.low?S.low.map((v,k)=>v+B[k]):null,P=S.P;let o;
+  if(m==='stack'){
+    // over where it started: up or down by whole heights of itself, else to the grid
+    let t=rayLineT(mx,my,S.P0,[0,0,1]);if(!isFinite(t))t=0;
+    let r=stackSnap(t,S.tall,S.P0);if(r==null)r=S.low?edMoveSnapped(S.low,[0,0,t],snapV)[2]:snapV(t);
+    return S.off=[0,0,r];}
+  if(m==='normal')o=edMoveAlong(S.n,lo,P,mx,my,S.t0);
+  else if(m==='up'){const t=rayLineT(mx,my,P,[0,0,1])-S.t0;if(!isFinite(t))return null;o=[0,0,lo?edMoveSnapped(lo,[0,0,t],snapV)[2]:snapV(t)];}
+  else{
+    // across, the mouse read at the height it had when the keys changed (where the cursor
+    // was); Alt+Shift then puts it back at the height it started at
+    const p=rayPlane(mx,my,[0,0,1],P[2]);if(!p)return null;
+    const Z=S.z0||P;let raw=[p[0]-Z[0],p[1]-Z[1],0];if(m==='axis')raw=axisOnly(raw);
+    const sn=S.terr?(v=>Math.round(v/64)*64):snapV;
+    o=lo?edMoveSnapped(lo,raw,sn):raw.map(sn);o[2]=m==='start'?-B[2]:0;
+    if(m==='axis'){if(raw[0])o[1]=0;else o[0]=0;}}
+  return S.off=[0,1,2].map(k=>Math.round((B[k]+o[k])*1000)/1000);}
+// a key going down or up during a Move drag shows the new way at once, without waiting for the mouse
+let edMoveXY=null;
+function edMoveKey(e){
+  if(e.key!=='Shift'&&e.key!=='Control'&&e.key!=='Alt'&&e.key!=='Meta')return;
+  const d=EDDRAG&&EDDRAG.kind==='shiftpick'?EDDRAG.inner:EDDRAG;
+  if(!d||d.kind!=='move'||!edMoveXY)return;
+  if(e.key==='Alt')e.preventDefault();               // or the window's menu takes the keyboard
+  if(e.repeat)return;
+  try{d.move(edMoveXY[0],edMoveXY[1],e);}catch(err){flash(err.message);}}
+window.addEventListener('keydown',edMoveKey,true);
+window.addEventListener('keyup',edMoveKey,true);
+const edMoveTxt=S=>S.mode?' ('+MOVE_MODE_TXT[S.mode]+')':'';
 function edMoveDown0(x,y,e){
   const h=edHit(x,y),q=edPrimOfHit(h);if(!q||!h.point)return false;
   if(edMoveSelDown(h,q,e))return true;
   edSelectHit(h);
-  const P0=h.point,vert=e.shiftKey,copy=e.altKey,step=q.kind===2?64:0,nrm=edMoveNormal(h,e,!!step);
+  const step=q.kind===2?64:0;
   const d={kind:'move',q:q,off:[0,0,0]};
-  const base=q.kind===0?edFaces(q.pr):q.kind===1?edPatchData(q.pr):null;
-  const low=step?null:edMoveLow([q.pi]);
-  d.move=(mx,my)=>{
-    let o;
-    if(nrm)o=edMoveAlong(nrm,low,P0,mx,my);
-    else if(vert){o=low?edMoveSnapped(low,[0,0,rayLineT(mx,my,P0,[0,0,1])],snapV):[0,0,snapV(rayLineT(mx,my,P0,[0,0,1]))];o[0]=0;o[1]=0;if(step)o[2]=0;}
-    else{const p=rayPlane(mx,my,[0,0,1],P0[2]);if(!p)return;const sn=step?(v=>Math.round(v/64)*64):snapV;
-      o=low?edMoveSnapped(low,[p[0]-P0[0],p[1]-P0[1],0],sn):[sn(p[0]-P0[0]),sn(p[1]-P0[1]),0];o[2]=0;}
+  const low=step?null:edMoveLow([q.pi]),bx=edPrimBox(q.pi);
+  const S=edMoveState(h,low,!!step,bx?bx.mx[2]-bx.mn[2]:0);
+  d.move=(mx,my,ev)=>{
+    edMoveXY=[mx,my];const o=edMoveSolve(S,mx,my,ev);if(!o)return;
     d.off=o;const H=[],c=C_HOT();
     if(q.kind===0)facesEdges(H,edMoveFaces(edFaces(q.pr),o,false),c);
     else if(q.kind===1){const P=edPatchData(q.pr);for(let i=0;i<P.pts.length;i+=5){P.pts[i]+=o[0];P.pts[i+1]+=o[1];P.pts[i+2]+=o[2];}edNetEdges(H,P,c);}
     else{const t=q.pr.d,x0=t.org[0]+o[0],y0=t.org[1]+o[1],z=t.org[2],X=(t.W-1)*64,Y=(t.H-1)*64;
       const A=[x0,y0,z],B=[x0+X,y0,z],C=[x0+X,y0+Y,z],D2=[x0,y0+Y,z];segPush(H,A,B,c);segPush(H,B,C,c);segPush(H,C,D2,c);segPush(H,D2,A,c);}
-    edShow(H,null,true);flash((copy?'copy ':'move ')+o.map(fmt).join(' '));};
-  d.up=()=>{EDDRAG=null;edShow();const o=d.off;if(!o[0]&&!o[1]&&!o[2])return;
-    if(q.kind===0){const fs=edMoveFaces(edFaces(q.pr),o,ED.lock!==false);
-      if(copy)edAddBrush(q.ei,fs,'Brush copied, moved '+o.map(fmt).join(' '));else edSetFaces(fs,'Brush moved '+o.map(fmt).join(' '));}
+    edShow(H,null,true);flash('move '+o.map(fmt).join(' ')+edMoveTxt(S));};
+  d.up=()=>{EDDRAG=null;edMoveXY=null;edShow();const o=d.off;if(!o[0]&&!o[1]&&!o[2])return;
+    if(q.kind===0)edSetFaces(edMoveFaces(edFaces(q.pr),o,ED.lock!==false),'Brush moved '+o.map(fmt).join(' '));
     else if(q.kind===1){const P=edPatchData(q.pr);for(let i=0;i<P.pts.length;i+=5){P.pts[i]+=o[0];P.pts[i+1]+=o[1];P.pts[i+2]+=o[2];}
-      if(copy)edAddBlock(q.ei,edPatchText(P),'patch','Patch copied, moved '+o.map(fmt).join(' '));else edSetPatch(P,'Patch moved '+o.map(fmt).join(' '));}
-    else{const T=edTerrData(q.pr);T.org=[T.org[0]+o[0],T.org[1]+o[1],T.org[2]];
-      if(copy){edTerrCheck(T);const t=edTerrText(T);edAddBlock(q.ei,t,'terrain','Terrain copied, moved '+o.map(fmt).join(' '));}
-      else edSetTerr(T,'Terrain moved '+o.map(fmt).join(' '));}};
+      edSetPatch(P,'Patch moved '+o.map(fmt).join(' '));}
+    else{const T=edTerrData(q.pr);T.org=[T.org[0]+o[0],T.org[1]+o[1],T.org[2]];edSetTerr(T,'Terrain moved '+o.map(fmt).join(' '));}};
   EDDRAG=d;return true;}
 
 // ---- Clip: two (or three) points, then cut ----------------------------------------------------
@@ -7401,7 +7448,11 @@ function edNote(){
 // Compile...: the launcher builds a .bsp from what the page shows. A .bsp's map, or any map
 // with changes, goes as its text (the decompiled .map with every edit in it); the launcher
 // asks where the .bsp goes and writes that text beside it as the .map it compiles.
+// One at a time: the button greys out from the click until the launcher's Compile window has
+// closed again (edCompileIdle), so clicking it several times opens the window once.
+let ED_CMP_ASK=false;
 function edCompileAsk(){
+  if(ED_CMP_ASK){flash('Compile: the Compile window is already open in the launcher');return;}
   if(MOD.edit>=0)modEditClose(true);
   if(MOD.trim)modTrim(false);
   const u=modUnsaved(),n=u?(u.nw||0)+(u.ch||0)+(u.br||0):0,changed=!!u||ED.n!==ED.saved;
@@ -7409,9 +7460,12 @@ function edCompileAsk(){
     // always the text: "saved" can mean saved into a .map Compile wrote elsewhere, and the
     // launcher compares it with the file it would compile from
     mapText:modMapText()};
-  if(post('mohaa-edit-compile\n'+JSON.stringify(req)))flash('Compile: choose how and where in the launcher');
+  if(post('mohaa-edit-compile\n'+JSON.stringify(req))){ED_CMP_ASK=true;edCmpBtn();flash('Compile: choose how and where in the launcher');}
   else flash('Compiling is done by the Map Viewer window (Edit map)');
 }
+// the launcher's Compile window closed (cancelled, or the compile started): the button works again
+function edCompileIdle(){ED_CMP_ASK=false;edCmpBtn();}
+function edCmpBtn(){const b=$('bEdCmp');if(!b||!inHost())return;b.disabled=ED_CMP_ASK;b.textContent=ED_CMP_ASK?'Compile window open...':'Compile...';}
 // a compile wrote the page's text as the .map beside the .bsp: the changes it held are saved
 function edCompiledSaved(n,key,path){
   if(n===ED.n){ED.saved=ED.n;try{edNewSync();}catch(_e){}}
@@ -7420,7 +7474,7 @@ function edCompiledSaved(n,key,path){
   const m='Compiled: the changes are in '+String(path||'the .map beside the .bsp');flash(m);
   try{$('modStat').textContent=m;}catch(_e){}
 }
-window.edCompileAsk=edCompileAsk;window.edCompiledSaved=edCompiledSaved;
+window.edCompileAsk=edCompileAsk;window.edCompileIdle=edCompileIdle;window.edCompiledSaved=edCompiledSaved;
 // Recompute vis: the map as it is shown goes to the launcher, which compiles bsp + vis and
 // answers with MOHAA_VIS (the new r_showtris data) or MOHAA_VIS_FAIL
 function edVisAsk(){
@@ -7429,9 +7483,10 @@ function edVisAsk(){
   const req={tag:visAsked(),isBsp:D.kind==='bsp',src:D.srcFile||'',mapText:modMapText()};
   if(!post('mohaa-edit-vis\n'+JSON.stringify(req))){flash('Recomputing vis is done by the Map Viewer window (Edit map)');return;}
   const b=$('bEdVis');if(b){b.disabled=true;b.textContent='Computing vis...';}
-  flash('Recompute vis: compiling bsp + vis of the map as it is (Shift+Esc stops it)');
+  flash('Recompute vis: compiling bsp + vis of the map as it is (Esc stops it)');
 }
-// Shift+Esc: stop a compile that is running (the launcher asks first, and says when none is)
+// Shift+Esc: stop a compile that is running (the launcher asks first, and says when none is).
+// Esc alone does it too, through escape() (escJobs), once the transient tools have let go of it.
 window.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||!e.shiftKey||e.ctrlKey||e.altKey||e.metaKey)return;
   if(post('mohaa-edit-compile-stop')){e.preventDefault();e.stopPropagation();}},true);
@@ -7445,16 +7500,18 @@ function edSection(){
     (host?'Start a new map: a sealed 512 x 512 x 256 room with a player start and a light, saved as a .map where you choose, then opened here (Ctrl+N in the launcher)'
          :'New map needs the Map Viewer window (Edit map), which writes the file and opens it')+'">New map...</button>'+
     '<button class="sm" id="bEdVis"'+(host?'':' disabled')+' title="'+
-    (host?'Work out r_showtris again after hint, vis or vis_leafgroup brushes (or any walls) were added or removed. Compiles bsp + full vis of the map as you see it, with the Compile window\'s switches; nothing is saved or written beside the map. It can take a while on a big map (Shift+Esc stops it)'
+    (host?'Work out r_showtris again after hint, vis or vis_leafgroup brushes (or any walls) were added or removed. Compiles bsp + full vis of the map as you see it, with the Compile window\'s switches; nothing is saved or written beside the map. It can take a while on a big map (Esc stops it)'
          :'Recomputing vis is done by the Map Viewer window (Edit map), which runs the compiler')+'">Recompute vis</button>'+
     '<button class="sm" id="bEdCmp"'+(host?'':' disabled')+' title="'+
-    (host?'Build a .bsp from the map as you see it, changes included: bsp + vis + light, saved where you choose (F9 in the launcher). Shift+Esc stops a compile that is running, putting back the .map it wrote'
+    (host?'Build a .bsp from the map as you see it, changes included: bsp + vis + light, saved where you choose (F9 in the launcher). Esc stops a compile that is running (it asks first), putting back the .map it wrote'
          :'Compiling is done by the Map Viewer window (Edit map), which runs the compiler')+'">Compile...</button>'+
     '</div><div class="co" id="edNoScr" style="margin-top:6px"></div><div class="co" id="edNote" style="margin-top:6px"></div><div class="co" id="edNote2" style="margin-top:4px;color:var(--warn)"></div>'+
     '<h2 style="margin-top:8px">Brushes, patches and terrain</h2><div id="edBr" style="font-size:11px"></div>';
   const mod=$('modSect');if(mod)MODHOME={p:mod.parentNode,n:mod.nextSibling};   // where it goes back to
-  const first=side.querySelector('.sect');
-  side.insertBefore(s,first?first.nextSibling:side.firstChild);
+  // under Selection and Simulate, so those two stay where they always are at the top of the
+  // panel (above the Editor and Modify, a long Modify list would push them out of sight)
+  const first=side.querySelector('.sect'),after=($('simSect')&&$('simSect').parentNode===side)?$('simSect'):first;
+  side.insertBefore(s,after?after.nextSibling:side.firstChild);
   $('bEdNew').onclick=edNew;$('bEdVis').onclick=edVisAsk;
   $('bEdCmp').onclick=edCompileAsk;
   if(!edNote()){const t=setInterval(()=>{if(edNote())clearInterval(t);},250);}

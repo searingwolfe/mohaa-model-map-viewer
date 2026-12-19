@@ -2049,7 +2049,7 @@ class hard_MapRoutesWorkedOutHere(unittest.TestCase):
                      "function paGeoChanged()", "kl==='i'){if(e.shiftKey)paRework();else paToggle();",
                      "if(paUsePth()){const P=D.paths;return{n:P.n", "if(PA_JOB||PA_GEN||paUsePth())return;",
                      "if(!paUsePth()&&!PA_GEN){", "if(PA_GEN.ms>2500)", "Alt+Shift+I: work the viewer's out again.",
-                     "function pgCreateJob(org,flags,prog,done)", "function pgCreateInit(org,flags,only)", "if(paCancel())return;",
+                     "function pgCreateJob(org,flags,prog,done)", "function pgCreateInit(org,flags,only)", "if(paCancel())return;", "function escJobs(){return paCancel()||jobStop();}",
                      "'mohaa-paths-save\\n'", "'mohaa-paths-load\\n'", "window.MOHAA_VIEWER_PATHS=function(d,file)", "if(d.fp!==paFp())",
                      "setTimeout(paLoadAsk,700);"):
             self.assertIn(frag, page)
