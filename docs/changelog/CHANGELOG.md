@@ -5550,3 +5550,27 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Map Viewer emitters: mesh particles (sparks, splinters) are drawn as thin streaks along the
   way they fly, as the Model Viewer draws them. They were fat bars lying across their path:
   the picture's long side ran sideways, and the width grew with the stretched length.
+
+## 1.0.355 (December 2026)
+
+- Version 1.0.355. Map Viewer:
+  - **Rebuild** (the map details) and the file tree's **Rebuild in viewer** ask first when the
+    open map has unsaved changes, as Esc does: Save as .bsp, Save as .map, Discard changes or
+    Cancel. They used to close the map and lose them.
+  - A save chosen in that question that can't be made (a .bsp with brush changes, say) now
+    drops what was waiting: the map stays open, and the next Esc closes it instead of opening
+    the other map or rebuilding.
+  - The Editor's **Compile...** keeps its name while it is greyed out (its window open), so it
+    stays on the line with New map and Recompute vis.
+  - **Same kind** (and Alt+click) on an entity with a model of its own, such as a level
+    script's `script_model`, selects the ones with the same model, not every entity of that
+    class.
+- Edit map: a **Merge** button beside Split. It makes the selected brushes one brush where
+  together they fill one shape with no dent or gap (boxes side by side, a brush inside another
+  or poking out flush).
+  - When they can't all be one, those that can are merged, so as few brushes as possible are
+    left; brushes that together make an L or a cross stay as they are.
+  - Faces keep their textures. Only brushes of one entity with the same contents (solid,
+    detail, clip, water...) are merged. One Undo.
+  - It is greyed out until 2 or more brushes are selected and two of them touch or overlap.
+  - The row now always reads "brush", so Merge fits beside Split.

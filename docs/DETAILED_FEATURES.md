@@ -379,9 +379,10 @@ opened in a plain browser shows everything already built into it.
     - Both saves are quick saves, not compiles: Save as .bsp changes only entities and path nodes,
       and is off once Edit map has changed a brush, patch or terrain. Save as .map writes the text,
       which Compile... (Edit map) builds into a .bsp. **Save as .map** and **Copy** are there too.
-    - Closing the viewer with Esc (or File > Close file), or opening another map, while changes
-      aren't saved asks first: Save as .bsp, Save as .map, Discard changes or Cancel. Cancel keeps
-      this map open, and the other one opens after a save or a discard.
+    - Closing the viewer with Esc (or File > Close file), opening another map, or a **Rebuild**
+      (the map details', or the file tree's Rebuild in viewer), while changes aren't saved asks first: Save as .bsp, Save as .map, Discard
+      changes or Cancel. Cancel keeps this map open, and the other one opens (or the map is
+      rebuilt) after a save or a discard.
   * **The map's own entities**
     - Selecting one of the map's own point entities (a broken path node, say) lists it in Modify too
       (every one selected, when several are), to edit, move or trim it the same way, or to
@@ -445,7 +446,9 @@ opened in a plain browser shows everything already built into it.
   * `N` or `Ctrl+click` opens its card: every key, origin, angles, targets and targetnames,
     spawnflags, the `setsize` (taken from its brushes for triggers and doors) and ready-to-paste
     script lines.
-  * `Alt+click` selects everything of the same kind, `Ctrl+Alt+click` a whole path (a node's
+  * `Alt+click` (or the Selection panel's **Same kind**) selects everything of the same kind: the
+    same class, and for one with a model of its own (a `script_model`, a level script's spawned
+    model) the same model too. `Ctrl+Alt+click` selects a whole path (a node's
     `target` chain, before and after it), and `Ctrl+Shift+click` shows a face's texture.
   * The Selection panel's **Same spawnflags** selects every entity of that class with the same
     spawnflags (every CRATE node, say), and **Same error** every path node with the same AI path
@@ -707,6 +710,13 @@ way here.
     * **top − / +** and **base − / +** narrow or widen the top or base by the grid step each side. A
       point opens into a square, and narrowing past nothing leaves a point.
     * **mirror x / y / z** flips it across the middle of its box (z: upside down).
+    * **Merge** (beside Split, on with 2 or more brushes of one entity selected, two of them
+      touching or overlapping) makes them one brush where together they fill one shape with no
+      dent or gap: boxes side by side, a brush inside another or poking out flush.
+      - When they can't all be one, those that can are merged, so as few brushes as possible
+        are left. Brushes that together make an L or a cross stay as they are.
+      - Faces keep their textures. Only brushes with the same contents (solid, detail, clip,
+        water...) are merged.
     * A brush entity's common/origin brush is left alone. One Undo step each, the pieces
       selected after.
   * **⇕ Resize**: drag a face of a brush to pull it out or push it in, along its own direction. The

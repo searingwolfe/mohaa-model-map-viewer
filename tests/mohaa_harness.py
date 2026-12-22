@@ -2914,6 +2914,90 @@ class edit_RebuildShown(unittest.TestCase):
         app._rebuild_shown()
         self.assertEqual(got, [("/maps/a.bsp", None, None, None, None)])
 
+    def _open_page(self):
+        """An app with a map open in the pane: the page's answers are played by hand."""
+        app = edit__editor()
+        d = app.__dict__
+        d.update(_webview=object(), _embed_url="file:///x#embed", _run_opts={}, _opening_view=False,
+                 _reopen_map=None, _last_build=None, _shown=("pk3", "maps/DM/mohdm1.bsp"))
+        d["js"], d["logs"], d["later"], d["calls"] = [], [], [], []
+        d["_page_js"] = lambda j: app.js.append(j)
+        d["_log_line"] = lambda t, *a, **k: app.logs.append(t)
+        d["after"] = lambda ms, fn: app.later.append(fn)
+        d["_open_pk3_model"] = lambda entry, loose_path=None: app.calls.append(("pk3", entry, dict(app._run_opts)))
+        d["_answer"] = "cancel"
+        d["_unsaved_dialog"] = lambda *a, **k: app._answer
+        return app
+
+    def _base_close(self):
+        """The window's own close (the pane back to its start page), not run here."""
+        base = [c for c in E.EditApp.__mro__ if c.__name__ == "map_MapApp"][0].__mro__[1]
+        return mock.patch.object(base, "_close_viewer", lambda self: None)
+
+    def test_asks_the_page_first(self):
+        # a map open in the pane: Rebuild asks the page (as Esc), and rebuilds once it lets go
+        app = self._open_page()
+        with self._base_close():
+            app._rebuild_shown()
+            self.assertTrue(any("closeViewer" in j for j in app.js))
+            self.assertEqual(app.calls, [])
+            app._close_viewer()                     # the page: nothing unsaved, or saved / discarded
+            self.assertEqual(app.calls, [("pk3", "maps/DM/mohdm1.bsp", {"force": True})])
+            for fn in app.later: fn()               # the wait runs out after the answer: no second rebuild
+            self.assertEqual(len(app.calls), 1)
+
+    def test_cancel_keeps_the_map(self):
+        # unsaved changes and Cancel: the map stays open and nothing is rebuilt, then or later
+        app = self._open_page()
+        with self._base_close():
+            app._rebuild_shown()
+            self.assertIn("rebuilding", app._close_ask_q())
+            app._close_ask({"brushes": 2, "new": 1, "changed": 0, "name": "mohdm1"})
+            for fn in app.later: fn()
+            app._close_viewer()
+            self.assertEqual(app.calls, [])
+            self.assertTrue(any("not rebuilt" in t for t in app.logs))
+
+    def test_tree_rebuild_asks_first(self):
+        # the tree's right-click Rebuild in viewer: asked the same way, then rebuilt
+        app = self._open_page()
+        got = []
+        base = [c for c in E.EditApp.__mro__ if c.__name__ == "map_MapApp"][0].__mro__[1]
+        with self._base_close(), mock.patch.object(base, "_ctx_open",
+                lambda self, entry, theme=None, no_open=False, force=False: got.append((entry, force))):
+            app._ctx_open("maps/DM/mohdm2.bsp", force=True)
+            self.assertEqual(got, [])
+            self.assertTrue(any("closeViewer" in j for j in app.js))
+            app._close_viewer()
+            self.assertEqual(got, [("maps/DM/mohdm2.bsp", True)])
+            app._ctx_open("maps/DM/mohdm3.bsp")      # a plain open goes straight on, as before
+            self.assertEqual(got[-1], ("maps/DM/mohdm3.bsp", False))
+
+    def test_another_map_replaces_the_rebuild(self):
+        # Rebuild, then another map opened before the page answers: that map opens, no rebuild
+        app = self._open_page()
+        with self._base_close():
+            app._rebuild_shown()
+            app._open_file("/maps/b.bsp")
+            opened = []
+            app.__dict__["_open_file"] = lambda p, _asked=False: opened.append((p, _asked))
+            app._close_viewer()
+            self.assertEqual(opened, [("/maps/b.bsp", True)])
+            self.assertEqual(app.calls, [])
+
+    def test_failed_save_drops_the_rebuild(self):
+        # Save as .map chosen, but the page can't make it (mohaa-close-abort): the map stays,
+        # and a later Esc closes it instead of rebuilding
+        app = self._open_page()
+        with self._base_close():
+            app._rebuild_shown()
+            app._answer = "map"
+            app._close_ask({"brushes": 1, "new": 0, "changed": 0, "name": "mohdm1"})
+            self.assertTrue(any("modSaveThenClose" in j for j in app.js))
+            app._close_abort()
+            app._close_viewer()
+            self.assertEqual(app.calls, [])
+
 
 class edit_BspStaticProps(unittest.TestCase):
     """Save as .bsp with a static prop moved in Modify (Edit map on): its record in the static

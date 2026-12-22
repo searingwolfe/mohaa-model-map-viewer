@@ -315,7 +315,7 @@ function edKeysKeepBrushes(m,blk){
 // a .map that can't be written (a brush line it can't read) says why instead of saving
 const _modSave=modSave;
 modSave=function(kind){
-  if(kind==='map'){try{modMapText();}catch(err){const s='Not saved: '+err.message;flash(s);$('modStat').textContent=s;MOD.closeAfter=false;return;}}
+  if(kind==='map'){try{modMapText();}catch(err){const s='Not saved: '+err.message;flash(s);$('modStat').textContent=s;modCloseAbort();return;}}
   _modSave(kind);
 };
 const _modCopyText=modCopyText;
@@ -1835,7 +1835,7 @@ const _modUnsaved=modUnsaved;
 modUnsaved=function(){const u=_modUnsaved();if(ED.n===ED.saved)return u;return Object.assign({nw:0,ch:0},u||{},{br:ED.n});};
 const _modSave2=modSave;
 modSave=function(kind){
-  if(kind==='bsp'&&ED.n>0){const s='Brushes, patches or terrain changed, and a .bsp holds them compiled: Save as .map (a compiler turns it into a .bsp)';flash(s);$('modStat').textContent=s;MOD.closeAfter=false;return;}
+  if(kind==='bsp'&&ED.n>0){const s='Brushes, patches or terrain changed, and a .bsp holds them compiled: Save as .map (a compiler turns it into a .bsp)';flash(s);$('modStat').textContent=s;modCloseAbort();return;}
   ED.saving=kind;
   // only brushes changed: Modify's own Save has nothing to send, so the .map goes as its does
   if(kind==='map'&&ED.n!==ED.saved&&!modSets().length&&!MOD.ents.some(m=>!modIsMap(m))){
@@ -2810,7 +2810,8 @@ function edHasTrimmable(){try{const top=ED.tool==='move'?2:1;return typeof MAP!=
 function edBrushBtnSync(){
   const has=edHasBrush(),t=$('bEdTrim'),m=$('bEdMatch');
   if(t&&!t.dataset.off)t.disabled=!edHasTrimmable()&&!ED.trim;
-  if(m)m.disabled=!has&&!ED.match;}
+  if(m)m.disabled=!has&&!ED.match;
+  edMergeSync();}
 function edMatchHelp(){
   return['Match dimensions on:','Click the brush or entity whose size and angles the selected brush should take.',
     'It can be a script-spawned trigger or entity too; a path node gives its small cube.',
@@ -5409,19 +5410,126 @@ function edMirrorFaces(faces,k){
   const G=brushGeom(faces),bb=edBounds(faces),m=bb.mn[k]+bb.mx[k];
   return[facesFromCorners(G.V.map(v=>{const q=edCornerSnap(v);q[k]=Math.round((m-q[k])*1000)/1000;return q;}),faces)];}
 function edBrushMirror(k){edBrushRun(f=>edMirrorFaces(f,k),n=>(n===1?'Brush':n+' brushes')+' mirrored across '+'xyz'[k]+(k===2?' (upside down)':''));}
+// ---- Merge: the selected brushes as few brushes as they can be ---------------------------
+// Brushes that touch or overlap become one brush when together they fill one shape with no
+// dent or gap in it (every corner of the shape round all of them is inside one of them), as
+// MOHRadiant's CSG Merge does: two boxes side by side, a box with smaller ones inside or
+// poking out flush. When all of them can't be one, every two (then every three) that can are
+// made one, again and again until no more can, so what is left is as few brushes as it can be
+// without cutting any: brushes that together have a notch (an L, a cross) stay as they are.
+// Faces keep their textures; faces where two brushes met are gone. Only brushes of one entity
+// (all the world's, or all one door's) with the same contents (solid, detail, clip, water...)
+// are merged. Origin brushes, patches and terrain are left out. One Undo.
+const ED_MERGE_MAX=64;        // brushes at most in one Merge (each pair is tried, then each three)
+const ED_MERGE_TRIPLES=12;    // past this many brushes left, threes are not tried
+const ED_MERGE_PIECES=200;    // pieces left uncovered past which a set is taken as not one shape
+// whether two boxes {mn, mx} touch or overlap
+function edMergeNear(a,b){for(let k=0;k<3;k++)if(a.mx[k]<b.mn[k]-0.01||b.mx[k]<a.mn[k]-0.01)return false;return true;}
+// a brush's box from the scene (no faces worked out), or null
+function edMergeBoxPi(pi){const r=SC.prims[pi];return r&&r.mins&&isFinite(r.mins[0])?{mn:r.mins,mx:r.maxs}:null;}
+// what a brush is made of, as the compiler reads it from its first face (edContLead), and the
+// way its faces are written (standard or brush primitives): brushes alike in this can be one
+function edMergeSig(faces){
+  const k=edContLead(faces),f=faces[k>0?k:0];
+  return edContKind(f.cont)+'|'+edContShader(f.tex).sort().join(',')+'|'+(faces.some(x=>x.tm)?'bp':'std');}
+// the one brush the face lists L make together, or null when they don't fill it
+function edMergeTry(L){
+  const V=[],all=[];
+  for(const f of L){for(const v of brushGeom(f).V)V.push(v);for(const x of f)all.push(x);}
+  let H;try{H=facesFromCorners(V,all);}catch(_e){return null;}
+  const hv=edIxVol(H);if(!hv)return null;
+  // together they hold less than it does: they can't fill it (the quick no, before any cutting)
+  if(L.reduce((t,f)=>t+edIxVol(f),0)<hv*(1-1e-6)-1)return null;
+  // what of it lies outside every one of them: nothing (or float dust) when they fill it; a
+  // great many pieces left over means they don't, and stops the cutting there
+  let left=[H];
+  for(const C of L){const next=[];
+    for(const K of left){const r=edIxCarve(K,C,'common/caulk');if(!r)return null;for(const q of r)next.push(q);}
+    left=next;if(!left.length)break;if(left.length>ED_MERGE_PIECES)return null;}
+  const dust=left.reduce((t,K)=>t+edIxVol(K),0);
+  return dust<=Math.max(1,hv*1e-6)?H:null;}
+// the merged brush's first face: the first brush's own lead face (its texture and contents),
+// so the compiler reads the same contents from it
+function edMergeLead(H,first){
+  const k=edContLead(first),lead=first[k>0?k:0],words=edContShader(lead.tex).sort().join(',');
+  let i=H.findIndex(f=>f.tex===lead.tex&&(f.cont|0)===(lead.cont|0));
+  if(i<0)i=H.findIndex(f=>!/^common\//i.test(f.tex)&&edContShader(f.tex).sort().join(',')===words);
+  if(i<0){i=0;H[0]=Object.assign({},H[0],{cont:lead.cont|0});}
+  if(i>0){const f=H.splice(i,1)[0];H.unshift(f);}
+  return H;}
+// F: the brushes' face lists, in the order selected. Returns the groups left: {f: faces,
+// src: the numbers in F of the brushes in it, first selected first}
+function edMergeAll(F){
+  let id=0,G=F.map((f,i)=>({f:f,src:[i],bb:edBounds(f),id:id++}));
+  // the sets of groups already tried and found not to make one shape: never tried again
+  // (a group made by a join is new, so the sets it is in are tried afresh)
+  const failed=new Set();
+  const join=ids=>{const key=ids.map(i=>G[i].id).sort((a,b)=>a-b).join(',');if(failed.has(key))return false;
+    const H=edMergeTry(ids.map(i=>G[i].f));if(!H){failed.add(key);return false;}
+    const src=[].concat(...ids.map(i=>G[i].src)).sort((a,b)=>a-b),g={f:H,src:src,bb:edBounds(H),id:id++};
+    const keep=G.filter((_g,i)=>ids.indexOf(i)<0);keep.splice(Math.min(...ids),0,g);G=keep;return true;};
+  if(G.length>1&&join(G.map((_g,i)=>i)))return G;
+  let again=true;
+  while(again&&G.length>1){again=false;
+    for(let i=0;i<G.length&&!again;i++)for(let j=i+1;j<G.length&&!again;j++)
+      if(edMergeNear(G[i].bb,G[j].bb)&&join([i,j]))again=true;
+    if(again||G.length>ED_MERGE_TRIPLES)continue;
+    // three that only make one shape together (an L filled in by a third)
+    for(let i=0;i<G.length&&!again;i++)for(let j=i+1;j<G.length&&!again;j++)for(let k=j+1;k<G.length&&!again;k++){
+      const n=(edMergeNear(G[i].bb,G[j].bb)?1:0)+(edMergeNear(G[i].bb,G[k].bb)?1:0)+(edMergeNear(G[j].bb,G[k].bb)?1:0);
+      if(n>=2&&join([i,j,k]))again=true;}}
+  return G;}
+// whether Merge has a chance with the selection: 2 or more brushes of one entity (at most
+// ED_MERGE_MAX), two of them touching or overlapping by their boxes. '' when it does, else why not
+function edMergeWhyNot(pis){
+  if(pis.length<2)return'Select 2 or more brushes first (Shift+click adds more).';
+  if(pis.length>ED_MERGE_MAX)return'Merge works on up to '+ED_MERGE_MAX+' brushes at a time.';
+  if(new Set(pis.map(pi=>SC.prims[pi].ent)).size>1)return'The brushes must all be the world\'s, or all one entity\'s.';
+  const B=pis.map(edMergeBoxPi);if(B.some(b=>!b))return'';
+  for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++)if(edMergeNear(B[i],B[j]))return'';
+  return'None of the selected brushes touch or overlap.';}
+function edBrushMerge(){
+  const pis=edSelBrushPis(),why=edMergeWhyNot(pis);
+  if(why)throw new Error('Merge: '+why);
+  const F=pis.map(pi=>edFaces(edPrOfPi(pi)));
+  if(new Set(F.map(edMergeSig)).size>1)throw new Error('Merge: the brushes aren\'t all made of the same (solid, detail, clip, water...) or have their faces written two ways: only brushes alike are merged');
+  const G=edMergeAll(F);
+  if(G.length===F.length){flash('Merge: nothing merged: no two of them fill one shape together with no dent or gap (an L or a cross stays as it is)');return;}
+  const ops=[];
+  for(const g of G){
+    const pr0=edPrOfPi(pis[g.src[0]]),old0=D.srcText.slice(pr0.ts,pr0.te);
+    if(g.src.length===1){ops.push({at:pr0.ts,del:old0,ins:old0,sel:null});continue;}   // left as it was, still selected
+    const H=edMergeLead(g.f,F[g.src[0]]);edCheck(H);
+    ops.push({at:pr0.ts,del:old0,ins:edBrushText(H),sel:null});
+    for(const i of g.src.slice(1)){const pr=edPrOfPi(pis[i]);ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:'',sel:null});}}
+  const left=G.filter(g=>g.src.length===1).length;
+  edDoMany(ops,'Merged '+F.length+' brushes into '+G.length+(G.length===1?' brush':' brushes')+
+    (left?' ('+left+' left as '+(left===1?'it was: it':'they were: they')+' make no one shape with the others)':''));
+  edSelectOpBrushes(ops);}
 function edBrushToolsHtml(){
   const n=edSelBrushPis().length;if(!n)return'';
   const g=gridSize();
-  return edRow('brush'+(n>1?'es ('+n+')':'')+' '+
+  // "brush" whatever the count, so Merge fits on the line
+  return edRow('brush '+
     edSel('edSplitAx',[['x','in half across x'],['y','in half across y'],['z','in half across z'],['xy','in 4 (x and y)'],['xz','in 4 (x and z)'],['yz','in 4 (y and z)'],['xyz','in 8']],ED.splitAx||'x')+
-    edBtn('bEdSplit2','Split','Cut the selected brush'+(n>1?'es':'')+' through the middle of '+(n>1?'each':'its')+' box, as chosen; each piece is its own brush (a frustum split in half across x is a three-sided ramp, in 4 across x and y four outer corner ramps)'))+
+    edBtn('bEdSplit2','Split','Cut the selected brush'+(n>1?'es':'')+' through the middle of '+(n>1?'each':'its')+' box, as chosen; each piece is its own brush (a frustum split in half across x is a three-sided ramp, in 4 across x and y four outer corner ramps)')+
+    edMergeBtnHtml())+
     edRow('top '+edBtn('bEdTopM','−','Narrow the top: its corners '+g+' (the grid step) nearer its middle each side; past nothing it becomes a point')+edBtn('bEdTopP','+','Widen the top: its corners '+g+' further out each side; a point opens into a square')+
       ' base '+edBtn('bEdBaseM','−','Narrow the base the same way')+edBtn('bEdBaseP','+','Widen the base the same way')+
       ' mirror '+edBtn('bEdMirX','x','Mirror across x (through the middle of its box)')+edBtn('bEdMirY','y','Mirror across y')+edBtn('bEdMirZ','z','Mirror across z: upside down'));}
+const ED_MERGE_TIP='Merge: make the selected brushes one brush, where together they fill one shape with no dent or gap (boxes side by side, a brush inside another or poking out flush). When they can\'t all be one, those that can are merged, so as few brushes as possible are left; brushes that together make an L or a cross stay as they are. Faces keep their textures. Brushes of one entity with the same contents only. One Undo';
+function edMergeBtnHtml(){
+  const why=edMergeWhyNot(edSelBrushPis());
+  return'<button class="sm" id="bEdMerge"'+(why?' disabled':'')+' title="'+esc(ED_MERGE_TIP+(why?'\n\n'+why:''))+'">Merge</button>';}
+// on or off as the selection changes (2 or more brushes of one entity, two of them touching)
+function edMergeSync(){
+  const b=$('bEdMerge');if(!b)return;
+  const why=edMergeWhyNot(edSelBrushPis());b.disabled=!!why;b.title=ED_MERGE_TIP+(why?'\n\n'+why:'');}
 function edBrushToolsBind(){
   const on=(id,fn)=>{const b=$(id);if(b)b.onclick=edRun(fn);};
   const sa=$('edSplitAx');if(sa)sa.onchange=()=>{ED.splitAx=sa.value;};
   on('bEdSplit2',()=>edBrushSplit(ED.splitAx||'x'));
+  on('bEdMerge',edBrushMerge);
   on('bEdTopM',()=>edBrushTaper(true,false));on('bEdTopP',()=>edBrushTaper(true,true));
   on('bEdBaseM',()=>edBrushTaper(false,false));on('bEdBaseP',()=>edBrushTaper(false,true));
   on('bEdMirX',()=>edBrushMirror(0));on('bEdMirY',()=>edBrushMirror(1));on('bEdMirZ',()=>edBrushMirror(2));}
@@ -7465,7 +7573,12 @@ function edCompileAsk(){
 }
 // the launcher's Compile window closed (cancelled, or the compile started): the button works again
 function edCompileIdle(){ED_CMP_ASK=false;edCmpBtn();}
-function edCmpBtn(){const b=$('bEdCmp');if(!b||!inHost())return;b.disabled=ED_CMP_ASK;b.textContent=ED_CMP_ASK?'Compile window open...':'Compile...';}
+// greyed out while the Compile window is open; its label stays "Compile..." so it keeps its
+// place on the line with New map and Recompute vis (the tooltip says why it is grey)
+function edCmpBtn(){const b=$('bEdCmp');if(!b||!inHost())return;
+  if(b.dataset.t0==null)b.dataset.t0=b.title;
+  b.disabled=ED_CMP_ASK;b.textContent='Compile...';
+  b.title=ED_CMP_ASK?'The Compile window is open: compile or close it there first':b.dataset.t0;}
 // a compile wrote the page's text as the .map beside the .bsp: the changes it held are saved
 function edCompiledSaved(n,key,path){
   if(n===ED.n){ED.saved=ED.n;try{edNewSync();}catch(_e){}}

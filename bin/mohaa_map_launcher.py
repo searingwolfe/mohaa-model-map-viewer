@@ -1833,7 +1833,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <button class="sm" id="bEye" style="display:none" title="Eye view: put the camera where the entity sees from, facing its angles or its target">Eye view</button>
        <button class="sm" id="bSameSf" disabled style="display:none" title="Select every entity of the same class with the same spawnflags">Same spawnflags</button>
        <button class="sm" id="bSameErr" disabled style="display:none" title="Select every path node with the same error as the selected path node(s): none of the selected path nodes has an error">Same error</button>
-       <button class="sm" id="bSame" title="Select everything of the same kind: same class for entities, same texture for brushes (Alt+click)">Same kind</button>
+       <button class="sm" id="bSame" title="Select everything of the same kind: same class for entities (and the same model, for one with a model of its own such as a script_model), same texture for brushes (Alt+click)">Same kind</button>
        <button class="sm" id="bPath" style="display:none" title="Select the whole path through this entity: everything its &quot;target&quot; leads to and everything that leads to it (Ctrl+Alt+click)">Same path</button>
        <button class="sm" id="bTname" style="display:none" title="Select every entity with this targetname ($, that is Shift+4)">Same targetname</button>
        <button class="sm" id="bDoor" style="display:none" title="Open or close the selected door as in game (O)">Open door</button>
@@ -10371,12 +10371,23 @@ function clickSelect(h,mods){
   if(mods.ctrl)showInfo('sel');
 }
 // Alt+click: every entity of the same class, or every brush using the same texture.
+// an entity's own model, as Same kind compares it: lower case, forward slashes, no doubled
+// slashes and no "models/" in front ("emitters//adamspark.tik" is "emitters/adamspark.tik");
+// '' when it has none or it is a brush model ("*12", a door's or a trigger's brushes)
+function sameKindModel(ei){
+  let p=String((MAP.ents[ei]&&MAP.ents[ei].kvl.model)||'').trim().toLowerCase().replace(/\\/g,'/').replace(/\/{2,}/g,'/');
+  if(!p||p.startsWith('*'))return '';
+  return p.replace(/^\/+/,'').replace(/^models\//,'');
+}
+// Same kind: an entity's class, and with a model of its own (a script_model, an animate, a
+// level script's spawned model) that model too, so one crate picks the crates and not every
+// script_model in the map; a brush, its texture
 function selectSameKind(h,add){
   if(!add)SEL.clear();
   if(h.ent>0&&!isWorldlike(h.ent)){
-    const cls=MAP.ents[h.ent].cls;let n=0;
-    for(let ei=1;ei<MAP.ents.length;ei++)if(MAP.ents[ei].cls===cls&&!hidEnt.has(ei)){SEL.add('e'+ei);n++;}
-    flash(n+' x '+cls+' selected');
+    const cls=MAP.ents[h.ent].cls,mdl=sameKindModel(h.ent);let n=0;
+    for(let ei=1;ei<MAP.ents.length;ei++)if(MAP.ents[ei].cls===cls&&!hidEnt.has(ei)&&(!mdl||sameKindModel(ei)===mdl)){SEL.add('e'+ei);n++;}
+    flash(n+' x '+cls+(mdl?' ('+mdl+')':'')+' selected');
   }else if(h.face>=0){selectByTexture(SC.faceTex[h.face],true);}
   selectionChanged();
 }
@@ -14365,15 +14376,21 @@ function modUnsaved(){
 function modDiscardClose(){MOD.leaving=true;MOD.savedKey=modSaveKey();_modBkKey=null;modBackupNow();
   try{window.chrome.webview.postMessage('mohaa-close');}catch(_e){}}
 function modSaveThenClose(kind){MOD.closeAfter=true;modSave(kind==='map'?'map':'bsp');}
+// a save asked for before closing (the launcher's Unsaved changes question) that can't be made:
+// the page stays, and the launcher is told so that what was waiting for the close (another map
+// to open, a Rebuild) doesn't happen at the next Esc instead
+function modCloseAbort(){
+  if(!MOD.closeAfter)return;MOD.closeAfter=false;
+  try{if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage('mohaa-close-abort');}catch(_e){}}
 function modSaveCancelled(){MOD.closeAfter=false;MOD.pendKey=null;flash('Not saved');}
 function modSave(kind){
   if(MOD.edit>=0)modEditClose(true);
   if(MOD.trim)modTrim(false);
   const sets=modSets(),nw=MOD.ents.filter(m=>!modIsMap(m));
-  if(!sets.length&&!nw.length)return;
+  if(!sets.length&&!nw.length){modCloseAbort();return;}
   const nodes=nw.filter(modIsNode).length,have=pnEnts().length;
-  if(have+nodes>4096){MOD.closeAfter=false;flash('More than 4096 path nodes: the game can\'t load that many');return;}
-  if(kind==='bsp'){const bad=modBspStaticBad(sets);if(bad){MOD.closeAfter=false;flash(bad);return;}}
+  if(have+nodes>4096){modCloseAbort();flash('More than 4096 path nodes: the game can\'t load that many');return;}
+  if(kind==='bsp'){const bad=modBspStaticBad(sets);if(bad){modCloseAbort();flash(bad);return;}}
   MOD.pendKey=modSaveKey();
   const req={kind:kind,ents:nw.length?modEntsText():'',set:sets,mapText:kind==='map'?modMapText():null,src:D.srcFile||'',vpath:D.path||'',mapFile:(D.bsp&&D.bsp.mapFile)||'',isBsp:D.kind==='bsp',name:D.name||''};
   try{if(window.chrome&&window.chrome.webview){window.chrome.webview.postMessage('mohaa-modify-save\n'+JSON.stringify(req));
@@ -17507,7 +17524,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 239
+MAPV_MAP_VIEWER_REV = 240
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 13
@@ -24214,7 +24231,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 239
+MAP_VIEWER_REV_REQUIRED = 240
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
@@ -24338,6 +24355,8 @@ def _map_privacy_text():
 class map_MapApp(App):
     """The Model Viewer's launcher window, set up for maps."""
     _open_after = None; _open_after_tok = None     # a map to open once the page has let go (_open_file)
+    _rebuild_after = False                         # Rebuild once the page has let go: True (the details
+                                                   # pane's, _rebuild_shown) or ("ctx", entry, theme) (_ctx_open)
     # This window's identity (as App's). The map editor (mohaa_map_edit.EditApp, which
     # mohaa_map_launcher.py runs) is this same window with Edit map built in.
     RUNTIME_NAME = "mohaa_map_launcher"         # init_runtime: logs/mohaa_map_launcher.log
@@ -24425,6 +24444,7 @@ class map_MapApp(App):
         self._opening_view = False
         self._pending_open = None
         self._open_after = None; self._open_after_tok = None   # a map to open once the page has let go
+        self._rebuild_after = False                            # Rebuild once the page has let go
         self.bind_all("<ButtonPress-1>", self._popup_dismiss_check, add="+")
         self.bind_all("<ButtonPress-3>", self._popup_dismiss_check, add="+")
         self.bind_all("<ButtonPress-1>", self._reclaim_focus, add="+")
@@ -24793,7 +24813,7 @@ class map_MapApp(App):
                   ("", "dim"),
                   ("The 3D viewer will close and return to the start page.", "dim")]
         if not self._confirm_dialog("Clear built maps", lines, ok_text="Delete"): return
-        self._open_after = None
+        self._open_after = None; self._rebuild_after = False
         self._close_viewer()
         self._last_build = None
         try: self._path_var.set("")
@@ -25097,16 +25117,61 @@ class map_MapApp(App):
                 self._log_q.put(("err", f"Extract failed: {e}"))
         threading.Thread(target=work, daemon=True).start()
 
-    def _rebuild_shown(self):
+    def _rebuild_shown(self, _asked=False):
         """The details pane's Rebuild: the map on show. A pak map opened from its saved page
-        (_shown) is extracted and built again; otherwise the last build runs again."""
+        (_shown) is extracted and built again; otherwise the last build runs again.
+
+        A map open in the pane is asked first, as Esc and opening another map ask it
+        (_open_file): with its changes unsaved the page puts up the Unsaved changes question
+        (Save, Discard changes, Cancel), and the rebuild runs once the page has let go
+        (_close_viewer), or after 2.5 s when the page doesn't answer."""
         s = getattr(self, "_shown", None)
+        if not _asked and self.__dict__.get("_webview") is not None and self.__dict__.get("_embed_url"):
+            if not (s and s[0] == "pk3") and not getattr(self, "_last_build", None):
+                self._log_line("Nothing has been built yet to rebuild.", "err"); return
+            if self._viewer_open_busy(): return
+            self._rebuild_ask(True); return
+        self._rebuild_after = False
         if s and s[0] == "pk3":
             if self._viewer_open_busy(): return
             self._run_opts = {"force": True}
             self._close_viewer()
             self._open_pk3_model(s[1]); return
         super()._rebuild_shown()
+
+    def _ctx_open(self, entry, theme=None, no_open=False, force=False, _asked=False):
+        """The tree's right-click opens. Its Rebuild in viewer closes the open page first so the
+        new one really loads: a map open in the pane is asked first, as the details pane's
+        Rebuild asks it (_rebuild_shown)."""
+        if (force and not no_open and not _asked and self.__dict__.get("_webview") is not None
+                and self.__dict__.get("_embed_url")):
+            if self._viewer_open_busy(): return
+            self._rebuild_ask(("ctx", entry, theme)); return
+        super()._ctx_open(entry, theme=theme, no_open=no_open, force=force)
+
+    def _rebuild_ask(self, what):
+        """Ask the open page to let go (as Esc does: with changes unsaved it puts up the Unsaved
+        changes question) and rebuild once it has (_close_viewer), or after 2.5 s when it doesn't
+        answer. what: True for the details pane's Rebuild, ("ctx", entry, theme) for the tree's."""
+        self._open_after = None; self._rebuild_after = what
+        tok = object(); self._open_after_tok = tok
+        self._page_js("try{if(typeof closeViewer==='function')closeViewer();else window.chrome.webview.postMessage('mohaa-close')}"
+                      "catch(e){try{window.chrome.webview.postMessage('mohaa-close')}catch(_e){}}")
+        self.after(2500, lambda t=tok: self._rebuild_after_timeout(t))
+
+    def _rebuild_go(self):
+        """The page has let go (or never answered): run the Rebuild that waited for it."""
+        what = self._rebuild_after; self._rebuild_after = False
+        if isinstance(what, tuple):
+            self._ctx_open(what[1], theme=what[2], force=True, _asked=True)
+        elif what:
+            self._rebuild_shown(_asked=True)
+
+    def _rebuild_after_timeout(self, tok):
+        """The page didn't answer the question before a Rebuild (still loading, or hung): rebuild."""
+        if tok is not None and getattr(self, "_open_after_tok", None) is tok and self._rebuild_after:
+            self._open_after_tok = None
+            self._rebuild_go()
 
     def _decompile_only(self, entry, edit=False):
         """Right-click > Decompile: write the .map into the output folder without building
@@ -25310,7 +25375,7 @@ class map_MapApp(App):
         "Leave site?" box never comes up for it (a cancelled one left the pane unable to
         open another map)."""
         if not _asked and self._webview is not None and self._embed_url:
-            self._open_after = path
+            self._open_after = path; self._rebuild_after = False    # this open replaces a Rebuild still waiting
             tok = object(); self._open_after_tok = tok
             self._page_js("try{if(typeof closeViewer==='function')closeViewer();else window.chrome.webview.postMessage('mohaa-close')}"
                           "catch(e){try{window.chrome.webview.postMessage('mohaa-close')}catch(_e){}}")
@@ -25342,7 +25407,7 @@ class map_MapApp(App):
         saved (mohaa-close-ask), else lets itself go (mohaa-close); closes anyway after 2.5 s
         when it doesn't answer."""
         if self._webview is None: return
-        self._open_after = None
+        self._open_after = None; self._rebuild_after = False
         tok = object(); self._open_after_tok = tok
         self._page_js("try{if(typeof closeViewer==='function')closeViewer();else window.chrome.webview.postMessage('mohaa-close')}"
                       "catch(e){try{window.chrome.webview.postMessage('mohaa-close')}catch(_e){}}")
@@ -25363,6 +25428,9 @@ class map_MapApp(App):
             super()._close_viewer()
             self._run_opts = {"force": True}
             self._path_var.set(again); self._load(again); return
+        if self._rebuild_after:
+            # a Rebuild asked first: the page has let go, so build it again
+            self._rebuild_go(); return
         if p:
             self._open_file(p, _asked=True); return
         super()._close_viewer()
@@ -25497,7 +25565,7 @@ class map_MapApp(App):
         name = os.path.splitext(os.path.basename(req.get("vpath") or req.get("src") or "map"))[0] or "map"
 
         def tell(ok, msg):
-            if not ok: self._open_after = None         # no save: no map opens after it
+            if not ok: self._open_after = None; self._rebuild_after = False   # no save: nothing opens after it
             self._log_line(("  " if ok else "! ") + msg, "ok" if ok else "err")
             self._page_js("try{modSaved(%s,%s)}catch(e){}" % ("true" if ok else "false", json.dumps(msg)))
         if kind == "bsp" and not req.get("isBsp"):
@@ -25513,7 +25581,7 @@ class map_MapApp(App):
             initialdir=init_dir if os.path.isdir(init_dir) else None, initialfile=name + "_mod." + kind,
             defaultextension="." + kind, filetypes=[("MOHAA " + ("compiled map" if kind == "bsp" else "map source"), "*." + kind)])
         if not out:
-            self._open_after = None
+            self._open_after = None; self._rebuild_after = False
             self._page_js("try{modSaveCancelled()}catch(e){}"); return
         out = os.path.abspath(out)
         made = set(self._cfg.get("modify_written") or [])
@@ -25561,14 +25629,24 @@ class map_MapApp(App):
     def _close_ask_q(self):
         """The question: before closing, or before opening the map waiting (_open_file)."""
         nxt = getattr(self, "_open_after", None)
+        if self._rebuild_after and not nxt: return "Save them before rebuilding this map?"
         return f"Save them before opening {os.path.basename(nxt)}?" if nxt else "Save them before closing the viewer?"
+
+    def _close_abort(self):
+        """The page couldn't make the save chosen before closing (it says why): it stays open,
+        and the map waiting to open, or the Rebuild, is dropped."""
+        nxt = getattr(self, "_open_after", None)
+        if nxt: self._log_line(f"  (not saved, so {os.path.basename(nxt)} was not opened)", "dim")
+        elif self._rebuild_after: self._log_line("  (not saved, so the map was not rebuilt)", "dim")
+        self._open_after = None; self._open_after_tok = None; self._rebuild_after = False
 
     def _close_ask_kept(self, choice, name):
         """Cancel (or Esc): the page stays, and the map waiting to open doesn't."""
         if choice in ("bsp", "map", "discard"): return
         nxt = getattr(self, "_open_after", None)
         if nxt: self._log_line(f"  (kept {name} open: {os.path.basename(nxt)} not opened)", "dim")
-        self._open_after = None
+        elif self._rebuild_after: self._log_line(f"  (kept {name} open: not rebuilt)", "dim")
+        self._open_after = None; self._rebuild_after = False
 
     def _close_ask(self, info):
         """The viewer is closing (Esc past its last layer) with MODIFY's new or changed
@@ -26339,6 +26417,9 @@ class map_MapApp(App):
                     elif m == "mohaa-close":
                         # runs on the WebView2 thread: hand it to the Tk main thread
                         self._log_q.put(("closeview", None))
+                    elif m == "mohaa-close-abort":
+                        # the save chosen in the Unsaved changes question couldn't be made: the page stays
+                        self._page_requests.append(self._close_abort)
                     elif m.startswith("mohaa-close-ask\n"):
                         # closing with MODIFY's changes unsaved: "mohaa-close-ask\n{json}"
                         try: info = json.loads(m.split("\n", 1)[1])

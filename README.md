@@ -391,7 +391,7 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
 |---|---|---|
 | **Two cameras** | <kbd>V</kbd> | Free-look and **Radiant-look**. |
 | **Click anything** | <kbd>N</kbd>, <kbd>Ctrl</kbd>+click | Its card with every key, origin, target and ready-to-paste script lines. |
-| **Select alike** | <kbd>Alt</kbd>+click | Everything of the same kind; `Ctrl+Alt+click` takes a whole path. |
+| **Select alike** | <kbd>Alt</kbd>+click | Everything of the same kind (a `script_model`: the same model too); `Ctrl+Alt+click` takes a whole path. |
 | **Find** | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Any class, targetname, key or texture, with exact, `$targetname`, `key: value` and `-term` searches. |
 | **The world's keys** | `$world` | See them and change them. |
 
@@ -475,7 +475,7 @@ Undo step. Each tool's cursor carries its button's picture, so you can tell whic
 | **▭ Draw brush** | Drag an outline (or draw any freehand shape), set the height and click.<br>• About 70 shapes in a searchable list: solids, ramps and stairs, roofs, walls, trim, terrain and curved patches.<br>• **Draw any axis** draws on a slope or an upright surface; hold `Ctrl`, `Alt` or `Ctrl+Alt` to turn the first plane off the face.<br>• `Shift+click` selects brushes without drawing. |
 | **Match dimensions** | Makes the selected brushes the size and angles of another brush or entity, a script-spawned trigger too.<br>• `Shift` also copies its exact clipped shape, `Ctrl` its Z position, `Alt` its X and Y position. |
 | **Textures** | **Browse...** picks one from this map or all of your paks, folder by folder, with a search.<br>• A list of tool textures: caulk, hint, vis, skip, clip, playerclip, nodraw, trigger, origin and more. |
-| **Brush rows** | **Split**, **top / base** and **mirror**. |
+| **Brush rows** | **Split**, **Merge**, **top / base** and **mirror**.<br>• **Merge** makes touching or overlapping brushes one brush where together they fill one shape with no dent or gap. |
 | **⇕ Resize** | Drag a face, corner, edge or patch control point. |
 | **✥ Move** | Drag, and nudge with **Trim**. |
 | **Copy** (`Alt+C`) | The selection follows the mouse until a click puts it down.<br>• **Turn** (`Alt+Q`) and **Yaw** (`Alt+R`); a turned brush keeps its textures in place (texture lock). |
