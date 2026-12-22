@@ -709,19 +709,28 @@ function edTexFollow(was){
   if(sig===ED.texSig)return was;
   ED.texSig=sig;
   return tx||was;}
-// A face given another texture. The surface flags written on it in the .map are added to
-// the new shader's, so what came from the old shader goes (a nodraw face given a wall
-// texture would otherwise stay undrawn); a new texture with a surface type (rock, wood...)
-// replaces the old type.
+// A face given another texture. The numbers written on it in the .map are added to the new
+// shader's, so what came from the old shader goes:
+//  - surface flags: the old shader's (a nodraw face given a wall texture would otherwise
+//    stay undrawn); a new texture with a surface type (rock, wood...) replaces the old type.
+//    An invisible clip given another invisible one with no type of its own (a helmet's
+//    metalclip made common/weapon) keeps its type and no marks: shots sound the same.
+//  - contents: what the face stops and what it is (solid, the clips, water...) is the new
+//    texture's to say; only detail and structural stay, the brush's own build choices. A
+//    decompiled map writes the old texture's compiled contents on every face (a helmet's
+//    metalclip: solid, playerclip, weaponclip), so common/weapon would still block players
+//    and actors.
 const SF_MATERIAL=0xFFFE000;                          // paper (0x2000) to carpet (0x8000000)
+const SF_NOMARKS=0x20, CONT_BUILD=0x8000000|0x10000000;   // detail, structural
 function edRetex(f,tx){
   if(f.tex===tx)return;
   const words=t=>(texFor(t)||{}).p||[],was=words(f.tex),now=words(tx);
-  let drop=0;
+  let drop=0,oldMat=0,newMat=false;
   for(const[bit,name]of SF_NAMES){
-    if(was.includes(name))drop|=bit;
-    if((bit&SF_MATERIAL)&&now.includes(name))drop|=SF_MATERIAL;}
-  f.flags=(f.flags&~drop)|0;f.tex=tx;}
+    if(was.includes(name)){drop|=bit;if(bit&(SF_MATERIAL|SF_NOMARKS))oldMat|=bit;}
+    if((bit&SF_MATERIAL)&&now.includes(name)){drop|=SF_MATERIAL;newMat=true;}}
+  const carry=was.includes('nodraw')&&now.includes('nodraw')&&!newMat?(oldMat|((f.flags|0)&(SF_MATERIAL|SF_NOMARKS))):0;
+  f.flags=((f.flags&~drop)|carry)|0;f.cont=((f.cont|0)&CONT_BUILD)|0;f.tex=tx;}
 function edTexPainting(){return ED.tool==='texture'||(ED.tool==='terrain'&&ED.terr==='paint');}
 // the most used texture of a list, a real one before a tool texture (caulk, clip ...)
 // a cut face's texture: the brush's own most used one (Clip shows no Texture box)
@@ -1381,6 +1390,86 @@ function edContApply(kind){
     (moved?' ('+moved+' had a solid face moved first, so their face numbers changed)':'')+'. Recompute vis or Compile shows it');
   SEL.clear();for(const k of keys)SEL.add(k);lastHit=null;selectionChanged();
   ED.face=moved?-1:face;ED.faceOnly=only&&!moved;ED.txBrush=whole;ED.faces=moved?null:picked;if(moved)ED.multi=null;edSelFaceShow();edPanel();}
+// ---- Surface flags: what a shot, a footstep or a slide finds on the selected brushes ------
+// A face's surface flags number in the .map is added to what its texture's surfaceparms say,
+// so a number can add a flag but never take one away. The compiler gives every side of a
+// brush the material of all its faces (rock when none names one), so the material goes on
+// every face, and only one: two on one brush match none of the game's sounds and effects.
+// The ticks are flags the game reads off the side it meets (the rest of the number is kept).
+const SURF_TICKS=[[0x20,'no marks','nomarks: no bullet holes or marks on it, as EA\'s clip textures have it'],
+  [2,'slick','slick: it slides underfoot, as ice'],[1,'no fall damage','nodamage: landing on it never hurts']];
+const SURF_MATS=SF_NAMES.filter(x=>x[0]&SF_MATERIAL);
+const SURF_STOPS=0x1|0x2000|0x10000|0x20000|0x40000|0x80000;   // solid, fence and the clips
+// the faces the ticks act on: those picked with the Texture tool, else every face of each
+// selected brush. [{pi, ks:[face numbers]}]
+function edSurfTargets(whole){
+  const M=whole?null:edMulti();
+  if(M)return[...M].map(([key,set])=>({pi:+key.slice(1),ks:[...set]}));
+  const P=edContPrims(),all=pi=>{const r=SC.prims[pi];return MAP.ents[r.ent].prims[r.bn].d.faces.map((_f,i)=>i);};
+  if(!whole&&P.length===1&&ED.tool==='texture'&&ED.faceOnly&&edPrim())return[{pi:P[0],ks:edFacesPicked()}];
+  return P.map(pi=>({pi:pi,ks:all(pi)}));}
+function edSurfFaces(T){
+  const out=[];
+  for(const t of T){const r=SC.prims[t.pi],fs=MAP.ents[r.ent].prims[r.bn].d.faces;for(const k of t.ks)if(fs[k])out.push(fs[k]);}
+  return out;}
+function edSurfHtml(){
+  if(typeof MAP==='undefined'||!MAP)return'';
+  const P=edContPrims();if(!P.length)return'';
+  const all=edSurfFaces(edSurfTargets(true)),picked=edSurfFaces(edSurfTargets(false));
+  const sf=f=>((texFor(f.tex)||{}).sf|0)>>>0;
+  // the material: the faces' own number, with the texture's own one named beside "as the texture says"
+  const own=new Set(all.map(f=>(f.flags>>>0)&SF_MATERIAL)),texm=new Set(all.map(f=>sf(f)&SF_MATERIAL));
+  const v=own.size===1?[...own][0]:-1,tm=texm.size===1?[...texm][0]:-1;
+  const opts=[['0','as the texture says ('+(tm<0?'several':tm?bitNames(tm,SF_NAMES).join(' + '):'none: rock')+')']].concat(SURF_MATS.map(m=>[String(m[0]),m[1]]));
+  let val=String(v);
+  if(v<0||!opts.some(o=>o[0]===val)){opts.unshift(['',v<0?'(several)':bitNames(v,SF_NAMES).join(' + ')]);val='';}
+  const ticks=SURF_TICKS.map(([bit,name,tip])=>{
+    let tex=0,mine=0;for(const f of picked){if(sf(f)&bit)tex++;else if((f.flags>>>0)&bit)mine++;}
+    const n=picked.length,full=n>0&&tex+mine===n,byTex=n>0&&tex===n;
+    return'<label title="'+esc(tip+(byTex?'\n\nThe texture gives it, and a number can\'t take it away.':''))+'"><input type="checkbox" id="edSurfB'+bit+'"'+
+      ' data-all="'+(full&&mine>0?1:0)+'"'+(full?' checked':'')+(byTex?' disabled':'')+(!full&&tex+mine>0?' data-ind="1"':'')+'>'+name+'</label>';}).join('');
+  const who=picked.length<all.length?'the faces selected':'every face';
+  // the list takes only the room beside its label, so a long name doesn't drop it below
+  let h='<div class="row" style="gap:4px;flex-wrap:nowrap;align-items:center;margin-top:4px" title="'+esc(
+    'What a shot, a footstep or a slide finds on the selected brushes: each face\'s surface flags number, added to what its texture\'s surfaceparms say (a number can add a flag, never take one away).\n\n'+
+    'The material goes on every face of each brush, and only one: the compiler gives the whole brush the material of all its faces, and two match none of the game\'s sounds. The ticks go on '+who+'.\n\n'+
+    'Change the texture first: a new texture drops the flags the old one gave (an invisible clip given another one with no material of its own, metalclip to common/weapon, keeps its material and no marks). A static prop\'s collision brush (a helmet\'s metalclip, say) keeps its flags only with another texture, as the compile replaces one that still has its paks\' textures with the paks\' own.\n\n'+
+    'Compile shows it in the game. One Undo.')+'">Surface flags '+edSel('edSurfMat',opts,val).replace('style="','style="flex:1;min-width:0;')+'</div>'+
+    '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:2px">'+ticks+'</div>';
+  const notes=[];
+  if(v>0&&tm>0&&v!==tm)notes.push('The texture says '+bitNames(tm,SF_NAMES).join(' + ')+' already: with a second material the brush matches none of the game\'s sounds. Pick "as the texture says", or a texture without a material of its own (common/weapon, say).');
+  // a contents number that makes the brush stop more than its texture does: a decompiled
+  // brush keeps its old texture's (a helmet's metalclip retextured still says solid playerclip)
+  const extra=new Set();
+  for(const pi of P){const r=SC.prims[pi];let sh=0,num=0;
+    // what the textures stop, and what the faces' numbers add, every face counting (brushCompiled)
+    for(const f of MAP.ents[r.ent].prims[r.bn].d.faces){sh|=texContents(texFor(f.tex)||{});num|=f.cont>>>0;}
+    const add=(num&~sh&SURF_STOPS)>>>0;
+    if(add&&contStops(sh|add).join()!==contStops(sh).join())for(const nm of bitNames(add,CF_NAMES))extra.add(nm);}
+  if(extra.size)notes.push('The contents number adds '+[...extra].join(' ')+' to what the texture says (an old texture\'s, as a decompiled map has them): a new texture or Surface content "as the texture says" takes it off, then "detail translucent" keeps the brush out of vis as EA\'s clips are.');
+  const lines=new Set(P.map(pi=>{const r=SC.prims[pi];return brushGameLine(MAP.ents[r.ent].prims[r.bn].d.faces);}));
+  notes.push('In the game: '+(lines.size===1?[...lines][0]:'the selected brushes differ (each one\'s More info says)')+'.');
+  return h+notes.map(t=>'<div class="co">'+esc(t)+'</div>').join('');}
+// fn(the face's number) -> the new number, on every face of each brush (whole) or on the faces the ticks act on
+function edSurfApply(whole,fn,what){
+  const T=edSurfTargets(whole);if(!T.length)throw new Error('select a brush first');
+  const ops=[];
+  for(const t of T){const r=SC.prims[t.pi],pr=MAP.ents[r.ent].prims[r.bn],fs=edFaces(pr);
+    for(const k of t.ks)if(fs[k])fs[k].flags=fn(fs[k].flags>>>0)>>>0;
+    const was=D.srcText.slice(pr.ts,pr.te),ins=edBrushText(fs);
+    if(ins!==was)ops.push({at:pr.ts,del:was,ins:ins,sel:null});}
+  if(!ops.length){flash('Surface flags: no change');edPanel();return;}
+  // brushes are rewritten where they are, so the selection and the faces picked stay
+  const keys=[...SEL],face=ED.face,only=ED.faceOnly,wb=ED.txBrush,picked=ED.faces,M=ED.multi,n=ops.length;
+  edDoMany(ops,'Surface flags, '+what+': '+(n===1?'1 brush':n+' brushes')+'. Compile shows it in the game');
+  SEL.clear();for(const k of keys)SEL.add(k);lastHit=null;selectionChanged();
+  ED.face=face;ED.faceOnly=only;ED.txBrush=wb;ED.faces=picked;ED.multi=M;edSelFaceShow();edPanel();}
+function edSurfMat(bit){
+  bit=(bit>>>0)&SF_MATERIAL;
+  edSurfApply(true,v=>(v&~SF_MATERIAL)|bit,bit?bitNames(bit,SF_NAMES).join(' + '):'material as the texture says');}
+function edSurfTick(bit,on){
+  const t=SURF_TICKS.find(x=>x[0]===bit);if(!t)return;
+  edSurfApply(false,v=>on?(v|bit):(v&~bit),(on?'':'took off ')+t[1]);}
 // the faces selected on one brush, when there is more than one: picking one selects it alone
 function edFacePickHtml(){
   if(typeof MAP==='undefined'||!MAP)return'';
@@ -1999,6 +2088,7 @@ function edRun(fn){return()=>{try{fn();}catch(err){flash(err.message);const s=$(
 // folder. Typing searches the folder you are in and everything under it.
 const TXL={list:null,asked:false,want:new Set(),no:new Set(),stack:[],tree:null,
   thumb:new Map(),thWant:new Set(),thQueue:[],thTimer:0};
+texWaiting=n=>TXL.want.has(n);          // the page's In the game waits for these
 const TX_ROOTS=['Textures in this map','All textures'],TX_MAXR=600,TX_BATCH=48;
 function edTexName(n){return String(n||'').replace(/^textures\//i,'');}
 function edTexOwn(){return TEX.filter(t=>!t.standin&&!t.sim&&/^textures\//.test(t.n)).map(t=>t.n);}
@@ -7438,6 +7528,7 @@ function edPanel(){
   h+=edHoldHtml();
   h+=edClsHtml();
   h+=edContHtml();
+  h+=edSurfHtml();
   h+=edFacePickHtml();
   h+=edJoinHtml();
   h+=edTileHtml();
@@ -7503,6 +7594,11 @@ function edPanel(){
   on('bEdTex',()=>edTexOpen('edTex'));on('bEdCls',edClsOpen);on('bEdJoin',()=>edJoin(+$('edJoinT').value));
   const jt=$('edJoinT');if(jt)jt.onchange=()=>{ED.joinPick={k:ED.joinKey,t:+jt.value};};on('bEdNewEnt',()=>edNewEnt());
   const sc=$('edCont');if(sc)sc.onchange=edRun(()=>edContApply(sc.value));
+  const sm=$('edSurfMat');if(sm)sm.onchange=edRun(()=>{if(sm.value==='')return;edSurfMat(+sm.value);});
+  for(const t of SURF_TICKS){const cb=$('edSurfB'+t[0]);if(!cb)continue;
+    if(cb.dataset.ind)cb.indeterminate=true;
+    // every face has it (some of their own): a click takes it off; else it goes on them all
+    cb.onchange=edRun(()=>edSurfTick(t[0],cb.dataset.all!=='1'));}
   const sf=$('edFacePick');if(sf)sf.onchange=edRun(()=>{if(sf.value==='')return;
     selectCardFace(SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn),+sf.value,false);
     if($('info').classList.contains('on'))showInfo(infoMode);});

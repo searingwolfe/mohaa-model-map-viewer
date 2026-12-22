@@ -587,7 +587,23 @@ run at once.
     CORNER_RIGHT, CRATE or LOW_WALL_ARC node with no "angle" / "angles": its special
     attack faces the node's yaw, `PathNode::GetSpecialAttack`, so it faces east; `nodeNoAngle`). It turns on and off with AI routes and
     can be turned off while AI routes stays on; DONT_LINK, duplicate, 48 paths and cell
-    full always show. The `.pth` is the one beside the map on disk, else `maps/<map>.pth`
+    full always show.
+    **Brush errors** (SHOW, beside Nodraw since 1.0.358; `BRERR`, kept in the page's options) tags
+    duplicate brushes: `brushDupGroups` (in the core) groups brushes of one entity (the
+    world-like ones count as one) whose corners are the same within 0.05 units, found by
+    the middle of their box on an 8-unit grid. Within a group, brushes are of one kind
+    (exact copies) when each face, matched by facing the same way with its polygon's
+    middle on the other's plane, has the same texture, contents and surface flags; each
+    brush takes the first kind whose first brush it copies (so two copies after an odd one
+    out are still copies). `dupFaceDiff` (core) does the face pairing and lists every face
+    that differs (`dupLook`: texture, contents, flags); an exact copy is one with none. The
+    tag (`dupTagText`, kept on the group) counts a same-shape brush's faces whose texture
+    differs from the group's first exact copy (else its first brush), or says only the
+    numbers differ; the card (`dupDiffHtml`) names every differing face,
+    faces that differ the same way together, each a `data-facesel` link. `brushDups` keeps the groups until the scene is
+    rebuilt. One tag a group (`drawBrushIssues2D`), 6 units over its top, within 2048
+    units, past 350 only in sight, never through a wall with X-ray off, and only when one
+    of its brushes has a face shown. `dupCardHtml` puts the copies on a brush's info card. The `.pth` is the one beside the map on disk, else `maps/<map>.pth`
     in the paks (the game reads loose files before any `.pk3`, so the `.pth` it wrote
     when it built the map's paths wins over a stock one),
     unpacked (`CSVG` + LZ77, `lz77.cpp`) and read as `PathSearch::ArchiveLoadNodes` reads
@@ -990,7 +1006,15 @@ game, and the page adds what it spawns.
   `self.angles`, `self != NULL`, `self.origin += ( 0 10 0 )` and `local.entity.origin`
   work. A label run several times is read each time (a bipod under each gun). Labels
   nothing runs by name are read once on their own, with `self` and their parameters
-  unknown. A thread doesn't run itself again (recursion), and calls nest at most 24 deep.
+  unknown, but only live ones (`LevelScript._live`): named by a part of a script that runs
+  (the lines before its first label, the label they run on into, a label the walk ran or a
+  live label names: any word or quoted name, the label after a `::`, the quoted start of a
+  name built in a call, `thread ("wave" + n)`), by a value of the map's own entities (a
+  trigger's `setthread`), by a global script's `level.script::`, or run on into from a live
+  label (no `end` or `goto` between). Comments are gone before this, so a label whose call is
+  commented out is dead and its spawns aren't shown. The kept AI paths' fingerprint (`paFp`)
+  starts with `PA_RULES`, changed when the way paths are worked out changes. A name may start with digits
+  (`88mm_weapon_dead`), as the game's lexer reads it (`[0-9.]+{nonnumeric}`). A thread doesn't run itself again (recursion), and calls nest at most 24 deep.
   What a `thread` or `exec` (not `waitthread` / `waitexec`) does to `level.` variables
   doesn't reach its caller: in game it runs beside it, later (a death thread lowering a
   wave's counter would otherwise make the wave loop run on).
@@ -1560,7 +1584,8 @@ with an `ai` record, built and drawn as the path node's actor is.
 - A page always opens at the player start. `V` switches cameras, `R` returns to the player start, `B` toggles Full Brightness,
   `K` Simple Sky, `M` Simple models, `J` Sun flare, `0` Lights off, `-` Sun light, `=`
   Decals, `Y` Weather, `P` Leak trail, `I` AI routes (`Alt+I` worked out here, `Alt+Shift+I` back to the `.pth`), `Ctrl+E` Script ents,
-  `Ctrl+B` Script trigs, `Alt+O` Origin, `Alt+P` Point ents, `L`
+  `Ctrl+B` Script trigs, `Alt+O` Origin, `Alt+P` Point ents, `Alt+B` New brushes, `Alt+N`
+  New entities, `L`
   opens the legend, `` ` `` the game cvars list and `Ctrl+T` switches the theme (the launcher's, in its pane). The FOV
   slider runs from 60 to 150. Press `H` in the viewer for all of them (Keyboard
   shortcuts, above).

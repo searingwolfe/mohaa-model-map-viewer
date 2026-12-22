@@ -358,6 +358,7 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
 | **Light preview** | | For a `.map`: the lighting the compiler would bake, without compiling. |
 | **Weather** | <kbd>Y</kbd> | The game's rain and snow, with its cvars and presets. |
 | **Decals, leak trail** | <kbd>=</kbd> <kbd>P</kbd> | The map's decals, and a trail marking where a map leaks. |
+| **Brush errors** | | A tag over each brush that is in the map more than once; its info card links to the copies. |
 | **Level script entities** | <kbd>Ctrl</kbd>+<kbd>E</kbd> | What the map's `.scr` spawns, hides and sets at the start. |
 | **Doors and exploders** | <kbd>O</kbd> | Open door, Run exploder and Reset exploder. |
 | **Game cvars** | <kbd>`</kbd> | `r_showtris`, `ai_showroutes`, `sv_showbboxes` and more, working in the page. |
@@ -484,6 +485,7 @@ Undo step. Each tool's cursor carries its button's picture, so you can tell whic
 | **Angles** | Turn the selection by typing, or with **⟳ Rotate** and **⊕ Axes**. |
 | **Classname** | Make brushes into a door, trigger or other brush entity, and **Move into** another entity. |
 | **Surface content** | Whether brushes block vis. |
+| **Surface flags** | A brush's material (what bullets and footsteps sound like), and no marks, slick or no fall damage. |
 | **Class specs** | Every key a brush entity's class takes, including `func_ladder`. |
 | **▲ Terrain** | Cut and fill triangles, raise, flatten, smooth, paint, draw new blocks, fill holes and fill gaps.<br>• **Join edges** and **Fit to neighbours** close steps between blocks. |
 | **Patches** | Add or remove rows and columns, **Cap ends** and **Thicken**. |

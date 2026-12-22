@@ -2030,7 +2030,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
    </div>
    <div class="sect">
      <h2>Show</h2>
-     <div class="tg" style="margin-bottom:7px"><button id="bFull" title="Full Brightness (B). Off: the map lit the way the game lights it (lightmaps, vertex light); a .map without baked light gets the light preview: its ambient light, plus the lights you Turn on and the sun. On: every texture at full brightness, as MOHRadiant shows it.">Full Brightness<span class="k">B</span></button><button id="bSimpleSky" title="Simple Sky (K). On: the sky brushes solid, their picture tiled, as MOHRadiant draws them. Off: the game's sky box and its moving clouds, drawn behind everything, so whatever is behind a sky brush shows through it as in game.">Simple Sky<span class="k">K</span></button><button id="bSimpleMod" title="Simple models (M). On: each tree that has a sprite version is drawn as that sprite alone, the way the game draws trees far away; it turns about its upright axis to face the camera. Off: the whole tree. Models with no sprite version (bushes, props) don't change. Emitters (waterfalls, sparks, electrical fire) stop and their models are drawn still.">Simple models<span class="k">M</span></button><button id="bRoutes" title="AI routes: the game cvar ai_showroutes (game cvars, `): the connections the AI can walk between path nodes, from the map's .pth file (worked out here when it has none, and for Modify's new nodes), green both ways, a red arrowhead one way. Only the nodes within ai_showroutes_distance of the camera (I). Alt+I: switch between the game's .pth and the viewer's own paths, worked out here as the game does for a map with no .pth (from the map as it is now: the Map Editor's new brushes and Modify's nodes too) and kept in the output folder, so the next switch is instant. Alt+Shift+I: work the viewer's out again. Esc cancels while they are being worked out. While they are in use, the Map Editor's brush changes rework them by themselves (when that takes under 2.5 seconds).">AI routes<span class="k">I</span></button><button id="bAiErr" title="AI errors: the tags over path nodes saying what is wrong with them: no paths, N one-way, own group of N (joined to each other but not to the map's other nodes), in the wall, no angle (a CORNER_LEFT, CORNER_RIGHT, CRATE or LOW_WALL_ARC node without an angle). On by itself when AI routes is turned on and off when it is turned off; click to hide or show them while AI routes stays on. Tags that aren't errors (DONT_LINK, a duplicate, 48 paths or a cell full) stay">AI errors</button><button id="bSunFlare" title="Sun flare (J). On: the game's lens flare, drawn as the game draws it when the view looks toward the map's sun and nothing solid is between the camera and the sky that way, with the screen's glare that fades when the sun goes out of sight. Off: no flare, as in MOHRadiant.">Sun flare<span class="k">J</span></button></div>
+     <div class="tg" style="margin-bottom:7px"><button id="bFull" title="Full Brightness (B). Off: the map lit the way the game lights it (lightmaps, vertex light); a .map without baked light gets the light preview: its ambient light, plus the lights you Turn on and the sun. On: every texture at full brightness, as MOHRadiant shows it.">Full Brightness<span class="k">B</span></button><button id="bSimpleSky" title="Simple Sky (K). On: the sky brushes solid, their picture tiled, as MOHRadiant draws them. Off: the game's sky box and its moving clouds, drawn behind everything, so whatever is behind a sky brush shows through it as in game.">Simple Sky<span class="k">K</span></button><button id="bSimpleMod" title="Simple models (M). On: each tree that has a sprite version is drawn as that sprite alone, the way the game draws trees far away; it turns about its upright axis to face the camera. Off: the whole tree. Models with no sprite version (bushes, props) don't change. Emitters (waterfalls, sparks, electrical fire) stop and their models are drawn still.">Simple models<span class="k">M</span></button><button id="bRoutes" title="AI routes: the game cvar ai_showroutes (game cvars, `): the connections the AI can walk between path nodes, from the map's .pth file (worked out here when it has none, and for Modify's new nodes), green both ways, a red arrowhead one way. Only the nodes within ai_showroutes_distance of the camera (I). Alt+I: switch between the game's .pth and the viewer's own paths, worked out here as the game does for a map with no .pth (from the map as it is now: the Map Editor's new brushes and Modify's nodes too) and kept in the output folder, so the next switch is instant. Alt+Shift+I: work the viewer's out again. Esc cancels while they are being worked out. While they are in use, the Map Editor's brush changes rework them by themselves (when that takes under 2.5 seconds).">AI routes<span class="k">I</span></button><button id="bAiErr" title="AI errors: the tags over path nodes saying what is wrong with them: no paths, N one-way, own group of N (joined to each other but not to the map's other nodes), in the wall, no angle (a CORNER_LEFT, CORNER_RIGHT, CRATE or LOW_WALL_ARC node without an angle). On by itself when AI routes is turned on and off when it is turned off; click to hide or show them while AI routes stays on. Tags that aren't errors (DONT_LINK, a duplicate, 48 paths or a cell full) stay">AI errors</button><button id="bBrErr" title="Brush errors: a tag over each brush that is in the map more than once, the very same corners in the same entity (the world's func_groups count as the world). Red, duplicate: the copies have the same textures and contents too. Amber, same shape: their textures or contents differ. The copies hide each other, and a doubled clip stays solid whichever copy is changed. Tags show near the camera, where one of the brushes is drawn (a doubled clip's with Clips on); a brush's info card links to its copies">Brush errors</button><button id="bSunFlare" title="Sun flare (J). On: the game's lens flare, drawn as the game draws it when the view looks toward the map's sun and nothing solid is between the camera and the sky that way, with the screen's glare that fades when the sun goes out of sight. Off: no flare, as in MOHRadiant.">Sun flare<span class="k">J</span></button></div>
      <div class="tg" id="filtBtns" style="margin-bottom:7px"></div>
      <button id="bShowAll" title="Show every group (Ctrl+A)">All<span class="k">Ctrl+A</span></button>
      <button id="bShowNone" title="Hide everything with a label or a marker (entities, models, paths, AI nodes, lights, triggers, clips, caulk...): only the map's own surfaces stay, World, Patches, Translucent, Liquids, Details and Terrain (Ctrl+Shift+A)">None</button>
@@ -2759,6 +2759,77 @@ function buildScene(map,texFor,progress){
   };
   return out;
 }
+// ---- duplicate brushes: the same brush in the map twice or more ---------------------------
+// Brushes with the very same corners in the same entity (the world's own, its func_groups'
+// and its details' all count as the world's: the compiler makes them one). A pasted brush
+// left on its original, or a static prop's clip doubled by decompiling and compiling again,
+// is one: the copies hide each other, and a doubled clip stays solid whichever copy is
+// changed. Patches and terrain are left out. Each group: its brushes (prim numbers, in map
+// order) and, for each, its kind: brushes of one kind are exact copies of each other (every
+// face with the same texture, contents and surface flags), numbered from 0 in the order they
+// first come. [{prims:[pi,...], kind:[k,...]}]
+const DUP_TOL=0.05, DUP_CELL=8;
+// A face's look: its texture, contents and surface flags, as the map has them.
+function dupLook(sc,map,r,f){
+  const pr=map.ents[r.ent].prims[r.bn],fd=pr&&pr.d&&pr.d.faces[sc.faceSide[f]];
+  if(!fd)return{tex:'',cont:0,flags:0,key:''};
+  const tex=String(fd.tex);return{tex:tex,cont:fd.cont|0,flags:fd.flags|0,key:tex.toLowerCase()+'|'+(fd.cont|0)+'|'+(fd.flags|0)};}
+// The faces of brush rb that don't look like their match in brush ra, two brushes with the
+// same corners: [{fa,fb,a,b}], fa and fb the faces' numbers in their brushes, a and b their
+// looks, in ra's face order. [] when rb is an exact copy of ra; null when their faces don't
+// pair up (not as many, or one with no face in the other facing the same way on its plane).
+// A face's match is the face facing the same way whose plane its polygon's middle lies on
+// (the planes' own distances can be far apart for the same face: a sliver's points a
+// thousandth out tilt its plane enough to move its distance from the map's middle by a unit).
+function dupFaceDiff(sc,map,ra,rb){
+  if(ra.f1-ra.f0!==rb.f1-rb.f0)return null;
+  const out=[];
+  for(let f=rb.f0;f<rb.f1;f++){const P=sc.facePlane[f];if(!P)return null;
+    const v0=sc.faceV0[f],n=sc.faceVN[f],m=[0,0,0];
+    for(let q=0;q<n;q++)for(let k=0;k<3;k++)m[k]+=sc.pos[(v0+q)*3+k]/n;
+    let g=-1;
+    for(let h=ra.f0;h<ra.f1&&g<0;h++){const Q=sc.facePlane[h];
+      if(Q&&P[0]*Q[0]+P[1]*Q[1]+P[2]*Q[2]>0.999&&Math.abs(Q[0]*m[0]+Q[1]*m[1]+Q[2]*m[2]-Q[3])<=2*DUP_TOL)g=h;}
+    if(g<0)return null;
+    const A=dupLook(sc,map,ra,g),B=dupLook(sc,map,rb,f);
+    if(A.key!==B.key)out.push({fa:sc.faceSide[g],fb:sc.faceSide[f],a:A,b:B});}
+  return out.sort((x,y)=>x.fa-y.fa);}
+function brushDupGroups(sc,map){
+  const recs=[],cells=new Map();
+  for(let pi=0;pi<sc.prims.length;pi++){
+    const r=sc.prims[pi];
+    if(r.kind!==0||r.f1<=r.f0||!isFinite(r.mins[0]))continue;
+    const e=map.ents[r.ent];if(!e)continue;
+    const pts=[];
+    for(let f=r.f0;f<r.f1;f++){const v0=sc.faceV0[f],n=sc.faceVN[f];
+      for(let q=0;q<n;q++){const o=(v0+q)*3;pts.push(sc.pos[o],sc.pos[o+1],sc.pos[o+2]);}}
+    const c=[0,1,2].map(k=>Math.floor((r.mins[k]+r.maxs[k])/2/DUP_CELL));
+    const rec={pi:pi,scope:WORLDLIKE[e.cls]?0:r.ent,pts:pts,r:r,c:c,i:recs.length,up:recs.length};
+    recs.push(rec);
+    const key=c.join(',');let L=cells.get(key);if(!L)cells.set(key,L=[]);L.push(rec);}
+  // every corner of one within DUP_TOL of a corner of the other, both ways
+  const covers=(A,B)=>{for(let i=0;i<A.length;i+=3){let hit=false;
+      for(let j=0;j<B.length&&!hit;j+=3)hit=Math.abs(A[i]-B[j])<=DUP_TOL&&Math.abs(A[i+1]-B[j+1])<=DUP_TOL&&Math.abs(A[i+2]-B[j+2])<=DUP_TOL;
+      if(!hit)return false;}return true;};
+  const same=(a,b)=>{if(a.scope!==b.scope)return false;
+    for(let k=0;k<3;k++)if(Math.abs(a.r.mins[k]-b.r.mins[k])>DUP_TOL||Math.abs(a.r.maxs[k]-b.r.maxs[k])>DUP_TOL)return false;
+    return covers(a.pts,b.pts)&&covers(b.pts,a.pts);};
+  const root=i=>{while(recs[i].up!==i){recs[i].up=recs[recs[i].up].up;i=recs[i].up;}return i;};
+  for(const a of recs)for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++){
+    const L=cells.get((a.c[0]+dx)+','+(a.c[1]+dy)+','+(a.c[2]+dz));if(!L)continue;
+    for(const b of L){if(b.pi<=a.pi||!same(a,b))continue;const x=root(a.i),y=root(b.i);if(x!==y)recs[Math.max(x,y)].up=Math.min(x,y);}}
+  const byRoot=new Map();
+  recs.forEach((a,i)=>{const k=root(i);let L=byRoot.get(k);if(!L)byRoot.set(k,L=[]);L.push(a);});
+  // an exact copy: every face paired, none with another look
+  const exactly=(a,b)=>{const D=dupFaceDiff(sc,map,a.r,b.r);return!!D&&D.length===0;};
+  const out=[];
+  for(const L of byRoot.values()){if(L.length<2)continue;
+    L.sort((a,b)=>a.pi-b.pi);
+    // each brush is of the first kind whose first brush it copies exactly, else a new kind
+    const firsts=[],kind=L.map(a=>{let k=firsts.findIndex(f=>exactly(f,a));if(k<0){k=firsts.length;firsts.push(a);}return k;});
+    out.push({prims:L.map(a=>a.pi),kind:kind});}
+  return out.sort((a,b)=>a.prims[0]-b.prims[0]);
+}
 /*CORE-END*/
 
 // =============================================================================
@@ -3022,6 +3093,97 @@ function nodeName(A,j){
 // AI errors (the button by AI routes): its "no paths", "one-way", "own group" and "in the
 // wall" tags. It follows AI routes (setCvar), and can be turned off while AI routes is on.
 let AIERR=false;
+// Brush errors (the button by AI errors): a tag over each group of duplicate brushes
+// (brushDupGroups), red when the copies are exact, amber when only their corners are the
+// same. Like the path nodes' tags it shows near the camera, and only where one of the
+// brushes is drawn (a doubled clip's tag comes with Clips). The groups are found again
+// whenever the scene is rebuilt (an edit, Undo, Redo), on the first draw after it.
+let BRERR=true;
+const BRERR_FAR=2048;
+let BRDUP={sc:null,groups:[],of:new Map()};
+function brushDups(){
+  if(typeof SC==='undefined'||!SC||!MAP)return BRDUP;
+  if(BRDUP.sc!==SC){let g=[];try{g=brushDupGroups(SC,MAP);}catch(err){console.error(err);}
+    const of=new Map();g.forEach((x,i)=>{for(const pi of x.prims)of.set(pi,i);});BRDUP={sc:SC,groups:g,of:of};}
+  return BRDUP;}
+function dupName(pi){const p=SC.prims[pi];return p.ent?p.bn+'/e'+p.ent:String(p.bn);}
+function dupCount(){const g=brushDups().groups;return {groups:g.length,extra:g.reduce((a,x)=>a+x.prims.length-1,0)};}
+function drawBrushIssues2D(){
+  if(!BRERR||!SC)return;
+  const B=brushDups();if(!B.groups.length)return;
+  ctx.font='bold 11px ui-monospace,Menlo,Consolas,monospace';ctx.textBaseline='middle';
+  B.groups.forEach((g,gi)=>{
+    if(!g.prims.some(pi=>{const q=SC.prims[pi];for(let f=q.f0;f<q.f1;f++)if(faceShown(f))return true;return false;}))return;
+    const r=SC.prims[g.prims[0]],wp=[(r.mins[0]+r.maxs[0])/2,(r.mins[1]+r.maxs[1])/2,r.maxs[2]+6];
+    const d=Math.hypot(wp[0]-cam.pos[0],wp[1]-cam.pos[1],wp[2]-cam.pos[2]);
+    if(d>BRERR_FAR)return;
+    const s=project(wp);if(!s||s[0]<0||s[0]>W||s[1]<0||s[1]>H)return;
+    if((d>350||!view.xray)&&!lblSeen('bd'+gi,wp))return;        // X-ray off: no tag through a wall
+    if(g.tag==null)g.tag=dupTagText(g);
+    const txt=g.tag,tw=ctx.measureText(txt).width;
+    ctx.fillStyle='rgba('+TH.labelbg+',.85)';ctx.fillRect(s[0]-tw/2-4,s[1]-8,tw+8,16);
+    ctx.fillStyle=g.kind.some((k,i)=>g.kind.indexOf(k)!==i)?'#ff6b5b':'#ffb020';ctx.fillText(txt,s[0]-tw/2,s[1]);});
+}
+// A group's tag: its exact copies, then the brushes with the same corners but another look,
+// each with how it differs from the group's first copy (or its first brush, when nothing in
+// it is copied exactly): on how many faces its texture is another, else that only its face
+// numbers are: "duplicate: brushes 0, 1 \u00b7 same shape: 2 (other texture on every face),
+// 3 (other texture on 1 face), 4 (same textures, other contents or flags)".
+function dupTagText(g){
+  const K=dupKinds(g),dups=K.filter(L=>L.length>1),lone=K.filter(L=>L.length===1).map(L=>L[0]);
+  const ref=(dups[0]||[g.prims[0]])[0];
+  const how=pi=>{if(pi===ref)return '';const D=dupFaceDiff(SC,MAP,SC.prims[ref],SC.prims[pi]),q=SC.prims[pi];
+    if(!D)return ' (faces cut another way)';
+    if(!D.length)return '';
+    const t=D.filter(d=>d.a.tex.toLowerCase()!==d.b.tex.toLowerCase()).length;
+    if(!t)return ' (same textures, other contents or flags)';
+    return ' (other texture on '+(t===q.f1-q.f0?'every face':t===1?'1 face':t+' faces')+')';};
+  return dups.length?'\u26a0 duplicate: brushes '+dups.map(L=>L.map(dupName).join(', ')+how(L[0])).join(' \u00b7 ')
+      +(lone.length?' \u00b7 same shape: '+lone.map(pi=>dupName(pi)+how(pi)).join(', '):'')
+    :'\u26a0 same shape: brushes '+lone.map(pi=>dupName(pi)+how(pi)).join(', ');}
+// How brush pj differs from brush pi (the same corners): "on faces 0, 2 (X there, Y here) and
+// face 4 (...)", faces that differ the same way together, each face number a link that
+// selects that face of brush pi; "on every face (...)" when all of them differ one way
+function dupDiffHtml(pi,pj){
+  const a=SC.prims[pi],b=SC.prims[pj],D=dupFaceDiff(SC,MAP,a,b);
+  if(!D)return 'in how its faces are cut ('+(b.f1-b.f0)+' faces there, '+(a.f1-a.f0)+' here)';
+  const nm=(v,tab)=>bitNames(v,tab).join(' ')||'none';
+  const what=d=>{const w=[];
+    if(d.a.tex.toLowerCase()!==d.b.tex.toLowerCase())w.push(esc(d.b.tex)+' there, '+esc(d.a.tex)+' here');
+    if(d.a.cont!==d.b.cont)w.push('contents '+nm(d.b.cont,CF_NAMES)+' there, '+nm(d.a.cont,CF_NAMES)+' here');
+    if(d.a.flags!==d.b.flags)w.push('surface flags '+nm(d.b.flags,SF_NAMES)+' there, '+nm(d.a.flags,SF_NAMES)+' here');
+    return w.join('; ');};
+  if(!D.length)return 'in nothing now (an edit since: the tags catch up on the next change)';
+  const by=new Map();for(const d of D){const k=what(d);if(!by.has(k))by.set(k,[]);by.get(k).push(d.fa);}
+  if(D.length===a.f1-a.f0&&by.size===1)return 'on every face ('+[...by.keys()][0]+')';
+  const link=f=>'<a class="fsel" data-facesel="'+pi+':'+f+'" title="Select this face of this brush">'+f+'</a>';
+  const parts=[...by.entries()].map(([k,F])=>(F.length===1?'face ':'faces ')+F.map(link).join(', ')+' ('+k+')');
+  const shown=parts.slice(0,4),more=parts.length-shown.length;
+  return 'on '+(shown.length>1?shown.slice(0,-1).join(', ')+' and '+shown[shown.length-1]:shown[0])
+    +(more?' (and '+more+' more ways)':'');}
+// a group's brushes by kind: [[pi,...], ...], each list in map order
+function dupKinds(g){const K=[];g.prims.forEach((pi,i)=>{(K[g.kind[i]]=K[g.kind[i]]||[]).push(pi);});return K;}
+// The line on a duplicate brush's info card: its copies, each a link that selects it, and a
+// button selecting every exact extra copy in the map (a world brush's; not the first of each kind)
+function dupCardHtml(g,pi){
+  const k=g.prims.indexOf(pi),exact=[],other=[];
+  g.prims.forEach((j,i)=>{if(j!==pi)(g.kind[i]===g.kind[k]?exact:other).push(j);});
+  const link=j=>{const q=SC.prims[j];return'<a class="fsel" data-primsel="'+j+'" title="Select this brush">brush '+q.bn+(q.ent?' of entity '+q.ent:'')+'</a>';};
+  let s='<div class="note" style="color:var(--err);margin-top:4px">\u26a0 ';
+  if(exact.length)s+='Duplicate: '+exact.map(link).join(', ')+(exact.length===1?' is':' are')+' this very brush again (the same corners, textures and contents). ';
+  if(other.length)s+=(exact.length?'Also with its very corners, but not the same: ':'Same shape (its very corners), but not the same: ')
+    +other.map(j=>link(j)+' differs '+dupDiffHtml(pi,j)).join('; ')+'. ';
+  s+='The copies hide each other, and a doubled clip stays solid whichever copy is changed: delete the one not wanted.</div>';
+  const n=dupExtraCopies().length;
+  if(n)s+='<div class="row" style="margin-top:2px"><button class="sm" data-seldups="1" title="Select the exact extra copy of every duplicate world brush in the map: each group\'s first brush is left out, so Delete leaves one of each">Select every extra copy ('+n+')</button></div>';
+  return s;}
+function dupExtraCopies(){
+  const out=[];
+  for(const g of brushDups().groups)for(const L of dupKinds(g))for(const pi of L.slice(1))if(isWorldlike(SC.prims[pi].ent))out.push(pi);
+  return out;}
+function selectDupCopies(){
+  const L=dupExtraCopies();SEL.clear();for(const pi of L)SEL.add('p'+pi);lastHit=null;selectionChanged();
+  flash(L.length?L.length+' extra cop'+(L.length===1?'y':'ies')+' of duplicate brushes selected (the first of each is left out)'+(window.__EDITON__?': Delete takes them away':': with Edit map on, Delete takes them away'):'No exact copies to select');}
 let TRACEPATH=false;     // Trace path (Simulate's actor): his path in blue and red. Turns on and off with AI routes, and can be turned off by itself
 const AIERR_KINDS={none:1,island:1,wall:1};
 function drawPathIssues2D(){
@@ -3202,6 +3364,11 @@ function guessGroup(k){const m=/^textures\/common\/(.+)$/.exec(k);if(!m)return '
 function texFor(name){
   const k=texKey(name);let e=TEXI.get(k);
   if(!e){e={n:k,w:64,h:64,f:TF_MISSING,c:hashCol(k),i:TEX.length,standin:1};e.g=guessGroup(k);
+    // a stock common/ shader (D.csh, from the build): its surfaceparms, contents and flags
+    // at once (pk), so what a face given it stops and sounds like needn't wait for the paks;
+    // its picture is still asked for
+    const cs=D&&D.csh&&D.csh[k];
+    if(cs){if(cs.p)e.p=cs.p.slice();if(cs.cf)e.cf=cs.cf;if(cs.sf)e.sf=cs.sf;if(cs.g!=null)e.g=cs.g;e.pk=1;}
     if(e.g&&e.g!=='caulk')e.f|=TF_NODRAW;TEX.push(e);TEXI.set(k,e);}
   return e;
 }
@@ -6968,7 +7135,7 @@ function drawLines(vp){
 // ---- 2D overlay: labels, the Radiant fly crosshair -------------------------------------
 let _d2d=true;                // the overlay has something on it (cleared only then)
 function draw2D(){
-  const any=view.labels||radFly||(view.leak&&leakHas())||GRID.on||!!(PA_ISS&&PA_ISS.n&&MOD.ents.length)||!!(CVARS.ai_showroutes&&ROUTES&&ROUTES.tags&&ROUTES.tags.size);
+  const any=view.labels||radFly||(view.leak&&leakHas())||GRID.on||!!(PA_ISS&&PA_ISS.n&&MOD.ents.length)||!!(CVARS.ai_showroutes&&ROUTES&&ROUTES.tags&&ROUTES.tags.size)||(BRERR&&!!SC&&brushDups().groups.length>0);
   if(!any&&!_d2d)return;
   ctx.clearRect(0,0,W,H);_d2d=!!any;
   const selE=selectedEnts();
@@ -7037,6 +7204,7 @@ function draw2D(){
   drawLeak2D();
   drawGrid2D();
   drawPathIssues2D();
+  drawBrushIssues2D();
   if(radFly){ctx.strokeStyle=TH.accent;ctx.globalAlpha=0.8;ctx.lineWidth=1;ctx.beginPath();
     ctx.moveTo(W/2-10,H/2);ctx.lineTo(W/2+10,H/2);ctx.moveTo(W/2,H/2-10);ctx.lineTo(W/2,H/2+10);ctx.stroke();
     ctx.beginPath();ctx.moveTo(W/2,H/2);ctx.lineTo(radFly.x,radFly.y);ctx.stroke();ctx.globalAlpha=1;}
@@ -8905,7 +9073,10 @@ function dlNodes(feet){
 // contents MASK_PATHSOLID stops; patches, terrain and entities (doors, the AI) don't stop
 // it here. Each brush gets its six axial planes, as the compiler adds them (bevels).
 const MASK_PATHSOLID=0x1|0x40000000|0x2000000|0x2000|0x800|0x100|0x20000;
-const CLEARS_SOLID=new Set(['water','slime','lava','playerclip','monsterclip','fence','weaponclip','vehicleclip','nodrop','nonsolid','origin','areaportal','fog','alphashadow']);
+// The surfaceparms that leave a brush not solid, as the compiler's table has them (tools/ommap
+// shaders.c, q3map's). alphashadow isn't one there, whatever the game's renderer table says:
+// EA's training.bsp has its common/sunblock brushes solid.
+const CLEARS_SOLID=new Set(['water','slime','lava','playerclip','monsterclip','fence','weaponclip','vehicleclip','nodrop','nonsolid','origin','areaportal','fog']);
 let TRACEBR=null;
 function traceBrushes(){
   if(TRACEBR)return TRACEBR;
@@ -10887,7 +11058,7 @@ const CAM_KEYS_RAD=new Set(['arrowup','arrowdown','arrowleft','arrowright',',','
 const FILTER_KEYS={'alt+1':C_WORLD,'alt+2':C_ENTITIES,'alt+3':C_PATCH,'alt+4':C_TRANS,'alt+5':C_LIQUID,'alt+6':C_CAULK,
   'alt+7':C_CLIP,'alt+8':C_PATH,'alt+9':C_AINODE,'alt+0':C_LIGHT,'ctrl+d':C_DETAIL,'ctrl+h':C_HINT|C_VIS,'ctrl+m':C_MODEL,
   'ctrl+r':C_TERRAIN,'ctrl+u':C_TRIGGER,'ctrl+p':C_PORTAL,'ctrl+k':C_SKY,'ctrl+o':C_NODRAW,'ctrl+i':C_RAIN,'ctrl+g':C_FOLIAGE,'ctrl+e':C_SCRIPT,'ctrl+b':C_SCRTRIG,
-  'alt+o':C_ORIGIN,'alt+p':C_POINT};
+  'alt+o':C_ORIGIN,'alt+p':C_POINT,'alt+b':C_NEWBR,'alt+n':C_NEWENT};
 window.addEventListener('keydown',e=>{
   // never the browser's reload or back / forward, even from a text box: they would throw
   // away Modify's work (the launcher turns the pane's own browser keys off too)
@@ -11095,8 +11266,8 @@ const FILTERS=[
  {m:C_ORIGIN,l:'Origin',key:'Alt+O',t:'common/origin brushes (the pivot of doors and movers)'},
  {m:C_POINT,l:'Point ents',key:'Alt+P',t:'Other point entities: player starts, script origins, info_* ...'},
  {m:C_SCRIPT,l:'Script ents',key:'Ctrl+E',t:'Entities the map\'s level script spawns (spawn lines in its .scr), placed where its lines say: waypoints, script models and origins, actors... They are drawn as their kind (a waypoint with the Paths, a model with the Models) and this hides them all. The map\'s stats line opens the list'},
- {m:C_NEWBR,l:'New brushes',key:'',t:'Brushes, patches and terrain blocks added or changed in the Map Editor and not saved yet (outlined in amber). Shown, they are drawn whatever the other buttons hide; hidden, they go (a changed one leaves a gap) until shown again. The In-game look and the Editor look each keep what you set here while they are on'},
- {m:C_NEWENT,l:'New entities',key:'',t:'Modify\'s entities added or changed and not saved yet (see-through until saved). Hidden: they aren\'t drawn (a changed map entity is hidden, not shown as it was) unless one is being moved or edited. The In-game look and the Editor look each keep what you set here while they are on'},
+ {m:C_NEWBR,l:'New brushes',key:'Alt+B',t:'Brushes, patches and terrain blocks added or changed in the Map Editor and not saved yet (outlined in amber). Shown, they are drawn whatever the other buttons hide; hidden, they go (a changed one leaves a gap) until shown again. The In-game look and the Editor look each keep what you set here while they are on'},
+ {m:C_NEWENT,l:'New entities',key:'Alt+N',t:'Modify\'s entities added or changed and not saved yet (see-through until saved). Hidden: they aren\'t drawn (a changed map entity is hidden, not shown as it was) unless one is being moved or edited. The In-game look and the Editor look each keep what you set here while they are on'},
  {m:C_SCRTRIG,l:'Script trigs',key:'Ctrl+B',t:'The volumes of the triggers the map\'s level script spawns, from their setsize (worked out from its lines, its own fields such as local.t.setsize1 included): see-through boxes in the trigger colour, as trigger brushes look. Script ents shows the triggers themselves as small markers; selecting one outlines its volume. Hidden by the In-game look'}];
 // The entity kinds the Entities button (Alt+2) covers, named for its tooltip when only
 // some of them are hidden (by their own buttons).
@@ -11120,9 +11291,16 @@ function buildPanel(){
   else $('d_leak').title+='\n'+D.leak.p.length+' points from '+D.leak.src;
   const fb=$('filtBtns');
   for(const f of FILTERS){const b=document.createElement('button');b.innerHTML=esc(f.l)+(f.key?'<span class="k">'+f.key+'</span>':'');
-    b.title=f.t+(f.key?' ('+f.key+')':'')+' - click to show / hide';f.el=b;b.onclick=()=>toggleFilter(f.m);fb.appendChild(b);}
-  fb.appendChild($('bRoutes'));          // AI routes, AI errors and All go last, after Origin and Point ents
-  fb.appendChild($('bAiErr'));
+    b.title=f.t+(f.key?' ('+f.key+')':'')+' - click to show / hide';f.el=b;b.onclick=()=>toggleFilter(f.m);}
+  // The Show buttons' order: Alt+1 to Alt+0 first, All and None last, the rest so each line
+  // is full in the panel's width (Script ents beside Script trigs, the New pair together,
+  // AI routes and AI errors before All). A name is a filter's label, #id one of the
+  // buttons in the page; a filter left out of the list goes before All.
+  const SHOW_ORDER=['World','Entities','Patches','Translucent','Liquids','Caulk','Clips','Paths','AI nodes',
+    'Lights','Details','Hints','Terrain','Nodraw','#bBrErr','Foliage clips','Areaportals','Triggers','Origin','Rain',
+    'Models','Point ents','Sky','Script ents','Script trigs','New brushes','New entities','#bRoutes','#bAiErr'];
+  for(const n of SHOW_ORDER){const el=n[0]==='#'?$(n.slice(1)):(FILTERS.find(f=>f.l===n)||{}).el;if(el)fb.appendChild(el);}
+  for(const f of FILTERS)if(f.el.parentNode!==fb)fb.appendChild(f.el);
   fb.appendChild($('bShowAll'));
   fb.appendChild($('bShowNone'));
   $('bFull').onclick=toggleFullBright;
@@ -11135,6 +11313,9 @@ function buildPanel(){
   $('bRoutes').onclick=()=>{setCvar('ai_showroutes',CVARS.ai_showroutes?0:1);syncButtons();
     flash(CVARS.ai_showroutes?'AI routes on (ai_showroutes 1): '+routesFrom():'AI routes off (ai_showroutes 0)');};
   AIERR=TRACEPATH=!!CVARS.ai_showroutes;
+  $('bBrErr').onclick=()=>{BRERR=!BRERR;syncButtons();saveOpts();requestDraw();const c=dupCount();
+    flash(!BRERR?'Brush errors hidden':c.groups?'Brush errors shown: '+c.groups+(c.groups===1?' brush is':' brushes are')+' in the map more than once ('+
+      c.extra+' extra cop'+(c.extra===1?'y':'ies')+'), each tagged near the camera where it is drawn':'Brush errors shown: no brush is in the map twice');};
   $('bAiErr').onclick=()=>{AIERR=!AIERR;syncButtons();requestDraw();
     flash(AIERR?'AI errors shown: no paths, one-way, own group, in the wall, no angle':'AI errors hidden');};
   if(!routesOk()){$('bRoutes').disabled=true;$('bRoutes').title='This map has no AI paths (no .pth file in the paks, or one the viewer couldn\'t read): ai_showroutes has nothing to draw';}
@@ -11219,6 +11400,8 @@ function syncButtons(){
   $('bSunFlare').classList.toggle('on',sunFlare&&sunHas());
   $('bRoutes').classList.toggle('on',!!CVARS.ai_showroutes&&routesOk());
   $('bAiErr').classList.toggle('on',AIERR);
+  {const b=$('bBrErr');b.classList.toggle('on',BRERR);if(b.dataset.t0==null)b.dataset.t0=b.title;
+    const c=SC?dupCount():null;b.title=b.dataset.t0+(c?'\nThis map: '+(c.groups?c.groups+(c.groups===1?' brush':' brushes')+' more than once ('+c.extra+' extra cop'+(c.extra===1?'y':'ies')+')':'no brush twice'):'');}
   // a look is on while everything it sets is still as it set it
   $('bGameView').classList.toggle('on',lookOn('game')&&(hiddenMask&C_NEW)===LOOK_NEW.game);
   $('bEditView').classList.toggle('on',lookOn('edit')&&(hiddenMask&C_NEW)===LOOK_NEW.edit);
@@ -11271,12 +11454,13 @@ function setCamMode(m){camMode=m;keys.clear();radFly=null;syncButtons();saveOpts
 function setClipDist(v){clipDist=Math.max(128,Math.min(32768,v));$('clipD').value=clipDist;$('clipV').textContent=clipDist;saveOpts();requestDraw();}
 function toggleClip(){clipOn=!clipOn;$('bClip').classList.toggle('on',clipOn);saveOpts();requestDraw();}
 function saveOpts(){slidersPost();const cv={};for(const k of cvarsSet())if(!CVAR_NOSAVE.has(k))cv[k]=CVARS[k];
-  LS.set('mohaaMapViewerOpts',JSON.stringify({ov:3,view:view,hidden:hiddenMask,lookNew:LOOK_NEW,mode:camMode,speed:moveSpeed,fov:fovX,clip:clipOn,clipD:clipDist,fb:fullBright,ss:simpleSky,sm:simpleModels,sf:sunFlare,tcl:terrClamp,cv:cv}));}
+  LS.set('mohaaMapViewerOpts',JSON.stringify({ov:3,view:view,hidden:hiddenMask,lookNew:LOOK_NEW,mode:camMode,speed:moveSpeed,fov:fovX,clip:clipOn,clipD:clipDist,fb:fullBright,ss:simpleSky,sm:simpleModels,sf:sunFlare,tcl:terrClamp,be:BRERR,cv:cv}));}
 function loadOpts(){try{const o=JSON.parse(LS.get('mohaaMapViewerOpts')||'null');if(!o)return;
   for(const k in view)if(k in (o.view||{}))view[k]=!!o.view[k];
   fullBright=!!o.fb;simpleSky=!!o.ss;simpleModels=!!o.sm;
   terrClamp='tcl' in o?!!o.tcl:!(o.fb&&o.ss);          // saved in the Editor look: repeating
-  if('sf' in o)sunFlare=!!o.sf;                  // options saved before the Sun flare button: on
+  if('sf' in o)sunFlare=!!o.sf;
+  if('be' in o)BRERR=!!o.be;                  // options saved before the Sun flare button: on
   if(typeof o.hidden==='number')hiddenMask=o.hidden;if(o.mode==='rad'||o.mode==='free')camMode=o.mode;
   // options saved before Rain had a button of its own: it starts hidden, as on a first visit
   if(!(o.ov>=2))hiddenMask|=C_RAIN;
@@ -12170,6 +12354,7 @@ function infoPrim(pi){
   const p=SC.prims[pi],e=MAP.ents[p.ent],pr=e.prims[p.bn];
   const kind=p.kind===1?'patch':p.kind===2?'terrain':'brush';
   let h='<div><b>'+kind+' '+p.bn+'</b> of '+(p.ent?linkEnt(p.ent):'the world (worldspawn)')+'</div>';
+  if(p.kind===0){const B=brushDups(),gi=B.of.get(pi0);if(gi!=null)h+=dupCardHtml(B.groups[gi],pi0);}
   // the entity's other brushes (a door's origin brush, a ladder's parts): each a link that selects it
   if(p.ent>0&&!isWorldlike(p.ent)){
     const L=primsOfEnt(p.ent);
@@ -12190,6 +12375,7 @@ function infoPrim(pi){
   else if(p.kind===2){const d=pr.d;h+='<h4>Terrain</h4>'+kvTable([['grid',d.W+' x '+d.H+' vertices ('+((d.W-1)*64)+' x '+((d.H-1)*64)+' units)'],['origin',esc(fvec(d.org))],
     ['textures',esc([...new Set(d.corners.filter(c=>!c.miss).map(c=>c.tex))].join(', '))]]);}
   else{
+    h+=brushGameHtml(pr.d.faces,p.ent>0&&!isWorldlike(p.ent));
     for(let f=p.f0;f<p.f1;f++)h+=faceHtml(f,lastHit&&lastHit.face===f);
   }
   if(p.ent>0)h+=ladderInfo(p.ent)+cspecInfo(p.ent);   // a brush entity's brush: its entity's ladder part, class specs
@@ -12205,6 +12391,61 @@ function selectCardFace(pi,side,add){
   if(!add)SEL.clear();
   SEL.add(keyOfHit(lastHit));selectionChanged();
 }
+// What the built-in Compile makes of a brush (tools/ommap map.c SetBrushContents, writebsp.c
+// EmitBrushes). A face's contents are its texture's surfaceparms (solid unless one clears it)
+// plus its contents number. The brush takes its first face's, a translucent one not made
+// structural being detail too, and the game's collision record adds every other face's but
+// their detail and structural. Each side keeps its texture's surface flags plus its own number,
+// and every side gets the material of all of them, rock when none names one: a shot, a
+// footstep or a bullet's sound reads the side it meets. Numbers only add, never take away.
+const SF_MATERIALS=0xFFFE000;                       // paper (0x2000) to carpet (0x8000000)
+// a texture asked of the launcher whose shader hasn't come yet (Edit map sets this; its code
+// lives inside main())
+let texWaiting=()=>false;
+// a texture's own contents: solid unless one of its surfaceparms clears it
+function texContents(te){return((te.cf|0)|((te.p||[]).some(x=>CLEARS_SOLID.has(x))?0:1))>>>0;}
+function brushCompiled(faces){
+  if(!faces||!faces.length)return{cont:0,surf:0,wait:[]};
+  const wait=[];let cont=0,surf=0;
+  faces.forEach((f,i)=>{
+    const te=texFor(f.tex)||{};
+    // a texture new to the page is a stand-in until the launcher sends its shader
+    if(te.standin&&!te.pk&&texWaiting(te.n)&&!wait.includes(f.tex))wait.push(f.tex);
+    let c=(texContents(te)|(f.cont|0))>>>0;
+    if(i===0){if((c&0x20000000)&&!(c&0x10000000))c|=0x8000000;cont|=c;}
+    else cont|=c&~(0x8000000|0x10000000);
+    surf|=((te.sf|0)|(f.flags|0));});
+  cont>>>=0;surf>>>=0;
+  if(!(surf&SF_MATERIALS))surf|=0x10000;
+  return{cont:cont,surf:surf,wait:wait};}
+// who a brush with these contents stops, by the game's masks (fgame/bg_public.h): players
+// MASK_PLAYERSOLID, actors MASK_MONSTERSOLID, bullets and grenades MASK_SHOT, vehicles
+// MASK_VEHICLE. A fence counts as solid to all but actors.
+function contStops(c){
+  const L=[];
+  if(c&(0x1|0x10000|0x2000))L.push('players');
+  if(c&(0x1|0x20000))L.push('actors');
+  if(c&(0x1|0x40000|0x2000))L.push('bullets');
+  if(c&(0x1|0x80000|0x2000))L.push('vehicles');
+  return L;}
+function stopsText(L){
+  if(!L.length)return'nothing (walked and shot through)';
+  if(L.length===4)return'players, actors, bullets and vehicles';
+  return(L.length===1?L[0]:L.slice(0,-1).join(', ')+' and '+L[L.length-1])+' only';}
+// one line: what it stops and its material, as Edit map shows it under Surface flags
+function brushGameLine(faces){
+  const B=brushCompiled(faces);
+  if(B.wait.length)return'(waiting for '+B.wait.join(', ')+' from the paks)';
+  return'stops '+stopsText(contStops(B.cont))+' \u00b7 '+bitNames(B.surf&SF_MATERIALS,SF_NAMES).join(' + ');}
+function brushGameHtml(faces,inEnt){
+  const B=brushCompiled(faces),rest=bitNames(B.surf&~SF_MATERIALS,SF_NAMES);
+  if(B.wait.length)return'<h4>In the game</h4><div class="co">Waiting for '+esc(B.wait.join(', '))+' from the paks.</div>';
+  return'<h4 title="As the built-in Compile makes this brush: its contents come from its faces (each face\'s texture plus its contents number; detail from the first face), '+
+    'its sides\' flags from each face (the texture plus the face\'s surface flags number), with the material of all of them (rock when none names one)">In the game</h4>'+
+    kvTable([['stops',esc(stopsText(contStops(B.cont)))+(inEnt?' <span class="co">(while its entity is solid)</span>':'')],
+      ['material',esc(bitNames(B.surf&SF_MATERIALS,SF_NAMES).join(' + '))],
+      ['contents',esc(bitNames(B.cont,CF_NAMES).join(' ')||'0')],
+      ['surface',esc(rest.join(' ')||'0')]]);}
 function faceHtml(f,hit){
   const p=SC.prims[SC.facePrim[f]],e=MAP.ents[p.ent],pr=e.prims[p.bn],te=TEX[SC.faceTex[f]];
   if(SC.faceKind[f]!==0)return '<div class="face'+(hit?' hit':'')+'">'+(hit?'<b>clicked: </b>':'')+esc(te.n.replace(/^textures\//,''))+'</div>';
@@ -12259,6 +12500,7 @@ $('infoBody').addEventListener('click',e=>{
   const sp=e.target.closest('[data-selprims]');if(sp){SEL.clear();for(const pi of sp.getAttribute('data-selprims').split(','))SEL.add('p'+pi);lastHit=null;selectionChanged();focusSelection();
     if(infoMode!=='leak'){const t=$('infoBody').scrollTop;leakCard();$('infoBody').scrollTop=t;}flash('The brushes either side of the gap are selected (N: their info)');return;}
   const sb=e.target.closest('[data-selentbr]');if(sb){const ei=+sb.getAttribute('data-selentbr'),top=$('infoBody').scrollTop;selectEntBrushes(ei,e.shiftKey);showInfo(infoMode);$('infoBody').scrollTop=top;return;}
+  if(e.target.closest('[data-seldups]')){selectDupCopies();return;}
   const ps=e.target.closest('[data-primsel]');
   if(ps){const pi=+ps.getAttribute('data-primsel'),q=SC.prims[pi],top=$('infoBody').scrollTop;
     if(q){lastHit={face:-1,prim:pi,ent:q.ent,point:null};SEL.clear();SEL.add(keyOfHit(lastHit));selectionChanged();showInfo(infoMode);$('infoBody').scrollTop=top;}return;}
@@ -12346,12 +12588,15 @@ let PA_C=null,PA_GEN=null,PA_PEND=false;
 // cancelled with Esc, so nothing starts the work again until AI routes or Alt+I ask for it
 let PA_OWN=false,PA_GEOT=0,PA_JOB=null,PA_SAVED=null,PA_FRESH=false,PA_STOP=false;
 function paUsePth(){return pathsOk()&&!PA_OWN;}
-// the map's nodes and geometry in a few characters: a kept copy is used only when these match
+// the map's nodes and geometry in a few characters: a kept copy is used only when these match.
+// PA_RULES changes when the way paths are worked out changes, so older copies are worked out
+// again (c2: a texture's contents as the compiler has them, alphashadow solid)
+const PA_RULES='c2';
 function paFp(){
   const pn=pnEnts();let h=2166136261>>>0;
   const mix=v=>{v|=0;for(let k=0;k<4;k++){h^=(v>>>(k*8))&255;h=Math.imul(h,16777619)>>>0;}};
   for(const ei of pn){const o=ENTS[ei].origin||[0,0,0];mix(Math.round(o[0]));mix(Math.round(o[1]));mix(Math.round(o[2]));mix(parseInt(MAP.ents[ei].kvl.spawnflags||'0',10));}
-  return pn.length+':'+h.toString(16)+':'+SC.nf+':'+(D.srcText?D.srcText.length:0);}
+  return PA_RULES+':'+pn.length+':'+h.toString(16)+':'+SC.nf+':'+(D.srcText?D.srcText.length:0);}
 function paId(){return{map:String(D.name||''),path:String(D.path||''),mt:String((MAP.ents[0]&&MAP.ents[0].kvl.map_time)||'')};}
 const b64of=a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s);};
 const b64to=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new T(u.buffer);};
@@ -17524,7 +17769,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 240
+MAPV_MAP_VIEWER_REV = 245
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 13
@@ -18145,6 +18390,34 @@ def mapv_shader_render_bits(info):
     return bits, cont, surf
 
 
+def mapv_common_shaders(shaders):
+    """Every textures/common/ shader the paks define, as the page's texture entries carry
+    them: {name: {"p": surfaceparms, "cf": contents, "sf": surface flags, "g": editor
+    group}}. The page fills a common texture the map doesn't use yet from it at once, so a
+    clip given one (a helmet's metalclip made common/weapon) is worked out with the real
+    shader before its picture comes from the paks."""
+    out = {}
+    for key, info in sorted((shaders or {}).items()):
+        if not isinstance(key, str) or not isinstance(info, dict):
+            continue
+        k = key.lower()
+        if not k.startswith("textures/common/"):
+            continue
+        _bits, cont, surf = mapv_shader_render_bits(info)
+        ent = {}
+        if info.get("parms"):
+            ent["p"] = list(info["parms"])
+        if cont:
+            ent["cf"] = cont
+        if surf:
+            ent["sf"] = surf
+        grp = mapv_util_group(k, cont, surf)
+        if grp:
+            ent["g"] = grp
+        out[k] = ent
+    return out
+
+
 def mapv_util_group(name, cont, surf):
     """Which editor-only group a texture belongs to ('' for ordinary textures):
     caulk, clip, trigger, origin, hint, skip, portal, nodraw, ladder, liquid, fog, sky."""
@@ -18570,6 +18843,9 @@ MAPV_MAP_VIEWER_KEYS = {
             _mapv_kx("Alt+O|P", "Origin · Point ents",
                 ("Alt+O", "Origin", "show / hide the origin brushes (the pivot of doors and movers)"),
                 ("Alt+P", "Point ents", "show / hide the other point entities: player starts, script origins, info_* ...")),
+            _mapv_kx("Alt+B|N", "New brushes · New entities: what the Map Editor and Modify added or changed and haven't saved yet",
+                ("Alt+B", "New brushes", "show / hide the brushes, patches and terrain the Map Editor added or changed, not saved yet"),
+                ("Alt+N", "New entities", "show / hide the entities Modify added or changed, not saved yet")),
             _mapv_kx("I", "AI routes on / off: the connections the AI can walk between path nodes (ai_showroutes)",
                 ("I", "AI routes")),
             _mapv_kx("Alt+I", "AI routes: switch between the game's .pth and the viewer's own paths (worked out here as the "
@@ -21019,9 +21295,10 @@ def mapv_leak_payload(vfs, vpath, src, src_time, say=mapv_log):
 # else once with the counter unknown; "if" takes its branch when the condition is known,
 # else both. What depends on the game running (a thread's parameters, self, a random
 # number, waittill) stays unknown; an entity whose place is unknown is listed, not drawn.
-_MAPV_SCR_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|(-?(?:\d+\.?\d*|\.\d+)(?![\w.]))|([A-Za-z_$#@](?:[\w./\\$#:]|-(?=\w))*)'
+# (a name may start with digits, as the game's lexer reads them: "88mm_weapon_dead")
+_MAPV_SCR_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|(-?(?:\d+\.?\d*|\.\d+)(?![\w.]))|((?:\d+[A-Za-z_]|[A-Za-z_$#@])(?:[\w./\\$#:]|-(?=\w))*)'
                         r'|(==|!=|<=|>=|&&|\|\||\+\+|--|[-+*/=(){}\[\];,<>!%&|.])')
-_MAPV_SCR_LABEL = re.compile(r'^\s*([A-Za-z_][\w]*)((?:\s+(?:local|group)\.[\w]+)*)\s*:\s*$')
+_MAPV_SCR_LABEL = re.compile(r'^\s*(\d*[A-Za-z_][\w]*)((?:\s+(?:local|group)\.[\w]+)*)\s*:\s*$')
 _MAPV_SCR_PROPS = {"origin", "angles", "angle", "targetname", "target", "model", "scale", "setsize", "spawnflags",
               "classname", "rotatedbbox"}
 # what a func_beam takes as keys, so a script's "local.laser color ..." or "endpoint ..." is
@@ -21150,6 +21427,16 @@ class mapv_LevelScript:
                 self.map_tn_all.setdefault(t, []).append(i)
             if t and t not in self.map_tn:
                 self.map_tn[t] = i
+        # every word of the map entities' values: a trigger's "setthread" names the label
+        # the game runs when it fires, so that label is a live one (see _live)
+        self._map_names = set()
+        for e in ents:
+            for v in e["kvd"].values():
+                for w in str(v).lower().split():
+                    self._map_names.add(w)
+                    if "::" in w:
+                        self._map_names.add(w.rpartition("::")[2])
+        self._glob_refs = {}      # global script path -> (label names, name beginnings) it runs in the level script
         # "$x solid" / "$x notsolid" on the map's entities before "level waittill prespawn":
         # how they stand when the game makes the AI's paths (Level::PreSpawnSentient)
         self.prespawned = False
@@ -22082,7 +22369,13 @@ class mapv_LevelScript:
         self.files.append([path, where])
         save = self.lines
         top, labels, order = self._parse(text)
-        self.fdata.append({"lines": self.lines, "top": top, "labels": labels, "order": order})
+        falls = not any(n[0] == "s" and n[1][:1] == [("w", "end")] for n in top)
+        # the labels whose lines run on into the next label: no "end" or "goto" of their own
+        # (one inside an if doesn't count). "beach_scene:" runs on into "beach_scene_loop:".
+        runs_on = {lab for lab in order if not any(n[0] == "s" and n[1][:1] in ([("w", "end")], [("w", "goto")])
+                                                   for n in labels[lab][1])}
+        self.fdata.append({"lines": self.lines, "top": top, "labels": labels, "order": order,
+                           "falls": falls, "runs_on": runs_on, "refs": self._refs(self._t)})
         self.lines = save
         # the labels something runs by name ("thread x", "file.scr::x"): they are read
         # when they are run, with their self and parameters, not on their own
@@ -22117,6 +22410,126 @@ class mapv_LevelScript:
         # level variables set in the thread stay; the caller's locals come back
         self.vars = {k: v for k, v in self.vars.items() if not k.startswith("local.")}
         self.vars.update({k: v for k, v in vars_.items() if k.startswith("local.")})
+
+    MAX_GLOBALS = 60              # global scripts looked through for the labels they run
+    # the commands that take a label (openmohaa's events whose argument is a thread), for
+    # a label name built in the call: thread ("wave" + local.n)
+    LABEL_CMDS = {"thread", "waitthread", "exec", "waitexec", "setthread", "killthread", "goto",
+                  "alarmthread", "prealarmthread", "setusethread", "setswitchthread", "move_thread",
+                  "stop_thread", "reset_thread", "teleportthread", "pickup_thread", "threadmove",
+                  "disguise_accept_thread", "killhandler", "testthread", "registerev", "registercmd"}
+
+    @staticmethod
+    def _refs(toks):
+        """What each part of a file names: {None (the lines before its first label) or
+        label: (words, name beginnings)}. A word is any name or quoted text, and the label
+        after a "::"; a name beginning is the quoted text a label name is built from in a
+        call: thread ("wave" + local.n), level.script::("flag" + n). (Text built into a
+        targetname, $("mg42_" + n), isn't one.) Comments are gone already, so a
+        commented-out "thread x" names nothing."""
+        out = {None: (set(), set())}
+        cur = out[None]
+        for n, (kind, val, _ln) in enumerate(toks):
+            if kind == "L":
+                # two labels of one name: the first is the one that runs, but both are read
+                cur = out.setdefault(val[0], (set(), set()))
+                continue
+            if kind not in ("w", "s"):
+                continue
+            w = val.lower().replace("\\", "/")
+            cur[0].add(w)
+            if "::" in w:
+                cur[0].add(w.rpartition("::")[2])
+            if kind == "s" and len(w) >= 3 and n >= 2 and n + 1 < len(toks) and toks[n + 1][:2] == ("o", "+") \
+                    and toks[n - 1][:2] == ("o", "(") and toks[n - 2][0] == "w":
+                cmd = toks[n - 2][1].lower()
+                if cmd in mapv_LevelScript.LABEL_CMDS or cmd.endswith("::"):
+                    cur[1].add(w)
+        return out
+
+    def _global_refs(self, path):
+        """The level script's labels a global script runs ("level.script::alarmer", and
+        "level.script::(\"flagthread\" + n)" as a name beginning), and the global scripts it
+        names in turn: (names, beginnings, global paths). Read once."""
+        key = path.lower()
+        if key in self._glob_refs:
+            return self._glob_refs[key]
+        self._glob_refs[key] = (set(), set(), set())
+        text, _where = self.find(key)
+        if text is None:
+            return self._glob_refs[key]
+        names, pre, more = set(), set(), set()
+        toks = [m.groups() for s in _mapv_scr_strip(text).split("\n") for m in _MAPV_SCR_TOKEN.finditer(s)]
+        for n, (q, _num, word, _op) in enumerate(toks):
+            if word is None:
+                continue
+            w = word.lower().replace("\\", "/")
+            if w.startswith("global/"):
+                more.add(w.partition("::")[0])
+            if not w.startswith("level.script::"):
+                continue
+            lab = w.partition("::")[2]
+            if lab:
+                names.add(lab)
+            elif n + 3 < len(toks) and toks[n + 1][3] == "(" and toks[n + 2][0] is not None and toks[n + 3][3] == "+":
+                b = toks[n + 2][0].lower()
+                if len(b) >= 3:
+                    pre.add(b)
+        self._glob_refs[key] = (names, pre, more)
+        return self._glob_refs[key]
+
+    def _live(self):
+        """The labels (file, label) the game can run: the lines before a file's first label
+        when the file is read from the top (and the first label, if those lines run on into
+        it), the labels the walk ran, every label something live names (a thread, exec, goto
+        or setthread, a map entity's value, a global script's "level.script::"), and a label
+        a live one runs on into. A label nothing names but a comment, or only another dead
+        label, isn't live."""
+        names, pre = set(self._map_names), set()
+        live = set()
+        seen_glob = set()
+
+        def take(fi, sec):
+            w, p = self.fdata[fi]["refs"].get(sec, ((), ()))
+            names.update(w)
+            pre.update(p)
+
+        for fi in self._file_ran:
+            if fi < len(self.fdata):
+                take(fi, None)
+                order = self.fdata[fi]["order"]
+                if self.fdata[fi]["falls"] and order:
+                    live.add((fi, order[0]))
+                    take(fi, order[0])
+        for fi, lab in self._ran:
+            live.add((fi, lab))
+            take(fi, lab)
+        while True:
+            # the global scripts live code names, and those they name
+            for g in sorted(w.partition("::")[0] for w in names if w.startswith("global/")):
+                todo = [g]
+                while todo and len(seen_glob) < self.MAX_GLOBALS:
+                    path = todo.pop()
+                    if path in seen_glob or not path.endswith(".scr"):
+                        continue
+                    seen_glob.add(path)
+                    gn, gp, gm = self._global_refs(path)
+                    names.update(gn)
+                    pre.update(gp)
+                    todo.extend(gm - seen_glob)
+            grew = False
+            for fi, fd in enumerate(self.fdata):
+                order = fd["order"]
+                for k, lab in enumerate(order):
+                    if (fi, lab) in live:
+                        continue
+                    if lab in names or any(lab.startswith(b) for b in pre) or \
+                            (k and (fi, order[k - 1]) in live and order[k - 1] in fd["runs_on"]):
+                        live.add((fi, lab))
+                        take(fi, lab)
+                        grew = True
+            if not grew:
+                return live
 
     LABEL_IDLE = 8                # runs after which a label that never spawns or sets anything is skipped
 
@@ -22209,14 +22622,16 @@ class mapv_LevelScript:
             self._brk = brk
             self._unscope(save)
         key = self.files[fi][0].replace("\\", "/").lower().lstrip("/")
-        # labels nothing runs are game events, except the first when the lines before it
-        # don't end: the script runs on into it ("main:" / "start:" at the top of the file)
+        # labels no thread or exec runs are game events (a trigger's setthread), except the
+        # first when the lines before it don't end: the script runs on into it ("main:" /
+        # "start:" at the top of the file). A label nothing live names at all (its only call
+        # commented out) never runs in the game, so its spawns aren't shown.
         start = self.at_start
-        top = self.fdata[fi]["top"]
-        falls = not any(n[0] == "s" and n[1][:1] == [("w", "end")] for n in top)
+        falls = self.fdata[fi]["falls"]
+        live = self._live()
         for k, lab in enumerate(self.fdata[fi]["order"]):
             self.at_start = start and k == 0 and falls
-            if (fi, lab) in self._ran or (key, lab) in self._called:
+            if (fi, lab) in self._ran or (key, lab) in self._called or (fi, lab) not in live:
                 continue
             if not self.at_start:
                 self.waited = False
@@ -22237,13 +22652,21 @@ class mapv_LevelScript:
                 self.waited = False
                 self._run_file(fi, queue)
             self.at_start = False
-            # labels run by name somewhere the walk never reached: on their own
-            for fi in range(len(self.files)):
-                for lab in self.fdata[fi]["order"]:
-                    if (fi, lab) not in self._ran:
-                        self._run_label(fi, lab, None, None, queue)
-                while queue:
-                    self._run_file(queue.pop(0), queue)
+            # labels run by name somewhere the walk never reached (a branch it couldn't
+            # follow, a trigger's setthread): on their own. Reading one can load a script or
+            # name another label, so this goes round until nothing new is live.
+            tried = set()
+            while True:
+                live = self._live()
+                todo = [(fi, lab) for fi in range(len(self.files)) for lab in self.fdata[fi]["order"]
+                        if (fi, lab) in live and (fi, lab) not in self._ran and (fi, lab) not in tried]
+                if not todo:
+                    break
+                for fi, lab in todo:
+                    tried.add((fi, lab))
+                    self._run_label(fi, lab, None, None, queue)
+                    while queue:
+                        self._run_file(queue.pop(0), queue)
         except _mapv_ScrStop:
             self.stopped = True
         except RecursionError:
@@ -22763,6 +23186,7 @@ def mapv_build(src, args):
               "srcFile": os.path.abspath(src),
               "src": blobs.add(text.encode("latin-1", "replace")),
               "tex": texs.entries, "models": mb.models if mb else [], "modelOf": model_of,
+              "csh": mapv_common_shaders(shaders),
               "defs": defs, "editorFlags": {str(k): v for k, v in ENT_EDITOR_FLAGS.items()},
               "bsp": bspinfo, "lit": lit, "sky": skies, "clouds": clouds, "legend": legend,
               "vis": vis, "paths": paths, "lg": lgrid, "rain": rain, "sun": sun, "dcl": dcl, "leak": leak, "scr": scr, "weather": weather,
@@ -23421,6 +23845,11 @@ def comp_set_worldspawn_keys(text, kv):
 # same planes. Every other brush stays, even clip that once came from a prop: a prop made
 # scripted (nonstatic_*) gets no collision added, and its clip brushes in the world are
 # all it has.
+# A collision brush the mapper retextured (the very same corners, other textures: a
+# helmet's metal clip made one that stops bullets but not feet, say) is the mapper's
+# version of it. It stays, and the prop's own brush isn't added on top of it. EA's
+# compiler adds the prop's brushes whatever the map holds, so a prop can't be made
+# walk-through there; here it can.
 COMP_SAME_CORNER = 1.0                       # units a decompiled copy's corners may be out
 _COMP_NORMAL_SNAP = 0.00001                  # ommap's NORMAL_EPSILON and DIST_EPSILON (map.c)
 _COMP_DIST_SNAP = 0.01
@@ -23478,7 +23907,12 @@ def _comp_shape_cell(box):
 
 def _comp_same_shape(a, b):
     """Two brush shapes with the same textures, box and corners."""
-    if a[0] != b[0] or any(abs(a[2][i] - b[2][i]) > COMP_SAME_CORNER for i in range(6)):
+    return a[0] == b[0] and _comp_same_corners(a, b)
+
+
+def _comp_same_corners(a, b):
+    """Two brush shapes with the same box and corners, whatever their textures."""
+    if any(abs(a[2][i] - b[2][i]) > COMP_SAME_CORNER for i in range(6)):
         return False
     for mine, theirs in ((a[1], b[1]), (b[1], a[1])):
         for p in mine:
@@ -23534,6 +23968,42 @@ def comp_remove_brush_copies(world, collisions):
     return world[0] + "".join(kept) + world[-1], len(cut)
 
 
+def comp_retextured_collision(world, collisions):
+    """world: the worldspawn's block, braces and all, with the unchanged copies of the
+    props' collision already taken out (comp_remove_brush_copies). collisions: each
+    prop's collision brushes, as .map text. Returns (each prop's text without the brushes
+    the world holds retextured, or None when none is left; how many those were).
+    A world brush stands in for one prop brush at most, and only for one with the same
+    corners and other textures."""
+    inner = world[1:-1]
+    cells = {}
+    for a, b in _comp_top_blocks(inner):
+        shape = _comp_brush_shape(inner[a + 1:b])
+        if shape:
+            cells.setdefault(_comp_shape_cell(shape[2]), []).append(shape)
+    taken = set()            # the world brushes already standing in for a prop's brush
+    out, kept = [], 0
+    for text in collisions:
+        left = []
+        for a, b in _comp_top_blocks(text):
+            shape = _comp_brush_shape(text[a + 1:b])
+            mine = None
+            if shape and cells:
+                cx, cy, cz = _comp_shape_cell(shape[2])
+                for w in (w for x in (cx - 1, cx, cx + 1) for y in (cy - 1, cy, cy + 1)
+                          for z in (cz - 1, cz, cz + 1) for w in cells.get((x, y, z), ())):
+                    if id(w) not in taken and w[0] != shape[0] and _comp_same_corners(w, shape):
+                        mine = w
+                        break
+            if mine is not None:
+                taken.add(id(mine))
+                kept += 1
+                continue
+            left.append(text[a:b + 1])
+        out.append("\n".join(left) if left else None)
+    return out, kept
+
+
 def _comp_prop_placement(keys):
     """(model, origin, angles, scale) of a static_* entity's keys; None for any other
     entity, or one whose numbers can't be read."""
@@ -23556,7 +24026,8 @@ def _comp_prop_placement(keys):
 def comp_ea_prepare(text, vfs, log=print, now=None):
     """The map's text as EA's compiler builds it: worldspawn's map_time set to the time of
     this compile, and each static prop's collision brushes added to the world. Copies of
-    those brushes already in the world are taken out first."""
+    those brushes already in the world are taken out first, and one the world holds
+    retextured is kept in place of the prop's own (comp_retextured_collision)."""
     blocks = _comp_top_blocks(text)
     if not blocks:
         return text
@@ -23571,22 +24042,30 @@ def comp_ea_prepare(text, vfs, log=print, now=None):
         world = world[:m.start()] + '"map_time" "%s"' % stamp + world[m.end():]
     else:
         world = world[:1] + '\n"map_time" "%s"' % stamp + world[1:]
-    added, missing, collisions = [], 0, []
+    added, missing, props, collisions = [], 0, [], []
     for a, b in blocks[1:]:
         prop = _comp_prop_placement(_comp_entity_keys(text[a:b + 1]))
         if not prop:
             continue
         brushes = comp_static_collision(vfs, *prop)
         if brushes:
+            props.append(prop)
             collisions.append(brushes)
-            added.append("// collision of %s at %s (from its model's .map, as EA's compiler adds it)\n%s"
-                         % (prop[0], " ".join(_comp_num(c) for c in prop[1]), brushes))
         else:
             missing += 1
     world, removed = comp_remove_brush_copies(world, set(collisions))
     if removed:
         log("(static props: %d collision brushes left in the map by earlier compiles taken out of this one)"
             % removed)
+    # what is left of a prop's collision in the world is the mapper's own version of it
+    collisions, kept = comp_retextured_collision(world, collisions)
+    if kept:
+        log("(static props: %d collision brushes kept as the map has them, retextured, in place of the paks' own)"
+            % kept)
+    for prop, brushes in zip(props, collisions):
+        if brushes:
+            added.append("// collision of %s at %s (from its model's .map, as EA's compiler adds it)\n%s"
+                         % (prop[0], " ".join(_comp_num(c) for c in prop[1]), brushes))
     if added:
         world = world[:-1].rstrip() + "\n" + "\n".join(added) + "\n}"
     if added or missing:
@@ -24231,7 +24710,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 240
+MAP_VIEWER_REV_REQUIRED = 245
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

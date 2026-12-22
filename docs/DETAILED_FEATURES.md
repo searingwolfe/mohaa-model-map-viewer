@@ -150,6 +150,9 @@ opened in a plain browser shows everything already built into it.
   scripts it runs) spawns: waypoints and their `target` paths (set in loops too), script models
   and origins, actors, placed where its lines say, with the threads it runs read for the entity
   they run on (a bipod spawned under each gun).
+  * Only threads that run count: one started by the script's start, by a thread that runs, by
+    a trigger's `setthread` in the map or by a global script. A thread whose call is commented
+    out (`//` or `/* */`) shows nothing.
   * The map's stats line opens the list, with its `setcvar` and `$world` lines.
   * Scripts are found as the game finds them: a loose `main/maps/<map>.scr` before the paks.
   * A trigger the script spawns with a `setsize` is a small marker under Script ents, and **Show →
@@ -426,9 +429,26 @@ opened in a plain browser shows everything already built into it.
 * **MOHRadiant-style filters** (`Alt+1` … `Alt+0`, `Ctrl+D / H / M / R / U / P / K`) for
   caulk, clips, triggers, hints, AI nodes, lights, details, terrain, sky and more, with
   **In-game look** and **Editor look** presets, plus setsize boxes, target arrows,
-  labels, X-ray, fog and cubic clipping. **New brushes** and **New entities** show or
+  labels, X-ray, fog and cubic clipping. **New brushes** (`Alt+B`) and **New entities** (`Alt+N`) show or
   hide what the Map Editor and Modify added or changed and haven't saved yet; each look
   keeps your choice for them (set it while the look is on).
+* **Brush errors** (SHOW, beside Nodraw; on until turned off): a tag over each brush that is in
+  the map more than once, the very same corners in the same entity (the world's func_groups
+  count as the world). Red, **duplicate**: the copies have the same textures and contents too.
+  Amber, **same shape**: one has other textures, contents or surface flags, on every face or
+  only one. The tag says on how many faces the texture is another ("other texture on 1
+  face", "on every face") or that only the contents or flags differ, and its info card names
+  the faces and what differs on each ("face 3 (X there, Y here)"), each face number a link
+  that selects it. The copies hide each other, and a
+  doubled clip stays solid whichever copy is changed. Tags show near the camera where one of the
+  brushes is drawn (a doubled clip's with Clips on), and the button's tooltip and click count
+  them for the whole map. A duplicate brush's info card names its copies, each a link that
+  selects it, and **Select every extra copy** selects every exact copy of a world brush but the
+  first of each, ready for Delete (Edit map).
+* **In the game** on a brush's info card (**N**): what it stops once compiled (players, actors,
+  bullets, vehicles), its material, contents and surface flags, from its textures and face
+  numbers as the built-in Compile reads them. Each face's own numbers and its shader's
+  surfaceparms are listed under it.
 * **Terrain streaks, as the game shows them**: terrain on a `clampmap` texture that
   reaches past its picture is drawn with the game's long bars in the **In-game look** (and
   when a page is first opened); the **Editor look** repeats the texture instead.
@@ -781,7 +801,7 @@ way here.
         90 is the most for one model. Bolts and other tiny bits are left out. The material is the
         shader's surfaceparm, else a guess from the texture or model name, so look at what came
         out and delete any brush that is more detail than you want. One Undo; the new brushes are
-        selected. A script_model stays solid as its own box; a static prop has no collision in game.
+        selected. A script_model stays solid as its own box; a static prop has only the collision brushes the paks keep for its model (if any), added when the map compiles.
         Two drop-downs beside the button (Editor and Modify share them): **accuracy**, 0% to 100%
         (90% is the default: up to 90 brushes; lower is fewer and bigger, 0% one box round the
         model; 95% allows several hundred; 100% is a thin brush for every triangle of the mesh with
@@ -1017,6 +1037,24 @@ way here.
     * Textures that are see-through themselves (fences, glass) and brush entities block no vis
       whatever is chosen.
     * **Recompute vis** or Compile shows the result; Save as .bsp does not keep it.
+  * **Surface flags** (under Surface content): what a shot, a footstep or a slide finds on the
+    selected brushes.
+    * A **material** list (paper to carpet; *as the texture says* names the texture's own, rock
+      when it has none) goes on every face of each brush, as the compiler gives a brush the
+      material of all its faces. A texture with a material of its own and a second one on the
+      faces is warned about: the brush then matches none of the game's sounds.
+    * **no marks**, **slick** and **no fall damage** go on the faces selected with the Texture
+      tool, else on every face. One the texture gives already shows ticked and greyed: a face's
+      number adds to the texture's flags and can't take one away.
+    * A line says what the brush stops in the game and its material, with a note when the
+      contents number makes it stop more than its texture (a decompiled clip given another
+      texture keeps its old one's solid and playerclip: *as the texture says* takes them off).
+    * Set them after a new texture: a new texture drops the flags and contents the old one
+      gave (only *detail* and *structural* stay), except that an invisible clip given another
+      with no material of its own keeps its material and *no marks*. One Undo.
+    * A walk-through clip that still rings like metal: select a metal clip, **Texture** tool,
+      `common/weapon`, **Apply**. It stops bullets only and keeps its metal. On a static
+      prop's clip (a helmet's), the compile keeps it in place of the prop's own.
   * **Faces**: click a face's name (*face 0*, *face 1*...) on the brush's info card (**N**)
     to select that face alone with the Texture tool; Shift+click adds faces of the same
     brush, or takes one out. With two or more selected (or the whole brush) a **Faces** list
@@ -1267,7 +1305,9 @@ way here.
 
   The compiler is built in (ommap, from OpenMoHAA's code, made to write `.bsp` files as the
   game's own compiler does, checked against it on the same maps): static props get their
-  models' collision brushes from the paks so they are solid in the game, light bakes the
+  models' collision brushes from the paks so they are solid in the game (a prop's collision
+  brush retextured in the map, for one that stops bullets but not feet, is kept in place of the
+  paks' own), light bakes the
   map's lights and the sun and sky into lightmaps and the light grid, lights the static
   props vertex by vertex, and terrain is compiled with its holes. If the map leaks, the Output pane says so and a red line on the
   page runs from the void to the entity it reached.

@@ -5574,3 +5574,109 @@ look of the walk and the doors should be confirmed by eye in the launcher.
     detail, clip, water...) are merged. One Undo.
   - It is greyed out until 2 or more brushes are selected and two of them touch or overlap.
   - The row now always reads "brush", so Merge fits beside Split.
+
+## 1.0.356 (December 2026)
+
+- Version 1.0.356. Map Viewer: **Brush errors**, a button in SHOW beside AI errors (on until
+  turned off), tags each brush that is in the map more than once, as AI errors tags path nodes.
+  - A brush counts when another of the same entity has its very corners (the world's
+    func_groups count as the world). Red, **duplicate**: the copies' textures and contents are
+    the same too. Amber, **same shape**: they differ.
+  - The copies hide each other, and a doubled clip stays solid whichever copy is changed.
+  - A tag shows near the camera, where one of the brushes is drawn. The button's tooltip and
+    click count them for the whole map.
+  - A duplicate brush's info card names its copies, each a link that selects it. **Select
+    every extra copy** selects every exact copy of a world brush but the first of each, for
+    Delete.
+- Compile: a static prop's collision brush that the map holds retextured (the very same
+  corners, other textures) is kept, and the prop's own brush from the paks isn't added on top
+  of it. A helmet's metal clip can so be made one that stops bullets but lets players and
+  actors walk through. Unchanged copies are still taken out and added fresh. A deleted
+  collision brush still comes back, as with EA's compiler.
+
+## 1.0.357 (December 2026)
+
+- Version 1.0.357. Edit map: **Surface flags**, under Surface content, with brushes selected.
+  - A **material** list: paper, wood, metal, rock and the rest, what bullets, footsteps and
+    grenades sound and look like on the brush. *as the texture says* names the texture's own
+    (rock when it has none). It goes on every face, as the compiler gives the whole brush
+    the material of all its faces.
+  - Ticks for **no marks**, **slick** and **no fall damage**, on the faces selected with the
+    Texture tool, else every face. A flag the texture already gives shows ticked and greyed:
+    a face's number adds to the texture's and can't take it away.
+  - A texture that has a material of its own and a second one on the faces is warned about:
+    the brush then matches none of the game's sounds.
+  - A line under it says what the brush stops in the game and its material. When the faces'
+    contents number makes it stop more than its texture does (a decompiled clip retextured
+    still carries solid and playerclip), a note says so and how to take it off.
+  - One Undo. A new texture still drops the flags the old one gave, so set them after it.
+- Map Viewer: a brush's info card has an **In the game** section: what the brush stops
+  (players, actors, bullets, vehicles), its material, contents and surface flags, as the
+  built-in Compile makes them from its textures and face numbers.
+- So stock `common/weapon` (stops bullets only) with the metal flag makes a walk-through clip
+  that still rings like metal, with no extra shader: a helmet's clip retextured to it, with
+  Surface content *as the texture says*, then *detail translucent*, and the metal material,
+  compiles to weaponclip, detail and translucent with metal on every side, in place of the
+  prop's own clip.
+
+## 1.0.358 (December 2026)
+
+- Version 1.0.358. Map Viewer, level script entities (Script ents): a thread's spawns are
+  shown only when something that runs starts it. That is the script's start (and a label it
+  runs on into when there's no `end` between them), a `thread`, `waitthread`, `exec`, `goto`
+  or `setthread` in a thread that runs, a key of the map's own entities (a trigger's
+  `setthread`), or a global script calling back into the level script (`level.script::alarmer`,
+  `level.script::("flagthread" + n)`). A thread whose only call is commented out (`//` or
+  `/* */`), or is called only from threads that never run, no longer shows what it spawns:
+  m3l1a's extra Higgins hulls once `thread mg42_spawn_solid_ground` is commented out, and in
+  the retail maps a few leftovers (m5l1a no longer shows m5l1b's tank and soldiers, which only
+  m5l1b runs). A thread's parameters still come from its calls, as before.
+- Labels and names that start with digits (`88mm_weapon_dead:`, `thread 88mm_weapon_dead`)
+  are read as the game's script reader reads them, as one name. Before, such a label's lines
+  were taken for part of the label above it.
+- AI routes, Surface content and a brush's In the game: a texture whose only see-through
+  surfaceparm is `alphashadow` (common/sunblock, some window and grate textures) leaves the
+  brush solid, as the compiler makes it (EA's training.bsp has its sunblock brushes solid).
+  Before, the AI routes of a `.map` let actors walk through such brushes.
+- Show: **New brushes** has a key, `Alt+B`, and **New entities** `Alt+N` (`Ctrl+B` is Script
+  trigs, and a browser keeps `Ctrl+N` for a new window).
+- Show's buttons are packed into fewer lines: World to Lights (`Alt+1` to `Alt+0`) where they
+  were, All and None still last, Script ents beside Script trigs, New brushes beside New
+  entities, AI routes and AI errors before All.
+
+## 1.0.359 (December 2026)
+
+- Version 1.0.359. Edit map: a face given a new texture takes what it stops and what it is
+  from the new texture. The contents number written on the face keeps only *detail* and
+  *structural*; the rest (solid, the clips, water...) goes, as the old texture's surface
+  flags already did. A decompiled map writes the old texture's compiled contents on every
+  face, so a helmet's metalclip made `common/weapon` used to keep blocking players and actors
+  until Surface content was set again.
+- An invisible clip given another invisible clip with no material of its own (`metalclip` to
+  `common/weapon`) keeps its material and *no marks*, so it still sounds the same when shot.
+- The page knows every stock `common/` shader's surfaceparms from the build, so a common
+  texture the map doesn't use yet is worked out right at once, before its picture comes from
+  the paks.
+- So a static prop's clip that should stop bullets only: select it, **Texture** tool,
+  `common/weapon`, **Apply**, then **Compile**. Its faces become `134217728 32800` (detail;
+  metal and no marks), it compiles to weaponclip and detail with metal on every side, and the
+  compile keeps it in place of the prop's own clip.
+
+## 1.0.360 (December 2026)
+
+- Version 1.0.360. Brush errors: a brush with the very corners of another but not the same
+  look (amber, *same shape*) now says how it differs. Its tag says on how many faces its
+  texture is another ("same shape: brushes 4, 5 (other texture on 1 face)", "other texture
+  on every face"), or "same textures, other contents or flags" when only the face numbers
+  differ, as with most decompiled copies. Each is measured against the group's first exact
+  copy, or against its first brush when nothing in the group is copied exactly. A group can
+  hold both: "duplicate: brushes 0, 1 · same shape: 2 (other texture on every face), 3 (other
+  texture on 1 face)".
+- The info card names each of those faces and what differs: "brush 5 differs on face 3
+  (X there, Y here)". Faces that differ the same way are listed together, and a texture,
+  contents and surface flags are each named. Each face number is a link that selects that face
+  of this brush (with Edit map on, alone in the Texture tool, ready for a new texture).
+- Brushes whose faces are cut another way (as many corners, other faces) say so.
+- Which brushes are grouped, and which count as exact copies, is unchanged.
+- Tests: on Windows the harness keeps Node.js's folder on the PATH it sets up (as it keeps
+  Git's), so the JavaScript tests run there when Node.js is installed instead of skipping.

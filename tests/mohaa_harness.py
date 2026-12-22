@@ -283,6 +283,7 @@ def install_guards(sandbox):
     """Strip the session, point every per-user folder into the sandbox, put tripwire
     stubs first on PATH and install the audit hook."""
     git = shutil.which("git")            # looked up before PATH is replaced
+    node = shutil.which("node")          # the JavaScript tests' (the guard lets it run sandbox scripts only)
     for name in SESSION_VARS:
         os.environ.pop(name, None)
     for name, sub in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
@@ -306,6 +307,9 @@ def install_guards(sandbox):
             os.environ[name] = os.path.join(sandbox, sub)
         if git:
             path += _git_folders(git)
+        # Node.js installs outside /usr/bin too: keep its folder, or every JavaScript test skips
+        if node:
+            path.append(os.path.dirname(os.path.abspath(node)))
     os.environ["PATH"] = os.pathsep.join(path)
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     sys.dont_write_bytecode = True
@@ -1786,6 +1790,27 @@ class hard_WaterAndScriptStart(unittest.TestCase):
         ls.read("maps/t.scr")
         return ls
 
+    def test_only_threads_that_run(self):
+        """A spawn is read only in a label something running names: not one whose only call
+        is commented out, nor one named by a built targetname; a trigger's setthread, a label
+        run on into, thread ("wave" + n) and a name starting with digits all count."""
+        import mohaa_map_view as MV
+        text = ("main:\nthread live1\n//thread dead1\n/*\nthread dead2\n*/\nthread 88mm_gun\n"
+                "$(\"mg42_\" + 1) hide\nthread (\"wave\" + local.n)\nend\n"
+                "live1:\nspawn script_model model a.tik origin \"1 0 0\"\nend\n"
+                "dead1:\nspawn script_model model b.tik origin \"2 0 0\"\nend\n"
+                "dead2:\nspawn script_model model c.tik origin \"3 0 0\"\nend\n"
+                "88mm_gun:\nspawn script_model model d.tik origin \"4 0 0\"\nend\n"
+                "trig:\nspawn script_model model e.tik origin \"5 0 0\"\n"
+                "runon:\nspawn script_model model f.tik origin \"6 0 0\"\nend\n"
+                "mg42_hulls:\nspawn script_model model g.tik origin \"7 0 0\"\nthread dead1\nend\n"
+                "wave1:\nspawn script_model model h.tik origin \"8 0 0\"\nend\n")
+        ents = [{"kvd": {}}, {"kvd": {"classname": "trigger_multiple", "setthread": "trig"}}]
+        ls = MV.LevelScript(lambda p: (text, "x") if p.endswith("t.scr") else (None, None), ents)
+        ls.read("maps/t.scr")
+        models = sorted(dict(E["kv"]).get("model") for E in ls.ents)
+        self.assertEqual(models, ["a.tik", "d.tik", "e.tik", "f.tik", "h.tik"])
+
     def test_start_hide_and_fog(self):
         ls = self._read(
             "main:\nlevel waittill prespawn\n$world farplane 3500\n$world farplane_color (.62 .62 .61)\n"
@@ -2582,6 +2607,199 @@ def edit__box_faces(lo, hi, texture):
     return "\n".join(" ".join("( %s %s %s )" % p for p in reversed(f)) + " %s 0 0 0 1 1 0 0 0" % texture for f in faces)
 
 
+class edit_BrushDuplicates(unittest.TestCase):
+    """Brush errors: brushes in the map more than once are found (brushDupGroups, in the page's
+    core), tagged in the view, named on their info cards and counted on the Show button."""
+    W = "general_industrial/concrete_wall1"
+
+    @classmethod
+    def map_text(cls):
+        A, B, D = ((0, 0, 0), (64, 64, 64)), ((128, 0, 0), (192, 64, 64)), ((256, 0, 0), (320, 64, 64))
+        b = lambda lo, hi, t: "{\n%s\n}\n" % edit__box_faces(lo, hi, t)
+        world = (b(*A, cls.W) + b(*A, cls.W)                                   # an exact copy
+                 + b(*B, cls.W) + b(*B, "common/metalclip")                    # same corners, other texture
+                 + b(*D, cls.W)                                                # copied into a func_group
+                 + b((400, 0, 0), (464, 64, 64), cls.W)                        # alone
+                 + b((500, 0, 0), (564, 64, 64), cls.W) + b((500, 0, 0), (564.02, 64, 64), cls.W)  # a hair out
+                 + b((600, 0, 0), (664, 64, 64), cls.W) + b((600, 0, 0), (664, 64, 65), cls.W)     # a unit taller
+                 + b((700, 0, 0), (764, 64, 64), "common/metalclip")                          # the odd one first,
+                 + b((700, 0, 0), (764, 64, 64), cls.W) + b((700, 0, 0), (764, 64, 64), cls.W))  # then two copies
+        return ('{\n"classname" "worldspawn"\n' + world + '}\n'
+                '{\n"classname" "func_group"\n' + b(*D, cls.W) + '}\n'
+                '{\n"classname" "func_door"\n' + b(*A, cls.W) + '}\n')
+
+    @staticmethod
+    def core_js(text):
+        """The page's core with a script that prints each group as [[entity, brush], ...] and its
+        brushes' kinds (one kind: exact copies)."""
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        core = page[page.index("/*CORE-BEGIN*/"):page.index("/*CORE-END*/")]
+        return (core + "\nconst MAP_=readMap(" + json.dumps(text) + ");"
+                "const SC_=buildScene(MAP_,n=>({i:0,n:n,g:'',f:0,w:64,h:64,cf:0,p:[]}),null);"
+                "const OUT_=JSON.stringify(brushDupGroups(SC_,MAP_).map(g=>[g.prims.map(pi=>[SC_.prims[pi].ent,SC_.prims[pi].bn]),g.kind]));\n")
+
+    WANT = [[[[0, 0], [0, 1]], [0, 0]], [[[0, 2], [0, 3]], [0, 1]], [[[0, 4], [1, 0]], [0, 0]],
+            [[[0, 6], [0, 7]], [0, 0]], [[[0, 10], [0, 11], [0, 12]], [0, 1, 1]]]
+
+    def test_groups(self):
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        with tempfile.TemporaryDirectory() as d:
+            js = os.path.join(d, "dup.js")
+            with open(js, "w", encoding="utf-8") as f:
+                f.write(self.core_js(self.map_text()) + "process.stdout.write(OUT_);")
+            out = json.loads(subprocess.run([node, js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, self.WANT)
+
+    def test_face_differences(self):
+        # a brush with the same corners as another but some other faces: which faces, and how
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        A = ((0, 0, 0), (64, 64, 64))
+        b = lambda faces: "{\n%s\n}\n" % faces
+        whole = edit__box_faces(*A, self.W)
+        lines = whole.split("\n")
+        lines[3] = lines[3].replace(self.W, "common/caulk")                   # one face retextured
+        one = "\n".join(lines)
+        flags = whole.split("\n")
+        flags[5] = flags[5][:-len("0 0 0")] + "0 32768 0"                      # one face's flags only
+        text = ('{\n"classname" "worldspawn"\n' + b(whole) + b(edit__box_faces(*A, "common/metalclip"))
+                + b(one) + b("\n".join(flags)) + '}\n')
+        js = self.core_js(text) + (
+            "const G_=brushDupGroups(SC_,MAP_)[0],P_=G_.prims.map(pi=>SC_.prims[pi]);"
+            "process.stdout.write(JSON.stringify([G_.kind,P_.slice(1).map(q=>dupFaceDiff(SC_,MAP_,P_[0],q).map(d=>[d.fa,d.b.tex,d.b.flags]))]));")
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "diff.js")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(js)
+            out = json.loads(subprocess.run([node, path], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out[0], [0, 1, 2, 3])
+        self.assertEqual([len(x) for x in out[1]], [6, 1, 1])
+        self.assertEqual(out[1][1], [[3, "common/caulk", 0]])
+        self.assertEqual(out[1][2], [[5, self.W, 32768]])
+
+    def test_page_parts(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        for frag in ("function dupFaceDiff(sc,map,ra,rb){", "const exactly=(a,b)=>{const D=dupFaceDiff(sc,map,a.r,b.r);return!!D&&D.length===0;};",
+                     "if(g.tag==null)g.tag=dupTagText(g);", "function dupDiffHtml(pi,pj){",
+                     "+other.map(j=>link(j)+' differs '+dupDiffHtml(pi,j)).join('; ')+'. ';"):
+            self.assertIn(frag, page)
+        core = page[page.index("/*CORE-BEGIN*/"):page.index("/*CORE-END*/")]
+        self.assertIn("function dupFaceDiff(", core)
+        self.assertIn("function dupLook(", core)
+        for frag in ('<button id="bBrErr"', "'Nodraw','#bBrErr',", "drawBrushIssues2D();",
+                     "||(BRERR&&!!SC&&brushDups().groups.length>0);", "if(BRDUP.sc!==SC)",
+                     "if(gi!=null)h+=dupCardHtml(B.groups[gi],pi0);", "if(e.target.closest('[data-seldups]')){selectDupCopies();return;}",
+                     "be:BRERR,", "if('be' in o)BRERR=!!o.be;", "for(const L of dupKinds(g))for(const pi of L.slice(1))", "const b=$('bBrErr');b.classList.toggle('on',BRERR);"):
+            self.assertIn(frag, page)
+
+
+class edit_SurfaceFlags(unittest.TestCase):
+    """Edit map's Surface flags (a material and ticks on the selected brushes' faces) and the
+    info card's "In the game": what the built-in Compile makes of a brush."""
+
+    def test_page_parts(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        for frag in ("function brushCompiled(faces){", "function contStops(c){", "function brushGameLine(faces){",
+                     "h+=brushGameHtml(pr.d.faces,p.ent>0&&!isWorldlike(p.ent));",
+                     "if(!(surf&SF_MATERIALS))surf|=0x10000;",
+                     # the brush record: the first face's contents, every other face's but detail and structural
+                     "else cont|=c&~(0x8000000|0x10000000);",
+                     "if(te.standin&&!te.pk&&texWaiting(te.n)"):
+            self.assertIn(frag, page)
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("h+=edContHtml();\n  h+=edSurfHtml();", "function edSurfApply(whole,fn,what){",
+                     "edSurfApply(true,v=>(v&~SF_MATERIAL)|bit,", "sm.onchange=edRun(()=>{if(sm.value==='')return;edSurfMat(+sm.value);});",
+                     "cb.onchange=edRun(()=>edSurfTick(t[0],cb.dataset.all!=='1'));",
+                     "if(add&&contStops(sh|add).join()!==contStops(sh).join())", "texWaiting=n=>TXL.want.has(n);"):
+            self.assertIn(frag.replace("\n", "\n" if "\r\n" not in ed else "\r\n"), ed)
+        # every tick is a flag the game reads off a brush side; the material goes on whole brushes
+        self.assertIn("[0x20,'no marks',", ed)
+        self.assertIn("[2,'slick',", ed)
+        self.assertIn("[1,'no fall damage',", ed)
+        self.assertNotIn("'ladder','", ed)
+
+
+class edit_Retexture(unittest.TestCase):
+    """A new texture on a face: its contents number keeps only detail and structural (a
+    decompiled clip's solid and playerclip go), and an invisible clip given another one
+    with no material keeps its material and no marks. The page knows every stock common/
+    shader (D.csh) before its picture comes, so this works the first time."""
+
+    def test_page_parts(self):
+        import mohaa_map_page as P, mohaa_map_view as MV
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("const SF_NOMARKS=0x20, CONT_BUILD=0x8000000|0x10000000;",
+                     "f.cont=((f.cont|0)&CONT_BUILD)|0;",
+                     "const carry=was.includes('nodraw')&&now.includes('nodraw')&&!newMat?"):
+            self.assertIn(frag, ed)
+        self.assertIn("const cs=D&&D.csh&&D.csh[k];", open(P.__file__, encoding="utf-8").read())
+        self.assertIn('"csh": mapv_common_shaders(shaders),', open(MV.__file__, encoding="utf-8").read())
+
+    def test_common_shader_table(self):
+        import mohaa_map_view as MV
+        sh = MV.parse_shaders(
+            "textures/common/weapon\n{\nsurfaceparm nodamage\nsurfaceparm nodraw\nsurfaceparm noimpact\n"
+            "surfaceparm nonsolid\nsurfaceparm weaponclip\n}\n"
+            "textures/common/metalclip\n{\nsurfaceparm metal\nsurfaceparm nodraw\nsurfaceparm trans\n"
+            "surfaceparm nomarks\n}\n"
+            "textures/walls/brick\n{\nsurfaceparm rock\n}\n", {})
+        t = MV.common_shaders(sh)
+        self.assertEqual(sorted(t), ["textures/common/metalclip", "textures/common/weapon"])
+        w = t["textures/common/weapon"]
+        self.assertEqual(w["p"], ["nodamage", "nodraw", "noimpact", "nonsolid", "weaponclip"])
+        self.assertEqual(w["cf"] & 0x40000, 0x40000)                  # weaponclip
+        self.assertEqual(w["sf"] & 0x80, 0x80)                        # nodraw
+        self.assertEqual(t["textures/common/metalclip"]["sf"] & 0x8000, 0x8000)   # metal
+
+
+class edit_ShowButtons(unittest.TestCase):
+    """Show: New brushes and New entities have keys (Alt+B, Alt+N), and SHOW_ORDER places
+    every filter, with Alt+1 to Alt+0 first and Script ents beside Script trigs."""
+
+    def test_keys_and_order(self):
+        import re as _re
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        self.assertIn("'alt+b':C_NEWBR,'alt+n':C_NEWENT", page)
+        self.assertIn("{m:C_NEWBR,l:'New brushes',key:'Alt+B',", page)
+        self.assertIn("{m:C_NEWENT,l:'New entities',key:'Alt+N',", page)
+        filters = _re.search(r"const FILTERS=\[(.*?)const ENT_PARTS=", page, _re.S)
+        self.assertIsNotNone(filters)
+        labels = _re.findall(r"\{m:[^,]+,l:'([^']+)'", filters.group(1))
+        m = _re.search(r"const SHOW_ORDER=\[(.*?)\];", page, _re.S)
+        self.assertIsNotNone(m)
+        order = _re.findall(r"'([^']+)'", m.group(1))
+        self.assertEqual(sorted(x for x in order if not x.startswith("#")), sorted(labels))
+        self.assertEqual(order[:10], ["World", "Entities", "Patches", "Translucent", "Liquids", "Caulk",
+                                      "Clips", "Paths", "AI nodes", "Lights"])
+        self.assertEqual(order.index("Script trigs"), order.index("Script ents") + 1)
+        self.assertNotIn("#bShowAll", order)       # All and None are put last after the list
+
+
+class edit_ClearsSolid(unittest.TestCase):
+    """The page's CLEARS_SOLID (AI routes, Surface content, In the game) is the compiler's list
+    of surfaceparms that clear solid: alphashadow leaves a brush solid, as EA's maps have it."""
+
+    def test_same_as_the_compiler(self):
+        import re as _re
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        m = _re.search(r"const CLEARS_SOLID=new Set\(\[([^\]]*)\]\)", page)
+        self.assertIsNotNone(m)
+        page_set = set(_re.findall(r"'(\w+)'", m.group(1)))
+        src = open(os.path.join(ROOT, "tools", "ommap", "shaders.c"), encoding="utf-8", errors="replace").read()
+        clears = set(_re.findall(r'\{"(\w+)",\s*1,', src))
+        # the bot-only ones q3map adds never reach a MOHAA map
+        self.assertEqual(page_set, clears - {"donotenter", "botclip"})
+        self.assertNotIn("alphashadow", page_set)
+
+
 class edit_PropCollision(unittest.TestCase):
     """A decompiled map holds its props' collision brushes; compiling mustn't add more."""
     PROP = '{\n"classname" "static_box"\n"model" "static/box.tik"\n"origin" "100 0 0"\n}\n'
@@ -2608,9 +2826,66 @@ class edit_PropCollision(unittest.TestCase):
         self.assertEqual(self._count(self._prepare(self._map([copy] * 8))), 1)
 
     def test_other_brushes_stay(self):
-        other_texture = edit__box_faces((92, -8, 0), (108, 8, 16), "common/metalclip")
         other_size = edit__box_faces((92, -8, 0), (108, 8, 32), "common/woodclip")
-        self.assertEqual(self._count(self._prepare(self._map([other_texture, other_size]))), 3)
+        elsewhere = edit__box_faces((292, -8, 0), (308, 8, 16), "common/metalclip")
+        out = self._prepare(self._map([other_size, elsewhere]))
+        self.assertEqual(self._count(out), 3)           # both kept, and the prop's own added
+        self.assertIn("collision of static/box.tik", out)
+
+    def test_a_retextured_clip_stands_in_for_the_props(self):
+        # the prop's clip retextured (one that stops only bullets): it stays, and the
+        # paks' own woodclip isn't added on top of it
+        mine = edit__box_faces((92, -8, 0), (108, 8, 16.2), "common/woodclip_nonsolid")
+        lines = []
+        out = C.ea_prepare(self._map([mine]), edit__PropPaks(), log=lines.append)
+        self.assertEqual(self._count(out), 1)
+        self.assertIn(mine, out)
+        self.assertNotIn("collision of", out)
+        self.assertTrue(any("1 collision brushes kept as the map has them" in ln for ln in lines))
+        # an unchanged copy beside it (a doubled clip) goes; the retextured one stays alone
+        copy = edit__box_faces((92, -8, 0), (108, 8, 16), "common/woodclip")
+        out = self._prepare(self._map([copy, mine, copy]))
+        self.assertEqual(self._count(out), 1)
+        self.assertIn(mine, out)
+        # and preparing the result again changes nothing
+        self.assertEqual(self._count(self._prepare(out)), 1)
+
+    def test_a_stock_weapon_clip_with_its_own_flags_stands_in(self):
+        # common/weapon (stops bullets only) with the face numbers a retexture in Edit map leaves
+        # on a decompiled metalclip (detail; metal + nomarks carried over), and with those
+        # Surface content's "detail translucent" gives: kept as it is, numbers and all
+        for nums in ("134217728 32800 0", "671088640 32800 0"):
+            mine = edit__box_faces((92, -8, 0), (108, 8, 16.2), "common/weapon").replace(" 1 1 0 0 0", " 1 1 " + nums)
+            copy = edit__box_faces((92, -8, 0), (108, 8, 16), "common/woodclip")
+            out = self._prepare(self._map([mine, copy]))
+            self.assertEqual(self._count(out), 1)
+            self.assertIn(mine, out)
+            self.assertEqual(out.count(nums), 6)
+            self.assertNotIn("collision of", out)
+
+    def test_a_retextured_brush_stands_in_for_one_prop_brush_only(self):
+        # two props on the same spot: one retextured brush replaces one of their clips
+        mine = edit__box_faces((92, -8, 0), (108, 8, 16), "common/metalclip_nonsolid")
+        out = self._prepare(self._map([mine]) + self.PROP)
+        self.assertEqual(self._count(out), 2)
+        self.assertEqual(out.count("collision of static/box.tik"), 1)
+
+    def test_a_clip_and_its_woodclip_on_one_spot_are_both_added(self):
+        # a prop whose collision has two brushes on one spot (a clip and a woodclip): their
+        # decompiled copies are copies, not one standing in for the other
+        class Paks:
+            def read(self, name):
+                if name != "models/static/box.map":
+                    return None
+                return ("{\n{\n%s\n}\n{\n%s\n}\n}\n" % (edit__box_faces((-8, -8, 0), (8, 8, 16), "common/woodclip"),
+                                                       edit__box_faces((-8, -8, 0), (8, 8, 16), "common/clip"))).encode("latin-1")
+        wood = edit__box_faces((92, -8, 0), (108, 8, 16), "common/woodclip")
+        clip = edit__box_faces((92, -8, 0), (108, 8, 16), "common/clip")
+        lines = []
+        out = C.ea_prepare(self._map([wood, clip]), Paks(), log=lines.append)
+        self.assertEqual(self._count(out), 2)
+        self.assertEqual(out.count("collision of static/box.tik"), 1)
+        self.assertFalse(any("kept as the map has them" in ln for ln in lines))
 
     def test_a_scripted_prop_keeps_its_clip(self):
         clip = edit__box_faces((92, -8, 0), (108, 8, 16), "common/woodclip")
@@ -4078,7 +4353,7 @@ class edit_PickerLists(unittest.TestCase):
         self.assertFalse(got["defs"]["static_chair"]["br"])
 
 
-edit_CASES = (edit_StarterMap, edit_PropCollision, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompileFlow, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
+edit_CASES = (edit_StarterMap, edit_PropCollision, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompileFlow, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
 
 
 # ============================================================================

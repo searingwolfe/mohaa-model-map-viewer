@@ -426,7 +426,11 @@ Step by step:
   taken out first (`remove_brush_copies`): a decompiled map holds the ones from its last
   compile, and they piled up until `MAX_MAP_BRUSHSIDES`. Only the
   collision of `static_*` props in the map is replaced; other clip brushes (such as a
-  `nonstatic_*` prop's) stay;
+  `nonstatic_*` prop's) stay. A world brush left after that with a collision brush's very
+  corners but other textures is the mapper's own version of it (`retextured_collision`: a
+  helmet's metal clip retextured to one that stops bullets but lets players and actors walk
+  through): it stays, and the prop's own brush isn't added on top of it. EA's compiler adds
+  the prop's brushes whatever the map holds; a deleted collision brush still comes back;
 - nothing is taken from any other file: what the `.map` says is what is compiled. Vis
   brushes in no `vis_leafgroup` are counted in the Output pane (they only split the map, as
   hints do). A `.bsp` keeps only the brushes of its vis groups, so they are put into the
@@ -517,7 +521,35 @@ Not yet the same (details in `tools/ommap/README.md`):
   to sides), which lapses when the selection changes. `edTexApplyAll` (Apply) writes
   brushes, patches and terrain in one Undo.
 - Every texture lay on a brush face goes through `edRetex`, which drops the face's surface
-  flags that came from the old shader: they are ORed onto the new one's.
+  flags that came from the old shader (they are ORed onto the new one's) and keeps only
+  detail and structural of its contents number (`CONT_BUILD`): a decompiled face carries the
+  old shader's compiled contents. A nodraw texture given another nodraw one with no material
+  keeps the old material and nomarks (`carry`). A stock `textures/common/` stand-in is filled
+  from `D.csh` (`mapv_common_shaders`, built from the shader index) and marked `pk`, so this
+  works before the launcher's `MOHAA_EDIT_TEX` answer, and In the game doesn't wait for it.
+- **Surface flags** (`edSurfHtml`, `edSurfApply`) write the faces' surface flags number. The
+  material (`SF_MATERIAL` bits, `edSurfMat`) is set on every face of each brush (`edContPrims`),
+  replacing any other: ommap's `BrushSurfaceFlags` gives every side the material of all of them
+  (rock when none), and two bits match no `case` in the client's impact and footstep switches.
+  The ticks (`SURF_TICKS`: nomarks, slick, nodamage, the flags the game reads off a side) go on
+  `edSurfTargets`: `edMulti`, or `edFacesPicked` with the Texture tool, else every face. Other
+  bits in the number are kept. `ladder` isn't offered: nothing calls `Player::StartClimbLadder`.
+- The panel's line and the card's **In the game** come from the page's `brushCompiled`, as
+  ommap writes the brush record (`EmitBrushes`):
+  - a face's contents = its texture's (`texContents`: `te.cf`, solid unless a `CLEARS_SOLID`
+    parm, the compiler's list: alphashadow isn't one, so AI routes keep such brushes solid
+    too) OR its number;
+  - the brush's = the first face's (translucent and not structural: detail too), OR every other
+    face's but their detail and structural;
+  - each side's flags = `te.sf` OR its number, plus the brush's material (rock when none).
+  - `contStops` names who it stops by MASK_PLAYERSOLID, MASK_MONSTERSOLID, MASK_SHOT and
+    MASK_VEHICLE. The note on the contents number shows only when it changes that.
+  - Checked against compiled records: nodraw first with caulk, sunblock (alphashadow), a deck
+    grate (fence), a metalclip with one face common/weapon, common/weapon with 0 and with
+    detail translucent.
+- A texture new to the page is a stand-in until the launcher's shader comes (`MOHAA_EDIT_TEX`).
+  The editor's code lives inside `main()`, so it sets the page's `texWaiting` (`TXL.want`),
+  and the line reads "waiting for ..." meanwhile.
 - `edJoin` lets a `detail` or `func_group` entity be emptied: its block stays in the text with
   its keys only, so no entity number changes, and ommap drops it.
 - A texture new to the page starts as `texFor`'s stand-in. `edTexMissing`, at the end of
