@@ -355,6 +355,12 @@ opened in a plain browser shows everything already built into it.
         what a click does and the keys that change it.
     - The buttons run **Edit parameters · Trim origin · Turn · Yaw**, then **Make path · Eye view ·
       Fly to · Spawnflags**, then **Move · Copy · Undo · Redo · Delete**.
+    - **Edit parameters** is also on an entity's info card (**N**), on its `.map source` line
+      beside Copy and Open: it selects the entity and opens the box on it (greyed, with the
+      reason, on one Modify can't take).
+    - The entity's info card (**N**) and the Selection panel follow as you type: a new
+      targetname, a trimmed origin or an Undo shows on them at once, under **Changed in Modify
+      (not saved yet)**, without selecting the entity again.
     - **Edit parameters** left open follows the selection: select another entity and the box
       keeps what you typed for the one it showed and shows the new one (the keyboard stays with
       the 3D view). While its text has a mistake it stays, says what is wrong, and moves on the
@@ -392,9 +398,10 @@ opened in a plain browser shows everything already built into it.
       **Delete** it from the saved copy. It's marked DEL until you save: click its DEL tag, Restore
       or Undo to put it back. A deleted entity isn't hidden, so Show all and its square don't bring
       it back.
-    - A `.bsp`'s static props (static_* models) aren't in its entity lump, so Modify takes them
-      only with Edit map on (below); without it, Copy, Move, Trim origin or Delete with one in
-      the selection says so and does nothing.
+    - A `.bsp`'s static props (static_* models) aren't in its entity lump, but Modify takes them
+      too, with Edit map on or off (see Static props below). Brush entities need Edit map on;
+      without it, Copy, Move, Trim origin, Delete or an Alt key with one selected says so and
+      does nothing.
     - An entity the level script spawns can be copied: select it and **Copy** (Alt+C). The copy is
       a new entity of the map, the same as picking its classname and model and placing it with
       Add, with the keys the script gives it where it spawns it (not its targetname or target, and
@@ -597,7 +604,7 @@ way here.
   it (its origin); saved as a `.map` its brushes themselves move, with their textures kept
   in place.
 * **Static props** (a `.bsp`'s static_* models: furniture, lamps, crates ...) get a row in Modify
-  too, so Move, Trim origin, Yaw / angles and Edit parameters move, turn and scale them. **Save as
+  too, with Edit map on or off, so Move, Trim origin, Yaw / angles and Edit parameters move, turn and scale them. **Save as
   .bsp** writes their new origin, angles and scale into the `.bsp`'s static model lump. Each keeps
   its baked light and the leafs that list it, so a big move can leave it drawn only where it was
   seen from before. Deleting one, a copy of one, another model or other keys need **Save as .map**

@@ -1128,7 +1128,12 @@ each change.
   opens with a **Changed in Modify (not saved yet)** section: every key whose value
   differs, the map's value struck through and the new one after it, spawnflags with their
   names (`16 [16 CORNER_LEFT] → 6 [2 DUCK, 4 COVER]`), with Copy for the new keys
-  (`modChangesHtml`); the rest of the card still shows the map's own keys. Selecting one
+  (`modChangesHtml`); the rest of the card still shows the map's own keys. The card follows
+  Modify: `showInfo` keeps the entities a selection card shows and their Modify keys
+  (`_cardEnts`, `cardModSig`), and `modRender` calls `cardFollowMod`, which builds the card
+  and the Selection panel again 150 ms after those keys change (typed in Edit parameters,
+  Trim origin, Yaw, Undo...), kept at its scroll, never while a field on the card has the
+  keyboard. Selecting one
   Modify can't take says why, in yellow under its buttons: an entity the level script
   spawns can only be changed in the script (with its file and line), since it isn't in the
   `.bsp` or the `.map`; a static model of a `.bsp` (`static_*`, such as

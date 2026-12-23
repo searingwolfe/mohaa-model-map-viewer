@@ -72,7 +72,7 @@ if _bin_dir not in sys.path:
 # ==============================================================================
 #  [01] CONSTANTS
 # ==============================================================================
-VERSION = "1.0.360"
+VERSION = "1.0.362"
 # (pip requirement, distribution name, minimum version, import check run in a NEW process)
 # Pillow's floor is a SECURITY floor (see docs/SECURITY.md); importing PIL._imaging catches
 # a compiled extension built for a different Python (the libs folder outlived a Python update).

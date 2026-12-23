@@ -8836,7 +8836,7 @@ function gameEnts(){
     if(ei===0){R.g='entity';R.num=1022;continue;}
     if(e.scr){R.g='script';R.why='spawned by the level script while the game runs: it gets its entity number then';continue;}
     if(isStaticProp(ei)){R.g='static';R.why='a static model: scenery the map compiler made, not an entity'+
-      (D.bsp&&D.bsp.firstStatic>0?' (not in the .bsp\'s entity lump but its static model lump: Modify changes it with Edit map on)':'');continue;}
+      (D.bsp&&D.bsp.firstStatic>0?' (not in the .bsp\'s entity lump but its static model lump: Modify can move, turn and scale it)':'');continue;}
     if(WORLDLIKE[c]){R.g='none';R.why='its brushes become part of the world when the map is compiled';continue;}
     if(k.spawnflags!=null&&c!=='info_pathnode'&&c!=='info_patharea'&&inhibitEntity(parseInt(k.spawnflags,10)|0,map)){
       R.g='inhibited';R.why='its spawnflags keep it out of this game (g_gametype, skill, developer)';continue;}
@@ -11118,8 +11118,11 @@ window.addEventListener('keydown',e=>{
   // Alt+M Move, Alt+T Trim origin, Alt+R Yaw, Alt+E Edit parameters, Alt+S Spawnflags:
   // Modify's buttons for its selected entity (as clicked, so not while one is off)
   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&(kl==='m'||kl==='t'||kl==='r'||kl==='e'||kl==='s')){
-    const b=$({m:'bModMove',t:'bModTrim',r:'bModYaw',e:'bModEdit',s:'bModSf'}[kl]);
-    if(MOD.sel<0)flash('Select an entity in Modify first (Alt+M Move, Alt+T Trim origin, Alt+R Yaw, Alt+E Edit parameters, Alt+S Spawnflags)');
+    // (a map entity selected in the view that Modify can't take says why, rather than the key
+    // acting on Modify's own row of something else)
+    const b=$({m:'bModMove',t:'bModTrim',r:'bModYaw',e:'bModEdit',s:'bModSf'}[kl]),fe=selFocusEnt(),cur=MOD.ents[MOD.sel];
+    if(MOD.sel<0||(fe>0&&!modTakes(fe)&&!(cur&&cur.ei===fe))){if(!modSelRefuse({m:'Move',t:'Trim origin',r:'Yaw',e:'Edit parameters',s:'Spawnflags'}[kl]))
+      flash('Select an entity in Modify first (Alt+M Move, Alt+T Trim origin, Alt+R Yaw, Alt+E Edit parameters, Alt+S Spawnflags)');}
     else if(!b.disabled)b.click();
     e.preventDefault();return;}
   // Esc with Alt or Ctrl still held (Alt+I, then Esc before Alt is let go) still stops what is
@@ -11939,6 +11942,12 @@ function copyBtn(text,label){return ' <button class="sm" data-copy="'+esc(text)+
 // Open (beside Copy on a card's .map source): in the launcher's pane, the launcher opens the
 // .map in the Text Editor at this block's line (where the editor takes a line: Notepad++,
 // VS Code, Sublime Text...); in a browser, the whole .map opens as text in a new tab.
+// Edit parameters (beside Copy on an entity card's .map source): Modify's box on this entity.
+// Greyed, with the reason, on one Modify can't take (a brush entity with Edit map off)
+function editParamsBtn(ei){
+  if(!(ei>0)||!MAP.ents[ei]||MAP.ents[ei].scr||isWorldlike(ei)||typeof modTakes!=='function')return '';
+  const ok=modTakes(ei);
+  return ' <button class="sm" data-modedit="'+ei+'"'+(ok?' title="Edit its keys in Modify\'s Edit parameters box (Alt+E)"':' disabled title="'+esc('Modify can\'t take it: '+modWhyNot([ei]))+'"')+'>Edit parameters</button>';}
 function openBtn(off){return ' <button class="sm" data-openmap="'+off+'" title="Open the .map: in the launcher, in your Text Editor at this line; in a browser, as text in a new tab">Open</button>';}
 let LINE_STARTS=null;
 function lineOf(off){                    // the 1-based line of a text offset in the .map
@@ -12058,6 +12067,31 @@ function reportMapErrors(){
 $('stats').addEventListener('click',e=>{if(e.target.closest('[data-errs]'))showInfo('errs');if(e.target.closest('[data-world]'))showInfo('world');if(e.target.closest('[data-scr]'))scrCard();
   if(e.target.closest('[data-leak]')){if(!view.leak)toggleDisplay('leak');else leakCard();}});
 function showInfo(mode){
+  showInfoCard(mode);
+  // the entities a selection card shows (not a new entity's card: its own box keeps it up to
+  // date), so it can follow Modify (cardFollowMod)
+  const cur=MOD&&MOD.ents?MOD.ents[MOD.sel]:null;
+  _cardEnts=infoMode==='sel'&&SEL.size&&!(cur&&!modIsMap(cur))?[...selectedEnts()].slice(0,400):null;
+  _cardSig=_cardEnts?cardModSig(_cardEnts):'';
+}
+// The info card follows Modify: when the keys of an entity it shows change (typed in Edit
+// parameters, Trim origin, Yaw, Undo, Redo...), the card and the Selection panel are built
+// again a moment later, the card kept where it was scrolled to. Not while something on the
+// card itself is being typed in.
+let _cardEnts=null,_cardSig='',_cardFollowT=0;
+function cardModSig(L){
+  if(!L.length||!MOD||!MOD.ents)return '';
+  const by=new Map();for(const m of MOD.ents)if(modIsMap(m))by.set(m.ei,m);
+  let s='';for(const ei of L){const m=by.get(ei);s+=ei+(m?(m.del?':del:':':')+JSON.stringify(m.kv):'')+'|';}
+  return s;}
+function cardFollowMod(){
+  if(!_cardEnts||_cardFollowT||!$('info').classList.contains('on')||cardModSig(_cardEnts)===_cardSig)return;
+  _cardFollowT=setTimeout(()=>{_cardFollowT=0;
+    if(!_cardEnts||!$('info').classList.contains('on')||cardModSig(_cardEnts)===_cardSig)return;
+    const a=document.activeElement;
+    if(a&&$('info').contains(a)&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)){cardFollowMod();return;}
+    const top=$('infoBody').scrollTop;showInfo(infoMode);$('infoBody').scrollTop=top;updateSelPanel();},150);}
+function showInfoCard(mode){
   infoMode=mode||'sel';
   if(infoMode==='errs')return infoErrors();
   if(infoMode==='leak')return leakCard();
@@ -12197,7 +12231,7 @@ function infoEntity(ei){
   else if(e.scrMods){const L=e.scrMods.map(m=>'// '+scrWhere(m[3],m[4])+'\n'+m[5]).join('\n');
     h+='<h4>Changed by the level script<span class="sp"></span>'+copyBtn(L,'Copy')+'</h4><pre>'+esc(L)+'</pre>'+
       '<div class="note">Its "target" as the script sets it while the game runs (the .map below has its own).</div>';}
-  if(!e.scr)h+='<h4>.map source<span class="sp"></span>'+copyBtn(srcText(e.ts,e.te),'Copy')+openBtn(e.ts)+'</h4><pre>'+esc(clipText(srcText(e.ts,e.te)))+'</pre>';
+  if(!e.scr)h+='<h4>.map source<span class="sp"></span>'+editParamsBtn(ei)+copyBtn(srcText(e.ts,e.te),'Copy')+openBtn(e.ts)+'</h4><pre>'+esc(clipText(srcText(e.ts,e.te)))+'</pre>';
   card(entName(ei),h);
 }
 // ---- $world: the worldspawn's keys ---------------------------------------------------------
@@ -12493,6 +12527,7 @@ function infoMulti(ents,prims){
 $('infoBody').addEventListener('click',e=>{
   const c=e.target.closest('[data-copy]');if(c){copyText(c.getAttribute('data-copy'));return;}
   const om=e.target.closest('[data-openmap]');if(om){openMapAt(+om.getAttribute('data-openmap'));return;}
+  const me=e.target.closest('[data-modedit]');if(me){modEditFromCard(+me.getAttribute('data-modedit'));return;}
   const g=e.target.closest('[data-go]');if(g){const v=vecNums(g.getAttribute('data-go')),f=vecNums(g.getAttribute('data-from')||'');
     if(v.length>=3)flyLook([v[0],v[1],v[2]],256,f.length>=3?[f[0],f[1],f[2]]:null);return;}
   const s=e.target.closest('[data-sel]');if(s){const ei=+s.getAttribute('data-sel');SEL.clear();SEL.add('e'+ei);lastHit=null;selectionChanged();focusSelection();showInfo('sel');return;}
@@ -12855,8 +12890,8 @@ function modSyncSel(){
   let ei=selFocusEnt();
   if(!modTakes(ei)&&ei<0&&selE.length&&selE.length===all.length&&![...selectedPrims()].length)ei=selE[selE.length-1];
   const many=modTakes(ei)?new Set(selE):new Set();
-  // (the focus only while Modify can take it: Edit map off lets a static prop's or a brush
-  // entity's unchanged row go)
+  // (the focus only while Modify can take it: Edit map off lets a brush entity's unchanged
+  // row go)
   MOD.ents.forEach((m,i)=>{if(!modIsMap(m)||modEdited(m)||modBusy(i)||m.hid||m.del||(m.ei===ei&&modTakes(ei))||many.has(m.ei)||ALIGN.has(alignKey(m)))keep.add(m);});
   const edit=MOD.ents[MOD.edit],mv=MOD.placing&&MOD.placing.move!=null?MOD.ents[MOD.placing.move]:null;
   MOD.ents=MOD.ents.filter(m=>keep.has(m));
@@ -12895,15 +12930,28 @@ function modSelEnts(withMap){
 // work on the rest of the selection only. True when it stopped.
 function modSelRefuse(what){
   const L=[...selectedEnts()].filter(ei=>ei>0&&ei<MAP.ents.length&&!modTakes(ei)&&!(what==='Copy'&&modScrCopyable(ei)));if(!L.length)return false;
-  const n=L.length,st=L.filter(ei=>isStaticProp(ei)).length,bsp=!!(D.bsp&&D.bsp.firstStatic>0);
-  const nm=n===1?entName(L[0]):n+' of the selected',them=n===1?'it':'them';
-  const why=st===n&&bsp?(n===1?'a static prop':'static props')+' of a .bsp, which '+(n===1?'isn\'t':'aren\'t')+' in its entity lump: turn Edit map on to '+(what==='Trim origin'?'trim':what.toLowerCase())+' '+them:
-    st===n?(n===1?'a static prop':'static props'):
+  const n=L.length,nm=n===1?entName(L[0]):n+' of the selected',them=n===1?'it':'them';
+  const rest=[...selectedEnts()].length+[...selectedPrims()].length>n;
+  flash(what+' can\'t take '+nm+': '+modWhyNot(L)+(rest?'. Shift+click to leave '+them+' out of the selection':''));
+  return true;}
+// why Modify can't take these map entities (none of them modTakes)
+function modWhyNot(L){
+  const n=L.length,st=L.filter(ei=>isStaticProp(ei)).length;
+  return st===n?(n===1?'a static prop':'static props')+' with no place of '+(n===1?'its':'their')+' own in the .map source':
     L.every(ei=>MAP.ents[ei].scr)?'spawned by the level script':
     L.every(ei=>ENTS[ei]&&ENTS[ei].hasGeo)?(n===1?'a brush entity':'brush entities')+(window.__EDITON__?'':' (they change with Edit map on)'):
-    (bsp&&st?'static props of a .bsp, or ':'')+'not entities Modify works on';
-  flash(what+' can\'t take '+nm+': '+why+'. Shift+click to leave '+them+' out of the selection');
-  return true;}
+    'not entities Modify works on';}
+// Edit parameters on an entity's info card: selects it (Modify gives it a row) and opens the
+// box on it, or closes the box if it is already open on it
+function modEditFromCard(ei){
+  if(!(ei>0)||!MAP.ents[ei])return;
+  if(!modTakes(ei)){flash('Edit parameters can\'t take '+entName(ei)+': '+modWhyNot([ei]));return;}
+  if(selFocusEnt()!==ei){const top=$('infoBody').scrollTop;lastHit={face:-1,prim:-1,ent:ei,point:null};SEL.clear();SEL.add('e'+ei);selectionChanged();$('infoBody').scrollTop=top;}
+  const i=MOD.ents.findIndex(m=>modIsMap(m)&&m.ei===ei);
+  if(i<0){flash('Edit parameters can\'t take '+entName(ei)+' now');return;}
+  if(MOD.edit===i){modEditClose(true);return;}
+  if(MOD.edit>=0){modEditClose(true);if(MOD.edit>=0){flashWarn('Edit parameters stays on '+modName(MOD.ents[MOD.edit])+': '+$('modErr').textContent);return;}}
+  modEditOpen(i);}
 // A level-script entity Copy can take: one the script spawns and the viewer could place (it
 // has an origin), a point entity (not a brush model). Its copy is a new entity of Modify's,
 // written into the map as if Add had placed it; the script's own entity is never changed.
@@ -14297,13 +14345,14 @@ function modRender(){
   $('bModCopy').disabled=!(nw.length||ch.length);
   modStatSoon();
   sfRender();
+  cardFollowMod();
   // a selected entity Modify can't take, and why: one the level script spawns (it isn't in the
   // .bsp or the .map), a static model of a .bsp (its static model lump, not its entity lump),
   // or a brush entity (only point entities are modified here)
   {const ei=selFocusEnt(),e=ei>0&&MAP&&MAP.ents[ei],el=$('modScr');let t='';
     if(e&&!cur&&!modTakes(ei)){
       if(e.scr)t='This entity is spawned by the level script ('+scrWhere(e.scr.f,e.scr.l)+'): it can only be modified in the level script, not in the map viewer.';
-      else if(D.bsp&&isStaticProp(ei))t='This is a static model: the map compiler moved it into the .bsp\'s static model lump, not its entity lump. Turn Edit map on to move, turn or scale it here (Modify\'s Move, Trim origin, Yaw, angles, Edit parameters): Save as .bsp writes its place, turn and scale into that lump; deleting it, copies of it and other keys need Save as .map or Compile....';
+      else if(D.bsp&&isStaticProp(ei))t='This is a static model with no place of its own in the .map source (no origin, or no block of its own), so Modify can\'t take it.';
       else if(ENTS[ei]&&ENTS[ei].hasGeo&&!WORLDLIKE[e.cls])t='This is a brush entity: only point entities can be modified in the map viewer.';}
     el.style.display=t?'':'none';el.textContent=t;}
 }
@@ -17769,7 +17818,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 245
+MAPV_MAP_VIEWER_REV = 247
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 13
@@ -24710,7 +24759,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 245
+MAP_VIEWER_REV_REQUIRED = 247
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

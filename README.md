@@ -460,7 +460,7 @@ Everything Modify does works here too.
 | Feature | Key | What it does |
 |---|---|---|
 | **New map...** | <kbd>Ctrl</kbd>+<kbd>N</kbd> | Writes a starter `.map`: a sealed 512 x 512 x 256 room with a player start, a deathmatch start and a light. |
-| **Brush entities, static props** | | Doors, triggers and a `.bsp`'s static props get a row in Modify, to change, move and delete them. |
+| **Brush entities, static props** | | Doors and triggers get a row in Modify, to change, move and delete them (a `.bsp`'s static props get one with Edit map off too). |
 | **Recompute vis** | | Works out `r_showtris` again after `hint` or `vis` brushes change. |
 | **Level script** | | Edit the map's `.scr` in a box over the view, and the page rebuilds. |
 | **Unsaved changes** | | New and changed geometry stays outlined in amber until it is saved. |

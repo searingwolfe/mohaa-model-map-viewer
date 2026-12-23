@@ -5680,3 +5680,29 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Which brushes are grouped, and which count as exact copies, is unchanged.
 - Tests: on Windows the harness keeps Node.js's folder on the PATH it sets up (as it keeps
   Git's), so the JavaScript tests run there when Node.js is installed instead of skipping.
+
+## 1.0.361 (December 2026)
+
+- Version 1.0.361. Modify takes a `.bsp`'s static props with Edit map off too. Before, a
+  static prop got a Modify row only with Edit map on, so Alt+E (Edit parameters) on one said
+  "Select an entity in Modify first"; once it had been changed with Edit map on, its row
+  stayed and Alt+E worked with Edit map off after all. Move, Trim origin, Yaw, Edit
+  parameters, Copy and Delete now work on them either way. Save as .bsp still writes only
+  their place, turn and scale, and says so for anything else. Brush entities still need Edit
+  map on: their brushes are the editor's.
+- **Edit parameters** on an entity's info card (**N**), on its `.map source` line before Copy
+  and Open: it selects the entity and opens Modify's box on it (again closes it). Greyed, with
+  the reason in its tooltip, on one Modify can't take (a brush entity with Edit map off).
+- Modify's Alt keys (Alt+M Move, Alt+T Trim origin, Alt+R Yaw, Alt+E Edit parameters, Alt+S
+  Spawnflags) say why they can't take a map entity selected in the view, such as a brush
+  entity with Edit map off. Before, they acted on whatever row Modify had selected last,
+  which could be another entity.
+
+## 1.0.362 (December 2026)
+
+- Version 1.0.362. An entity's info card (**N**) and the Selection panel follow Modify's
+  changes as they are made. A targetname typed in Edit parameters, a trimmed origin, a new
+  yaw, an Undo or a Redo shows on them a moment later (title, **Changed in Modify (not saved
+  yet)**, the script lines), with the box still open and the keyboard still in it. Before,
+  they showed the change only once the entity was selected again. The card stays scrolled
+  where it was.

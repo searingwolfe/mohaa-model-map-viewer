@@ -2758,6 +2758,35 @@ class edit_Retexture(unittest.TestCase):
         self.assertEqual(t["textures/common/metalclip"]["sf"] & 0x8000, 0x8000)   # metal
 
 
+class edit_StaticPropsInModify(unittest.TestCase):
+    """A .bsp's static props get a Modify row with Edit map on or off (brush entities only with
+    it on); Edit parameters is on an entity's info card too; Modify's Alt keys say why they
+    can't take what is selected in the view instead of acting on another row."""
+
+    def test_parts(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        self.assertIn("modTakes=function(ei){return _modTakes(ei)||edStaticOk(ei)||(EON()&&brOk(ei));};", ed)
+        for frag in ("'<h4>.map source<span class=\"sp\"></span>'+editParamsBtn(ei)+copyBtn(",
+                     "const me=e.target.closest('[data-modedit]');if(me){modEditFromCard(+me.getAttribute('data-modedit'));return;}",
+                     "function modWhyNot(L){", "function modEditFromCard(ei){",
+                     "if(MOD.sel<0||(fe>0&&!modTakes(fe)&&!(cur&&cur.ei===fe))){if(!modSelRefuse(",
+                     "Modify can move, turn and scale it)"):
+            self.assertIn(frag, page)
+        self.assertNotIn("Modify changes it with Edit map on", page)
+
+    def test_card_follows_modify(self):
+        # the info card and the Selection panel are built again when an entity's Modify keys change
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        for frag in ("function showInfo(mode){\n  showInfoCard(mode);".replace("\n", "\r\n" if "\r\n" in page[:5000] else "\n"),
+                     "_cardSig=_cardEnts?cardModSig(_cardEnts):'';", "function cardFollowMod(){",
+                     "const top=$('infoBody').scrollTop;showInfo(infoMode);$('infoBody').scrollTop=top;updateSelPanel();},150);}",
+                     "  sfRender();\n  cardFollowMod();".replace("\n", "\r\n" if "\r\n" in page[:5000] else "\n")):
+            self.assertIn(frag, page)
+
+
 class edit_ShowButtons(unittest.TestCase):
     """Show: New brushes and New entities have keys (Alt+B, Alt+N), and SHOW_ORDER places
     every filter, with Alt+1 to Alt+0 first and Script ents beside Script trigs."""
@@ -4353,7 +4382,7 @@ class edit_PickerLists(unittest.TestCase):
         self.assertFalse(got["defs"]["static_chair"]["br"])
 
 
-edit_CASES = (edit_StarterMap, edit_PropCollision, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompileFlow, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
+edit_CASES = (edit_StarterMap, edit_PropCollision, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompileFlow, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
 
 
 # ============================================================================

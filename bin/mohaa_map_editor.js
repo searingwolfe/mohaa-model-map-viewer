@@ -89,14 +89,15 @@ doorNew=function(ei){
   const kv=e.kv,kvl=e.kvl,hadO=kv.some(x=>x[0].toLowerCase()==='origin');
   e.kv=m.kv.filter(x=>hadO||x[0].toLowerCase()!=='origin');e.kvl={};for(const[k,v]of e.kv){const l=k.toLowerCase();if(!(l in e.kvl))e.kvl[l]=v;}
   try{return _doorNew(ei);}finally{e.kv=kv;e.kvl=kvl;}};
-// a .bsp's static props (its static model lump, not its entity lump): Modify takes them with
-// Edit map on. Save as .bsp writes their place, turn and scale into that lump
-// (write_bsp_entities); Save as .map and Compile... write them as the .map's entities.
+// a .bsp's static props (its static model lump, not its entity lump): Modify takes them, with
+// Edit map on or off (they have no brushes for the editor to keep). Save as .bsp writes their
+// place, turn and scale into that lump (write_bsp_entities); Save as .map and Compile... write
+// them as the .map's entities. Brush entities need Edit map on (brOk): their brushes are its.
 function edStaticOk(ei){
   if(!(ei>0)||!MAP||ei>=MAP.nMap||!(D.bsp&&D.bsp.firstStatic>0)||ei<D.bsp.firstStatic)return false;
   const e=MAP.ents[ei],X=ENTS[ei];return !!e&&!e.scr&&e.ts>=0&&!!X&&!!X.origin&&!X.hasGeo&&isStaticProp(ei);}
 const _modTakes=modTakes;
-modTakes=function(ei){return _modTakes(ei)||(EON()&&(brOk(ei)||edStaticOk(ei)));};
+modTakes=function(ei){return _modTakes(ei)||edStaticOk(ei)||(EON()&&brOk(ei));};
 
 // the row a selected brush entity gets carries its anchor as its origin, in kv and orig alike
 const _modSyncSel=modSyncSel;
