@@ -17583,7 +17583,7 @@ _runtime_ready=False
 #  in docs/version.txt there. On each release, bump VERSION here and in docs/version.txt,
 #  then tag the release commit v<version>. The number is 1.0.N, and N goes up by one
 #  with every delivered change.
-VERSION="1.0.362"
+VERSION="1.0.369"
 VERSION_LABEL="version "+VERSION
 # GitHub coordinates for the update check. The check compares every program file here
 # with the same file on GitHub's main branch, by its Git fingerprint (the blob SHA-1 the
@@ -17628,6 +17628,15 @@ UPDATE_SKIP_DIRS={"libs","libs-linux","libs-mac",".git","__pycache__"}
 # launchers and compiler builds: (file ending, folder prefixes) of what only that one uses.
 UPDATE_WINDOWS_ONLY=(".bat",("bin/ommap/windows-",))
 UPDATE_UNIX_ONLY=(".sh",("bin/ommap/linux-","bin/ommap/macos-"))
+# The compiler's two Windows builds, one in each Windows download (64-bit and 32-bit). A missing
+# file of a build this install hasn't got isn't offered as new, unless that build is the one this
+# Windows runs best (a 32-bit download on 64-bit Windows still gets the faster 64-bit build).
+UPDATE_WIN_BUILDS=("bin/ommap/windows-x86_64/","bin/ommap/windows-x86/")
+# Windows' own numbers for its processor families (IsWow64Process2), and the first Windows 11
+# build (Windows on ARM runs 64-bit x86 programs from there on)
+WIN_MACHINES={0x8664:"x86_64",0xAA64:"arm64",0x014C:"x86"}
+WIN11_BUILD=22000
+_win_arch=[]                     # asked of Windows once, then kept
 # The startup check starts this long after the window opens (just enough for it to be
 # drawn), in the background; it opens the update window as soon as GitHub has answered,
 # and only when GitHub has new or changed files. Offline, rate-limited or any other
@@ -17715,6 +17724,57 @@ def _update_other_system(rp):
     reverse)."""
     ending,folders=UPDATE_UNIX_ONLY if sys.platform.startswith("win") else UPDATE_WINDOWS_ONLY
     return rp.endswith(ending) or rp.startswith(folders)
+
+def win_native_arch():
+    """The processor family Windows itself runs as: "x86_64", "arm64" or "x86" (32-bit
+    Windows). Windows is asked (IsWow64Process2, or IsWow64Process before Windows 10), not
+    this Python: a 32-bit Python runs on 64-bit Windows too, and must still get the 64-bit
+    compiler. Only this one word is read, and it stays on this computer."""
+    if _win_arch: return _win_arch[0]
+    arch=None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32=ctypes.WinDLL("kernel32",use_last_error=True)
+        k32.GetCurrentProcess.restype=wintypes.HANDLE
+        me=k32.GetCurrentProcess()
+        if hasattr(k32,"IsWow64Process2"):
+            k32.IsWow64Process2.argtypes=[wintypes.HANDLE,ctypes.POINTER(wintypes.USHORT),ctypes.POINTER(wintypes.USHORT)]
+            k32.IsWow64Process2.restype=wintypes.BOOL
+            ours,native=wintypes.USHORT(0),wintypes.USHORT(0)
+            if k32.IsWow64Process2(me,ctypes.byref(ours),ctypes.byref(native)):
+                arch=WIN_MACHINES.get(native.value)
+        if arch is None and sys.maxsize<=2**32 and hasattr(k32,"IsWow64Process"):
+            k32.IsWow64Process.argtypes=[wintypes.HANDLE,ctypes.POINTER(wintypes.BOOL)]
+            k32.IsWow64Process.restype=wintypes.BOOL
+            wow=wintypes.BOOL(0)
+            if k32.IsWow64Process(me,ctypes.byref(wow)):
+                arch="x86_64" if wow.value else "x86"
+    except (OSError,AttributeError,ValueError):
+        com_swallowed()
+    if arch is None:
+        # Windows didn't say: a 64-bit Python only runs on 64-bit Windows, and a 32-bit one
+        # goes by the processor name Windows gives it
+        import platform
+        m=platform.machine().lower()
+        if m in ("arm64","aarch64"): arch="arm64"
+        elif sys.maxsize>2**32 or m in ("amd64","x86_64","x64","em64t"): arch="x86_64"
+        else: arch="x86"
+    _win_arch.append(arch)
+    return arch
+
+def _update_win_build_skip(rp,root):
+    """True for a missing file of a Windows compiler build this install doesn't use
+    (UPDATE_WIN_BUILDS): the builds it has are kept up to date, and the one this Windows runs
+    best is added when it isn't here."""
+    if not sys.platform.startswith("win"): return False
+    folder=next((d for d in UPDATE_WIN_BUILDS if rp.startswith(d)),None)
+    if folder is None or os.path.isdir(os.path.join(root,*folder.strip("/").split("/"))): return False
+    arch=win_native_arch()
+    try: old_arm=arch=="arm64" and sys.getwindowsversion().build<WIN11_BUILD
+    except (AttributeError,ValueError): old_arm=False
+    own=UPDATE_WIN_BUILDS[1] if arch=="x86" or old_arm else UPDATE_WIN_BUILDS[0]
+    return folder!=own
 
 def _update_manifest_path():
     return os.path.join(DATADIR,UPDATE_MANIFEST_NAME)
@@ -17939,7 +17999,7 @@ def update_check():
                 except OSError: com_swallowed()
         elif os.path.exists(p):
             LOG.warning("update check: %s is a folder here, not a file; left alone",p)
-        elif checkout or not _update_other_system(rp):
+        elif checkout or not (_update_other_system(rp) or _update_win_build_skip(rp,root)):
             files.append({"path":rp,"sha":sha,"size":size,"status":"new"})
     newer=_update_newer_here(unsure,commit,dates)
     if newer:
@@ -22989,6 +23049,7 @@ class App(tk.Tk):
                         self._batch_signal()             # a failed step must not stall the batch
                     elif kind=="dim": self._log_line(msg,"dim")
                     elif kind=="closeview": self._close_viewer()   # viewer Esc (main thread)
+                    elif kind=="viewfailed": self._view_failed(*msg)   # the page's process ended
                     elif kind=="setang": self._set_view_angles(msg)  # viewer angle dial
                     elif kind=="setrenderer": self._set_renderer(msg,from_page=True)   # Display > WebGL
                     elif kind=="toggletheme": self._toggle_theme()       # the page's theme button / Ctrl+T
@@ -23422,6 +23483,57 @@ class App(tk.Tk):
             wv.core.WebMessageReceived+=_msg
             self._wv_msg_cb=_msg                        # keep delegate alive
         except Exception: com_swallowed()
+        self._hook_view_failed(wv)
+
+    # ---- the embedded page's process ended ----------------------------------------------
+    # Out of memory, a crash, a graphics driver fault: WebView2 then leaves its own "This page
+    # is having a problem" in the pane, with no word to the launcher unless it listens.
+    VIEW_FAILED_KINDS=("RenderProcessExited","BrowserProcessExited")   # the rest mend themselves
+    VIEW_FAILED_WHY={"OutOfMemory":"it ran out of memory","Crashed":"it crashed"}
+    VIEW_REOPEN_MAX=2                                    # opened again by itself so many times ...
+    VIEW_REOPEN_SPAN=300.0                               # ... in as many seconds
+    _view_failed_at=()                                   # when it stopped lately
+
+    def _hook_view_failed(self,wv):
+        """Listen for the page's process ending. The event only leaves a note for the Tk thread."""
+        def _failed(s,a):
+            try: self._log_q.put(("viewfailed",(str(a.ProcessFailedKind),str(getattr(a,"Reason","")))))
+            except Exception: com_swallowed()
+        ev=getattr(getattr(wv,"core",None),"ProcessFailed",None)
+        if ev is None: return                            # the Linux pane reports its own end (_embed_failed)
+        try:
+            wv.core.ProcessFailed+=_failed
+            self._wv_failed_cb=_failed                   # keep delegate alive
+        except Exception: com_swallowed()
+
+    def _view_failed_note(self):
+        """What the log adds when the view is opened again (a subclass's unsaved work)."""
+        return ""
+
+    def _view_failed(self,kind,reason):
+        """The embedded page's process ended: say why and open the page again in a new pane. A
+        page that keeps ending is closed after VIEW_REOPEN_MAX times. Runs on the Tk thread."""
+        if kind not in self.VIEW_FAILED_KINDS or self._webview is None or not self._embed_url: return
+        why=self.VIEW_FAILED_WHY.get(reason,"its process ended")
+        now=time.monotonic()
+        seen=[t for t in self._view_failed_at if now-t<self.VIEW_REOPEN_SPAN]
+        self._view_failed_at=seen+[now]
+        if len(seen)>=self.VIEW_REOPEN_MAX:
+            self._log_line(f"The 3D view stopped again ({why}), so it isn't opened by itself any more: "
+                           "Open Viewer opens it."+self._view_failed_note(),"err")
+            self._close_viewer(); return
+        self._log_line(f"The 3D view stopped ({why}). Opening it again."+self._view_failed_note(),"err")
+        url=self._embed_url; wv=self._webview
+        self._webview=None; self._embed_drop_hooked=False
+        try: wv.pack_forget(); wv.destroy()
+        except Exception: com_swallowed()
+        if not self._ensure_webview():
+            self._embed_url=None
+            try: self._view_placeholder.pack(fill="both",expand=True)
+            except Exception: com_swallowed()
+            return
+        self._webview.load_url(url)
+        self.after(700,self._embed_merge_ui); self.after(2200,self._embed_merge_ui)
 
     def _builder_extra_args(self):
         """Extra mohaa_view.py arguments for every model build (a subclass's own options)."""

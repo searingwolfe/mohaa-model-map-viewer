@@ -8,7 +8,10 @@ General Public License, version 2 or later (see the file headers), like this pro
 
 `python tools/build_ommap.py` builds it for this system with its C compiler; with
 `--target all` it builds for Linux, Windows and macOS with Zig's C compiler
-(`python -m pip install ziglang`). The programs go to `bin/ommap/<system>/`.
+(`python -m pip install ziglang`). The programs go to `bin/ommap/<system>/`. Windows has
+two, `windows-x86_64` for 64-bit Windows and `windows-x86` for 32-bit Windows (built with
+SSE2 maths like the 64-bit builds, so both compile a map alike); the Map Viewer uses the
+one the system runs.
 
     ommap [-vis | -light] [-gamedir folder] [options] mapfile
 

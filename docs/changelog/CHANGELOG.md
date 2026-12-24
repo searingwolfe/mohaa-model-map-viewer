@@ -5706,3 +5706,130 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   yet)**, the script lines), with the box still open and the keyboard still in it. Before,
   they showed the change only once the entity was selected again. The card stays scrolled
   where it was.
+
+## 1.0.363 (December 2026)
+
+- Version 1.0.363. Fixed the map page stopping with "This page is having a problem. Error
+  code: Out of Memory" after a long editing session on a big map. Every brush, patch, terrain
+  or texture change is kept for Undo as the piece of map text it replaced, and the browser
+  kept that piece as a view into the whole text it was cut from, so each change held on to a
+  full copy of the map: about 7 MB each on a 7 MB map, and the 4 GB a page may use was gone
+  after some 580 changes. Modify's rows did the same with their keys and values. Both now keep
+  strings of their own, and the memory in use stays level however many changes are made.
+- If the 3D view's process ever ends (out of memory, a crash, a graphics driver fault), the
+  program says so in the Output pane and opens the view again by itself, with the unsaved
+  Modify and Edit map work offered back. After two such stops in five minutes it leaves the
+  view closed until you open it.
+- The recovery file holds up to 64 MB and 500,000 geometry changes (before, 8 MB and 20,000).
+  Work past a limit keeps the last copy, with a warning to save as `.map`; before, the copy
+  just stopped being updated, and past 20,000 changes its geometry was dropped.
+- While changes are made one after another, the recovery file is written at least every 4
+  seconds (before, only after a pause), and a change made right after an Undo always reaches it.
+- Closing the map while it still asks whether to restore the entities no longer replaces the
+  recovery file with one that holds only the geometry.
+- While the page asks about restoring unsaved work, keys and clicks reach only the question.
+  Before, Delete still deleted the selected brush behind it, and the restored changes were then
+  put in the wrong place in the map's text.
+- The map page warns when its memory use passes 60% of what the browser allows.
+
+## 1.0.364 (December 2026)
+
+- Version 1.0.364. **Save your map**: a window with **Save as .map** and **Later** comes up by
+  itself when unsaved Modify or Edit map work could be lost:
+  - when the 3D view uses 60% of the memory the browser allows it, and again at every further
+    10% (before, only a line that went away after a few seconds);
+  - once your work has been restored after the view stopped or the program was closed;
+  - when the recovery copy can't be kept (too big, or the disk can't take it);
+  - again, saying why, when a save chosen in it couldn't be made, such as under a name that is
+    already taken.
+  Save as .map writes a new file, as Modify's button does: the map you opened stays as it is.
+- The program measures the memory of the view's process itself, every 15 seconds. The browser's
+  own figure, used before, can be many minutes old.
+
+## 1.0.365 (December 2026)
+
+- Version 1.0.365. When memory runs out, **Save your map** lists what to do: save as a `.map`,
+  open the `.map` just saved (**File > Open File...**, Ctrl+Shift+O), and carry on there with
+  fresh memory. It says what **Later** does, that the map you opened stays as it is, and that
+  only Undo starts afresh. Once saved, the status line and the Output pane name the file to open.
+- With nothing unsaved, a window says to open your latest `.map` again to free the memory.
+- A map opened after one that had filled the memory is no longer told that memory is running
+  out: the program waits for two readings in a row, as the last map's memory takes a few
+  seconds to be let go.
+
+## 1.0.366 (December 2026)
+
+- Version 1.0.366. **Opening the map that is already open** builds it again, as **Rebuild** does, and
+  asks about unsaved changes first. Before, after compiling a map and choosing Not now, opening
+  it again only said "Loaded existing" and nothing changed. A map file on disk that has changed
+  since its page was built is now built again when it is opened, whatever changed it.
+- **Rebuild** also asks when your changes were compiled or saved into another file, which the map
+  you opened doesn't have: open that file, build without them, or Cancel. Before, they went from
+  the view without a word.
+- **Brush errors** also tags places where faces of two or more brushes lie on the same plane, one over
+  the other, so their textures flicker in the game. The info card names the faces, links to the
+  brushes and says how to end it. Places nobody can see, faces that aren't drawn and textures made
+  to lie on others are left out.
+- **mirror x / y / z** flips several selected brushes together about the middle of the selection, not
+  each about its own. Patches, whole brush entities (with their origins) and the point entities
+  selected with them go too, in one Undo step, and textures stay in place with texture lock on.
+- **Modify** has **mirror x / y / z** under angles, for entities, or for brushes and entities together.
+- **Copy** in Modify: turning the copies (Yaw, or typed angles) while they follow the mouse no longer
+  leaves a second copy on top of the originals after Undo or Esc.
+- **Texture**: quick clicks on Fit, turn, flip, x2, /2, shift and Natural show at once and are made as
+  one change, one Undo step, when you stop. On a big map each click took about half a second.
+- **Resize** with Grid off lands exactly on the brush beside the face, corner, edge or patch point you
+  pull, slanted walls included, and shows which one it is flush with. The steps get finer as you
+  move closer (1, 1/2, 1/4, 1/8 of a unit). With Grid on nothing changes.
+- Leaving the **Texture** tool turns off its **Rotate** and **Slide** buttons.
+
+## 1.0.367 (December 2026)
+
+- Version 1.0.367. **The compiler on 32-bit Windows.** There is now a 32-bit Windows build of the
+  built-in compiler, `bin/ommap/windows-x86/ommap.exe`, beside the 64-bit one. Before, 32-bit Windows
+  had no compiler it could run.
+- **Compile** asks Windows whether it is 64-bit or 32-bit and uses that build: 64-bit Windows the
+  64-bit one, 32-bit Windows the 32-bit one, Windows on ARM its own when there is one, then the
+  64-bit one (Windows 11) or the 32-bit one. Windows itself is asked, so a 32-bit Python on 64-bit
+  Windows still gets the 64-bit compiler. Only this is read, and nothing leaves the computer.
+- Each compile's log starts with the build it uses, e.g. `(compiler: 64-bit Windows build)`, and says
+  so when this system's own build is missing and another is used.
+- Both Windows builds compile a map alike: from the same `.bsp`, vis and light give the same bytes,
+  and the bsp step's lumps all match except the lightmap coordinates of a few hundred vertices
+  that ommap leaves unset, which already vary from one run to the next with either build. The
+  64-bit compiler itself is unchanged.
+- `tools/build_ommap.py --target windows-x86` builds the 32-bit one (with SSE2 maths, as the 64-bit
+  builds use); `--target all` builds it too.
+
+## 1.0.368 (December 2026)
+
+- Version 1.0.368. **Brush errors** tags only faces on one plane that can be seen to flicker. It no
+  longer tags a crate's inner boards, level with its lid and bottom, when the crate's own slats
+  lie over and under them (most of m3l1b's tags were these func_crates), faces with a solid world
+  brush less than 2 units in front of them (a crate's bottom just over the floor), or overlaps
+  under a unit wide. Two brushes overlapping on a visible face are still tagged.
+- A brush of another entity lying over such a place doesn't count as hiding it, as that entity
+  may move or break.
+
+## 1.0.369 (December 2026)
+
+- Version 1.0.369. **Brush errors** tags **stacked entities**: entities with a model (static
+  props, script_models and the like) of one class and model, every other key alike, whose
+  origins are within a unit of each other (red when they are turned the same way, amber when
+  not). The one on top hides the other, which shows like a ghost once one of them is moved,
+  turned or mirrored, and can be clicked, being an entity of its own. Entities with no model, or
+  with another targetname, #set or other key, are left out: the stock maps stack path nodes,
+  waypoints, script_origins and lights on purpose. The info card names the others on the spot,
+  each a link that selects it, and **Select every extra copy** selects all but the first on each
+  spot (not ones with a targetname, which the level script may use), for Modify's Delete. The
+  tags follow Modify's changes as they are made.
+- A **Copy** that is still following the mouse is no longer written by Save as .map, Save as
+  .bsp, Compile..., Copy text or the recovery file. Its copies stand on the originals until a
+  click puts them down, so a save, a compile or a restore after a stop could leave every copied
+  entity doubled on its own spot. The Save buttons stay greyed while only such a copy is there.
+- A selected entity that Modify has moved, turned or mirrored no longer leaves its selection box
+  behind where it was.
+- The release page has two Windows downloads, 64-bit and 32-bit, each with its own build of the
+  compiler. The updater keeps the build an install came with and doesn't offer the other one,
+  unless it is the build that Windows runs best (a 32-bit download on 64-bit Windows is offered
+  the faster 64-bit build). It asks Windows the same way the compiler does (`win_native_arch`).

@@ -5,7 +5,9 @@
     python tools/build_ommap.py --target windows-x86_64
 
 The program goes to bin/ommap/<system>/ommap (ommap.exe on Windows), where the editor
-looks for it. Zig builds for the other systems from any one of them: install it with
+looks for it. Windows has two: windows-x86_64 for 64-bit Windows and windows-x86 for
+32-bit Windows; the editor picks the one the system runs. Zig builds for the other
+systems from any one of them: install it with
     python -m pip install ziglang
 Exit code 0 when every build asked for was made.
 """
@@ -36,10 +38,15 @@ TARGETS = {
     "linux-x86_64": "x86_64-linux-gnu.2.17",
     "linux-arm64": "aarch64-linux-gnu.2.17",
     "windows-x86_64": "x86_64-windows-gnu",
+    "windows-x86": "x86-windows-gnu",
     "macos-x86_64": "x86_64-macos",
     "macos-arm64": "aarch64-macos",
 }
 CFLAGS = ["-O2", "-s", "-fcommon", "-w", "-Wno-incompatible-pointer-types", "-Wno-int-conversion"]
+# Flags only one target gets. The 32-bit Windows build does its floating-point maths with
+# SSE2, as every 64-bit build does, so it lights a map exactly as they do (the older x87
+# maths rounds differently). Zig already does so by default; this keeps it that way.
+TARGET_FLAGS = {"windows-x86": ["-msse2", "-mfpmath=sse"]}
 
 
 # ==============================================================================
@@ -56,6 +63,8 @@ def native_target():
     m = platform.machine().lower()
     arch = "arm64" if m in ("arm64", "aarch64") else "x86_64"
     if sys.platform.startswith("win"):
+        if m in ("x86", "i386", "i486", "i586", "i686") and sys.maxsize <= 2 ** 32:
+            return "windows-x86"    # a 32-bit compiler on 32-bit Windows
         return "windows-" + arch
     return ("macos-" if sys.platform == "darwin" else "linux-") + arch
 
@@ -70,7 +79,7 @@ def build(target, use_zig):
         cc = [sys.executable, "-m", "ziglang", "cc", "-target", TARGETS[target]]
     else:
         cc = [os.environ.get("CC") or shutil.which("cc") or shutil.which("gcc") or shutil.which("clang") or "cc"]
-    cmd = cc + CFLAGS + (["-DWIN32", "-D_WIN32"] if win else []) + \
+    cmd = cc + CFLAGS + TARGET_FLAGS.get(target, []) + (["-DWIN32", "-D_WIN32"] if win else []) + \
         ["-I" + SRC, "-I" + os.path.join(SRC, "common"), "-o", tmp] + sources() + (["-lm"] if win else ["-lm", "-lpthread"])
     print("building %s ..." % target, flush=True)
     r = subprocess.run(cmd, capture_output=True, text=True)

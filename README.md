@@ -72,9 +72,10 @@ reasoning behind it, is in [`docs/DETAILED_FEATURES.md`](docs/DETAILED_FEATURES.
 
 ## Windows
 
-* Download the Windows zip from the latest
-[release](https://github.com/searingwolfe/mohaa-model-map-viewer/releases/latest) (Linux and macOS have
-their own zip there), or click the green `<> Code` button and choose `Download ZIP` for the newest
+* Download a Windows zip from the latest
+[release](https://github.com/searingwolfe/mohaa-model-map-viewer/releases/latest): the 64-bit one, or
+the 32-bit one for 32-bit Windows (Settings > System > About says which you have). Linux and macOS
+have their own zip there. Or click the green `<> Code` button and choose `Download ZIP` for the newest
 files. <br>
 Extract the folder anywhere on your PC.
 
@@ -358,7 +359,7 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
 | **Light preview** | | For a `.map`: the lighting the compiler would bake, without compiling. |
 | **Weather** | <kbd>Y</kbd> | The game's rain and snow, with its cvars and presets. |
 | **Decals, leak trail** | <kbd>=</kbd> <kbd>P</kbd> | The map's decals, and a trail marking where a map leaks. |
-| **Brush errors** | | A tag over each brush that is in the map more than once; its info card links to the copies. |
+| **Brush errors** | | A tag over each brush that is in the map more than once, over faces of different brushes on the same plane, whose textures flicker in the game, and over entities stacked on one spot (the one on top hides the other). The info card links to the brushes and entities. |
 | **Level script entities** | <kbd>Ctrl</kbd>+<kbd>E</kbd> | What the map's `.scr` spawns, hides and sets at the start. |
 | **Doors and exploders** | <kbd>O</kbd> | Open door, Run exploder and Reset exploder. |
 | **Game cvars** | <kbd>`</kbd> | `r_showtris`, `ai_showroutes`, `sv_showbboxes` and more, working in the page. |
@@ -382,7 +383,7 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
 | Feature | What it does |
 |---|---|
 | **Add** | Any class or model from your paks, in folders with a search. It follows the cursor as its model until you click. |
-| **Change** | Move, Trim origin, angles, Align, Spawnflags, Make path and Grid. |
+| **Change** | Move, Trim origin, angles, mirror, Align, Spawnflags, Make path and Grid. |
 | **AI routes** | Worked out the way the game builds its `.pth`. |
 | **Undo and save** | Unlimited Undo, **Save as .bsp** and **Save as .map**. |
 
@@ -476,8 +477,8 @@ Undo step. Each tool's cursor carries its button's picture, so you can tell whic
 | **▭ Draw brush** | Drag an outline (or draw any freehand shape), set the height and click.<br>• About 70 shapes in a searchable list: solids, ramps and stairs, roofs, walls, trim, terrain and curved patches.<br>• **Draw any axis** draws on a slope or an upright surface; hold `Ctrl`, `Alt` or `Ctrl+Alt` to turn the first plane off the face.<br>• `Shift+click` selects brushes without drawing. |
 | **Match dimensions** | Makes the selected brushes the size and angles of another brush or entity, a script-spawned trigger too.<br>• `Shift` also copies its exact clipped shape, `Ctrl` its Z position, `Alt` its X and Y position. |
 | **Textures** | **Browse...** picks one from this map or all of your paks, folder by folder, with a search.<br>• A list of tool textures: caulk, hint, vis, skip, clip, playerclip, nodraw, trigger, origin and more. |
-| **Brush rows** | **Split**, **Merge**, **top / base** and **mirror**.<br>• **Merge** makes touching or overlapping brushes one brush where together they fill one shape with no dent or gap. |
-| **⇕ Resize** | Drag a face, corner, edge or patch control point. |
+| **Brush rows** | **Split**, **Merge**, **top / base** and **mirror** (the whole selection together).<br>• **Merge** makes touching or overlapping brushes one brush where together they fill one shape with no dent or gap. |
+| **⇕ Resize** | Drag a face, corner, edge or patch control point.<br>• With **Grid** off it lands flush on the brush beside it, and the steps get finer as you move closer. |
 | **✥ Move** | Drag, and nudge with **Trim**. |
 | **Copy** (`Alt+C`) | The selection follows the mouse until a click puts it down.<br>• **Turn** (`Alt+Q`) and **Yaw** (`Alt+R`); a turned brush keeps its textures in place (texture lock). |
 | **✂ Clip** | Cut a brush through two or three points, or in one `Alt+click` straight through it as you see it.<br>• **Cut intersects**: the brush selected first cuts through the others it overlaps. They lose the part inside it, split into pieces where one brush can't keep the shape, deleted when wholly inside. |
@@ -503,7 +504,8 @@ Add, Move and Copy:
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> | Along one axis only |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd> | Stacked over where it started, flush by its own height |
 
-**Compile...** (`F9`) builds a `.bsp` from the map as you see it, with the built-in compiler:
+**Compile...** (`F9`) builds a `.bsp` from the map as you see it, with the built-in compiler (on
+Windows, its 64-bit or 32-bit build, whichever your Windows is):
 
 | Feature | What it does |
 |---|---|
@@ -537,7 +539,8 @@ number, so both new and changed files are found.
 
 * Both viewers together, since they share the folder.
 * Only your system's files: a Windows download isn't offered the Linux / macOS launchers and
-  compiler builds, and the reverse.
+  compiler builds, and the reverse. A Windows download keeps the compiler build it came with
+  (64-bit or 32-bit), and is offered the other only when that is the one your Windows runs best.
 * Your settings and built pages in `output/` and the packages in `bin/libs*` are left alone.
 
 **After installing**

@@ -380,6 +380,11 @@ opened in a plain browser shows everything already built into it.
       the mouse, each about its own origin, in whole degrees (Ctrl: 15s), one Undo per drag.
     - A path node or other info_ entity (not info_splinepath) turns on its yaw only (pitch and
       roll off, one flat ring), its box staying as it is while its arrow turns.
+    - **mirror x / y / z** (under angles) flips everything selected together, about the middle of
+      the selection: the entities change sides and turn to face the mirrored way, and with Edit
+      map on the brushes and patches selected go with them. One entity alone turns where it
+      stands. z turns things upside down. A model itself can't be turned inside out, so a
+      lopsided one keeps its shape. One Undo step.
   * **Routes and saving**
     - **AI routes** show its links as soon as it is placed, worked out the way the game builds
       its `.pth`.
@@ -392,6 +397,12 @@ opened in a plain browser shows everything already built into it.
       (the map details', or the file tree's Rebuild in viewer), while changes aren't saved asks first: Save as .bsp, Save as .map, Discard
       changes or Cancel. Cancel keeps this map open, and the other one opens (or the map is
       rebuilt) after a save or a discard.
+    - Opening the map that is already open (after compiling it and choosing **Not now**, say) is a
+      **Rebuild**, with the same question first. A map file on disk that has changed since its page
+      was built is built again whenever it is opened.
+    - When your changes were compiled or saved into another file, the map you opened doesn't have
+      them. Rebuild, or opening it again, then asks: **Open that file**, **Build without them** or
+      Cancel.
   * **The map's own entities**
     - Selecting one of the map's own point entities (a broken path node, say) lists it in Modify too
       (every one selected, when several are), to edit, move or trim it the same way, or to
@@ -406,6 +417,8 @@ opened in a plain browser shows everything already built into it.
       a new entity of the map, the same as picking its classname and model and placing it with
       Add, with the keys the script gives it where it spawns it (not its targetname or target, and
       not what its threads do to it later). Move, Trim origin and Delete leave script entities alone.
+    - A Copy is only part of the map once a click puts it down: until then Save, Compile..., Copy
+      text and the recovery file leave it out (its copies stand on the originals until then).
   * **Helpers**
     - **Align** (by trim step; click for the next, Shift+click for off) draws white lines out of
       the selected entity's origin to line other things up with: **Straight** along X, Y and Z,
@@ -452,6 +465,25 @@ opened in a plain browser shows everything already built into it.
   them for the whole map. A duplicate brush's info card names its copies, each a link that
   selects it, and **Select every extra copy** selects every exact copy of a world brush but the
   first of each, ready for Delete (Edit map).
+  - Red, **same plane, flickers**: faces of two or more brushes lie on the very same plane, facing
+    the same way, one over the other with different textures (or the same one laid
+    differently). The game draws both at the same depth, so they flicker through each other. The
+    info card names the faces and brushes, each a link, and says how to end it: move or resize
+    one, or give the face not meant to be seen common/caulk.
+  - Left out: places nobody can see (a world brush stands on them or less than 2 units in front
+    of them, or a brush of the same entity does, such as a crate's slats over its lid), strips
+    under a unit wide, faces that aren't drawn (caulk, clips, triggers...), and textures made to
+    lie on others (`polygonOffset`). A brush of another entity doesn't hide them: it may move or
+    break.
+  - Red, **stacked**: two or more entities with a model (static props, script_models...) of one
+    class and model, every other key alike, whose origins are within a unit of each other (amber
+    when they are turned different ways). The one on top hides the other, which shows like a
+    ghost once one of them is moved, turned or mirrored, and can be clicked, being an entity of
+    its own. Entities with no model, or another targetname, #set or other key, aren't tagged: the
+    stock maps stack path nodes, waypoints, script_origins and lights on purpose. The info card
+    names the others on the spot, each a link that selects it, and **Select every extra copy**
+    selects all but the first on each spot (not ones with a targetname), ready for Modify's
+    Delete. The tags follow Modify's changes as they are made.
 * **In the game** on a brush's info card (**N**): what it stops once compiled (players, actors,
   bullets, vehicles), its material, contents and surface flags, from its textures and face
   numbers as the built-in Compile reads them. Each face's own numbers and its shader's
@@ -736,7 +768,9 @@ way here.
       ramp, and split in 4 across x and y it's four outer corner ramps.
     * **top − / +** and **base − / +** narrow or widen the top or base by the grid step each side. A
       point opens into a square, and narrowing past nothing leaves a point.
-    * **mirror x / y / z** flips it across the middle of its box (z: upside down).
+    * **mirror x / y / z** flips the selection across its middle (z: upside down): several brushes
+      and patches, whole brush entities and the point entities selected with them all go together,
+      as one piece. With **texture lock** on, the textures stay where they were on each face.
     * **Merge** (beside Split, on with 2 or more brushes of one entity selected, two of them
       touching or overlapping) makes them one brush where together they fill one shape with no
       dent or gap: boxes side by side, a brush inside another or poking out flush.
@@ -749,7 +783,11 @@ way here.
   * **⇕ Resize**: drag a face of a brush to pull it out or push it in, along its own direction. The
     brush's corners show as white crosses: drag a **corner** or an **edge** to reshape the brush
     freely. It stays a closed, convex brush, and the faces keep their textures. On a patch, drag any
-    **control point**. The face under the mouse (the one a drag pulls) is outlined in green and,
+    **control point**. With **Grid** off, a face, corner, edge or point pulled close to a neighbouring
+    brush lands exactly on it, however odd its place (a wall at 70.176, or a slanted one): the
+    face it is flush with is outlined in green and named in the status line. The steps get
+    finer as you move closer: 1 unit, then 1/2, 1/4 and 1/8. With Grid on, the grid step is
+    kept to. The face under the mouse (the one a drag pulls) is outlined in green and,
     on a selected brush, filled green instead of red; the corner or edge a drag would take is
     outlined in green, its corners' white crosses turning green too (red when Ctrl+Alt would
     remove them). The keys held while you drag choose the way:
@@ -938,11 +976,12 @@ way here.
         patches, terrain blocks and origin brushes are left alone.
   * **▦ Texture**: a click selects the face it lands on (Ctrl+click: the whole brush), for
     **Fit** (once across the face), turn ⟲ ⟳, flip, shift, scale up or down, or **Natural**
-    (reset).
+    (reset). Quick clicks show at once and are made as one change, one Undo step, when you stop.
     * **Rotate** and **Slide** (one at a time) turn or slide a face's texture by any amount with
       a drag on the face. With several faces selected (Shift+click, or Same faces), a drag that
       starts on one of them moves all of them: Slide by the same distance, Rotate by the same
-      angle about the middle of the face pressed, as one Undo step.
+      angle about the middle of the face pressed, as one Undo step. They go off when you leave
+      the Texture tool.
     * To lay a texture, take one with the eyedropper or **Alt+click** (or choose one with
       **Browse...** or *- tool textures -*, which also puts it on the face selected): the panel
       then shows **Holding** *texture* with its scale, rotate and shift, and each click lays it
@@ -1224,7 +1263,20 @@ way here.
 * **Changed geometry shows without the baked light.** The view draws the map as a `.map` until it is
   compiled again, and Undo back to the map as opened brings the light back. Save as `.bsp` stays
   greyed after a brush, patch or terrain change (a `.bsp` holds its brushes compiled). The changes
-  are kept by Modify's recovery file, and Save as `.map` keeps them to carry on later.
+  are kept by Modify's recovery file, and Save as `.map` keeps them to carry on later. The
+  recovery file is written a moment after each change, and at least every 4 seconds while
+  you keep changing things.
+* **If the 3D view ever stops** (out of memory, a graphics driver fault), the program opens it
+  again by itself, says why in the Output pane, and offers the unsaved work back: choose
+  **Restore**. Work too big for one recovery file (over about 60 MB, or 500,000 changes) keeps
+  the last copy made.
+* **Save your map** is a window that comes up by itself when unsaved work could be lost, with
+  **Save as .map** (a new file: the map you opened stays as it is) and **Later**. It asks when
+  the 3D view uses 60% of the memory the browser allows it, and again at every further 10%
+  (it lists the steps: save, open the saved `.map` with **File → Open File...**, carry on there
+  with fresh memory; with nothing unsaved it only says to open your map again);
+  once your work has been restored after a stop; when a recovery copy can't be kept; and again,
+  saying why, when a save chosen in it couldn't be made.
 * **Compile...** (on the page, File > Compile map..., or F9) builds a `.bsp` from the map
   **as you see it, changes included**, whether you opened a `.bsp` or a `.map`. Its window
   has what MBuilder offers:

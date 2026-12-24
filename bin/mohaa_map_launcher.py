@@ -2030,7 +2030,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
    </div>
    <div class="sect">
      <h2>Show</h2>
-     <div class="tg" style="margin-bottom:7px"><button id="bFull" title="Full Brightness (B). Off: the map lit the way the game lights it (lightmaps, vertex light); a .map without baked light gets the light preview: its ambient light, plus the lights you Turn on and the sun. On: every texture at full brightness, as MOHRadiant shows it.">Full Brightness<span class="k">B</span></button><button id="bSimpleSky" title="Simple Sky (K). On: the sky brushes solid, their picture tiled, as MOHRadiant draws them. Off: the game's sky box and its moving clouds, drawn behind everything, so whatever is behind a sky brush shows through it as in game.">Simple Sky<span class="k">K</span></button><button id="bSimpleMod" title="Simple models (M). On: each tree that has a sprite version is drawn as that sprite alone, the way the game draws trees far away; it turns about its upright axis to face the camera. Off: the whole tree. Models with no sprite version (bushes, props) don't change. Emitters (waterfalls, sparks, electrical fire) stop and their models are drawn still.">Simple models<span class="k">M</span></button><button id="bRoutes" title="AI routes: the game cvar ai_showroutes (game cvars, `): the connections the AI can walk between path nodes, from the map's .pth file (worked out here when it has none, and for Modify's new nodes), green both ways, a red arrowhead one way. Only the nodes within ai_showroutes_distance of the camera (I). Alt+I: switch between the game's .pth and the viewer's own paths, worked out here as the game does for a map with no .pth (from the map as it is now: the Map Editor's new brushes and Modify's nodes too) and kept in the output folder, so the next switch is instant. Alt+Shift+I: work the viewer's out again. Esc cancels while they are being worked out. While they are in use, the Map Editor's brush changes rework them by themselves (when that takes under 2.5 seconds).">AI routes<span class="k">I</span></button><button id="bAiErr" title="AI errors: the tags over path nodes saying what is wrong with them: no paths, N one-way, own group of N (joined to each other but not to the map's other nodes), in the wall, no angle (a CORNER_LEFT, CORNER_RIGHT, CRATE or LOW_WALL_ARC node without an angle). On by itself when AI routes is turned on and off when it is turned off; click to hide or show them while AI routes stays on. Tags that aren't errors (DONT_LINK, a duplicate, 48 paths or a cell full) stay">AI errors</button><button id="bBrErr" title="Brush errors: a tag over each brush that is in the map more than once, the very same corners in the same entity (the world's func_groups count as the world). Red, duplicate: the copies have the same textures and contents too. Amber, same shape: their textures or contents differ. The copies hide each other, and a doubled clip stays solid whichever copy is changed. Tags show near the camera, where one of the brushes is drawn (a doubled clip's with Clips on); a brush's info card links to its copies">Brush errors</button><button id="bSunFlare" title="Sun flare (J). On: the game's lens flare, drawn as the game draws it when the view looks toward the map's sun and nothing solid is between the camera and the sky that way, with the screen's glare that fades when the sun goes out of sight. Off: no flare, as in MOHRadiant.">Sun flare<span class="k">J</span></button></div>
+     <div class="tg" style="margin-bottom:7px"><button id="bFull" title="Full Brightness (B). Off: the map lit the way the game lights it (lightmaps, vertex light); a .map without baked light gets the light preview: its ambient light, plus the lights you Turn on and the sun. On: every texture at full brightness, as MOHRadiant shows it.">Full Brightness<span class="k">B</span></button><button id="bSimpleSky" title="Simple Sky (K). On: the sky brushes solid, their picture tiled, as MOHRadiant draws them. Off: the game's sky box and its moving clouds, drawn behind everything, so whatever is behind a sky brush shows through it as in game.">Simple Sky<span class="k">K</span></button><button id="bSimpleMod" title="Simple models (M). On: each tree that has a sprite version is drawn as that sprite alone, the way the game draws trees far away; it turns about its upright axis to face the camera. Off: the whole tree. Models with no sprite version (bushes, props) don't change. Emitters (waterfalls, sparks, electrical fire) stop and their models are drawn still.">Simple models<span class="k">M</span></button><button id="bRoutes" title="AI routes: the game cvar ai_showroutes (game cvars, `): the connections the AI can walk between path nodes, from the map's .pth file (worked out here when it has none, and for Modify's new nodes), green both ways, a red arrowhead one way. Only the nodes within ai_showroutes_distance of the camera (I). Alt+I: switch between the game's .pth and the viewer's own paths, worked out here as the game does for a map with no .pth (from the map as it is now: the Map Editor's new brushes and Modify's nodes too) and kept in the output folder, so the next switch is instant. Alt+Shift+I: work the viewer's out again. Esc cancels while they are being worked out. While they are in use, the Map Editor's brush changes rework them by themselves (when that takes under 2.5 seconds).">AI routes<span class="k">I</span></button><button id="bAiErr" title="AI errors: the tags over path nodes saying what is wrong with them: no paths, N one-way, own group of N (joined to each other but not to the map's other nodes), in the wall, no angle (a CORNER_LEFT, CORNER_RIGHT, CRATE or LOW_WALL_ARC node without an angle). On by itself when AI routes is turned on and off when it is turned off; click to hide or show them while AI routes stays on. Tags that aren't errors (DONT_LINK, a duplicate, 48 paths or a cell full) stay">AI errors</button><button id="bBrErr" title="Brush errors: a tag over each brush that is in the map more than once, the very same corners in the same entity (the world's func_groups count as the world). Red, duplicate: the copies have the same textures and contents too. Amber, same shape: their textures or contents differ. The copies hide each other, and a doubled clip stays solid whichever copy is changed. Red, same plane: faces of two brushes lie on the very same plane and overlap, so their textures flicker through each other in the game. Red, stacked: two entities with a model, of one class and model and every other key alike, on the very same spot (amber when turned other ways); the one on top hides the other, which shows like a ghost once one is moved. Tags show near the camera, where one of the brushes is drawn (a doubled clip's with Clips on); a brush's info card links to its copies, or to the face it flickers with, and an entity's to the others on its spot">Brush errors</button><button id="bSunFlare" title="Sun flare (J). On: the game's lens flare, drawn as the game draws it when the view looks toward the map's sun and nothing solid is between the camera and the sky that way, with the screen's glare that fades when the sun goes out of sight. Off: no flare, as in MOHRadiant.">Sun flare<span class="k">J</span></button></div>
      <div class="tg" id="filtBtns" style="margin-bottom:7px"></div>
      <button id="bShowAll" title="Show every group (Ctrl+A)">All<span class="k">Ctrl+A</span></button>
      <button id="bShowNone" title="Hide everything with a label or a marker (entities, models, paths, AI nodes, lights, triggers, clips, caulk...): only the map's own surfaces stay, World, Patches, Translucent, Liquids, Details and Terrain (Ctrl+Shift+A)">None</button>
@@ -2071,6 +2071,10 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <input type="text" id="modAngP" title="pitch" style="width:36px;padding:1px 3px;font:inherit;font-size:11px"><input type="text" id="modAngY" title="yaw" style="width:36px;padding:1px 3px;font:inherit;font-size:11px"><input type="text" id="modAngR" title="roll" style="width:36px;padding:1px 3px;font:inherit;font-size:11px">
        <button class="sm" id="bModRot" title="A circle round the selected entity, facing you: drag inside it to turn it about the line you look along (Shift: tumble it). A path node or other info_ entity: a flat circle that turns its yaw. Whole degrees; letting go makes the turn (one Undo).&#10;Ctrl: 15 degrees at a time&#10;Esc cancels">&#10227; Rotate</button>
        <button class="sm" id="bModAxes" title="Three rings round the selected entity, the world's X (red), Y (green) and Z (blue): drag one to turn it about that axis. A path node or other info_ entity: only Z (its yaw). Whole degrees; letting go makes the turn (one Undo).&#10;Ctrl: 15 degrees at a time&#10;Esc cancels">&#8853; Axes</button></div>
+     <div class="row co" id="modMirRow" style="gap:3px">mirror
+       <button class="sm" id="bModMirX" title="Mirror across x: the selected entities change sides together about their middle, and each faces the other way. One entity stays where it is and only turns. With Edit map on, the selected brushes and patches go with them. One Undo">x</button>
+       <button class="sm" id="bModMirY" title="Mirror across y: the selected entities change sides together about their middle, and each faces the other way. One entity stays where it is and only turns. With Edit map on, the selected brushes and patches go with them. One Undo">y</button>
+       <button class="sm" id="bModMirZ" title="Mirror across z: upside down. The selected entities change height together about their middle and are turned over (a path node or other info_ entity only moves). With Edit map on, the selected brushes and patches go with them. One Undo">z</button></div>
      <div class="row" style="gap:4px;flex-wrap:wrap">
        <button class="sm" id="bModSaveBsp" title="Save a copy of the .bsp with the new entities in its entity lump (everything else byte for byte) and a new &quot;map_time&quot;, so the game rebuilds the AI's .pth. Never over the original.&#10;&#10;A quick save, not a compile: only entities and path nodes change (their keys, origins, angles; added, copied, deleted). Brushes, patches and terrain are copied as they were compiled, so once any of them is changed in Edit map this button is off: use Save as .map, then Compile... (Edit map) to build a new .bsp">Save as .bsp</button>
        <button class="sm" id="bModSaveMap" title="Save the .map with the new entities added, as a new file.&#10;&#10;A quick save, not a compile: it writes the .map text (entities and path nodes, and the brushes, patches and terrain changed in Edit map), but the game plays a .bsp: Compile... (Edit map) builds one from it">Save as .map</button>
@@ -2152,7 +2156,7 @@ const CONTENTS_DETAIL=0x8000000, CONTENTS_ORIGIN=0x1000000, CONTENTS_TRANSLUCENT
       CONTENTS_LIQUID=0x8|0x10|0x20, CONTENTS_CLIPS=0x10000|0x20000|0x40000|0x80000;
 // Texture render hints from the build (keep in step with TF_* in mohaa_map_view.py)
 const TF_SKY=1, TF_NODRAW=2, TF_ALPHATEST=4, TF_BLEND=8, TF_ADD=16, TF_TWOSIDED=32, TF_MISSING=64, TF_SPRITE=128, TF_FILTER=256,
-      TF_LOD=512;
+      TF_LOD=512, TF_OFFSET=1024;
 // What a face or marker is, for the Show filters (one bit per filter group)
 const C_WORLD=1<<0, C_DETAIL=1<<1, C_ENTBRUSH=1<<2, C_PATCH=1<<3, C_TERRAIN=1<<4, C_CAULK=1<<5,
       C_CLIP=1<<6, C_TRIGGER=1<<7, C_HINT=1<<8, C_SKY=1<<9, C_LIQUID=1<<10, C_TRANS=1<<11,
@@ -2167,6 +2171,13 @@ const C_ENTITIES=C_ENTBRUSH|C_POINT|C_LIGHT|C_AINODE|C_PATH|C_MODEL|C_STATIC|C_V
 // volumes of the triggers the level script spawns (drawScriptTrigs). C_SCRIPT marks the
 // entities the level script spawns
 // (scriptEnts), on top of their own kind.
+
+// A string that stands on its own. The browser keeps a piece cut from a long text (slice, a
+// regex match) as a view into that text, and the whole text stays in memory for as long as
+// the piece is held: one texture name could keep a 7 MB map. The map's text is replaced at
+// every edit, so whatever is cut from it and kept past the next edit goes through here.
+// (Pieces under 13 characters are always copied; joining and cutting makes a copy of the rest.)
+function ownStr(s){return s.length<13?s:(' '+s).slice(1);}
 
 // ---- tokenizer -------------------------------------------------------------
 // Tokens: { } ( ) "quoted text" and bare words. // starts a comment that runs to
@@ -2196,6 +2207,9 @@ function readMap(text){
   const T=mapTokens(text), t=T.t, N=t.length;
   let p=0;
   const ents=[], errors=[];
+  // keys, values and texture names outlive this text (Modify's rows, the texture lists): each
+  // is a string of its own, made once however often it is used
+  const kept=new Map(), own=s=>{let o=kept.get(s);if(o===undefined){o=ownStr(s);kept.set(o,o);}return o;};
   const num=()=>{const v=parseFloat(tokStr(t[p++])); return isFinite(v)?v:0;};
   const isNum=k=>{if(k>=N)return false;const s=t[k];return typeof s==='string'&&/^[-+]?(\d|\.\d)/.test(s);};
   // An error keeps where in the text it happened (off), for the list of skipped blocks.
@@ -2219,7 +2233,7 @@ function readMap(text){
       expect('(');expect('(');const r0=[num(),num(),num()];expect(')');expect('(');const r1=[num(),num(),num()];expect(')');expect(')');
       f.tm=[r0,r1];
     }
-    f.tex=word();
+    f.tex=own(word());
     const nums=[];
     if(!f.tm){while(nums.length<5&&isNum(p))nums.push(num());
       if(nums.length>=5){f.sh=[nums[0],nums[1]];f.rot=nums[2];f.sc=[nums[3]||0.5,nums[4]||0.5];}}
@@ -2229,13 +2243,13 @@ function readMap(text){
       else tail.push(tokStr(t[p++]));}
     const tn=tail.filter(x=>typeof x==='number');
     if(tn.length>0)f.cont=tn[0]|0; if(tn.length>1)f.flags=tn[1]|0; if(tn.length>2)f.val=tn[2];
-    f.extra=tail.filter(x=>typeof x==='string').join(' ');
+    f.extra=own(tail.filter(x=>typeof x==='string').join(' '));
     if(/\bdetail\b/i.test(f.extra))f.cont|=CONTENTS_DETAIL;
     return f;
   }
   function patch(def3){
     expect('{');
-    const P={tex:word(),w:0,h:0,cont:0,flags:0,val:0,sub:0,pts:null,def:def3?3:2};
+    const P={tex:own(word()),w:0,h:0,cont:0,flags:0,val:0,sub:0,pts:null,def:def3?3:2};
     expect('(');
     const at=T.s[p-1];                                // the header, for a size error below
     const hdr=[];while(p<N&&t[p]!==')')hdr.push(tokStr(t[p++]));expect(')');
@@ -2268,7 +2282,7 @@ function readMap(text){
     expect('{');
     while(p<N&&t[p]!=='}'){
       const miss=num(),b2=num(); expect('(');
-      const tx=word(); const v=[];while(p<N&&t[p]!==')')v.push(parseFloat(tokStr(t[p++]))||0); expect(')');
+      const tx=own(word()); const v=[];while(p<N&&t[p]!==')')v.push(parseFloat(tokStr(t[p++]))||0); expect(')');
       T2.corners.push({miss:miss|0,b:b2,tex:tx,sh:[v[0]||0,v[1]||0],rot:v[2]||0,tw:v[3]||0,sc:[v[4]||1,v[5]||1],cont:(v[6]||0)|0,flags:(v[7]||0)|0});
     }
     expect('}');
@@ -2313,7 +2327,7 @@ function readMap(text){
             (prim.kind===0?e.brushes:prim.kind===1?e.patches:e.terrains).push(prim);}
           else e.prims.push(null);
         }else{
-          const k=tokStr(t[p++]); const v=(p<N&&t[p]!=='}'&&t[p]!=='{')?tokStr(t[p++]):'';
+          const k=own(tokStr(t[p++])); const v=(p<N&&t[p]!=='}'&&t[p]!=='{')?own(tokStr(t[p++])):'';
           e.kv.push([k,v]); const kl=k.toLowerCase(); if(!(kl in e.kvl))e.kvl[kl]=v;
         }
       }
@@ -2830,6 +2844,141 @@ function brushDupGroups(sc,map){
     out.push({prims:L.map(a=>a.pi),kind:kind});}
   return out.sort((a,b)=>a.prims[0]-b.prims[0]);
 }
+// ---- textures on the very same plane: two brushes' faces drawn in one place ----------------
+// Where two brushes have faces on one plane, facing the same way and overlapping, the game draws
+// both at the same depth: which one wins changes from pixel to pixel as the view moves, and the
+// textures flicker through each other. Each such pair:
+//   {a, b, pa, pb, at, area}: the faces, their brushes (prim numbers), the overlap's middle and size.
+// Left out: faces the game doesn't draw (caulk, nodraw, clips...) or draws a little nearer on
+// purpose (polygonOffset decals); two faces that look the same there (one texture, lying the same
+// way); overlaps nobody can see, with solid brushes standing on all of it or less than COP_GAP in
+// front of it (a crate's bottom just over the floor); overlaps under COP_WIDE across, too thin to
+// show; and pairs skip(pa, pb) answers for (copies of one brush, which have a tag of their own).
+// The brushes that hide an overlap are the world's and those of the two faces' own entities (a
+// crate's slats lying over its lid): another entity's may move or break, and show it again.
+// flags(ti): texture ti's TF_ bits.
+const COP_TOL=0.04, COP_AREA=1, COP_THIN=0.1, COP_WIDE=1, COP_GAP=2;
+const COP_UNDRAWN=C_CAULK|C_CLIP|C_TRIGGER|C_HINT|C_ORIGIN|C_PORTAL|C_NODRAW|C_SKY|C_VIS|C_RAIN|C_FOLIAGE;
+function facePoly(sc,f){const o=[];for(let i=sc.faceV0[f],e=i+sc.faceVN[f];i<e;i++)o.push([sc.pos[i*3],sc.pos[i*3+1],sc.pos[i*3+2]]);return o;}
+// the parts of the flat polygon P on either side of the plane n.x = d: [the side n points to, the other]
+function polySplit(P,n,d,eps){
+  const S=P.map(p=>n[0]*p[0]+n[1]*p[1]+n[2]*p[2]-d);
+  if(S.every(s=>s<=eps))return[null,P];if(S.every(s=>s>=-eps))return[P,null];
+  const F=[],B=[];
+  for(let i=0;i<P.length;i++){const j=(i+1)%P.length,a=P[i],b=P[j],s=S[i],t=S[j];
+    if(s>=0)F.push(a);if(s<=0)B.push(a);
+    if((s>0&&t<0)||(s<0&&t>0)){const k=s/(s-t),q=[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];F.push(q);B.push(q);}}
+  return[F.length>2?F:null,B.length>2?B:null];}
+// a flat polygon's area, middle and longest reach
+function polySize(P){
+  let ax=0,ay=0,az=0,far=0;const m=[0,0,0],o=P[0];
+  for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],u=[a[0]-o[0],a[1]-o[1],a[2]-o[2]],v=[b[0]-o[0],b[1]-o[1],b[2]-o[2]];
+    ax+=u[1]*v[2]-u[2]*v[1];ay+=u[2]*v[0]-u[0]*v[2];az+=u[0]*v[1]-u[1]*v[0];for(let k=0;k<3;k++)m[k]+=a[k]/P.length;
+    for(const c of P)far=Math.max(far,Math.hypot(a[0]-c[0],a[1]-c[1],a[2]-c[2]));}
+  return{area:Math.hypot(ax,ay,az)/2,mid:m,far:far};}
+// a flat convex polygon's narrowest width: across it from its edge where it is thinnest
+function polyWidth(P){
+  let w=Infinity;
+  for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],e=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],l=Math.hypot(e[0],e[1],e[2]);
+    if(l<1e-6)continue;let far=0;
+    for(const c of P){const d=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+      far=Math.max(far,Math.hypot(d[1]*e[2]-d[2]*e[1],d[2]*e[0]-d[0]*e[2],d[0]*e[1]-d[1]*e[0])/l);}
+    w=Math.min(w,far);}
+  return w===Infinity?0:w;}
+// how a brush face lays its picture, as (s, t) of a point on it, from three of its corners; or null
+function faceUV(sc,f){
+  const v0=sc.faceV0[f],n=sc.faceVN[f],p=i=>[sc.pos[(v0+i)*3],sc.pos[(v0+i)*3+1],sc.pos[(v0+i)*3+2]],o=p(0);let best=null,w=1e-3;
+  for(let i=1;i<n;i++)for(let j=i+1;j<n;j++){const a=p(i),b=p(j),u=[a[0]-o[0],a[1]-o[1],a[2]-o[2]],v=[b[0]-o[0],b[1]-o[1],b[2]-o[2]];
+    const uu=u[0]*u[0]+u[1]*u[1]+u[2]*u[2],vv=v[0]*v[0]+v[1]*v[1]+v[2]*v[2],uv=u[0]*v[0]+u[1]*v[1]+u[2]*v[2],det=uu*vv-uv*uv;if(det>w){w=det;best={i:i,j:j,u:u,v:v,uu:uu,vv:vv,uv:uv,det:det};}}
+  if(!best)return null;const T=k=>[sc.uv[(v0+k)*2],sc.uv[(v0+k)*2+1]],t0=T(0),t1=T(best.i),t2=T(best.j);
+  return q=>{const d=[q[0]-o[0],q[1]-o[1],q[2]-o[2]],x=d[0]*best.u[0]+d[1]*best.u[1]+d[2]*best.u[2],y=d[0]*best.v[0]+d[1]*best.v[1]+d[2]*best.v[2];
+    const a=(x*best.vv-y*best.uv)/best.det,b=(y*best.uu-x*best.uv)/best.det;
+    return[0,1].map(k=>t0[k]+a*(t1[k]-t0[k])+b*(t2[k]-t0[k]));};}
+function samePlaneFaces(sc,map,flags,skip){
+  const recs=[],cover=[],own=new Map(),F=new Map(),fl=f=>flags(sc.faceTex[f])|0;
+  const face=f=>{let x=F.get(f);if(!x){const V=facePoly(sc,f),mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+    for(const v of V)for(let k=0;k<3;k++){if(v[k]<mn[k])mn[k]=v[k];if(v[k]>mx[k])mx[k]=v[k];}F.set(f,x={V:V,mn:mn,mx:mx,uv:undefined});}return x;};
+  for(let pi=0;pi<sc.prims.length;pi++){const r=sc.prims[pi];
+    if(r.kind!==0||r.f1<=r.f0||!isFinite(r.mins[0])||!map.ents[r.ent])continue;
+    const D=[];let solid=true,full=false;
+    for(let f=r.f0;f<r.f1;f++){const c=sc.faceCat[f],b=fl(f);
+      if(!(c&COP_UNDRAWN)&&!(b&(TF_NODRAW|TF_SKY|TF_SPRITE|TF_OFFSET))&&sc.faceVN[f]>2&&sc.facePlane[f])D.push(f);
+      if(c&(C_CLIP|C_TRIGGER|C_HINT|C_ORIGIN|C_PORTAL|C_VIS|C_RAIN|C_FOLIAGE|C_LIQUID|C_TRANS)||b&(TF_ALPHATEST|TF_BLEND|TF_ADD|TF_FILTER)||!sc.facePlane[f])solid=false;
+      if(!(c&C_NODRAW))full=true;}
+    // a brush that hides what is behind it: the world's always, an entity's only its own faces
+    if(solid&&full){if(WORLDLIKE[map.ents[r.ent].cls])cover.push(r);else if(own.has(r.ent))own.get(r.ent).push(r);else own.set(r.ent,[r]);}
+    if(D.length)recs.push({pi:pi,r:r,D:D});}
+  recs.sort((a,b)=>a.r.mins[0]-b.r.mins[0]);
+  const out=[];
+  for(let i=0;i<recs.length;i++){const A=recs[i],a=A.r;
+    for(let j=i+1;j<recs.length;j++){const Bq=recs[j],b=Bq.r;
+      if(b.mins[0]>a.maxs[0]+COP_TOL)break;
+      if(b.mins[1]>a.maxs[1]+COP_TOL||b.maxs[1]<a.mins[1]-COP_TOL||b.mins[2]>a.maxs[2]+COP_TOL||b.maxs[2]<a.mins[2]-COP_TOL)continue;
+      if(skip&&skip(A.pi,Bq.pi))continue;
+      for(const fa of A.D){const P=sc.facePlane[fa];
+        for(const fb of Bq.D){const Q=sc.facePlane[fb];
+          if(P[0]*Q[0]+P[1]*Q[1]+P[2]*Q[2]<0.9999)continue;
+          const X=face(fa),Y=face(fb);
+          if(X.mn[0]>Y.mx[0]+COP_TOL||X.mx[0]<Y.mn[0]-COP_TOL||X.mn[1]>Y.mx[1]+COP_TOL||X.mx[1]<Y.mn[1]-COP_TOL||X.mn[2]>Y.mx[2]+COP_TOL||X.mx[2]<Y.mn[2]-COP_TOL)continue;
+          // where the two overlap: a's polygon, cut along each side of b's
+          let R=X.V;const n=Y.V.length,m=polySize(Y.V).mid;
+          for(let k=0;k<n&&R;k++){const u=Y.V[k],w=Y.V[(k+1)%n],e=[w[0]-u[0],w[1]-u[1],w[2]-u[2]];
+            let c=[Q[1]*e[2]-Q[2]*e[1],Q[2]*e[0]-Q[0]*e[2],Q[0]*e[1]-Q[1]*e[0]];const l=Math.hypot(c[0],c[1],c[2]);if(l<1e-6)continue;c=c.map(v=>v/l);
+            let d=c[0]*u[0]+c[1]*u[1]+c[2]*u[2];if(c[0]*m[0]+c[1]*m[1]+c[2]*m[2]>d){c=c.map(v=>-v);d=-d;}
+            R=polySplit(R,c,d,1e-4)[1];}
+          if(!R||R.some(v=>Math.abs(Q[0]*v[0]+Q[1]*v[1]+Q[2]*v[2]-Q[3])>COP_TOL))continue;
+          const S=polySize(R);if(S.area<COP_AREA||S.area/S.far<COP_THIN||polyWidth(R)<COP_WIDE)continue;
+          if(sc.faceTex[fa]===sc.faceTex[fb]){
+            if(X.uv===undefined)X.uv=faceUV(sc,fa);if(Y.uv===undefined)Y.uv=faceUV(sc,fb);
+            if(X.uv&&Y.uv){let o=null;if(R.every(v=>{const s=X.uv(v),t=Y.uv(v),g=[s[0]-t[0],s[1]-t[1]];if(!o)o=g.map(Math.round);return Math.abs(g[0]-o[0])<0.01&&Math.abs(g[1]-o[1])<0.01;}))continue;}}
+          out.push({a:fa,b:fb,pa:A.pi,pb:Bq.pi,at:S.mid,area:S.area,R:R,n:P});}}}}
+  // What a solid brush stands on, or stands less than COP_GAP in front of, can't be seen: it is
+  // cut away (looking just in front of the faces, then COP_GAP in front), and the pair goes when
+  // nothing is left.
+  const seen=q=>{const z=polySize(q);return z.area>=COP_AREA&&z.area/z.far>=COP_THIN&&polyWidth(q)>=COP_WIDE;};
+  return out.filter(o=>{
+    const n=o.n,ea=sc.prims[o.pa].ent,eb=sc.prims[o.pb].ent;
+    const hide=cover.concat(own.get(ea)||[],eb!==ea?own.get(eb)||[]:[]);
+    const lift=(q,d)=>q.map(p=>[p[0]+n[0]*d,p[1]+n[1]*d,p[2]+n[2]*d]);
+    let L=[o.R];delete o.R;delete o.n;
+    for(const d of [0.1,COP_GAP]){
+      L=L.map(q=>lift(q,d));const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+      for(const q of L)for(const v of q)for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],v[k]);mx[k]=Math.max(mx[k],v[k]);}
+      for(const r of hide){if(r.mins[0]>mx[0]||r.maxs[0]<mn[0]||r.mins[1]>mx[1]||r.maxs[1]<mn[1]||r.mins[2]>mx[2]||r.maxs[2]<mn[2])continue;
+        const next=[];for(let q of L){for(let f=r.f0;f<r.f1&&q;f++){const Q=sc.facePlane[f],s=polySplit(q,Q,Q[3],0.01);if(s[0])next.push(s[0]);q=s[1];}}
+        L=next.filter(seen);
+        if(!L.length)return false;if(L.length>200)break;}
+      L=L.map(q=>lift(q,-d));}
+    // the tag goes on the biggest part still in sight
+    let big=0;for(const q of L){const z=polySize(q);if(z.area>big){big=z.area;o.at=z.mid;}}o.area=L.reduce((s,q)=>s+polySize(q).area,0);
+    return true;}).sort((x,y)=>x.a-y.a||x.b-y.b);
+}
+// Stacked entities: point entities with a model (no brushes) of one class and model, every other
+// key the same but their angles, whose origins are within a unit of each other. The one drawn on
+// top hides the other, which only shows once one of them is moved, turned or mirrored, like a
+// ghost left behind (and can be clicked, being an entity of its own). Entities with no model, or
+// another targetname, #set or any other key, are left out: the stock maps stack path nodes,
+// waypoints, script_origins and lights on purpose. at(ei) gives an entity's keys as they are now
+// (lower-case names, with Modify's changes), or null for one that is deleted. Groups of entity
+// numbers in map order; same: every one of them turned the same way.
+function stackedEnts(map,at){
+  const L=[],cell=new Map(),up=[],ck=(c,f)=>c+'|'+f.join(' ');
+  const find=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i;};
+  for(let ei=1;ei<map.ents.length;ei++){const e=map.ents[ei];if(!e||e.scr||(e.prims&&e.prims.some(Boolean)))continue;
+    const k=at?at(ei):e.kvl;if(!k)continue;
+    const o=String(k.origin==null?'':k.origin).trim().split(/\s+/).map(Number);if(o.length!==3||!o.every(isFinite))continue;
+    const mdl=String(k.model||'').toLowerCase().replace(/\\/g,'/').replace(/\/{2,}/g,'/').replace(/^models\//,'');if(!mdl||mdl[0]==='*')continue;
+    const rest=Object.keys(k).filter(n=>!/^(origin|angles?|model|classname)$/.test(n)).sort().map(n=>n+'='+String(k[n]).trim()).join('|');
+    const a=k.angles!=null?String(k.angles).trim().split(/\s+/).map(Number):[0,parseFloat(k.angle)||0,0];
+    const n=L.length,x={ei:ei,c:String(k.classname||e.cls||'').toLowerCase()+'|'+mdl+'|'+rest,o:o,a:a.map(v=>Math.round((((v%360)+360)%360)*100)/100).join(' ')};
+    L.push(x);up.push(n);
+    const f=o.map(Math.floor);
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++)
+      for(const j of cell.get(ck(x.c,[f[0]+dx,f[1]+dy,f[2]+dz]))||[]){const q=L[j].o;
+        if(Math.abs(q[0]-o[0])<=1&&Math.abs(q[1]-o[1])<=1&&Math.abs(q[2]-o[2])<=1)up[find(n)]=find(j);}
+    const key=ck(x.c,f);if(!cell.has(key))cell.set(key,[]);cell.get(key).push(n);}
+  const by=new Map();L.forEach((x,i)=>{const r=find(i);if(!by.has(r))by.set(r,[]);by.get(r).push(x);});
+  return [...by.values()].filter(g=>g.length>1).map(g=>({ents:g.map(x=>x.ei),same:g.every(x=>x.a===g[0].a)})).sort((p,q)=>p.ents[0]-q.ents[0]);}
 /*CORE-END*/
 
 // =============================================================================
@@ -2840,6 +2989,18 @@ const TITLE=__TITLE_JS__;
 const FORCETHEME='__THEME__';
 const LS={get(k){try{return localStorage.getItem(k);}catch(_e){return null;}},
           set(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(_e){}}};
+// While the page asks about restoring unsaved work, only the question answers keys and clicks:
+// the kept changes fit the map as it was opened, so an edit made first (Delete, a panel's
+// button) would put them in the wrong place. First of the window's listeners, so it comes
+// before every other. (Close file's own question may still open over it.)
+for(const type of ['keydown','pointerdown','mousedown','click','dblclick','contextmenu','wheel'])
+  window.addEventListener(type,e=>{
+    if(!modBackupAsked()||$('askClose'))return;
+    const inside=!!(e.target&&e.target.closest&&e.target.closest('#modRecOv,#edRecOv'));
+    if(type!=='keydown'&&inside)return;
+    e.stopImmediatePropagation();
+    if(!(type==='keydown'&&(e.key==='Tab'||(inside&&(e.key==='Enter'||e.key===' ')))))e.preventDefault();
+  },{capture:true,passive:false});
 // Slider values (camera speed, fov, cubic clip distance, grid size, trim step, follow-camera
 // zoom) are kept in the launcher's config when embedded, and in localStorage otherwise.
 let SL_READY=false,SL_T=0;
@@ -2890,8 +3051,9 @@ let _flashT=null,_flashLog='',_flashLogT=0;
 function flashWarn(msg){const h=$('hintFlash');h.textContent=msg;h.style.color='var(--warn)';
   clearTimeout(_flashT);_flashT=setTimeout(()=>{h.style.color='';h.textContent='';},4000);
   hostLog('warn',msg);_flashLog=String(msg);_flashLogT=performance.now();}
-function flash(msg){const h=$('hintFlash');h.textContent=msg;h.style.color='var(--accent)';
-  clearTimeout(_flashT);_flashT=setTimeout(()=>{h.style.color='';h.textContent='';},1600);
+// (ms: how long it stays, 1.6 s when not given)
+function flash(msg,ms){const h=$('hintFlash');h.textContent=msg;h.style.color='var(--accent)';
+  clearTimeout(_flashT);_flashT=setTimeout(()=>{h.style.color='';h.textContent='';},ms>0?ms:1600);
   const s=String(msg==null?'':msg),now=performance.now();
   if(s&&(s!==_flashLog||now-_flashLogT>2000))hostLog('ok',s);
   _flashLog=s;_flashLogT=now;}
@@ -3095,9 +3257,10 @@ function nodeName(A,j){
 let AIERR=false;
 // Brush errors (the button by AI errors): a tag over each group of duplicate brushes
 // (brushDupGroups), red when the copies are exact, amber when only their corners are the
-// same. Like the path nodes' tags it shows near the camera, and only where one of the
-// brushes is drawn (a doubled clip's tag comes with Clips). The groups are found again
-// whenever the scene is rebuilt (an edit, Undo, Redo), on the first draw after it.
+// same, and over each place where two brushes' textures flicker on one plane
+// (samePlaneFaces). Like the path nodes' tags they show near the camera, and only where one of
+// the brushes is drawn (a doubled clip's tag comes with Clips). Both are found again whenever
+// the scene is rebuilt (an edit, Undo, Redo), on the first draw after it.
 let BRERR=true;
 const BRERR_FAR=2048;
 let BRDUP={sc:null,groups:[],of:new Map()};
@@ -3106,11 +3269,30 @@ function brushDups(){
   if(BRDUP.sc!==SC){let g=[];try{g=brushDupGroups(SC,MAP);}catch(err){console.error(err);}
     const of=new Map();g.forEach((x,i)=>{for(const pi of x.prims)of.set(pi,i);});BRDUP={sc:SC,groups:g,of:of};}
   return BRDUP;}
+// The faces that flicker: two brushes' textures on the very same plane (samePlaneFaces), found on
+// the first draw after a change, as the duplicates are. tags: one for each set of faces that
+// overlap one another, {pairs, prims, at}; of: the pairs each brush is in
+let SAMEPL={sc:null,pairs:[],tags:[],of:new Map()};
+function samePlanes(){
+  if(typeof SC==='undefined'||!SC||!MAP)return SAMEPL;
+  if(SAMEPL.sc===SC)return SAMEPL;
+  const D=brushDups();let L=[];
+  try{L=samePlaneFaces(SC,MAP,ti=>(TEX[ti]||{}).f|0,(a,b)=>D.of.has(a)&&D.of.get(a)===D.of.get(b));}catch(err){console.error(err);}
+  const of=new Map(),tags=[],tagOf=new Map();
+  for(const o of L){
+    for(const pi of[o.pa,o.pb]){if(!of.has(pi))of.set(pi,[]);of.get(pi).push(o);}
+    const x=tagOf.get(o.a),y=tagOf.get(o.b);let t=x||y;
+    if(!t)tags.push(t={pairs:[],prims:new Set(),big:0,at:null,f:0});
+    if(x&&y&&x!==y){for(const p of y.pairs){x.pairs.push(p);tagOf.set(p.a,x);tagOf.set(p.b,x);}for(const pi of y.prims)x.prims.add(pi);
+      if(y.big>x.big){x.big=y.big;x.at=y.at;x.f=y.f;}tags.splice(tags.indexOf(y),1);t=x;}
+    t.pairs.push(o);t.prims.add(o.pa);t.prims.add(o.pb);tagOf.set(o.a,t);tagOf.set(o.b,t);
+    if(o.area>t.big){t.big=o.area;t.at=o.at;t.f=o.a;}}
+  return SAMEPL={sc:SC,pairs:L,tags:tags,of:of};}
 function dupName(pi){const p=SC.prims[pi];return p.ent?p.bn+'/e'+p.ent:String(p.bn);}
 function dupCount(){const g=brushDups().groups;return {groups:g.length,extra:g.reduce((a,x)=>a+x.prims.length-1,0)};}
 function drawBrushIssues2D(){
   if(!BRERR||!SC)return;
-  const B=brushDups();if(!B.groups.length)return;
+  const B=brushDups(),Z=samePlanes(),E=entDups();if(!B.groups.length&&!Z.tags.length&&!E.groups.length)return;
   ctx.font='bold 11px ui-monospace,Menlo,Consolas,monospace';ctx.textBaseline='middle';
   B.groups.forEach((g,gi)=>{
     if(!g.prims.some(pi=>{const q=SC.prims[pi];for(let f=q.f0;f<q.f1;f++)if(faceShown(f))return true;return false;}))return;
@@ -3123,6 +3305,26 @@ function drawBrushIssues2D(){
     const txt=g.tag,tw=ctx.measureText(txt).width;
     ctx.fillStyle='rgba('+TH.labelbg+',.85)';ctx.fillRect(s[0]-tw/2-4,s[1]-8,tw+8,16);
     ctx.fillStyle=g.kind.some((k,i)=>g.kind.indexOf(k)!==i)?'#ff6b5b':'#ffb020';ctx.fillText(txt,s[0]-tw/2,s[1]);});
+  // the flickering faces: the tag just in front of where they overlap
+  Z.tags.forEach((t,ti)=>{
+    if(!t.pairs.some(o=>faceShown(o.a)&&faceShown(o.b)))return;
+    const n=SC.facePlane[t.f],wp=[0,1,2].map(k=>t.at[k]+n[k]*3);
+    const d=Math.hypot(wp[0]-cam.pos[0],wp[1]-cam.pos[1],wp[2]-cam.pos[2]);if(d>BRERR_FAR)return;
+    const s=project(wp);if(!s||s[0]<0||s[0]>W||s[1]<0||s[1]>H)return;
+    if((d>350||!view.xray)&&!lblSeen('bz'+ti,wp))return;
+    const L=[...t.prims],txt='\u26a0 same plane, flickers: brushes '+L.slice(0,6).map(dupName).join(', ')+(L.length>6?' and '+(L.length-6)+' more':''),tw=ctx.measureText(txt).width;
+    ctx.fillStyle='rgba('+TH.labelbg+',.85)';ctx.fillRect(s[0]-tw/2-4,s[1]-8,tw+8,16);
+    ctx.fillStyle='#ff6b5b';ctx.fillText(txt,s[0]-tw/2,s[1]);});
+  // stacked entities: over the first of them that is drawn, where Modify has it now
+  E.groups.forEach((g,gi)=>{
+    const ei=g.ents.find(x=>entShown(x)||MOD_HID.has(x));if(ei==null)return;
+    const m=MOD.ents.find(r=>r.ei===ei),o=m?modOrigin(m):ENTS[ei].origin,b=ENTS[ei].box;if(!o)return;
+    const wp=[o[0],o[1],o[2]+(b?b.maxs[2]:16)+6],d=Math.hypot(wp[0]-cam.pos[0],wp[1]-cam.pos[1],wp[2]-cam.pos[2]);if(d>BRERR_FAR)return;
+    const s=project(wp);if(!s||s[0]<0||s[0]>W||s[1]<0||s[1]>H)return;
+    if((d>350||!view.xray)&&!lblSeen('be'+gi,wp))return;
+    const txt='\u26a0 stacked: entities '+g.ents.join(', ')+(g.same?'':' (turned other ways)'),tw=ctx.measureText(txt).width;
+    ctx.fillStyle='rgba('+TH.labelbg+',.85)';ctx.fillRect(s[0]-tw/2-4,s[1]-8,tw+8,16);
+    ctx.fillStyle=g.same?'#ff6b5b':'#ffb020';ctx.fillText(txt,s[0]-tw/2,s[1]);});
 }
 // A group's tag: its exact copies, then the brushes with the same corners but another look,
 // each with how it differs from the group's first copy (or its first brush, when nothing in
@@ -3177,10 +3379,47 @@ function dupCardHtml(g,pi){
   const n=dupExtraCopies().length;
   if(n)s+='<div class="row" style="margin-top:2px"><button class="sm" data-seldups="1" title="Select the exact extra copy of every duplicate world brush in the map: each group\'s first brush is left out, so Delete leaves one of each">Select every extra copy ('+n+')</button></div>';
   return s;}
+// The line on a brush's info card for its faces that flicker against another brush's: which, with
+// links to both, and what to do about it
+function planeCardHtml(pi){
+  const L=samePlanes().of.get(pi);if(!L||!L.length)return '';
+  const nm=f=>esc(((TEX[SC.faceTex[f]]||{}).n||'').replace(/^textures\//,'')),link=(p,f,t)=>'<a class="fsel" data-facesel="'+p+':'+SC.faceSide[f]+'" title="Select this face">'+t+'</a>';
+  let other=false;
+  const say=o=>{const mine=o.pa===pi,f=mine?o.a:o.b,g=mine?o.b:o.a,q=mine?o.pb:o.pa,r=SC.prims[q],ent=r.ent!==SC.prims[pi].ent;other=other||ent;
+    return link(pi,f,'face '+SC.faceSide[f])+' ('+nm(f)+') with '+link(q,g,'face '+SC.faceSide[g])+' of <a class="fsel" data-primsel="'+q+'" title="Select this brush">brush '+r.bn+(r.ent?' of entity '+r.ent:'')+'</a> ('+(SC.faceTex[f]===SC.faceTex[g]?'the same texture, lying differently':nm(g))+')';};
+  const S=L.slice().sort((a,b)=>b.area-a.area).slice(0,5).map(say);
+  return '<div class="note" style="color:var(--err);margin-top:4px">\u26a0 Same plane: '+S.join('; ')+(L.length>5?'; and '+(L.length-5)+' more':'')+
+    '. Where they overlap both are drawn at the same depth, so their textures flicker through each other in the game. Move or resize one of the brushes so they no longer overlap or are a little apart (half a unit does), or give the face not meant to be seen common/caulk.'+
+    (other?' (No harm if the level script only ever shows one of the two.)':'')+'</div>';}
 function dupExtraCopies(){
   const out=[];
   for(const g of brushDups().groups)for(const L of dupKinds(g))for(const pi of L.slice(1))if(isWorldlike(SC.prims[pi].ent))out.push(pi);
   return out;}
+// Stacked entities (stackedEnts), as Modify has them now: found again after every Modify change
+// (modChanged) and every scene rebuild
+let ENTDUP={sc:null,groups:[]};
+function entDups(){
+  if(typeof SC==='undefined'||!SC||!MAP)return ENTDUP;
+  if(ENTDUP.sc!==SC){const rows=new Map();for(const m of MOD.ents)if(m.ei!=null)rows.set(m.ei,m);let g=[];
+    try{g=stackedEnts(MAP,ei=>{const m=rows.get(ei);return !m?MAP.ents[ei].kvl:m.del?null:modKvl(m);});}catch(err){console.error(err);}
+    ENTDUP={sc:SC,groups:g};}
+  return ENTDUP;}
+// every stacked spot's extra copies (all but the first in map order; only where they are turned
+// alike and have no targetname, which the level script may use)
+function entDupExtras(){const out=[];for(const g of entDups().groups)if(g.same&&!g.ents.some(ei=>entKvlNow(ei).targetname))for(const ei of g.ents.slice(1))out.push(ei);return out;}
+function selectEntDupCopies(){
+  const L=entDupExtras();SEL.clear();for(const ei of L)SEL.add('e'+ei);lastHit=null;selectionChanged();
+  flash(L.length?L.length+' stacked extra cop'+(L.length===1?'y':'ies')+' selected (the first on each spot is left out): Modify\'s Delete takes them away':'No stacked copies to select');}
+// The line on a stacked entity's info card: the others on its spot, each a link that selects it
+function entDupCardHtml(ei){
+  const g=entDups().groups.find(x=>x.ents.includes(ei));if(!g)return '';
+  const o=g.ents.filter(x=>x!==ei),link=x=>'<a class="fsel" data-sel="'+x+'" title="Select this entity">entity '+x+'</a>';
+  let s='<div class="note" style="color:var(--err);margin-top:4px">\u26a0 Stacked: '+o.map(link).join(', ')+(o.length===1?' is':' are')+
+    (g.same?' this entity again (the same class, model and angles)':' the same class and model, turned another way,')+' on this very spot. The one on top hides the other,'+
+    ' which shows like a ghost once one of them is moved, turned or mirrored: delete the one not wanted.</div>';
+  const n=entDupExtras().length;
+  if(n)s+='<div class="row" style="margin-top:2px"><button class="sm" data-selentdups="1" title="Select the extra copy on every stacked spot in the map (the first on each is left out), for Modify\'s Delete">Select every extra copy ('+n+')</button></div>';
+  return s;}
 function selectDupCopies(){
   const L=dupExtraCopies();SEL.clear();for(const pi of L)SEL.add('p'+pi);lastHit=null;selectionChanged();
   flash(L.length?L.length+' extra cop'+(L.length===1?'y':'ies')+' of duplicate brushes selected (the first of each is left out)'+(window.__EDITON__?': Delete takes them away':': with Edit map on, Delete takes them away'):'No exact copies to select');}
@@ -6997,7 +7236,8 @@ function rebuildLines(){
   const sc=hexRGB(TH.sel);
   const selE=selHidden()?new Set():selectedEnts();   // Hide select: drawn as if not selected
   for(const X of ENTS){
-    if(X.ei===0||!X.box)continue;
+    // (one Modify draws instead, where it has it now, or hides: no box left where it was)
+    if(X.ei===0||!X.box||MOD_HID.has(X.ei))continue;
     const sel=selE.has(X.ei);
     if(!sel&&(!view.ss||!entVisible(X.ei)))continue;
     if(!sel&&!X.hasGeo&&!X.marker&&X.model<0)continue;
@@ -7135,7 +7375,7 @@ function drawLines(vp){
 // ---- 2D overlay: labels, the Radiant fly crosshair -------------------------------------
 let _d2d=true;                // the overlay has something on it (cleared only then)
 function draw2D(){
-  const any=view.labels||radFly||(view.leak&&leakHas())||GRID.on||!!(PA_ISS&&PA_ISS.n&&MOD.ents.length)||!!(CVARS.ai_showroutes&&ROUTES&&ROUTES.tags&&ROUTES.tags.size)||(BRERR&&!!SC&&brushDups().groups.length>0);
+  const any=view.labels||radFly||(view.leak&&leakHas())||GRID.on||!!(PA_ISS&&PA_ISS.n&&MOD.ents.length)||!!(CVARS.ai_showroutes&&ROUTES&&ROUTES.tags&&ROUTES.tags.size)||(BRERR&&!!SC&&(brushDups().groups.length>0||samePlanes().tags.length>0||entDups().groups.length>0));
   if(!any&&!_d2d)return;
   ctx.clearRect(0,0,W,H);_d2d=!!any;
   const selE=selectedEnts();
@@ -11316,9 +11556,9 @@ function buildPanel(){
   $('bRoutes').onclick=()=>{setCvar('ai_showroutes',CVARS.ai_showroutes?0:1);syncButtons();
     flash(CVARS.ai_showroutes?'AI routes on (ai_showroutes 1): '+routesFrom():'AI routes off (ai_showroutes 0)');};
   AIERR=TRACEPATH=!!CVARS.ai_showroutes;
-  $('bBrErr').onclick=()=>{BRERR=!BRERR;syncButtons();saveOpts();requestDraw();const c=dupCount();
-    flash(!BRERR?'Brush errors hidden':c.groups?'Brush errors shown: '+c.groups+(c.groups===1?' brush is':' brushes are')+' in the map more than once ('+
-      c.extra+' extra cop'+(c.extra===1?'y':'ies')+'), each tagged near the camera where it is drawn':'Brush errors shown: no brush is in the map twice');};
+  $('bBrErr').onclick=()=>{BRERR=!BRERR;syncButtons();saveOpts();requestDraw();const c=dupCount(),z=BRERR?samePlanes().tags.length:0,se=BRERR?entDups().groups.length:0;
+    flash(!BRERR?'Brush errors hidden':c.groups||z?'Brush errors shown: '+[c.groups?c.groups+(c.groups===1?' brush is':' brushes are')+' in the map more than once ('+
+      c.extra+' extra cop'+(c.extra===1?'y':'ies')+')':'',z?z+(z===1?' place has':' places have')+' textures flickering on the same plane':'',se?se+(se===1?' spot has':' spots have')+' entities stacked on it':''].filter(Boolean).join(', ')+', each tagged near the camera where it is drawn':'Brush errors shown: no brush is in the map twice, no textures flicker on the same plane and no entities are stacked');};
   $('bAiErr').onclick=()=>{AIERR=!AIERR;syncButtons();requestDraw();
     flash(AIERR?'AI errors shown: no paths, one-way, own group, in the wall, no angle':'AI errors hidden');};
   if(!routesOk()){$('bRoutes').disabled=true;$('bRoutes').title='This map has no AI paths (no .pth file in the paks, or one the viewer couldn\'t read): ai_showroutes has nothing to draw';}
@@ -11404,7 +11644,7 @@ function syncButtons(){
   $('bRoutes').classList.toggle('on',!!CVARS.ai_showroutes&&routesOk());
   $('bAiErr').classList.toggle('on',AIERR);
   {const b=$('bBrErr');b.classList.toggle('on',BRERR);if(b.dataset.t0==null)b.dataset.t0=b.title;
-    const c=SC?dupCount():null;b.title=b.dataset.t0+(c?'\nThis map: '+(c.groups?c.groups+(c.groups===1?' brush':' brushes')+' more than once ('+c.extra+' extra cop'+(c.extra===1?'y':'ies')+')':'no brush twice'):'');}
+    const c=SC?dupCount():null;b.title=b.dataset.t0+(c?'\nThis map: '+(c.groups?c.groups+(c.groups===1?' brush':' brushes')+' more than once ('+c.extra+' extra cop'+(c.extra===1?'y':'ies')+')':'no brush twice')+(BRERR?(z=>z?', '+z+(z===1?' place':' places')+' where textures flicker on the same plane':', no textures flickering on the same plane')(samePlanes().tags.length)+(n=>n?', '+n+(n===1?' spot':' spots')+' with entities stacked':'')(entDups().groups.length):''):'');}
   // a look is on while everything it sets is still as it set it
   $('bGameView').classList.toggle('on',lookOn('game')&&(hiddenMask&C_NEW)===LOOK_NEW.game);
   $('bEditView').classList.toggle('on',lookOn('edit')&&(hiddenMask&C_NEW)===LOOK_NEW.edit);
@@ -12169,7 +12409,7 @@ function infoEntity(ei){
   h+='<div><span class="sw" style="background:rgb('+X.col.map(v=>Math.round(v*255)).join(',')+')"></span><b>'+esc(cls)+'</b>'+(tn?'  <span style="color:var(--accent)">$'+esc(tn)+'</span>':'')+'</div>';
   h+='<div class="note">'+(e.scr?'spawned by the level script ('+esc(scrWhere(e.scr.f,e.scr.l))+'), not in the .map':'entity '+ei+' in the .map')+(e.prims.length?' · '+e.prims.filter(p=>p&&p.kind===0).length+' brush(es)'+(e.patches.length?', '+e.patches.length+' patch(es)':'')+(e.terrains.length?', '+e.terrains.length+' terrain block(s)':''):'')+
      (X.model>=0?' · model '+esc(D.models[X.model].p):'')+'</div>'+
-     (e.prims.length?'<div class="row"><button class="sm" data-selentbr="'+ei+'" title="Select every brush of this entity (Ctrl+click on it in the view does the same)">Select all brushes</button></div>':'');
+     (e.prims.length?'<div class="row"><button class="sm" data-selentbr="'+ei+'" title="Select every brush of this entity (Ctrl+click on it in the view does the same)">Select all brushes</button></div>':'')+entDupCardHtml(ei);
   // the number the game gives it (sv_showentnums, script errors), for the game the list's cvars set
   if(ei>0){const R=gameEnts()[ei];
     h+='<div class="note">in game: '+(R.num>=0?'entity number '+R.num+', radnum '+R.rad+(R.gone?' ('+esc(R.why)+')':''):esc(R.why||'no entity number'))+
@@ -12388,7 +12628,7 @@ function infoPrim(pi){
   const p=SC.prims[pi],e=MAP.ents[p.ent],pr=e.prims[p.bn];
   const kind=p.kind===1?'patch':p.kind===2?'terrain':'brush';
   let h='<div><b>'+kind+' '+p.bn+'</b> of '+(p.ent?linkEnt(p.ent):'the world (worldspawn)')+'</div>';
-  if(p.kind===0){const B=brushDups(),gi=B.of.get(pi0);if(gi!=null)h+=dupCardHtml(B.groups[gi],pi0);}
+  if(p.kind===0){const B=brushDups(),gi=B.of.get(pi0);if(gi!=null)h+=dupCardHtml(B.groups[gi],pi0);h+=planeCardHtml(pi0);}
   // the entity's other brushes (a door's origin brush, a ladder's parts): each a link that selects it
   if(p.ent>0&&!isWorldlike(p.ent)){
     const L=primsOfEnt(p.ent);
@@ -12536,6 +12776,7 @@ $('infoBody').addEventListener('click',e=>{
     if(infoMode!=='leak'){const t=$('infoBody').scrollTop;leakCard();$('infoBody').scrollTop=t;}flash('The brushes either side of the gap are selected (N: their info)');return;}
   const sb=e.target.closest('[data-selentbr]');if(sb){const ei=+sb.getAttribute('data-selentbr'),top=$('infoBody').scrollTop;selectEntBrushes(ei,e.shiftKey);showInfo(infoMode);$('infoBody').scrollTop=top;return;}
   if(e.target.closest('[data-seldups]')){selectDupCopies();return;}
+  if(e.target.closest('[data-selentdups]')){selectEntDupCopies();return;}
   const ps=e.target.closest('[data-primsel]');
   if(ps){const pi=+ps.getAttribute('data-primsel'),q=SC.prims[pi],top=$('infoBody').scrollTop;
     if(q){lastHit={face:-1,prim:pi,ent:q.ent,point:null};SEL.clear();SEL.add(keyOfHit(lastHit));selectionChanged();showInfo(infoMode);$('infoBody').scrollTop=top;}return;}
@@ -12678,7 +12919,32 @@ function modTurnEnts(){return modSelEnts(true).filter(m=>!m.del&&!(typeof brRow=
 function modTurnOk(){const P=MOD.placing;
   if(P)return !!(P.group&&P.group.length&&P.offs);
   return modTurnEnts().length>=2;}
-function modTurnSync(){const b=$('bModTurn');if(b)b.disabled=!modTurnOk();}
+function modTurnSync(){const b=$('bModTurn');if(b)b.disabled=!modTurnOk();
+  const off=!modMirrorOk();for(const a of'XYZ'){const q=$('bModMir'+a);if(q)q.disabled=off;}}
+// Mirror (x, y, z): the selected entities change sides together about the middle of their
+// origins, and each turns to face the mirrored way. A model can't be turned inside out, so it is
+// turned to where its front and its top point once mirrored; across z that is upside down.
+function modMirrorOk(){return !MOD.placing&&modTurnEnts().length>0;}
+// m is twice where the mirror stands on the axis k (0 to 2), so v goes to m - v
+function modMirrorRow(x,k,m){
+  const o=modOrigin(x).slice(),kv=modKvl(x),one=parseFloat(kv.angle);
+  o[k]=m-o[k];modSetKv(x,'origin',o.map(v=>+v.toFixed(3)).join(' '));
+  // angle -1 and -2 are straight up and straight down
+  if(kv.angles==null&&(one===-1||one===-2)){if(k===2)modSetKv(x,'angle',one===-1?'-2':'-1');return;}
+  if(kv.angles==null&&kv.angle==null&&modCls(x)==='light')return;      // (shines all round)
+  const[p,y,r]=entAngles(kv),turn=v=>{v=((v%360)+360)%360;return v>180?v-360:v;};
+  if(modYawOnly(x)){if(k<2)modAngWrite(x,[0,k?-y:180-y,0]);return;}
+  const a=k===2?[-p,y,180-r]:[p,k?-y:180-y,-r];
+  if([p,y,r].some((v,i)=>Math.abs(turn(v-a[i]))>0.004))modAngWrite(x,a.map(turn));}
+function modMirror(k){
+  if(MOD.placing){flash('Put it down first (click), then mirror it');return;}
+  const L=modTurnEnts();if(!L.length){flash('Select what to mirror first: entities, or brushes with Edit map on');return;}
+  if(modSelRefuse('Mirror'))return;
+  if(MOD.edit>=0)modEditClose(true);if(MOD.trim)modTrim(false);
+  const at=L.map(x=>modOrigin(x)[k]),m=Math.round((Math.min(...at)+Math.max(...at))*1000)/1000;
+  modHist();for(const x of L)modMirrorRow(x,k,m);
+  modChanged(L.some(modIsNode));
+  flash((L.length===1?modName(L[0])+' mirrored across '+'xyz'[k]+' where it stands':L.length+' entities mirrored across '+'xyz'[k]+', together about their middle')+(k===2?' (upside down)':'')+' (one Undo)');}
 function modTurn(dy){
   dy=dy||90;const G=m3ang([0,dy,0]);
   const P=MOD.placing;
@@ -13415,13 +13681,17 @@ function modAdd(cls,mdl){
 }
 function modPlaceCancel(){if(!MOD.placing)return;const P=MOD.placing,mv=P.move!=null;MOD.placing=null;MOD.ghost=null;MODX=null;
   // a Copy not put down: the copies go again, as if it never happened
-  if(P.copy&&MOD.undo.length){modRestore(MOD.undo.pop());modChanged(true);flash('Not copied');return;}
+  if(P.copy&&MOD.undo.length){modCopyStep(P);modRestore(MOD.undo.pop());modChanged(true);flash('Not copied');return;}
   if(mv)paDirty();modRender();requestDraw();flash(mv?'Not moved':'Not placed');}
+// A Copy is one Undo step, the one kept before its copies were made. Yaw (Alt+R) or angles typed
+// while they follow the mouse add steps of their own, in which the copies already stand on top of
+// the originals: those go, or Undo (and Esc) would stop there and leave a second copy behind.
+function modCopyStep(P){if(P.copy&&P.step>0&&MOD.undo.length>P.step)MOD.undo.length=P.step;}
 // Move (and Copy): the selected entities follow the mouse together, each kept where it is
 // from the first (the one placed under the cursor)
 function modGroupStart(lead,others,copy){
   const a=modOrigin(lead);
-  MOD.placing={cls:modCls(lead)||'info_null',move:MOD.ents.indexOf(lead),group:others,
+  MOD.placing={cls:modCls(lead)||'info_null',move:MOD.ents.indexOf(lead),group:others,step:MOD.undo.length,
     offs:others.map(m=>{const o=modOrigin(m);return[o[0]-a[0],o[1]-a[1],o[2]-a[2]];}),copy:!!copy};
   MOD.ghost=null;
   // a Copy makes the Add button's class and model the copied entity's, so another of the same
@@ -13601,7 +13871,7 @@ function modPlaceClick(x,y,mods){
   if(o)MODX=null;
   if(!o){flash('Nothing under the cursor there: click on the map (Esc cancels)');return true;}
   if(P.move!=null){const m=MOD.ents[P.move];MOD.placing=null;MOD.ghost=null;
-    if(!P.copy)modHist();                       // (a Copy's step was kept when it was made)
+    if(P.copy)modCopyStep(P);else modHist();    // (a Copy's step was kept when it was made)
     // a beam whose end is still its start (a new one) goes with it
     if(m&&modCls(m)==='func_beam'&&modKv(m,'endpoint')===modKv(m,'origin'))modSetKv(m,'endpoint',o.join(' '));
     if(m){modSetKv(m,'origin',o.join(' '));MOD.sel=P.move;
@@ -13700,24 +13970,65 @@ function modCopyOwn(){
   flash('Copied '+(copies.length>1?copies.length+' (as they are spaced)':modName(copies[0]))+': click on the map to put '+(copies.length>1?'them':'it')+' down (Esc takes '+(copies.length>1?'them':'it')+' away)'+(dropped?'. Their targetname and target were left out':''));
 }
 // after any change: the list, the drawing, and the paths when nodes changed
-function modChanged(paths){if(paths)paDirty();modHideSync();modRender();requestDraw();modBackupSoon();}
+function modChanged(paths){if(paths)paDirty();ENTDUP.sc=null;modHideSync();modRender();requestDraw();modBackupSoon();}
 // ---- Modify's work kept safe ----------------------------------------------------------------
 // Unsaved work is copied, a moment after each change, to the launcher (a file in the
 // output folder's modify_recovery, per map and map_time; mohaa-modify-backup) or, in a
 // browser, to its local storage. When this map opens again with such a copy, the page
 // offers it back. A save, or Discard changes, clears it. A reload of the page, or leaving
 // it, while work is unsaved asks first (beforeunload).
-let _modBkT=0,_modBkKey=null;
+// Changes made one after another are copied at least every 4 seconds. Work too big for one copy
+// keeps the last copy made and says so, as does a page close to its memory limit.
+const MOD_BK_MAX=6e7;                     // characters; the launcher takes MODIFY_BACKUP_MAX
+let _modBkT=0,_modBkT0=0,_modBkKey=null,_modBkSaid=0;
+// what the recovery copy keeps: Modify's work without a Copy still following the mouse
+function modKeptSnap(){const s=modSnap(),held=new Set(MOD.ents.filter(modCopyHeld).map(m=>m.id));
+  if(held.size){s.ents=s.ents.filter(e=>!held.has(e.id));if(held.has(s.sel))s.sel=null;s.multi=s.multi.filter(id=>!held.has(id));}
+  return s;}
 function modBackupId(){return{map:String(D.name||''),path:String(D.path||''),mt:String((MAP.ents[0]&&MAP.ents[0].kvl.map_time)||'')};}
-function modBackupSoon(){if(_modBkT)clearTimeout(_modBkT);_modBkT=setTimeout(modBackupNow,1200);}
+function modBackupSoon(){
+  const now=Date.now();if(_modBkT)clearTimeout(_modBkT);else _modBkT0=now;
+  _modBkT=setTimeout(modBackupNow,Math.max(0,Math.min(1200,_modBkT0+4000-now)));}
+function modBackupFits(txt){
+  if(txt.length<=MOD_BK_MAX)return true;
+  if(Date.now()-_modBkSaid>600000){_modBkSaid=Date.now();
+    const s='Too much unsaved work to keep a recovery copy of: the last copy stays as it was';
+    flashWarn(s+'. Save as .map now');saveAsk('copy',s+'.');}
+  return false;}
+// The launcher's "Save your map" window (Save as .map, or Later), for unsaved work that could
+// be lost: memory running out, no recovery copy, a save that failed, work just restored. True
+// when it was asked for. In a browser there is no such window, and the notes have to do.
+function saveAsk(why,text){
+  if(!MAP||!MOD||MOD.leaving||modBackupAsked())return false;
+  // (memory running out is told even with everything saved: opening the map again frees it)
+  const all=modUnsaved();if(!all&&why!=='memory')return false;const un=all||{nw:0,ch:0};
+  try{if(!(window.chrome&&window.chrome.webview))return false;
+    window.chrome.webview.postMessage('mohaa-save-ask\n'+JSON.stringify({why:why,text:String(text||'').slice(0,600),
+      new:un.nw,changed:un.ch,brushes:un.br||0,isBsp:D.kind==='bsp',name:D.name||''}));return true;}
+  catch(_e){return false;}}
+// The browser ends a page whose memory reaches its limit (about 4 GB), unsaved work and all.
+// Nothing here should get near it; if something ever does, there is time to save: asked at 60%
+// of the limit and again at every further 10%. bytes: what the launcher measured for the page's
+// process (the browser's own figure, the only one without a launcher, can be minutes old).
+let _memStep=0;
+function memWatch(bytes){
+  try{const m=performance.memory||{},lim=m.jsHeapSizeLimit>0?m.jsHeapSizeLimit:4294967296;
+    const used=Math.max(+bytes||0,m.usedJSHeapSize||0),step=Math.floor(used/lim*10+1e-9);
+    if(step<6){_memStep=0;return;}
+    if(step<=_memStep)return;_memStep=step;
+    const gb=v=>(v/1073741824).toFixed(1),s='The 3D view is running out of memory: it uses '+gb(used)+' of the '+gb(lim)+' GB it may have';
+    flashWarn(s+(modUnsaved()?'. Save as .map, then open the saved map':'. Open your latest .map again to free it'));saveAsk('memory',s+'.');}
+  catch(_e){}}
+// Restore? is still being asked: the copy on disk holds what is asked about, so it stays
+function modBackupAsked(){return!!($('modRecOv')||$('edRecOv'));}
 function modBackupNow(){
-  _modBkT=0;if(!MAP||!MOD)return;
+  _modBkT=0;if(!MAP||!MOD||modBackupAsked())return;
   const un=modUnsaved(),id=modBackupId();
-  const snap=un?modSnap():null,key=snap?JSON.stringify(snap.ents):'';
+  const snap=un?modKeptSnap():null,key=snap?JSON.stringify(snap.ents):'';
   if(key===_modBkKey)return;_modBkKey=key;
   // (the entities are stringified once, for the change check above, and reused in the file's text)
   const txt=snap?JSON.stringify(Object.assign(id,{t:Date.now(),nw:un.nw,ch:un.ch})).slice(0,-1)+',"ents":'+key+'}':JSON.stringify(id);
-  if(txt.length>8e6)return;
+  memWatch();if(!modBackupFits(txt))return;
   try{if(window.chrome&&window.chrome.webview){window.chrome.webview.postMessage('mohaa-modify-backup\n'+txt);return;}}catch(_e){}
   const k='mohaaMapViewerModify|'+id.map+'|'+id.mt;
   if(snap)LS.set(k,txt);else{try{localStorage.removeItem(k);}catch(_e){}}
@@ -13748,8 +14059,8 @@ window.MOHAA_MODIFY_RECOVERY=function(b){
     modRestore({ents:ents.map(e=>({id:MOD.nid++,ei:e.ei==null?undefined:e.ei,kv:e.kv.map(x=>[String(x[0]),String(x[1])]),
       orig:e.ei!=null?MAP.ents[e.ei].kv.map(x=>[x[0],x[1]]):null,hid:!!e.hid,del:!!e.del&&e.ei!=null})),sel:null,multi:[]});
     MOD.ents.forEach(m=>{if(m.ei===undefined)delete m.ei;});
-    modChanged(true);lineDirty=true;flash('Restored Modify\'s unsaved work: '+nw+' new, '+ch+' changed');};
-  $('bRecNo').onclick=()=>{close();_modBkKey=null;modBackupNow();flash('Unsaved Modify work discarded');};
+    modChanged(true);lineDirty=true;flash('Restored Modify\'s unsaved work: '+nw+' new, '+ch+' changed');saveAsk('restored');};
+  $('bRecNo').onclick=()=>{close();_modBkKey=null;modBackupNow();flash('Unsaved Modify work discarded');saveAsk('restored');};
 };
 window.addEventListener('beforeunload',e=>{
   if(MOD&&!MOD.leaving&&typeof modUnsaved==='function'&&MAP&&modUnsaved()){modBackupNow();e.preventDefault();e.returnValue='';}});
@@ -14340,7 +14651,7 @@ function modRender(){
   $('bModDel').textContent=rest?'Restore':'Delete';
   $('bModDel').title=rest?'Put back the map\'s own keys for this entity and keep it in the saved map':cur&&modIsMap(cur)?'Delete this map entity: it is left out of the saved map (flagged DEL; Restore or Undo puts it back)\n\nHotkey: Delete':'Remove the entity (every selected one)\n\nHotkey: Delete';
   if(modSelEnts(false).length>1)$('bModDel').textContent='Delete ('+modSelEnts(false).length+')';
-  const nw=MOD.ents.filter(m=>!modIsMap(m)),ch=MOD.ents.filter(m=>modIsMap(m)&&modEdited(m));
+  const nw=modNewEnts(),ch=MOD.ents.filter(m=>modIsMap(m)&&modEdited(m));
   $('bModSaveBsp').disabled=$('bModSaveMap').disabled=!(nw.length||ch.length||worldEdited());
   $('bModCopy').disabled=!(nw.length||ch.length);
   modStatSoon();
@@ -14618,7 +14929,11 @@ function mclKey(ev){
   if((k==='ArrowLeft'||k==='Backspace')&&!$('mclSearch').value){ev.preventDefault();mclUp();}
 }
 // the new entities as entity-lump text, in the order added
-function modEntsText(){return MOD.ents.filter(m=>!modIsMap(m)).map(modText).join('\n')+'\n';}
+// Modify's new entities, but not a Copy still following the mouse: its rows stand on the
+// originals until a click puts them down, so saving, compiling or keeping them then would leave
+// every copied entity doubled on its own spot
+function modNewEnts(){return MOD.ents.filter(m=>!modIsMap(m)&&!modCopyHeld(m));}
+function modEntsText(){return modNewEnts().map(modText).join('\n')+'\n';}
 // the map's entities changed here: by entity number (the decompiled .map keeps the entity
 // lump's order), with the class and origin they had, to check against the .bsp
 function modSets(){return MOD.ents.filter(m=>modIsMap(m)&&modEdited(m)).map(m=>{
@@ -14642,7 +14957,7 @@ function modBspStaticBad(sets){
     const c=edKey({kv:x.kv},'classname');if(String(c||'').toLowerCase()!==String(x.cls||'').toLowerCase())return'Save as .bsp can\'t make '+nm+' another class: it is a static model in the .bsp. Save as .map or Compile... does';
     const md=edKey({kv:x.kv},'model'),n2=v=>String(v||'').replace(/\\/g,'/').toLowerCase();
     if(md&&n2(md)!==n2(x.model))return'Save as .bsp can\'t give '+nm+' another model: its baked light in the .bsp is the old model\'s, vertex by vertex. Save as .map or Compile... does';}
-  const nw=MOD.ents.filter(m=>!modIsMap(m)&&/^static_/i.test(modCls(m)));
+  const nw=modNewEnts().filter(m=>/^static_/i.test(modCls(m)));
   if(nw.length&&D.bsp&&D.bsp.firstStatic>0)return'Save as .bsp can\'t add '+(nw.length===1?'the new '+modCls(nw[0]):nw.length+' new static props')+': a .bsp\'s static models are made by the compiler (in the entity lump '+(nw.length===1?'it':'they')+' would be entities). Save as .map or Compile... makes '+(nw.length===1?'it a static model':'them static models');
   return'';}
 // the .map with the changes: each changed (point) entity's block written again, the new ones added
@@ -14650,7 +14965,7 @@ function modMapText(){
   let t=D.srcText;const ch=MOD.ents.filter(m=>modIsMap(m)&&modEdited(m)).sort((a,b)=>MAP.ents[b.ei].ts-MAP.ents[a.ei].ts);
   for(const m of ch){const e=MAP.ents[m.ei];if(!(e.ts>=0&&e.te>e.ts))continue;t=t.slice(0,e.ts)+(m.del?'':modText(m))+t.slice(e.te);}
   t=worldMapText(t);
-  const add=MOD.ents.filter(m=>!modIsMap(m));
+  const add=modNewEnts();
   if(add.length)t=t.replace(/\s*$/,'\n')+'// added in MOHAA Map Viewer\'s MODIFY\n'+add.map(modText).join('\n')+'\n';
   return t;
 }
@@ -14662,7 +14977,7 @@ function modSaveKey(){return JSON.stringify([modEntsText(),modSets().map(x=>[x.e
 // MODIFY's changes not saved yet as a .bsp or .map: {nw new, ch changed}, else null
 function modUnsaved(){
   if(!MOD||!MOD.ents)return null;
-  const nw=MOD.ents.filter(m=>!modIsMap(m)).length,ch=MOD.ents.filter(m=>modIsMap(m)&&modEdited(m)).length+(worldEdited()?1:0);
+  const nw=modNewEnts().length,ch=MOD.ents.filter(m=>modIsMap(m)&&modEdited(m)).length+(worldEdited()?1:0);
   if(!nw&&!ch)return null;
   return modSaveKey()===MOD.savedKey?null:{nw:nw,ch:ch};
 }
@@ -14680,7 +14995,7 @@ function modSaveCancelled(){MOD.closeAfter=false;MOD.pendKey=null;flash('Not sav
 function modSave(kind){
   if(MOD.edit>=0)modEditClose(true);
   if(MOD.trim)modTrim(false);
-  const sets=modSets(),nw=MOD.ents.filter(m=>!modIsMap(m));
+  const sets=modSets(),nw=modNewEnts();
   if(!sets.length&&!nw.length){modCloseAbort();return;}
   const nodes=nw.filter(modIsNode).length,have=pnEnts().length;
   if(have+nodes>4096){modCloseAbort();flash('More than 4096 path nodes: the game can\'t load that many');return;}
@@ -14721,6 +15036,7 @@ function modInit(){
   $('bModDel').onclick=()=>modRemoveSel();
   $('bModDup').onclick=()=>modCopyEnts();      // Modify's own entities (the Editor has its own Copy)
   $('bModTurn').onclick=e=>modTurn(e&&e.shiftKey?-90:90);
+  ['X','Y','Z'].forEach((a,k)=>{$('bModMir'+a).onclick=()=>modMirror(k);});
   $('bModHUndo').onclick=()=>modUndoGo(-1);
   $('bModHRedo').onclick=()=>modUndoGo(1);
   $('bModSaveBsp').onclick=()=>modSave('bsp');
@@ -17808,7 +18124,7 @@ main();
 #
 #  Command line:
 #    python mohaa_map_view.py <map.bsp|map.map|map.bak> [--pak=<file.pk3> ...] [--paks=<list.txt>]
-#           [--vfs=<path inside the paks>] [--outdir=<folder>] [--cache=<folder>]
+#           [--vfs=<path inside the paks>] [--loose] [--outdir=<folder>] [--cache=<folder>]
 #           [--texsize=256] [--theme=light|dark] [--no-models] [--decompile-only] [--no-open]
 #
 # ==============================================================================
@@ -17818,10 +18134,10 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 247
+MAPV_MAP_VIEWER_REV = 253
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
-MAPV_INDEX_VERSION = 13
+MAPV_INDEX_VERSION = 14
 
 # Default longest side of the textures embedded in the page. 256 keeps a large map's
 # page around 10-20 MB; the launcher can ask for 128 or 512.
@@ -17843,8 +18159,9 @@ MAPV_MODELS_MAX_TOTAL_VERTS = 2500000   # all models together
 MAPV_TEX_CACHE_FORMAT = 2
 
 MAPV_USAGE = ("usage: python mohaa_map_view.py <map.bsp|map.map|map.bak> [--pak=<file.pk3> ...] [--paks=<list.txt>]\n"
-         "         [--vfs=<path inside the paks>] [--outdir=<folder>] [--cache=<folder>]\n"
+         "         [--vfs=<path inside the paks>] [--loose] [--outdir=<folder>] [--cache=<folder>]\n"
          "         [--texsize=256] [--theme=light|dark] [--no-models] [--decompile-only] [--no-open]\n"
+         "         (--loose: the map is a file of its own, not out of a pak: its page is built again when it changes)\n"
          "         (every page carries Edit map's code, mohaa_map_editor.js; --editor is accepted and changes nothing)")
 
 
@@ -17891,9 +18208,10 @@ MAPV_SURFACEPARMS = {
 # Render-hint bits for a texture, read by the page (keep in step with TF_* there):
 # sky, nodraw, alpha-tested, alpha-blended, additive, two-sided, missing from the paks,
 # camera-facing sprite, multiplied over what's behind (decals, "filter" blends), and a
-# tree's long-range stand-in sprite (see parse_shaders' "lod").
-MAPV_TF_SKY, MAPV_TF_NODRAW, MAPV_TF_ALPHATEST, MAPV_TF_BLEND, MAPV_TF_ADD, MAPV_TF_TWOSIDED, MAPV_TF_MISSING, MAPV_TF_SPRITE, MAPV_TF_FILTER, MAPV_TF_LOD = (
-    1, 2, 4, 8, 16, 32, 64, 128, 256, 512)
+# tree's long-range stand-in sprite (see parse_shaders' "lod"), and drawn a little nearer than
+# it is (polygonOffset: a decal, which may lie on a wall's own plane without flickering).
+MAPV_TF_SKY, MAPV_TF_NODRAW, MAPV_TF_ALPHATEST, MAPV_TF_BLEND, MAPV_TF_ADD, MAPV_TF_TWOSIDED, MAPV_TF_MISSING, MAPV_TF_SPRITE, MAPV_TF_FILTER, MAPV_TF_LOD, MAPV_TF_OFFSET = (
+    1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024)
 
 # Editor-only "utility" textures sorted into the groups the page filters by.
 _MAPV_UTIL_NAMES = (
@@ -18344,6 +18662,8 @@ def mapv_parse_shaders(txt, out):
                 info["cull"] = tok[1].lower()
             elif kw == "nocull":
                 info["cull"] = "none"
+            elif kw == "polygonoffset":
+                info["offset"] = True
             elif kw == "skyparms" and len(tok) > 1:
                 info["sky"] = tok[1]
                 # the cloud height (ParseSkyParms): atof of the word, 0 or "-" meaning 512;
@@ -18436,6 +18756,8 @@ def mapv_shader_render_bits(info):
         bits |= MAPV_TF_SPRITE
     if info.get("lod"):
         bits |= MAPV_TF_LOD
+    if info.get("offset"):
+        bits |= MAPV_TF_OFFSET
     return bits, cont, surf
 
 
@@ -23260,7 +23582,7 @@ def mapv_build(src, args):
     # the loose files this page was built from, with their times (0: not there), so the
     # launcher rebuilds it when one of them changes or appears
     deps = {}
-    if not args.get("vfs"):
+    if args.get("loose") or not args.get("vfs"):
         deps[os.path.abspath(src)] = None
     for x in (".scr", ".dcl", ".lin", ".pth"):
         deps[os.path.splitext(os.path.abspath(src))[0] + x] = None
@@ -23283,7 +23605,7 @@ def mapv_parse_args(argv):
     """(input files, options) from the command line (see USAGE)."""
     a = {"pak": [], "paks": [], "vfs": None, "outdir": None, "cache": None, "texsize": None,
          "theme": None, "no_models": False, "decompile_only": False, "no_open": False,
-         "editor": False}
+         "editor": False, "loose": False}
     files = []
     for x in argv:
         if x.startswith("--pak="):
@@ -23311,6 +23633,8 @@ def mapv_parse_args(argv):
             a["no_open"] = True
         elif x == "--editor":
             a["editor"] = True
+        elif x == "--loose":
+            a["loose"] = True
         elif not x.startswith("--"):
             files.append(x)
     return files, a
@@ -23400,21 +23724,70 @@ COMP_NOWIN = dict(creationflags=0x08000000) if sys.platform.startswith("win") el
 COMP_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
-def comp_platform_dir():
-    """The folder under bin/ommap holding this system's build."""
+# the first Windows 11 build: Windows on ARM runs 64-bit x86 programs from there on
+COMP_WIN11_BUILD = ML.WIN11_BUILD
+# what each build is, for the note at the top of a compile's log
+COMP_BUILD_NAMES = {
+    "windows-x86_64": "64-bit Windows", "windows-x86": "32-bit Windows", "windows-arm64": "64-bit Windows ARM",
+    "linux-x86_64": "64-bit Linux", "linux-arm64": "64-bit Linux ARM",
+    "macos-x86_64": "64-bit macOS Intel", "macos-arm64": "64-bit macOS Apple silicon",
+}
+
+
+def comp_windows_arch():
+    """The processor family Windows itself runs as: "x86_64", "arm64" or "x86" (32-bit
+    Windows), as the updater asks it too (ML.win_native_arch)."""
+    return ML.win_native_arch()
+
+
+def comp_platform_dirs():
+    """The folders under bin/ommap whose build can run here, the best first: on 64-bit
+    Windows the 64-bit build, then the 32-bit one (Windows runs both); on 32-bit Windows only
+    the 32-bit one; on Windows on ARM its own, then the 64-bit x86 one (Windows 11 runs it),
+    then the 32-bit one."""
+    if sys.platform.startswith("win"):
+        arch = comp_windows_arch()
+        if arch == "x86":
+            return ["windows-x86"]
+        if arch == "arm64":
+            try:
+                win11 = sys.getwindowsversion().build >= COMP_WIN11_BUILD
+            except (AttributeError, ValueError):
+                com_swallowed()
+                win11 = False
+            return ["windows-arm64"] + (["windows-x86_64"] if win11 else []) + ["windows-x86"]
+        return ["windows-x86_64", "windows-x86"]
     import platform
     m = platform.machine().lower()
     arch = "arm64" if m in ("arm64", "aarch64") else "x86_64"
-    if sys.platform.startswith("win"):
-        return "windows-" + arch
-    if sys.platform == "darwin":
-        return "macos-" + arch
-    return "linux-" + arch
+    return [("macos-" if sys.platform == "darwin" else "linux-") + arch]
+
+
+def _comp_exe_in(folder):
+    """The path the ommap build in bin/ommap/<folder> has."""
+    return os.path.join(COMP_OMMAP_DIR, folder, "ommap.exe" if folder.startswith("windows-") else "ommap")
+
+
+def comp_platform_dir():
+    """The folder under bin/ommap holding the build this system runs: the first of
+    comp_platform_dirs() that has one, else the first (named when there is none)."""
+    dirs = comp_platform_dirs()
+    return next((d for d in dirs if os.path.isfile(_comp_exe_in(d))), dirs[0])
+
+
+def comp_build_note(folder):
+    """The note a compile's log starts with: which build compiles, e.g. "compiler: 64-bit
+    Windows build" (and, when it isn't this system's own, that there is none)."""
+    name = COMP_BUILD_NAMES.get(folder, folder)
+    own = comp_platform_dirs()[0]
+    if folder == own:
+        return "compiler: %s build" % name
+    return "compiler: %s build; bin/ommap has no %s build" % (name, COMP_BUILD_NAMES.get(own, own))
 
 
 def comp_ommap_path():
     """This system's ommap, or None when there is no build for it."""
-    p = os.path.join(COMP_OMMAP_DIR, comp_platform_dir(), "ommap.exe" if sys.platform.startswith("win") else "ommap")
+    p = _comp_exe_in(comp_platform_dir())
     if not os.path.isfile(p):
         return None
     if not sys.platform.startswith("win") and not os.access(p, os.X_OK):
@@ -24606,6 +24979,7 @@ def comp_compile_map(map_path, vfs, work, steps=COMP_STEPS, log=print, procs=Non
     exe = comp_ommap_path()
     if not exe:
         return dict(ok=False, why="there is no ommap build for this system (%s) in bin/ommap" % comp_platform_dir(), steps=[])
+    log("(%s)" % comp_build_note(os.path.basename(os.path.dirname(exe))))
     gamedir, copy = comp_prepare(vfs, work, map_path)
     if "bsp" in steps:
         comp_prepare_ea(vfs, copy, log)
@@ -24759,7 +25133,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 247
+MAP_VIEWER_REV_REQUIRED = 253
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
@@ -24880,6 +25254,40 @@ def _map_privacy_text():
 # ==============================================================================
 #  [44] MAP LAUNCHER: MAP VIEWER WINDOW
 # ==============================================================================
+def view_process_memory(pane):
+    """Bytes of memory the embedded page's process has to itself (its private bytes), or 0
+    when that can't be read: not on Windows, or a WebView2 too old to list its processes."""
+    if not sys.platform.startswith("win") or getattr(pane, "core", None) is None: return 0
+    try:
+        import ctypes
+        from ctypes import wintypes
+        pids = [int(p.ProcessId) for p in pane.core.Environment.GetProcessInfos() if str(p.Kind) == "Renderer"]
+
+        class Counters(ctypes.Structure):               # PROCESS_MEMORY_COUNTERS_EX
+            _fields_ = ([("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)]
+                        + [(n, ctypes.c_size_t) for n in (
+                            "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage",
+                            "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage", "PagefileUsage",
+                            "PeakPagefileUsage", "PrivateUsage")])
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        k32.K32GetProcessMemoryInfo.argtypes = (wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD)
+        most = 0
+        for pid in pids:
+            h = k32.OpenProcess(0x1000, False, pid)     # PROCESS_QUERY_LIMITED_INFORMATION
+            if not h: continue
+            try:
+                c = Counters(); c.cb = ctypes.sizeof(c)
+                if k32.K32GetProcessMemoryInfo(h, ctypes.byref(c), c.cb): most = max(most, int(c.PrivateUsage))
+            finally:
+                k32.CloseHandle(h)
+        return most
+    except Exception:
+        com_swallowed(); return 0
+
+
 class map_MapApp(App):
     """The Model Viewer's launcher window, set up for maps."""
     _open_after = None; _open_after_tok = None     # a map to open once the page has let go (_open_file)
@@ -25607,6 +26015,9 @@ class map_MapApp(App):
             self._batch_signal(); return
         if self._viewer_open_busy(): return
         subdir = STANDALONE_SUBDIR if loose_path else self._entry_subdir(entry)
+        if loose_path is None and self._open_again(
+                os.path.join(self._outdir, subdir or "", self._viewer_html_name(entry)), ("pk3", entry), entry):
+            return
         if loose_path is None and self._reuse_ok():
             hp = os.path.join(self._outdir, subdir or "", self._viewer_html_name(entry))
             if os.path.exists(hp) and self._html_current(hp):
@@ -25645,6 +26056,64 @@ class map_MapApp(App):
                 self._log_q.put(("err", f"Extract failed: {e}"))
         threading.Thread(target=work, daemon=True).start()
 
+    def _page_on_show(self, hp):
+        """Whether the built page hp is the one in the pane now. The whole path counts: pages of
+        maps with one name in different folders have the same file name."""
+        url = self.__dict__.get("_embed_url")
+        if not url or not hp or self.__dict__.get("_webview") is None: return False
+        try: return url.split("#", 1)[0].lower() == pathlib.Path(os.path.abspath(hp)).as_uri().lower()
+        except (OSError, ValueError): com_swallowed(); return False
+
+    def _open_again(self, hp, shown, name):
+        """The map being opened is the one already on show (just compiled or saved, say): build
+        it again as Rebuild does, with its questions about unsaved changes first. Loading its
+        saved page would do nothing: the page is there already. True when it was taken care
+        of; not for a Rebuild itself, a build that opens nothing, or one for the browser.
+
+        shown: what the details pane's Rebuild goes by (("pk3", entry), or None: the last build)."""
+        o = self._run_opts
+        if (o.get("force") or o.get("no_open") or o.get("external") or o.get("theme") in ("light", "dark")
+                or not self._auto_open.get() or not self._page_on_show(hp)):
+            return False
+        self._run_opts = {}
+        self._shown = shown
+        self._log_line(f"{os.path.basename(name)} is already open: building it again (Rebuild).", "dim")
+        self._rebuild_shown()
+        self._batch_signal()
+        return True
+
+    # where the open page's changes were last written, when that is a file of its own (Compile...
+    # into another folder, Save as): (the page's address, the .map or None, the .bsp or None)
+    _saved_in = None
+
+    def _note_saved_in(self, page, map_path, bsp_path=None):
+        """Changes made on the page at this address are now in these files. The page counts them
+        as saved, so it won't ask about them again; _rebuild_without does."""
+        if page and page == self.__dict__.get("_embed_url"):
+            self._saved_in = (page, map_path, bsp_path)
+
+    def _rebuild_without(self, src):
+        """Before the map on show is built again from src (a file, or a pak's entry): when its
+        changes were saved in another file, src doesn't have them and they would go from the view
+        without a word, so ask. True to go on building."""
+        page, map_path, bsp_path = self._saved_in or (None, None, None)
+        if not page or page != self.__dict__.get("_embed_url"): return True
+        key = lambda p: os.path.normcase(os.path.abspath(p))
+        if os.path.isabs(src) and key(src) in [key(p) for p in (map_path, bsp_path) if p]: return True
+        want_bsp = bool(bsp_path) and (not map_path or src.lower().endswith(".bsp"))
+        there = bsp_path if want_bsp else map_path
+        choice = self._unsaved_dialog(
+            "Rebuild", "Your changes to this map are in another file.",
+            f"They were saved in\n{there}\n\nThe file this map was opened from doesn't have them, so building it "
+            "again shows the map without them.",
+            [("open", "Open that file", os.path.isfile(there)), ("build", "Build without them", True),
+             ("cancel", "Cancel", True)])
+        if choice == "open":
+            self._run_opts = {}
+            self._path_var.set(there)
+            self._load(there)
+        return choice == "build"
+
     def _rebuild_shown(self, _asked=False):
         """The details pane's Rebuild: the map on show. A pak map opened from its saved page
         (_shown) is extracted and built again; otherwise the last build runs again.
@@ -25658,7 +26127,9 @@ class map_MapApp(App):
             if not (s and s[0] == "pk3") and not getattr(self, "_last_build", None):
                 self._log_line("Nothing has been built yet to rebuild.", "err"); return
             if self._viewer_open_busy(): return
-            self._rebuild_ask(True); return
+            if self._rebuild_without(s[1] if s and s[0] == "pk3" else self._last_build[0]):
+                self._rebuild_ask(True)
+            return
         self._rebuild_after = False
         if s and s[0] == "pk3":
             if self._viewer_open_busy(): return
@@ -25674,7 +26145,10 @@ class map_MapApp(App):
         if (force and not no_open and not _asked and self.__dict__.get("_webview") is not None
                 and self.__dict__.get("_embed_url")):
             if self._viewer_open_busy(): return
-            self._rebuild_ask(("ctx", entry, theme)); return
+            page = os.path.join(self._outdir, self._entry_subdir(entry) or "", self._viewer_html_name(entry))
+            if not self._page_on_show(page) or self._rebuild_without(entry):
+                self._rebuild_ask(("ctx", entry, theme))
+            return
         super()._ctx_open(entry, theme=theme, no_open=no_open, force=force)
 
     def _rebuild_ask(self, what):
@@ -25779,6 +26253,7 @@ class map_MapApp(App):
         disp = ("pk3 map: " + os.path.basename(path)) if (self._tmp and path.startswith(self._tmp)) else path
         self._path_var.set(disp)
         self._push_recent(path)
+        if self._open_again(self._html_out_path(path, subdir), None, path): return
         if self._reuse_ok():
             hp = self._html_out_path(path, subdir)
             if os.path.exists(hp) and self._html_current(hp):
@@ -25824,6 +26299,9 @@ class map_MapApp(App):
                 outdir = os.path.dirname(os.path.abspath(path))
             cmd = self._builder_cmd(path, vpath, outdir)
             if opts.get("theme") in ("light", "dark"): cmd.append("--theme=" + opts["theme"])
+            # a map file on disk (not one taken out of a pak): the page is out of date once it is
+            # saved or compiled again
+            if path not in self._vpath_for: cmd.append("--loose")
             cmd.append("--no-open")
             ext = bool(opts.get("external"))
             will_open = ext or (self._auto_open.get() and not opts.get("no_open"))
@@ -25909,13 +26387,15 @@ class map_MapApp(App):
                           "catch(e){try{window.chrome.webview.postMessage('mohaa-close')}catch(_e){}}")
             self.after(2500, lambda t=tok: self._open_after_timeout(t))
             return
-        import pathlib
         base = pathlib.Path(os.path.abspath(path)).as_uri()
+        # the same page built again: its address is the one on show, which the view would not load
+        # a second time, so the pane is made anew
+        if self._page_on_show(path): super()._close_viewer()
         if self._ensure_webview():
             try:
                 url = base + "#embed&theme=" + ("light" if self._theme == "light" else "dark")
                 url += self._editor_hash()
-                self._webview.load_url(url); self._embed_url = url
+                self._webview.load_url(url); self._embed_url = url; self._saved_in = None
                 self._set_status(f"Viewing {os.path.basename(path)}")
                 self.after(700, self._embed_merge_ui); self.after(2200, self._embed_merge_ui)
                 return
@@ -26092,10 +26572,18 @@ class map_MapApp(App):
         added = req.get("ents") or ""
         name = os.path.splitext(os.path.basename(req.get("vpath") or req.get("src") or "map"))[0] or "map"
 
+        asked, self._save_asked = self._save_asked, None
+
         def tell(ok, msg):
             if not ok: self._open_after = None; self._rebuild_after = False   # no save: nothing opens after it
             self._log_line(("  " if ok else "! ") + msg, "ok" if ok else "err")
             self._page_js("try{modSaved(%s,%s)}catch(e){}" % ("true" if ok else "false", json.dumps(msg)))
+            if asked == "memory" and ok:                # the next step, now that the window is gone
+                self._page_js("try{flash(%s,10000)}catch(e){}" % json.dumps(
+                    f"Saved. Now open {os.path.basename(out)} to carry on with fresh memory: {self.SAVE_ASK_OPEN}"))
+            if asked and not ok:                        # from the Save your map window: ask again, saying why
+                self._save_first = asked
+                self._page_js("try{saveAsk('failed',%s)}catch(e){}" % json.dumps(msg[:1].upper() + msg[1:] + "."))
         if kind == "bsp" and not req.get("isBsp"):
             tell(False, "Save as .bsp needs a map opened from its .bsp (this one is a .map: save as .map and compile it)"); return
         data, where = self._modify_source(req, kind == "bsp")
@@ -26146,6 +26634,7 @@ class map_MapApp(App):
         self._cfg["modify_written"] = sorted(made)[-200:]
         self._cfg["modify_dir"] = os.path.dirname(out)
         self._save_config()
+        self._note_saved_in(self.__dict__.get("_embed_url"), out if kind == "map" else None, out if kind == "bsp" else None)
         tell(True, msg)
         if kind == "bsp":
             stem = os.path.splitext(os.path.basename(out))[0]
@@ -26176,24 +26665,103 @@ class map_MapApp(App):
         elif self._rebuild_after: self._log_line(f"  (kept {name} open: not rebuilt)", "dim")
         self._open_after = None; self._rebuild_after = False
 
+    @staticmethod
+    def _unsaved_parts(info):
+        """What a page says isn't saved, in words, and how many changes that is:
+        (["3 geometry changes (brushes, patches, terrain)", "1 new entity"], 4)."""
+        def num(k):
+            try: return max(0, int(info.get(k) or 0))
+            except (TypeError, ValueError, OverflowError): return 0
+        nb, nw, ch = num("brushes"), num("new"), num("changed")
+        parts = []
+        if nb: parts.append(f"{nb} geometry change{'' if nb == 1 else 's'} (brushes, patches, terrain)")
+        if nw: parts.append(f"{nw} new entit{'y' if nw == 1 else 'ies'}")
+        if ch: parts.append(f"{ch} changed entit{'y' if ch == 1 else 'ies'}")
+        return parts, nb + nw + ch
+
+    # why the page asks for a save, and the window's first line ("": the page's own words)
+    SAVE_ASK = {"restored": "Your unsaved work is back.", "memory": "", "copy": "", "failed": ""}
+    SAVE_ASK_OPEN = "File > Open File... (Ctrl+Shift+O)"
+    _save_asking = False                        # the window is up
+    _save_asked = None                          # its save is on the way: why it was asked for
+    _save_first = None                          # after a save that failed: why it was asked for at first
+
+    def _save_ask(self, info):
+        """Unsaved work that could be lost (memory running out, a recovery copy that can't be
+        kept, work just restored after the view stopped): ask to save it as a .map now. Later,
+        Esc and the window's X change nothing."""
+        why = info.get("why")
+        if why not in self.SAVE_ASK or self._save_asking or self._webview is None: return
+        parts, n = self._unsaved_parts(info)
+        if not n and why != "memory": return
+        try: busy = self.grab_current() is not None
+        except Exception: com_swallowed(); busy = False
+        if busy:                                        # another question is up: after it
+            text = json.dumps(str(info.get("text") or ""))
+            self.after(2000, lambda: self._page_js("try{saveAsk(%s,%s)}catch(e){}" % (json.dumps(why), text)))
+            return
+        head = self.SAVE_ASK[why] or str(info.get("text") or "")[:600] or "Your work isn't saved."
+        first = self._save_first if why == "failed" else why
+        name = str(info.get("name") or "this map")[:80]
+        geometry = bool(self._unsaved_parts({"brushes": info.get("brushes")})[1])
+        title, focus = "Save your map", "map"
+        buttons = [("map", "Save as .map", True), ("cancel", "Later", True)]
+        if info.get("isBsp") and not geometry: buttons.insert(1, ("bsp", "Save as .bsp", True))
+        body = f"{name} has {' and '.join(parts)} not saved."
+        if not n:
+            title, focus, buttons = "Open your map again", "cancel", [("cancel", "OK", True)]
+            body = (f"Everything in {name} is saved, so there is nothing to lose. To free the memory, open your "
+                    f"latest .map again: {self.SAVE_ASK_OPEN}. Then carry on editing.")
+        elif first == "memory":
+            body += ("\n\nTo carry on with fresh memory:\n"
+                     "1. Click Save as .map and pick a name. It is a new file: the map you opened stays as it is.\n"
+                     f"2. Open the .map you just saved: {self.SAVE_ASK_OPEN}.\n"
+                     "3. Carry on editing there. Everything you made is in it; only Undo starts afresh.\n\n"
+                     "Later lets you go on for now, and asks again as more memory fills up. When it is full, the 3D "
+                     "view stops and has to be opened again.")
+        else:
+            body += " Save a copy as a .map now? The map you opened stays as it is."
+        self._save_asking = True
+        try:
+            choice = self._unsaved_dialog(title, head, body, buttons, focus=focus)
+        finally:
+            self._save_asking = False
+        if choice in ("map", "bsp"):
+            self._save_asked = first or why
+            self._page_js("try{modSave(%s)}catch(e){}" % json.dumps(choice))
+        elif n:
+            self._log_line(f"  (not saved yet: {name} has {' and '.join(parts)} not saved)", "note")
+
+    VIEW_MEMORY_EVERY = 15000                   # milliseconds between two looks at the page's memory
+    _view_memory_job = None
+    _view_memory_last = (None, None, 0)         # the last look: the pane, its page, the bytes
+
+    def _view_memory_watch(self):
+        """While a page is open, tell it now and then how much memory its process uses: it asks
+        for a save well before the browser would end it (memWatch in the page). The page gets the
+        lower of two looks in a row: for some seconds after a map is opened the process still
+        holds the one before it, and a passing peak is no reason to ask."""
+        self._view_memory_job = None
+        if self._webview is None: return                # started again with the next page
+        used = view_process_memory(self._webview)
+        pane, page, last = self._view_memory_last
+        self._view_memory_last = (self._webview, self._embed_url, used)
+        if pane is self._webview and page == self._embed_url and min(last, used) > 0:
+            self._page_js("try{memWatch(%d)}catch(e){}" % min(last, used))
+        self._view_memory_job = self.after(self.VIEW_MEMORY_EVERY, self._view_memory_watch)
+
     def _close_ask(self, info):
         """The viewer is closing (Esc past its last layer) with MODIFY's new or changed
         entities not saved: Save as .bsp / Save as .map (the viewer closes once the file is
         written), Discard changes (close now), or Cancel (stay; Esc and the window's X too)."""
-        def num(k):
-            try: return max(0, int(info.get(k) or 0))
-            except (TypeError, ValueError): return 0
-        nw, ch, is_bsp = num("new"), num("changed"), bool(info.get("isBsp"))
+        parts, n = self._unsaved_parts(dict(info, brushes=0))
+        is_bsp = bool(info.get("isBsp"))
         self._open_after_tok = None                     # answered: no timeout opens past the question
-        nxt = getattr(self, "_open_after", None)
-        parts = []
-        if nw: parts.append(f"{nw} new entit{'y' if nw == 1 else 'ies'}")
-        if ch: parts.append(f"{ch} changed entit{'y' if ch == 1 else 'ies'}")
         what = " and ".join(parts) or "changes"
         name = str(info.get("name") or "this map")[:80]
         choice = self._unsaved_dialog(
             "Unsaved changes",
-            f"MODIFY has {what} in {name} that {'is' if (nw + ch) == 1 else 'are'} not saved.",
+            f"MODIFY has {what} in {name} that {'is' if n == 1 else 'are'} not saved.",
             self._close_ask_q() + ("" if is_bsp else
             "\n(this map was opened from a .map: Save as .bsp needs its .bsp)"),
             [("bsp", "Save as .bsp", is_bsp), ("map", "Save as .map", True),
@@ -26207,8 +26775,10 @@ class map_MapApp(App):
             self._page_js("try{modDiscardClose()}catch(e){}")
 
     # MODIFY's unsaved work kept beside the program (output/modify_recovery), one file per map
-    # and map_time, so a crash, a reload or a closed window can't lose it
-    MODIFY_BACKUP_MAX = 8 * 1024 * 1024
+    # and map_time, so a crash, a reload or a closed window can't lose it. The most one copy
+    # may hold (the page stops a little below it: MOD_BK_MAX there):
+    MODIFY_BACKUP_MAX = 64 * 1024 * 1024
+    _backup_refused_at = None                   # when the log last said a copy can't be kept
 
     def _modify_backup_dir(self):
         return os.path.join(DATADIR, "modify_recovery")
@@ -26327,18 +26897,41 @@ class map_MapApp(App):
         if lost: self._log_line("  %d Modify change(s) to map entities depended on that geometry and went with it" % lost, "warn")
         self._log_line("Cleared unsaved geometry: %d change(s) in %d map(s)." % (changes, done), "ok")
 
+    def _modify_backup_refused(self, why):
+        """A copy that can't be kept: the last good one stays as it is, and the log says so,
+        and a save is asked for, at most every ten minutes (the page sends a copy after each
+        change)."""
+        now = time.monotonic()
+        if self._backup_refused_at is not None and now - self._backup_refused_at < 600: return
+        self._backup_refused_at = now
+        said = f"The unsaved work isn't being kept for recovery ({why}); the last copy stays as it was."
+        self._log_line(f"  {said} Save as .map now", "err")
+        self._page_js("try{saveAsk('copy',%s)}catch(e){}" % json.dumps(said))
+
+    def _modify_backup_write(self, info):
+        """Write one kept copy; False (and a line in the log) when it can't be."""
+        p = self._modify_backup_path(info)
+        text = json.dumps(info, separators=(",", ":"))
+        if len(text) > self.MODIFY_BACKUP_MAX:
+            self._modify_backup_refused(f"{len(text) // 1048576} MB is too much for one copy"); return False
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            com_atomic_write_text(p, text)
+        except OSError as e:
+            com_swallowed(); self._modify_backup_refused(f"{p} can't be written: {e}"); return False
+        return True
+
     def _modify_backup(self, body):
         """Write (or, with no entities, remove) the kept copy of MODIFY's unsaved work."""
-        if len(body) > self.MODIFY_BACKUP_MAX: return
+        if len(body) > self.MODIFY_BACKUP_MAX:
+            self._modify_backup_refused(f"{len(body) // 1048576} MB is too much for one copy"); return
         try: info = json.loads(body)
         except Exception: com_swallowed(); return
         if not isinstance(info, dict): return
         p = self._modify_backup_path(info)
         try:
             if isinstance(info.get("ents"), list) and info["ents"]:
-                os.makedirs(os.path.dirname(p), exist_ok=True)
-                com_atomic_write_text(p, json.dumps(info, separators=(",", ":")))
-                if not getattr(self, "_modify_backup_said", False):
+                if self._modify_backup_write(info) and not getattr(self, "_modify_backup_said", False):
                     self._modify_backup_said = True
                     self._log_line(f"  (MODIFY's unsaved work is kept in {os.path.dirname(p)} until it is saved or discarded)", "dim")
             elif os.path.isfile(p):
@@ -26459,11 +27052,11 @@ class map_MapApp(App):
         poll()
         self.wait_variable(v)
 
-    def _unsaved_dialog(self, title, head, body, buttons):
+    def _unsaved_dialog(self, title, head, body, buttons, focus="cancel"):
         """A modal choice in the launcher's look (dark / light), or the system's own look
         with "Use old popup windows" on. buttons: (key, text, enabled); returns the key
         picked, "cancel" for Esc or the window's X. Cancel has the focus, so Enter or Space
-        straight away doesn't throw anything away."""
+        straight away doesn't throw anything away (focus: another button's key instead)."""
         self._wait_restored()
         old = ML.OLD_POPUPS
         w = tk.Toplevel(self); w.title(title)
@@ -26487,11 +27080,11 @@ class map_MapApp(App):
                       wraplength=self.DIALOG_WRAP).pack(anchor="w", padx=10, pady=(0, 8))
             row = ttk.Frame(w, style="Panel.TFrame"); row.pack(fill="x", padx=10, pady=(0, 10), ipady=4)
             mk = lambda t, c: ttk.Button(row, text=t, command=c, cursor="hand2")
-        cancel = None
+        first = None
         for k, text, ok in buttons:
             b = mk(text, lambda k=k: pick(k)); b.pack(side="left", padx=5)
             if not ok: b.configure(state="disabled")
-            if k == "cancel": cancel = b
+            if k == focus: first = b
         w.protocol("WM_DELETE_WINDOW", lambda: pick("cancel"))
         w.bind("<Escape>", lambda e: pick("cancel"))
         # Enter presses the button that has the focus (ttk's own buttons don't by themselves)
@@ -26506,7 +27099,7 @@ class map_MapApp(App):
         if not old: self._apply_titlebar(w)
         try: w.grab_set()
         except Exception: com_swallowed()
-        if cancel is not None: cancel.focus_set()
+        if first is not None: first.focus_set()
         self.wait_window(w)
         return res["k"]
 
@@ -26954,6 +27547,11 @@ class map_MapApp(App):
                         except Exception: com_swallowed(); info = None
                         if not isinstance(info, dict): info = {}
                         self._page_requests.append(lambda i=info: self._close_ask(i))
+                    elif m.startswith("mohaa-save-ask\n"):
+                        # unsaved work that could be lost: "mohaa-save-ask\n{json}"
+                        try: info = json.loads(m.split("\n", 1)[1][:4000])
+                        except Exception: com_swallowed(); info = None
+                        if isinstance(info, dict): self._page_requests.append(lambda i=info: self._save_ask(i))
                     elif m.startswith("mohaa-open-map\n"):
                         # an info card's Open: the .map at a line (and the .map the page was built from)
                         parts = (m.split("\n") + ["", ""])[1:3]
@@ -27048,6 +27646,14 @@ class map_MapApp(App):
             wv.core.WebMessageReceived += _msg
             self._wv_msg_cb = _msg
         except Exception: com_swallowed()
+        self._hook_view_failed(wv)
+        if self._view_memory_job is None:
+            self._view_memory_job = self.after(self.VIEW_MEMORY_EVERY, self._view_memory_watch)
+
+    def _view_failed_note(self):
+        """What happens to unsaved work when the view is opened again after it stopped."""
+        return (" Unsaved Modify and Edit map work is offered back once the map has loaded: choose Restore, "
+                "then save it as a .map.")
 
     def _enable_win_drop(self):
         """Windows drag-and-drop of .bsp / .map files onto the window (same mechanism as
@@ -28198,6 +28804,7 @@ class edit_EditApp(map_MapApp):
         if saved_info:
             self._page_js("try{edCompiledSaved(%s,%s,%s)}catch(e){}" % (json.dumps(saved_info.get("edN")),
                                                                        json.dumps(saved_info.get("modKey")), json.dumps(dest)))
+            self._note_saved_in(self.__dict__.get("_embed_url"), dest)
         self._log_line(f"Save .map: wrote {dest} (nothing compiled).", "ok")
         self._warn_func_beams(text, "Save .map")
         if then == "reopen":
@@ -28476,7 +29083,8 @@ class edit_EditApp(map_MapApp):
         self._log_line(f"Compile: {map_out} ({' + '.join(steps)}) with {exe}  (Esc stops it)", "ok")
         vfs, work = self._vfs, self._tmp
         procs = self._compile_procs = []
-        saved = (info.get("edN"), info.get("modKey")) if changed else None
+        # (with the page it came from: another may be open when the compile is done)
+        saved = (info.get("edN"), info.get("modKey"), self.__dict__.get("_embed_url")) if changed else None
         origin = src if not is_map and not gone else None  # a .bsp's page: its own .bsp, for the vis groups
         after = (o.get("gametype"), o.get("cmdline")) if o.get("launch") else None
         def log(line):
@@ -28596,6 +29204,7 @@ class edit_EditApp(map_MapApp):
             # the changes are in the .map written beside the .bsp: the page counts them saved
             self._page_js("try{edCompiledSaved(%s,%s,%s)}catch(e){}" % (json.dumps(saved[0]), json.dumps(saved[1]),
                                                                        json.dumps(src)))
+            self._note_saved_in(saved[2], src, res.get("bsp"))
         leak = res.get("leak")
         if leak is not None:
             self._log_line(f"Compile: {os.path.basename(src)} LEAKS: the void reaches an entity through a gap in the "
@@ -28924,13 +29533,7 @@ class edit_EditApp(map_MapApp):
         if not nb:
             return map_MapApp._close_ask(self, info)
         self._open_after_tok = None                     # answered: no timeout opens past the question
-        def num(k):
-            try: return max(0, int(info.get(k) or 0))
-            except (TypeError, ValueError): return 0
-        nw, ch = num("new"), num("changed")
-        parts = [f"{nb} geometry change{'' if nb == 1 else 's'} (brushes, patches, terrain)"]
-        if nw: parts.append(f"{nw} new entit{'y' if nw == 1 else 'ies'}")
-        if ch: parts.append(f"{ch} changed entit{'y' if ch == 1 else 'ies'}")
+        parts, _n = self._unsaved_parts(info)
         name = str(info.get("name") or "this map")[:80]
         choice = self._unsaved_dialog(
             "Unsaved changes",
@@ -28946,28 +29549,27 @@ class edit_EditApp(map_MapApp):
             self._page_js("try{modDiscardClose()}catch(e){}")
 
     # ---- the recovery file also keeps brush changes -------------------------------------
-    BRUSH_OPS_MAX = 20000                       # brush changes a recovery file may carry
+    BRUSH_OPS_MAX = 500000                      # brush changes a recovery file may carry
 
     def _modify_backup(self, body):
         """As the Map Viewer's, and a copy is kept when only brushes changed (Modify's
         entities none): the page's "brush" part is a list of text changes, checked here."""
-        if len(body) > self.MODIFY_BACKUP_MAX: return
+        if len(body) > self.MODIFY_BACKUP_MAX:
+            self._modify_backup_refused(f"{len(body) // 1048576} MB is too much for one copy"); return
         try: info = json.loads(body)
         except ValueError: com_swallowed(); return
         if not isinstance(info, dict): return
         br = info.get("brush")
-        ok = (isinstance(br, dict) and isinstance(br.get("ops"), list) and 0 < len(br["ops"]) <= self.BRUSH_OPS_MAX
+        # more changes than a copy may carry: never a copy without them over the one that has them
+        if isinstance(br, dict) and isinstance(br.get("ops"), list) and len(br["ops"]) > self.BRUSH_OPS_MAX:
+            self._modify_backup_refused(f"{len(br['ops'])} geometry changes are too many for one copy"); return
+        ok = (isinstance(br, dict) and isinstance(br.get("ops"), list) and br["ops"]
               and all(isinstance(o, dict) and isinstance(o.get("at"), int) and isinstance(o.get("del"), str)
                       and isinstance(o.get("ins"), str) for o in br["ops"]))
         if not ok:
             info.pop("brush", None)
             return map_MapApp._modify_backup(self, json.dumps(info))
-        p = self._modify_backup_path(info)
-        try:
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            com_atomic_write_text(p, json.dumps(info, separators=(",", ":")))
-        except OSError:
-            com_swallowed()
+        self._modify_backup_write(info)
 
     def _page_message(self, m):
         """The editor page's own messages (WebView2 thread: only queue work here)."""

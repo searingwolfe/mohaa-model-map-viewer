@@ -371,7 +371,12 @@ patches, terrain) only reaches the game through a map compiler, which turns the 
 into a `.bsp`. The editor has its own: `ommap`, from OpenMoHAA's `code/tools/ommap` (GPL,
 id Software's q3map with MoHAA's lumps added), made to build again and changed for MoHAA
 (the list is in `tools/ommap/README.md`). `tools/build_ommap.py` builds it; the programs
-for Linux (x86_64, arm64), Windows (x86_64) and macOS (x86_64, arm64) are in `bin/ommap/`.
+for Linux (x86_64, arm64), Windows (x86_64, x86) and macOS (x86_64, arm64) are in `bin/ommap/`.
+On Windows the program asks Windows whether it is 64-bit or 32-bit (`comp_windows_arch`, which is
+the updater's `win_native_arch` in `mohaa_model_launcher.py`: `IsWow64Process2`, so a 32-bit
+Python on 64-bit Windows still gets the 64-bit build) and uses
+that build, or one Windows can also run when it is missing (`comp_platform_dirs`); each
+compile's log starts with the build used, e.g. `(compiler: 64-bit Windows build)`.
 
 **Compile...** in the Editor section (or File > Compile map..., F9, which asks the page
 through `edCompileAsk`) compiles what the page shows. The page sends `mohaa-edit-compile`

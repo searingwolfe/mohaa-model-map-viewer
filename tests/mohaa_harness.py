@@ -1666,6 +1666,28 @@ class hard_Updater(hard_TempDirCase):
                 self.assertTrue(set(other) <= got, got)
                 shutil.rmtree(root)
 
+    def test_windows_compiler_builds(self):
+        """Each Windows download has one compiler build: the other isn't offered as new, unless
+        it is the one this Windows runs best; with neither here, that one is offered."""
+        x64, x86 = "bin/ommap/windows-x86_64/ommap.exe", "bin/ommap/windows-x86/ommap.exe"
+        files = self.github({x64: b"exe64", x86: b"exe32"})
+        for have, arch, want in ((x64, "x86_64", {x64}), (x86, "x86", {x86}),
+                                 (x86, "x86_64", {x86, x64}), (x64, "x86", {x64, x86}),
+                                 (None, "x86_64", {x64}), (None, "x86", {x86})):
+            with self.subTest(have=have, arch=arch), mock.patch.object(self.ML.sys, "platform", "win32"), \
+                    mock.patch.object(self.ML, "win_native_arch", lambda: arch):
+                root = self.make_install()
+                shutil.rmtree(os.path.join(root, ".git"), ignore_errors=True)
+                if have:
+                    full = os.path.join(root, *have.split("/"))
+                    os.makedirs(os.path.dirname(full), exist_ok=True)
+                    with open(full, "wb") as f:
+                        f.write(b"old copy")
+                    os.utime(full, (0, 0))
+                got = {f["path"] for f in self.check(root, files)["files"]} & {x64, x86}
+                self.assertEqual(got, want)
+                shutil.rmtree(root)
+
     def test_unsafe_paths(self):
         ok = self.ML._update_path_ok
         for rp in ("bin/mohaa_view.py", "README.md", "docs/changelog/CHANGELOG.md"):
@@ -2140,7 +2162,7 @@ class hard_MapEditorTerrainNewBlock(unittest.TestCase):
         for frag in ("function edTerrNewDown(x,y,e)", "function edTerrLatAt(p,cells)", "Z=heights(B,40)", "const Z=heights(B,2500)",
                      "EDDRAG.kind==='tnew'&&!e.repeat)EDDRAG.key(true)", "function edTerrCell(org,hs,tl)", "txt+=edTerrCellText(C.T,nb0+n);n++;",
                      "if(ED.tool==='terrain'&&ED.terr!=='new'&&ED.terr!=='paint'&&e.target===glcv)",
-                     "function terrSolve(known,unk,z0,budget)", "function edTerrReach(t,C,whole)", "function edTerrReachLines(A,t,reach,lift,sides)", "function edTerrGroup(pi)", "function edDropHtml()", "function edTerrUnstreak(c,pi,pj)", "on('bTxStreak',edTerrFixStreaks);", "function edTerrLayTaken(c,tx,org,base)", "if(!edTerrLayTaken(tl,tex,org,B.org))", "(ED.tool==='terrain'?edDropHtml():'')", "function edTerrShape(group,parts,fn,what)", "if(!many)edSelectHit(h);", "function edTerrTexOp(c,op,pi,pj)", "if(ED.hideTerrNew){", "on('bEdTHideNew',", "function edTerrFaceTex(op)", "if(edTerr())return edTerrFaceTex(op);", "function edTerrFillGaps()", "function edTerrAddCells(spots,z0,what)"):
+                     "function terrSolve(known,unk,z0,budget)", "function edTerrReach(t,C,whole)", "function edTerrReachLines(A,t,reach,lift,sides)", "function edTerrGroup(pi)", "function edDropHtml()", "function edTerrUnstreak(c,pi,pj)", "on('bTxStreak',edTerrFixStreaks);", "function edTerrLayTaken(c,tx,org,base)", "if(!edTerrLayTaken(tl,tex,org,B.org))", "(ED.tool==='terrain'?edDropHtml():'')", "function edTerrShape(group,parts,fn,what)", "if(!many)edSelectHit(h);", "function edTerrTexOp(c,op,pi,pj)", "if(ED.hideTerrNew){", "on('bEdTHideNew',", "function edTerrPreview(", "if(edTerr()){const tp=edTerr(),T=edTerrData(tp)", "function edTerrFillGaps()", "function edTerrAddCells(spots,z0,what)"):
             self.assertIn(frag, ed)
 
 
@@ -2205,7 +2227,7 @@ class hard_MapEditorBrushRows(unittest.TestCase):
     def test_fragments(self):
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
         for frag in ("function edSelBrushPis()", "function edBrushRun(fn,what)", "function edCutAxis(faces,k,v)", "function edSplitFaces(faces,axes)",
-                     "function edTaperFaces(faces,top,grow)", "function edMirrorFaces(faces,k)", "const edCornerSnap=",
+                     "function edTaperFaces(faces,top,grow)", "function edMirrorFaces(faces,k,m,lock)", "const edCornerSnap=",
                      "if(['select','resize','clip','move'].indexOf(ED.tool)>=0)h+=edBrushToolsHtml();", "edShapeParamsBind(el);edBrushToolsBind();",
                      "!pr.d.faces.every(f=>/(^|\\/)common\\/origin$/i.test(f.tex))"):
             self.assertIn(frag, ed)
@@ -2607,6 +2629,104 @@ def edit__box_faces(lo, hi, texture):
     return "\n".join(" ".join("( %s %s %s )" % p for p in reversed(f)) + " %s 0 0 0 1 1 0 0 0" % texture for f in faces)
 
 
+class edit_EditorSums(unittest.TestCase):
+    """The sums behind Mirror, Resize and the texture buttons, run in Node.js on small maps."""
+    # the editor's functions and constants a test needs, cut out of its file by name
+    @staticmethod
+    def pieces(names):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        out = []
+        for n in names:
+            m = re.search(r"^(?:function %s\(|const %s=)" % (n, n), ed, re.M)
+            if not m: raise AssertionError(n + " isn't in mohaa_map_editor.js")
+            rest = ed[m.end():]
+            stop = re.search(r"^(?:function|const|let|var|window|//|on\()", rest, re.M)
+            out.append(ed[m.start():m.end() + stop.start()])
+        return "\n".join(out)
+
+    def run_js(self, names, text, body):
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        core = page[page.index("/*CORE-BEGIN*/"):page.index("/*CORE-END*/")]
+        js = (core + "\n" + self.pieces(names) + "\nconst MAP=readMap(" + json.dumps(text) + ");"
+              "const SC=buildScene(MAP,n=>({i:0,n:n,g:'',f:0,w:64,h:64,cf:0,p:[]}),null);let faceVis=null;const GRID={on:false};"
+              "const gridSize=()=>8;\n" + body)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "sums.js")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(js)
+            r = subprocess.run([node, path], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        return json.loads(r.stdout)
+
+    WALL = "general_industrial/concrete_wall1"
+
+    def test_mirror_keeps_textures(self):
+        # two boxes mirrored together about one middle: each corner lands across it and shows
+        # the part of the picture it showed before; mirrored again they are back
+        text = ('{\n"classname" "worldspawn"\n{\n' + edit__box_faces((0, 0, 0), (64, 32, 16), self.WALL).replace(" 0 0 0 1 1 ", " 5 9 30 0.5 0.25 ")
+                + '\n}\n{\n' + edit__box_faces((100, 0, 0), (120, 32, 16), self.WALL) + '\n}\n}\n')
+        out = self.run_js(("vadd", "vscale", "edFaces", "edTexST", "edFit3", "edTurnLock", "edMirrorFaces"), text, """
+const all=[];for(const pr of MAP.ents[0].prims){const was=edFaces(pr),now=edMirrorFaces(edFaces(pr),0,120,true);let far=0,tex=0;
+  was.forEach((f,i)=>{const a=planeOf(f),b=planeOf(now[i]);
+    for(let k=0;k<3;k++){const p=f.p.slice(k*3,k*3+3),q=[120-p[0],p[1],p[2]];far=Math.max(far,Math.abs(vdot(b,q)-b[3]));
+      const s=edTexST(f,a,p),t=edTexST(now[i],b,q);tex=Math.max(tex,Math.abs(s[0]-t[0]),Math.abs(s[1]-t[1]));}
+    far=Math.max(far,Math.abs(b[0]+a[0]),Math.abs(b[1]-a[1]),Math.abs(b[2]-a[2]));});
+  const again=edMirrorFaces(now,0,120,true);let back=0;was.forEach((f,i)=>f.p.forEach((v,k)=>{back=Math.max(back,Math.abs(v-again[i].p[k]));}));
+  all.push([far<1e-6,tex<1e-3,back<1e-9]);}
+process.stdout.write(JSON.stringify(all));""")
+        self.assertEqual(out, [[True, True, True]] * 2)
+
+    RS = ("vadd", "vscale", "vlen3", "RS_PX", "RS_TILT", "edPrOfPi", "edFaces", "rsStep", "rsRound", "rsReach", "rsFaces", "rsBox", "rsMeet",
+          "rsPick", "rsFlushFaces", "rsNear")
+
+    def test_resize_lands_on_neighbours(self):
+        # a face pulled toward a wall that isn't on a whole unit lands exactly on it, taking its
+        # plane over; from far off, or with nothing near, it goes in steps
+        text = ('{\n"classname" "worldspawn"\n{\n' + edit__box_faces((0, 0, 0), (64, 64, 32), self.WALL) + '\n}\n{\n'
+                + edit__box_faces((70.176, -60, 0), (90, 160, 128), self.WALL) + '\n}\n{\n'
+                + edit__box_faces((70.4, 900, 0), (90, 990, 128), self.WALL) + '\n}\n}\n')
+        out = self.run_js(self.RS, text, """
+const pr=MAP.ents[0].prims[0],W=[[64,0,0],[64,64,0],[64,64,32],[64,0,32]],L=rsFlushFaces(pr,W,[1,0,0]).sort((a,b)=>a.t-b.t);
+const pl=planeOf({p:L[0].p}),S=rsNear(pr,[[64,0,32]]),A=S.along([1,0,0]).map(o=>o.t).sort((a,b)=>a-b);
+const steps=[1,12,25,50].map(rsStep);GRID.on=true;const grid=rsStep(50);GRID.on=false;
+process.stdout.write(JSON.stringify([L.map(o=>o.t),pl.map(v=>+v.toFixed(4)),A,!!rsPick(L,6.4,20),!!rsPick(L,8,20),!!rsPick(L,6.9,1),steps,grid]));""")
+        self.assertEqual(out[0], [6.176, 26])                       # the wall's near and far sides, not the one 800 units off
+        self.assertEqual(out[1], [1, 0, 0, 70.176])                 # its plane, facing the pulled face's way
+        self.assertEqual(out[2], [6.176, 26])
+        self.assertEqual(out[3:6], [True, False, False])
+        self.assertEqual(out[6:], [[1, 0.5, 0.25, 0.125], 8])
+
+    def test_copy_is_one_undo(self):
+        # Yaw while a copy follows the mouse adds steps of its own: they go when it is put down
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        fn = re.search(r"^function modCopyStep\(P\)\{.*\}$", page, re.M).group(0)
+        out = self.run_js((), '{\n"classname" "worldspawn"\n}\n', "const MOD={undo:[1,2,3,4,5]};" + fn + """
+const got=[];modCopyStep({copy:false,step:3});got.push(MOD.undo.length);modCopyStep({copy:true,step:3});got.push(MOD.undo.length);
+modCopyStep({copy:true,step:3});got.push(MOD.undo.length);process.stdout.write(JSON.stringify(got));""")
+        self.assertEqual(out, [5, 3, 3])
+        self.assertEqual(page.count("modCopyStep(P)"), 3)            # the function, put down, and Esc
+
+    def test_page_parts(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ('id="bModMirX"', 'id="bModMirY"', 'id="bModMirZ"', "function modMirrorRow(x,k,m){", "function modMirrorOk()"):
+            self.assertIn(frag, page)
+        # mirror x y z is one mirror of the whole selection; a door's row isn't mirrored twice
+        for frag in ("function edBrushMirror(k){", "modTurnEnts=function(){return _modTurnEnts().filter(m=>!brRow(m));};",
+                     # quick texture clicks: one edit when they stop, and never lost
+                     "const ED_TX_QUIET=600;", "function edTxFlush(){"):
+            self.assertIn(frag, ed)
+        self.assertGreaterEqual(ed.count("edTxFlush();"), 5)
+        tool = ed[ed.index("function edSetTool(t){"):]
+        self.assertIn("ED.txAdj=null", tool[:tool.index("\nfunction ")])
+
+
 class edit_BrushDuplicates(unittest.TestCase):
     """Brush errors: brushes in the map more than once are found (brushDupGroups, in the page's
     core), tagged in the view, named on their info cards and counted on the Show button."""
@@ -2636,7 +2756,9 @@ class edit_BrushDuplicates(unittest.TestCase):
         page = open(P.__file__, encoding="utf-8").read()
         core = page[page.index("/*CORE-BEGIN*/"):page.index("/*CORE-END*/")]
         return (core + "\nconst MAP_=readMap(" + json.dumps(text) + ");"
-                "const SC_=buildScene(MAP_,n=>({i:0,n:n,g:'',f:0,w:64,h:64,cf:0,p:[]}),null);"
+                # (each texture has a number of its own, as in the page's list)
+                "const TEX_=[],texNo_=n=>TEX_.includes(n)?TEX_.indexOf(n):TEX_.push(n)-1;"
+                "const SC_=buildScene(MAP_,n=>({i:texNo_(n),n:n,g:'',f:0,w:64,h:64,cf:0,p:[]}),null);"
                 "const OUT_=JSON.stringify(brushDupGroups(SC_,MAP_).map(g=>[g.prims.map(pi=>[SC_.prims[pi].ent,SC_.prims[pi].bn]),g.kind]));\n")
 
     WANT = [[[[0, 0], [0, 1]], [0, 0]], [[[0, 2], [0, 3]], [0, 1]], [[[0, 4], [1, 0]], [0, 0]],
@@ -2681,6 +2803,136 @@ class edit_BrushDuplicates(unittest.TestCase):
         self.assertEqual(out[1][1], [[3, "common/caulk", 0]])
         self.assertEqual(out[1][2], [[5, self.W, 32768]])
 
+    def test_same_plane(self):
+        """Faces of two brushes on one plane, one over the other: found when their textures would
+        flicker, left alone when nobody could see it."""
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        O = "general_industrial/wood_crate"
+        b = lambda lo, hi, t: "{\n%s\n}\n" % edit__box_faces(lo, hi, t)
+        world = (b((0, 0, 0), (64, 64, 16), self.W) + b((32, 32, 8), (96, 96, 16), O)                   # 0, 1: tops level, other texture
+                 + b((200, 0, 0), (264, 64, 16), self.W) + b((232, 0, 8), (296, 64, 16), self.W)        # 2, 3: the same texture running on
+                 + b((400, 0, 0), (464, 64, 16), self.W) + b((404, 4, 8), (460, 60, 16.5), O)           # 4, 5: half a unit above
+                 + b((600, 0, 0), (664, 64, 16), self.W) + b((664, 0, 0), (728, 64, 16), O)             # 6, 7: side by side
+                 + b((800, 0, 0), (864, 64, 16), self.W) + b((800, 0, 0), (864, 64, 16), "common/caulk")  # 8, 9: the other isn't drawn
+                 + b((1000, 0, 0), (1064, 64, 16), self.W) + b((1016, 16, 8), (1048, 48, 16), O)        # 10, 11: with 12 standing on them
+                 + b((1000, 0, 16), (1064, 64, 64), self.W))
+        js = self.core_js('{\n"classname" "worldspawn"\n' + world + '}\n') + (
+            "const P_=samePlaneFaces(SC_,MAP_,()=>0,null).map(o=>[SC_.prims[o.pa].bn,SC_.prims[o.pb].bn,o.at.map(Math.round),Math.round(o.area)]);"
+            "const skip_=samePlaneFaces(SC_,MAP_,()=>0,()=>true).length,off_=samePlaneFaces(SC_,MAP_,()=>TF_OFFSET,null).length;"
+            "process.stdout.write(JSON.stringify([P_,skip_,off_]));")
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "plane.js")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(js)
+            r = subprocess.run([node, path], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        pairs, skipped, offset = json.loads(r.stdout)
+        # (the caulk brush's faces count here: the page's texture flags tell it isn't drawn)
+        self.assertEqual([p for p in pairs if 9 not in p[:2]], [[0, 1, [48, 48, 16], 1024]])
+        self.assertEqual((skipped, offset), (0, 0))
+
+    def test_same_plane_hidden(self):
+        """A crate's inner board level with its lid and bottom, with slats of the crate lying over
+        and under it, is hidden; one with another entity's brush over it isn't (that brush may
+        move or break); a bottom just over the floor is hidden; a strip under a unit wide is
+        left out."""
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        O = "general_industrial/wood_crate"
+        b = lambda lo, hi, t: "{\n%s\n}\n" % edit__box_faces(lo, hi, t)
+        ent = lambda cls, brushes: '{\n"classname" "%s"\n%s}\n' % (cls, brushes)
+        text = (ent("worldspawn",
+                    b((180, -20, -10), (284, 84, -1), self.W)                                     # floor, a unit under crate 2
+                    + b((400, 0, 0), (464, 64, 16), self.W) + b((463.5, 0, 8), (500, 64, 16), O))   # half a unit of overlap
+                + ent("func_crate", b((0, 0, 0), (64, 64, 16), self.W) + b((16, 16, 0), (48, 48, 16), O)
+                      + b((16, 16, 16), (48, 48, 17), O) + b((16, 16, -1), (48, 48, 0), O))       # 1: its own slats
+                + ent("func_crate", b((200, 0, 0), (264, 64, 16), self.W) + b((216, 16, 0), (248, 48, 16), O))
+                + ent("script_object", b((216, 16, 16), (248, 48, 17), O)))                       # 3: over crate 2
+        js = self.core_js(text) + (
+            "const P_=samePlaneFaces(SC_,MAP_,()=>0,null).map(o=>[SC_.prims[o.pa].ent,SC_.prims[o.pa].bn,SC_.prims[o.pb].bn,"
+            "o.at.map(Math.round),Math.round(o.area)]);process.stdout.write(JSON.stringify(P_));")
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "hidden.js")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(js)
+            r = subprocess.run([node, path], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        # only crate 2's lid: its bottom is a unit over the floor, crate 1's board is under its slats
+        self.assertEqual(json.loads(r.stdout), [[2, 0, 1, [232, 32, 16], 1024]])
+
+    def test_same_plane_page(self):
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        core = page[page.index("/*CORE-BEGIN*/"):page.index("/*CORE-END*/")]
+        self.assertIn("function samePlaneFaces(sc,map,flags,skip){", core)
+        for frag in ("function samePlanes()", "function planeCardHtml(pi)", "same plane, flickers: "):
+            self.assertIn(frag, page)
+        self.assertEqual(MV.TF_OFFSET, 1024)
+
+    def test_stacked_entities(self):
+        """Point entities with a model, of one class and model and every other key alike, within a
+        unit of each other are stacked (turned alike or not); another model, a unit and a half
+        apart, no model (path nodes), another targetname, or one Modify has deleted or moved away
+        is not."""
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        ent = lambda *kv: "{\n" + "".join('"%s" "%s"\n' % (kv[i], kv[i + 1]) for i in range(0, len(kv), 2)) + "}\n"
+        box = "static/mg42ammoboxwbelt.tik"
+        text = (ent("classname", "worldspawn")
+                + ent("classname", "static_item_mg42ammobox-wbelt", "model", box, "origin", "0 0 0", "angles", "0 45 0")        # 1
+                + ent("classname", "static_item_mg42ammobox-wbelt", "model", "static//" + box[7:], "origin", "0.5 0 0.9", "angle", "45")  # 2: on 1
+                + ent("classname", "static_item_mg42ammobox-wbelt", "model", box, "origin", "100 0 0", "angles", "0 45 0")      # 3
+                + ent("classname", "static_item_mg42ammobox-wbelt", "model", box, "origin", "100 0 0", "angles", "0 90 0")      # 4: on 3, turned
+                + ent("classname", "static_item_mg42ammobox-wbelt", "model", box, "origin", "201.5 0 0")                        # 5
+                + ent("classname", "static_item_mg42ammobox-wbelt", "model", box, "origin", "200 0 0")                          # 6: 1.5 from 5
+                + ent("classname", "static_item_crate", "model", "static/crate.tik", "origin", "0 0 0")                         # 7: another model
+                + ent("classname", "info_pathnode", "origin", "300 0 0") + ent("classname", "info_pathnode", "origin", "300 0 0")  # 8, 9: no model
+                + ent("classname", "script_model", "model", "fx/dummy.tik", "origin", "400 0 0", "targetname", "a")
+                + ent("classname", "script_model", "model", "fx/dummy.tik", "origin", "400 0 0", "targetname", "b")      # 10, 11: other names
+                + ent("classname", "script_model", "model", "fx/dummy.tik", "origin", "500 0 0", "targetname", "c")
+                + ent("classname", "script_model", "model", "fx/dummy.tik", "origin", "500 0 0", "targetname", "c"))     # 12, 13
+        js = self.core_js(text) + (
+            "const all=stackedEnts(MAP_,null).map(g=>[g.ents,g.same]);"
+            # Modify: 13 deleted, 4 moved away
+            "const mod=stackedEnts(MAP_,ei=>ei===13?null:ei===4?Object.assign({},MAP_.ents[4].kvl,{origin:'100 50 0'}):MAP_.ents[ei].kvl).map(g=>g.ents);"
+            "process.stdout.write(JSON.stringify([all,mod]));")
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "stacked.js")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(js)
+            r = subprocess.run([node, path], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertEqual(json.loads(r.stdout), [[[[1, 2], True], [[3, 4], False], [[12, 13], True]], [[1, 2]]])
+
+    def test_stacked_and_held_copies_page(self):
+        """Brush errors tags stacked entities and their cards link to each other; a Copy still
+        following the mouse isn't saved, compiled or kept in the recovery copy; a selected entity
+        Modify draws elsewhere leaves no box where it was."""
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        core = page[page.index("/*CORE-BEGIN*/"):page.index("/*CORE-END*/")]
+        self.assertIn("function stackedEnts(map,at){", core)
+        self.assertIn("if(!mdl||mdl[0]==='*')continue;", core)
+        for frag in ("function entDups(){", "if(g.same&&!g.ents.some(ei=>entKvlNow(ei).targetname))", "function entDupCardHtml(ei){", "function selectEntDupCopies(){",
+                     "if(e.target.closest('[data-selentdups]')){selectEntDupCopies();return;}",
+                     "+entDupCardHtml(ei);", "'\\u26a0 stacked: entities '",
+                     "function modChanged(paths){if(paths)paDirty();ENTDUP.sc=null;",
+                     "function modNewEnts(){return MOD.ents.filter(m=>!modIsMap(m)&&!modCopyHeld(m));}",
+                     "function modEntsText(){return modNewEnts().map(modText).join('\\n')+'\\n';}",
+                     "  const add=modNewEnts();\n", "  const nw=modNewEnts().length,ch=",
+                     "  const sets=modSets(),nw=modNewEnts();", "  const snap=un?modKeptSnap():null,key=",
+                     "if(X.ei===0||!X.box||MOD_HID.has(X.ei))continue;"):
+            self.assertIn(frag, page)
+        for frag in ("  const add=modNewEnts();", "!modSets().length&&!modNewEnts().length){",
+                     "  const snap=un?modKeptSnap():null,br="):
+            self.assertIn(frag, ed)
+        self.assertNotIn("MOD.ents.filter(m=>!modIsMap(m));\n  if(add.length)", ed)
+
     def test_page_parts(self):
         import mohaa_map_page as P
         page = open(P.__file__, encoding="utf-8").read()
@@ -2692,7 +2944,7 @@ class edit_BrushDuplicates(unittest.TestCase):
         self.assertIn("function dupFaceDiff(", core)
         self.assertIn("function dupLook(", core)
         for frag in ('<button id="bBrErr"', "'Nodraw','#bBrErr',", "drawBrushIssues2D();",
-                     "||(BRERR&&!!SC&&brushDups().groups.length>0);", "if(BRDUP.sc!==SC)",
+                     "||(BRERR&&!!SC&&(brushDups().groups.length>0||samePlanes().tags.length>0||entDups().groups.length>0));", "if(BRDUP.sc!==SC)",
                      "if(gi!=null)h+=dupCardHtml(B.groups[gi],pi0);", "if(e.target.closest('[data-seldups]')){selectDupCopies();return;}",
                      "be:BRERR,", "if('be' in o)BRERR=!!o.be;", "for(const L of dupKinds(g))for(const pi of L.slice(1))", "const b=$('bBrErr');b.classList.toggle('on',BRERR);"):
             self.assertIn(frag, page)
@@ -3223,7 +3475,8 @@ class edit_RebuildShown(unittest.TestCase):
         app = edit__editor()
         d = app.__dict__
         d.update(_webview=object(), _embed_url="file:///x#embed", _run_opts={}, _opening_view=False,
-                 _reopen_map=None, _last_build=None, _shown=("pk3", "maps/DM/mohdm1.bsp"))
+                 _reopen_map=None, _last_build=None, _shown=("pk3", "maps/DM/mohdm1.bsp"),
+                 _outdir="out", _entry_subdir=lambda entry: "maps")
         d["js"], d["logs"], d["later"], d["calls"] = [], [], [], []
         d["_page_js"] = lambda j: app.js.append(j)
         d["_log_line"] = lambda t, *a, **k: app.logs.append(t)
@@ -3276,6 +3529,68 @@ class edit_RebuildShown(unittest.TestCase):
             self.assertEqual(got, [("maps/DM/mohdm2.bsp", True)])
             app._ctx_open("maps/DM/mohdm3.bsp")      # a plain open goes straight on, as before
             self.assertEqual(got[-1], ("maps/DM/mohdm3.bsp", False))
+
+    def test_opening_the_map_on_show(self):
+        # the map that is open, opened again (compiled over, say): Rebuild with its questions,
+        # not "Loaded existing" with nothing to see
+        app = self._open_page()
+        page = os.path.abspath(os.path.join("out", "a", "mohdm1_bsp_view.html"))
+        app.__dict__.update(_embed_url=pathlib.Path(page).as_uri() + "#edit=1", _auto_open=edit__On(True), _batch_signal=lambda: None)
+        with self._base_close():
+            self.assertTrue(app._page_on_show(page))
+            # another folder's map of the same name is another page
+            other = os.path.abspath(os.path.join("out", "b", "mohdm1_bsp_view.html"))
+            self.assertFalse(app._open_again(other, None, "mohdm1.bsp"))
+            # a Rebuild itself, a build that opens nothing and one for the browser go on as asked
+            for o in ({"force": True}, {"no_open": True}, {"external": True}, {"theme": "light"}):
+                app._run_opts = dict(o)
+                self.assertFalse(app._open_again(page, None, "mohdm1.bsp"), o)
+                self.assertEqual(app._run_opts, o)
+            app._run_opts = {}
+            self.assertEqual(app.js, [])
+            self.assertTrue(app._open_again(page, ("pk3", "maps/DM/mohdm1.bsp"), "mohdm1.bsp"))
+            self.assertTrue(any("closeViewer" in j for j in app.js))
+            self.assertEqual(app.calls, [])                 # nothing before the page has let go
+            app._close_viewer()
+            self.assertEqual(app.calls, [("pk3", "maps/DM/mohdm1.bsp", {"force": True})])
+            app.__dict__["_auto_open"] = edit__On(False)     # "open when built" off: not on its own
+            self.assertFalse(app._open_again(page, None, "mohdm1.bsp"))
+
+    def test_changes_saved_in_another_file(self):
+        # compiled (or saved) into another file: the page counts its changes as saved, but the
+        # file a rebuild reads doesn't have them, so Rebuild asks before they go from the view
+        with tempfile.TemporaryDirectory() as d:
+            mine, other = os.path.join(d, "a.map"), os.path.join(d, "out", "a.map")
+            os.makedirs(os.path.dirname(other))
+            for p in (mine, other): open(p, "w").close()
+            for answer, rebuilt, opened in (("cancel", False, []), ("build", True, []), ("open", False, [other])):
+                app = self._open_page()
+                got, asked = [], []
+                app.__dict__.update(_shown=None, _last_build=(mine, None, None, None, None), _answer=answer,
+                                    _load=lambda p, *a: got.append(p), _path_var=mock.Mock(),
+                                    _unsaved_dialog=lambda title, head, body, buttons, **k: asked.append(body) or answer)
+                app._rebuild_shown()                         # nothing saved elsewhere: no question here
+                self.assertEqual((asked, len(app.js)), ([], 1))
+                app._note_saved_in("file:///another-page", other)      # a page no longer on show
+                self.assertIsNone(app._saved_in)
+                app._note_saved_in(app._embed_url, other)
+                app._rebuild_shown()
+                self.assertEqual(len(asked), 1)
+                self.assertIn(other, asked[0])
+                self.assertEqual((len(app.js) == 2, got), (rebuilt, opened), answer)
+                # written over the very file it was opened from: a rebuild has them all
+                app._saved_in = (app._embed_url, mine, None)
+                self.assertTrue(app._rebuild_without(mine))
+                self.assertEqual(len(asked), 1)
+                # a map out of a pak never has them
+                app._rebuild_without("maps/DM/mohdm1.bsp")
+                self.assertEqual(len(asked), 2)
+
+    def test_map_file_is_watched(self):
+        # a map opened from disk is one of the files its page depends on; one out of a pak isn't
+        self.assertTrue(MV.parse_args(["m.bsp", "--loose"])[1]["loose"])
+        self.assertFalse(MV.parse_args(["m.bsp"])[1]["loose"])
+        self.assertIn("--loose", MV.USAGE)
 
     def test_another_map_replaces_the_rebuild(self):
         # Rebuild, then another map opened before the page answers: that map opens, no rebuild
@@ -3390,6 +3705,106 @@ class edit_Brushes(unittest.TestCase):
                 app._modify_backup(json.dumps(info))
                 self.assertFalse(os.path.isfile(p), bad)     # no entities and no valid brush work
 
+    def test_backup_too_big_keeps_the_last_copy(self):
+        # work past a limit never replaces a good copy with less, and the log says so (once)
+        with tempfile.TemporaryDirectory() as d:
+            app = self._app(d)
+            said = []; app._log_line = lambda text, tag="": said.append((tag, text))
+            op = {"at": 10, "del": "a", "ins": "b"}
+            info = {"map": "m", "mt": "1", "ents": [{"id": 1}], "brush": {"ops": [op, op]}}
+            app._modify_backup(json.dumps(info))
+            p = os.path.join(d, "rec", "m.json")
+            with open(p, "rb") as f: good = f.read()
+            app.BRUSH_OPS_MAX = 2
+            for _ in range(3):
+                app._modify_backup(json.dumps(dict(info, brush={"ops": [op] * 3})))
+            app.MODIFY_BACKUP_MAX = 40
+            app._modify_backup(json.dumps(info))
+            with open(p, "rb") as f: self.assertEqual(f.read(), good)
+            self.assertEqual([tag for tag, _ in said], ["err"])
+            self.assertIn("Save as .map now", said[0][1])
+        # the page's own limit stays below the launcher's, so what it sends is taken
+        import re as _re
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        limit = float(_re.search(r"const MOD_BK_MAX=([0-9.e]+);", page).group(1))
+        self.assertLess(limit, E.EditApp.MODIFY_BACKUP_MAX)
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for text in (page, ed): self.assertIn("memWatch();if(!modBackupFits(txt))return;", text)
+        self.assertIn("if(key===_modBkKey&&last===_bkLast)return;", ed)
+        # and none is written over the kept one while the page still asks about restoring it
+        for text in (page, ed): self.assertIn("if(!MAP||!MOD||modBackupAsked())return;", text)
+        # which also lets no key or click past the question: ahead of every other listener
+        guard = page.index("if(!modBackupAsked()||$('askClose'))return;")
+        self.assertLess(page.index("window.addEventListener(type,e=>{"), guard)
+        self.assertLess(guard, page.index("addEventListener('keydown'"))
+
+    def test_edits_do_not_keep_old_map_texts(self):
+        # every step kept for Undo holds strings of its own, never a piece of the map's text
+        # (which would keep the whole text of its time in memory: 7 MB an edit on a big map)
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("ED.all.push({at:at,del:ownStr(del),ins:ownStr(ins),sel:sel});",
+                     "op.del=ownStr(op.del);op.ins=ownStr(op.ins);ED.all.push(op);",
+                     "op=Object.assign({},old,{ins:ownStr(ins)});"):
+            self.assertIn(frag, ed)
+        self.assertEqual(ed.count("ED.all.push("), 2)        # a new place that adds steps needs ownStr too
+
+    def test_map_reader_memory(self):
+        # what the reader hands out (keys, values, texture names) must not hold the text it was
+        # read from: 40 texts of 1 MB read, a few strings of each kept, and the memory in use
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        core = page[page.index("/*CORE-BEGIN*/"):page.index("/*CORE-END*/")]
+        js = core + """
+const tex_='general_industrial/a_long_texture_name';
+const brush_='{\\n( 0 0 0 ) ( 0 1 0 ) ( 1 0 0 ) '+tex_+' 0 0 0 0.5 0.5 0 0 0 +surfaceparm nodraw\\n}\\n';
+const name_='"targetname" "a_name_longer_than_13"\\n';
+const held_=[];
+for(let i=0;i<40;i++){
+  const text=('// '+i+' '.repeat(1<<20)+'\\n{\\n"classname" "worldspawn_long_name"\\n'+name_+brush_+'}\\n').split('').join('');
+  const m=readMap(text),f=m.ents[0].prims[0].d.faces[0];
+  if(f.tex!==tex_||f.extra!=='+surfaceparm nodraw'||m.ents[0].kvl.targetname!=='a_name_longer_than_13')throw new Error('read wrong');
+  held_.push(m.ents[0].kv[0][1],m.ents[0].kv[1][1],f.tex,f.extra,ownStr(text.slice(-60)));}
+globalThis.gc();
+process.stdout.write(String(Math.round(process.memoryUsage().heapUsed/1048576)));
+"""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "mem.js")
+            with open(path, "w", encoding="utf-8") as f: f.write(js)
+            out = subprocess.run([node, "--expose-gc", path], capture_output=True, text=True, check=True).stdout
+        self.assertLess(int(out), 20, "MB in use after reading 40 MB of maps")
+
+    def test_view_failed_opens_again(self):
+        # the page's process ended (out of memory, a crash): the same page in a new pane, with
+        # word of the unsaved work; a page that keeps ending is closed, other processes are ignored
+        app = self._app("")
+        said = []; loads = []
+        class Pane:
+            def pack_forget(self): pass
+            def destroy(self): loads.append("closed")
+            def load_url(self, url): loads.append(url)
+        def ensure(): app._webview = Pane(); return True
+        app._ensure_webview = ensure; app.after = lambda *a: None
+        app._log_line = lambda text, tag="": said.append(text)
+        def close(): app._webview = None; loads.append("start page")
+        app._close_viewer = close
+        app._webview = Pane(); app._embed_url = "file:///m.html#embed"
+        for kind in ("RenderProcessUnresponsive", "GpuProcessExited", "UtilityProcessExited"):
+            app._view_failed(kind, "Unexpected")
+        self.assertEqual((said, loads), ([], []))
+        app._view_failed("RenderProcessExited", "OutOfMemory")
+        self.assertEqual(loads, ["closed", "file:///m.html#embed"])
+        self.assertIn("ran out of memory", said[0]); self.assertIn("choose Restore", said[0])
+        app._view_failed("BrowserProcessExited", "Crashed")
+        app._view_failed("RenderProcessExited", "OutOfMemory")
+        self.assertEqual(loads[2:], ["closed", "file:///m.html#embed", "start page"])
+        self.assertIn("isn't opened by itself any more", said[-1])
+        app._view_failed("RenderProcessExited", "OutOfMemory")         # nothing open: nothing to do
+        self.assertEqual(len(said), 3)
+
     def test_clear_unsaved_geometry(self):
         with tempfile.TemporaryDirectory() as d:
             app = self._app(d)
@@ -3441,6 +3856,87 @@ class edit_Brushes(unittest.TestCase):
             else: self.assertEqual(app._js, [])
         self.assertIn("3 geometry changes (brushes, patches, terrain) and 1 new entity", seen[0][1])
         self.assertEqual([c[0] for c in seen[0][3]], ["map", "discard", "cancel"])
+
+    def test_save_ask(self):
+        # Save your map: which buttons, what each does, and never two windows at once
+        app = self._app("")
+        app._webview = object(); app.grab_current = lambda: None
+        said = []; app._log_line = lambda text, tag="": said.append(text)
+        seen = []; pick = ["map"]
+        def dialog(*a, **k):
+            seen.append(a + (k,))
+            app._save_ask(info)                         # asked again meanwhile: not a second window
+            return pick[0]
+        app._unsaved_dialog = dialog
+        info = {"why": "memory", "text": "It uses 2.5 of 4.0 GB.", "brushes": 2, "new": 1, "changed": 0,
+                "isBsp": False, "name": "room"}
+        app._save_ask(info)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][1], "It uses 2.5 of 4.0 GB.")
+        self.assertIn("room has 2 geometry changes (brushes, patches, terrain) and 1 new entity not saved", seen[0][2])
+        for step in ("1. Click Save as .map", "2. Open the .map you just saved: File > Open File...", "3. Carry on editing there"):
+            self.assertIn(step, seen[0][2])
+        self.assertEqual([b[0] for b in seen[0][3]], ["map", "cancel"])
+        self.assertEqual(seen[0][4], {"focus": "map"})
+        self.assertIn('modSave("map")', app._js[-1]); self.assertEqual(app._save_asked, "memory")
+        # that save failed: asked again, with the steps still there
+        app._save_first = "memory"
+        app._save_ask(dict(info, why="failed", text="Not saved: the disk is full."))
+        self.assertEqual(seen[-1][1], "Not saved: the disk is full."); self.assertIn("2. Open the .map", seen[-1][2])
+        # memory running out with everything saved: only what to open
+        pick[0] = "cancel"; app._save_ask(dict(info, brushes=0, new=0))
+        self.assertEqual([b[1] for b in seen[-1][3]], ["OK"]); self.assertIn("Everything in room is saved", seen[-1][2])
+        # Later: nothing is sent to the page, and the log says it isn't saved
+        app._js.clear(); pick[0] = "cancel"; info.update(why="restored", brushes=0, isBsp=True)
+        app._save_ask(info)
+        self.assertEqual(app._js, []); self.assertIn("not saved yet", said[-1])
+        self.assertEqual(seen[-1][1], "Your unsaved work is back."); self.assertNotIn("1. ", seen[-1][2])
+        self.assertEqual([b[0] for b in seen[-1][3]], ["map", "bsp", "cancel"])
+        # nothing unsaved, an unknown reason, numbers that aren't: no window
+        n = len(seen)
+        for bad in (dict(info, new=0), dict(info, why="other"), dict(info, new="x"), dict(info, new=float("inf"))):
+            app._save_ask(bad)
+        self.assertEqual(len(seen), n)
+        # another question is up: the page is asked again after it
+        later = []; app.after = lambda ms, fn: later.append(fn); app.grab_current = lambda: "w"
+        app._save_ask(info); self.assertEqual(len(seen), n)
+        later[0](); self.assertIn('saveAsk("restored"', app._js[-1])
+
+    def test_save_ask_places(self):
+        # the places that ask, and a refused recovery copy or save asking too
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        self.assertEqual(page.count("saveAsk('restored');};"), 2)       # Restore and Discard of the entities
+        self.assertIn("_REC(b);saveAsk('restored');};", ed)              # geometry only
+        for frag in ("saveAsk('memory',s+'.');", "saveAsk('copy',s+'.');", "if(!MAP||!MOD||MOD.leaving||modBackupAsked())return false;"):
+            self.assertIn(frag, page)
+        with tempfile.TemporaryDirectory() as d:
+            app = self._app(d)
+            app._modify_backup_refused("a test"); app._modify_backup_refused("a test")
+            self.assertEqual([("saveAsk('copy'" in j) for j in app._js], [True])
+            app._js.clear(); app._cfg = {}; app._tmp = None
+            for asked in ("memory", None):                               # only a save from the window asks again
+                app._save_asked = asked
+                app._modify_save({"kind": "bsp", "isBsp": False, "src": "", "name": "m"})
+            self.assertEqual(sum("saveAsk('failed'" in j for j in app._js), 1)
+            self.assertIsNone(app._save_asked); self.assertEqual(app._save_first, "memory")
+
+    def test_memory_readings(self):
+        # the page is told the lower of two readings in a row of the same page
+        import mohaa_map_launcher as ML_
+        app = self._app(""); app.after = lambda ms, fn: "job"
+        app._webview = object(); app._embed_url = "a"
+        old = ML_.view_process_memory
+        def look(used):
+            app._js.clear(); ML_.view_process_memory = lambda pane: used
+            app._view_memory_watch(); return app._js[-1:] and int(app._js[-1].split("memWatch(")[1].split(")")[0])
+        try:
+            self.assertEqual([look(9), look(7), look(8)], [[], 7, 7])
+            app._embed_url = "b"
+            self.assertEqual([look(9), look(2), look(0), look(5)], [[], 2, [], []])
+            app._webview = None; self.assertEqual(look(9), []); self.assertIsNone(app._view_memory_job)
+        finally: ML_.view_process_memory = old
 
     def test_open_asks_the_page_first(self):
         """Opening another map with one in the pane asks that page (as Esc does) instead of
@@ -3819,6 +4315,79 @@ class edit_Compile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):
                 self.MCO.prepare(self._Vfs({}), d, os.path.join(d, "a b.map"))
+
+    def test_log_names_the_build(self):
+        """A compile's log starts by saying which build compiles (64-bit or 32-bit)."""
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "room.map")
+            with open(src, "w", newline="\n") as f: f.write(E.starter_map("room"))
+            work = os.path.join(d, "ws"); os.makedirs(work)
+            lines = []
+            res = self.MCO.compile_map(src, self._Vfs({}), work, ("bsp",), log=lines.append)
+            self.assertTrue(res["ok"], res.get("why"))
+            self.assertEqual(lines[0], "(%s)" % self.MCO.build_note(self.MCO.platform_dir()))
+            self.assertRegex(lines[0], r"^\(compiler: (64|32)-bit ")
+
+
+class edit_CompilerBuilds(unittest.TestCase):
+    """Which ommap build compiles: Windows is asked whether it is 64-bit or 32-bit, and its
+    own build is used, else one it can also run; each Windows build is what its folder says."""
+    def setUp(self):
+        import mohaa_compile as MCO
+        self.MCO = MCO
+
+    def _dirs(self, arch, build=22631):
+        version = lambda: types.SimpleNamespace(build=build)
+        with mock.patch.object(self.MCO.sys, "platform", "win32"), \
+                mock.patch.object(self.MCO, "windows_arch", lambda: arch), \
+                mock.patch.object(self.MCO.sys, "getwindowsversion", version, create=True):
+            return self.MCO.platform_dirs()
+
+    def test_windows_builds_by_system(self):
+        self.assertEqual(self._dirs("x86_64"), ["windows-x86_64", "windows-x86"])
+        self.assertEqual(self._dirs("x86"), ["windows-x86"])
+        # Windows 11 on ARM runs 64-bit x86 programs; Windows 10 on ARM only 32-bit ones
+        self.assertEqual(self._dirs("arm64"), ["windows-arm64", "windows-x86_64", "windows-x86"])
+        self.assertEqual(self._dirs("arm64", build=19045), ["windows-arm64", "windows-x86"])
+
+    def test_falls_back_to_a_build_that_is_there(self):
+        """With no 64-bit build in bin/ommap, 64-bit Windows compiles with the 32-bit one,
+        and the log says so; with neither, the 64-bit one is named as missing."""
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(self.MCO, "OMMAP_DIR", d), \
+                mock.patch.object(self.MCO.sys, "platform", "win32"), \
+                mock.patch.object(self.MCO, "windows_arch", lambda: "x86_64"):
+            self.assertIsNone(self.MCO.ommap_path())
+            self.assertEqual(self.MCO.platform_dir(), "windows-x86_64")
+            os.makedirs(os.path.join(d, "windows-x86"))
+            open(os.path.join(d, "windows-x86", "ommap.exe"), "wb").close()
+            self.assertEqual(self.MCO.platform_dir(), "windows-x86")
+            self.assertEqual(self.MCO.ommap_path(), os.path.join(d, "windows-x86", "ommap.exe"))
+            self.assertEqual(self.MCO.build_note("windows-x86"),
+                             "compiler: 32-bit Windows build; bin/ommap has no 64-bit Windows build")
+            os.makedirs(os.path.join(d, "windows-x86_64"))
+            open(os.path.join(d, "windows-x86_64", "ommap.exe"), "wb").close()
+            self.assertEqual(self.MCO.platform_dir(), "windows-x86_64")
+            self.assertEqual(self.MCO.build_note("windows-x86_64"), "compiler: 64-bit Windows build")
+
+    def test_windows_is_asked(self):
+        if not sys.platform.startswith("win"):
+            self.skipTest("Windows only")
+        arch = self.MCO.windows_arch()
+        self.assertIn(arch, ("x86_64", "arm64", "x86"))
+        if sys.maxsize > 2 ** 32:
+            self.assertNotEqual(arch, "x86")      # a 64-bit Python only runs on 64-bit Windows
+
+    def test_windows_builds_are_what_their_folders_say(self):
+        """bin/ommap/windows-x86_64 holds a 64-bit program, windows-x86 a 32-bit one."""
+        for folder, machine, magic in (("windows-x86_64", 0x8664, 0x20B), ("windows-x86", 0x014C, 0x10B)):
+            with self.subTest(folder=folder):
+                with open(os.path.join(BIN, "ommap", folder, "ommap.exe"), "rb") as f:
+                    head = f.read(4096)
+                pe = struct.unpack_from("<I", head, 0x3C)[0]
+                self.assertEqual(head[pe:pe + 4], b"PE\0\0")
+                self.assertEqual(struct.unpack_from("<H", head, pe + 4)[0], machine)
+                self.assertEqual(struct.unpack_from("<H", head, pe + 24)[0], magic)
 
 
 class edit_CompileFlow(unittest.TestCase):
@@ -4382,7 +4951,7 @@ class edit_PickerLists(unittest.TestCase):
         self.assertFalse(got["defs"]["static_chair"]["br"])
 
 
-edit_CASES = (edit_StarterMap, edit_PropCollision, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompileFlow, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
+edit_CASES = (edit_StarterMap, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
 
 
 # ============================================================================
