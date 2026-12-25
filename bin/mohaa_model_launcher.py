@@ -739,6 +739,26 @@ def _com_keep_corrupt(path):
         return None
 
 
+def com_nearest_dir(path):
+    """The folder `path` names if it is still there, else its nearest parent that is; None
+    for an empty path or when none is left (a drive that's gone). Nothing is ever made: a
+    file box starting in a folder remembered from before, since deleted, starts in what is
+    left of it instead of bringing the deleted folders back."""
+    if not isinstance(path, str) or not path.strip():
+        return None
+    try:
+        p = os.path.abspath(path.strip())
+        while not os.path.isdir(p):
+            up = os.path.dirname(p)
+            if up == p:
+                return None
+            p = up
+    except (TypeError, ValueError, OSError):
+        com_swallowed()
+        return None
+    return p
+
+
 def com_same_path(a, b):
     """True if two path strings name the same file (case / slash / dot-dot insensitive)."""
     if not a or not b:
@@ -17583,7 +17603,7 @@ _runtime_ready=False
 #  in docs/version.txt there. On each release, bump VERSION here and in docs/version.txt,
 #  then tag the release commit v<version>. The number is 1.0.N, and N goes up by one
 #  with every delivered change.
-VERSION="1.0.369"
+VERSION="1.0.370"
 VERSION_LABEL="version "+VERSION
 # GitHub coordinates for the update check. The check compares every program file here
 # with the same file on GitHub's main branch, by its Git fingerprint (the blob SHA-1 the
@@ -20488,7 +20508,8 @@ class App(tk.Tk):
     def _change_program(self, key, menu_label):
         ft=[("Program","*.exe"),("All files","*.*")] if sys.platform.startswith("win") else [("All files","*.*")]
         cur=self._cfg.get(key) or ""
-        initdir=os.path.dirname(cur) if cur and os.path.isdir(os.path.dirname(cur)) else ""
+        # the chosen program's folder, or what is left of it if it has been deleted since
+        initdir=com_nearest_dir(os.path.dirname(cur)) if cur else None
         if not initdir: initdir=self._program_folder_default(key)[0] or HERE
         p=filedialog.askopenfilename(title=f"Choose the {menu_label} program",initialdir=initdir,filetypes=ft)
         if p:
@@ -20676,7 +20697,7 @@ class App(tk.Tk):
 
     def _change_outdir(self):
         d=filedialog.askdirectory(title="Choose the viewer HTML output folder",
-                                  initialdir=self._outdir if os.path.isdir(self._outdir) else HERE)
+                                  initialdir=com_nearest_dir(self._outdir) or HERE)
         if d:
             self._outdir=d; self._save_opts()
             self._log_line(f"Output folder: {d}","dim")
@@ -24418,6 +24439,20 @@ class anim_AnimApp(App):
         """Where saved animations go by default: <output folder>/skc."""
         return os.path.join(self._outdir, "skc")
 
+    def _anim_save_start(self):
+        """Where the .skc Save box starts: <output folder>/skc, made when the output folder is
+        there or is the program's own (output/models); when an output folder chosen before has
+        been deleted, the nearest folder above it that is still there (it isn't made again)."""
+        if os.path.isdir(self._outdir) or com_same_path(self._outdir, os.path.join(DATADIR, self.OUTDIR_NAME)):
+            initdir = self._anim_save_dir()
+            try:
+                os.makedirs(initdir, exist_ok=True)
+                return initdir
+            except OSError:
+                com_swallowed()
+                return self._outdir
+        return com_nearest_dir(self._outdir) or HERE
+
     def _anim_save(self, text):
         """Write the page's animation (see savePayload in the page) as a .skc."""
         if len(text) > ANIM_MAX_SAVE_BYTES: raise ValueError("the request is too large")
@@ -24441,9 +24476,7 @@ class anim_AnimApp(App):
         data = skc_write_skc(anim)              # validates: names, lengths, finite numbers
         # where: a Save dialog, starting in <output folder>/skc with the animation's name
         stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(p.get("name") or "animation")).strip("._") or "animation"
-        initdir = self._anim_save_dir()
-        try: os.makedirs(initdir, exist_ok=True)
-        except OSError: com_swallowed(); initdir = self._outdir
+        initdir = self._anim_save_start()
         path = filedialog.asksaveasfilename(parent=self, title="Save the animation as a .skc",
                                             initialdir=initdir, initialfile=stem + ".skc",
                                             defaultextension=".skc", filetypes=[("MOHAA animation", "*.skc")])
@@ -24477,9 +24510,7 @@ class anim_AnimApp(App):
         skc_apply_baked(anim, amounts)
         out = skc_write_skc(anim)
         stem = os.path.splitext(os.path.basename(src))[0]
-        initdir = self._anim_save_dir()
-        try: os.makedirs(initdir, exist_ok=True)
-        except OSError: com_swallowed(); initdir = self._outdir
+        initdir = self._anim_save_start()
         path = filedialog.asksaveasfilename(parent=self, title="Save the animation as a .skc",
                                             initialdir=initdir, initialfile=stem + ".skc",
                                             defaultextension=".skc", filetypes=[("MOHAA animation", "*.skc")])

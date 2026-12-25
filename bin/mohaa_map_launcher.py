@@ -120,7 +120,7 @@ from mohaa_model_launcher import (
     bsp_read_path_file, BSP_SETTER_KEYS, bsp_static_model_light, _bsp_sub, bsp_subdivide_patch,
     BSP_SURF_NODRAW, BSP_SURF_SKY, bsp_terrain_past_picture, bsp_winding_area,
     bsp_write_bsp_entities, com_apply_window_icon, com_atomic_write_bytes, com_atomic_write_text,
-    com_child_env, com_get_logger, com_install_crash_hooks, com_pil_image, com_pil_status,
+    com_child_env, com_get_logger, com_install_crash_hooks, com_nearest_dir, com_pil_image, com_pil_status,
     com_pixels, com_setup_logging, com_swallowed, DATADIR, ENT_DROPPED_CLASSES, ENT_EDITOR_FLAGS,
     ent_entity_kind, ent_EntityDefs, ENT_SIMPLE_CLASSES, find_python, HEADLESS_MODES, HERE,
     info_button, INFO_PANE_WIDTH, init_fonts, init_runtime, _kx, _kx_sub, make_info_pane, MB, _mi,
@@ -26591,10 +26591,12 @@ class map_MapApp(App):
             tell(False, "the map's " + (".bsp" if kind == "bsp" else ".map") + " wasn't found to copy from (rebuild the map and try again)"); return
         src = req.get("src") or ""
         loose = os.path.isfile(src) and not (self._tmp and os.path.abspath(src).startswith(os.path.abspath(self._tmp)))
-        init_dir = self._cfg.get("modify_dir") or (os.path.dirname(src) if loose else os.path.expanduser("~"))
+        # the folder saved in last time, or what is left of it if it has been deleted since
+        init_dir = (com_nearest_dir(self._cfg.get("modify_dir")) or (os.path.dirname(src) if loose else None)
+                    or com_nearest_dir(os.path.expanduser("~")))
         out = filedialog.asksaveasfilename(
             title="Save the map with the new entities as" + (" a .bsp" if kind == "bsp" else " a .map"),
-            initialdir=init_dir if os.path.isdir(init_dir) else None, initialfile=name + "_mod." + kind,
+            initialdir=init_dir, initialfile=name + "_mod." + kind,
             defaultextension="." + kind, filetypes=[("MOHAA " + ("compiled map" if kind == "bsp" else "map source"), "*." + kind)])
         if not out:
             self._open_after = None; self._rebuild_after = False
@@ -28201,6 +28203,23 @@ class edit_EditApp(map_MapApp):
         """Where New map's file box starts: output/my_maps (made when first used)."""
         return os.path.join(DATADIR, EDIT_NEW_MAPS_DIR)
 
+    def _compile_save_start(self, loose_dir):
+        """Where Compile's Save box starts: the folder the last compile went to, or, if it has
+        been deleted since, the nearest folder above it that is still there (a deleted folder
+        is never made again); else the opened map's folder; else output/my_maps, the
+        program's own folder, made when needed. The remembered folder is kept as it is, so a
+        drive that is only unplugged is used again once it is back."""
+        init = com_nearest_dir(self._cfg.get("compile_dir")) or loose_dir
+        if init:
+            return init
+        init = self._new_maps_dir()
+        try:
+            os.makedirs(init, exist_ok=True)
+        except OSError:
+            com_swallowed()
+            init = DATADIR
+        return init
+
     def _edit_new(self):
         """File > New map...: write the starter room as a .map where the user chooses,
         check it, and open it in the editor."""
@@ -28975,9 +28994,7 @@ class edit_EditApp(map_MapApp):
                     self._log_line("Compile: cancelled.", "dim"); return
         else:
             loose_dir = os.path.dirname(src) if not from_pak and os.path.isdir(os.path.dirname(src)) else None
-            init = self._cfg.get("compile_dir") or loose_dir or self._new_maps_dir()
-            try: os.makedirs(init, exist_ok=True)
-            except OSError: com_swallowed(); init = DATADIR
+            init = self._compile_save_start(loose_dir)
             if map_only:
                 # the window's own "already exists, replace it?" is off: _edit_save_map_only asks
                 # (over the .map the viewer has open, with what to do next)

@@ -1303,6 +1303,9 @@ way here.
   3. Where the `.bsp` goes: a folder you choose (one you will pack into a `.pk3`, say), or
      straight into the game's maps folder for its gametype: `maps` (single player), `maps/dm`
      (deathmatch, team, round based) or `maps/obj` (objective).
+     * The Save box starts in the folder you compiled to last time. If you have deleted that
+       folder since, it starts in the nearest folder above it that is still there, and the
+       deleted one isn't made again.
      * The `.map` it is built from is written beside it with the same name, so you can open it
        later and carry on.
      * Nothing is written over the map you opened, over a `.map` or a `.bsp` that Compile didn't

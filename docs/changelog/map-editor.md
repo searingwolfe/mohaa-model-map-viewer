@@ -408,7 +408,8 @@ with `changed`, `edN`, `modKey` and, for a `.bsp` or a map with changes, `mapTex
    before the compile when it isn't found, `_game_program_ask`; the command line split by
    `shlex`, `+set g_gametype N` and
    `+devmap` with the map's path under `maps/`; Wine for a `.exe` off Windows);
-2. where the `.bsp` goes, when asked (`compile_dir` remembered); in the game's maps folder, a
+2. where the `.bsp` goes, when asked (`compile_dir` remembered; deleted since, the file box starts
+   in the nearest folder above it still there, `com_nearest_dir`, and makes nothing); in the game's maps folder, a
    `.bsp` there that Compile didn't write is replaced only when the user says so. The page's
    text (or the opened `.map`, copied) is written beside it as `<name>.map`, atomically; a
    `.map` there that Compile didn't write (`compile_written`), or the opened map itself, is

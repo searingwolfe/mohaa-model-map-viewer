@@ -5833,3 +5833,13 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   compiler. The updater keeps the build an install came with and doesn't offer the other one,
   unless it is the build that Windows runs best (a 32-bit download on 64-bit Windows is offered
   the faster 64-bit build). It asks Windows the same way the compiler does (`win_native_arch`).
+
+## 1.0.370 (December 2026)
+
+- Version 1.0.370. **Compile**'s Save box no longer makes the folder you compiled to last time
+  again after you have deleted it (and every folder above it that was deleted too). It starts in
+  the nearest folder above it that is still there instead. The folder is still remembered, so
+  one on a drive that was only unplugged is used again once the drive is back.
+- The other file boxes that start in a folder used before do the same: Modify's **Save as .map**
+  / **Save as .bsp**, the Model Viewer's animation **Save as .skc** (its `skc` folder is made only
+  inside an output folder that is there), and the boxes for choosing a program or the output folder.

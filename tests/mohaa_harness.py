@@ -4759,6 +4759,90 @@ class edit__NoPaks:
     index = {}
 
 
+class edit_SaveBoxFolders(unittest.TestCase):
+    """A file box starting in a folder remembered from before starts, when that folder has
+    been deleted since, in the nearest folder above it that is still there, and never makes
+    the deleted folders again."""
+
+    def test_nearest_dir(self):
+        near = MC.com_nearest_dir
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.abspath(d)
+            self.assertEqual(near(d), d)
+            gone = os.path.join(d, "New folder", "MOHAA old", "main", "maps", "batterytest")
+            self.assertEqual(near(gone), d)
+            self.assertFalse(os.path.exists(os.path.join(d, "New folder")))
+            os.makedirs(os.path.join(d, "New folder", "MOHAA old"))
+            self.assertEqual(near(gone), os.path.join(d, "New folder", "MOHAA old"))
+        for blank in (None, "", "   ", 5):
+            self.assertIsNone(near(blank))
+        if sys.platform.startswith("win"):
+            free = next((c for c in "ZYXWVUTSRQPONMLKJ" if not os.path.exists(c + ":\\")), None)
+            if free:
+                self.assertIsNone(near(free + ":\\maps\\batterytest"))   # a drive that isn't there
+
+    def test_compile_save_box(self):
+        """Compile's Save box: the deleted folder of the last compile is not made again, and the
+        box starts in what is left of it; the remembered folder is kept for when it is back."""
+        real_save = E.filedialog.asksaveasfilename
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                src = os.path.join(d, "opened", "m3l1b.map"); os.makedirs(os.path.dirname(src))
+                with open(src, "w") as f: f.write(E.starter_map("m3l1b"))
+                old = os.path.join(d, "Old_Desktop")
+                gone = os.path.join(old, "New folder", "MOHAA old", "main", "maps", "batterytest")
+                os.makedirs(old)
+                app = E.EditApp.__new__(E.EditApp)
+                app.tk = None
+                app._compiling, app._pk3_paths = False, []
+                logged, asked = [], []
+                app._last_build = (src, None, None, None, "")
+                app._tmp = os.path.join(d, "ws"); os.makedirs(app._tmp)
+                app._vfs, app._tex_ready = edit_Compile._Vfs({}), True
+                app._cfg = {"compile_dir": gone}
+                app._log_line = lambda m, tag="": logged.append(m)
+                app._save_config = lambda: None
+                app._page_js = lambda js: None
+                app._compile_dialog = lambda what, game, world=None: dict(steps="map", where="ask")
+                E.filedialog.asksaveasfilename = lambda **k: (asked.append(k), "")[1]
+                for want in (old, os.path.join(old, "New folder")):
+                    asked.clear()
+                    app._edit_compile(json.dumps({"changed": False}))
+                    self.assertEqual(len(asked), 1, logged)
+                    self.assertEqual(os.path.normcase(asked[0]["initialdir"]), os.path.normcase(want))
+                    self.assertFalse(os.path.exists(os.path.join(want, "MOHAA old")))
+                    self.assertEqual(app._cfg["compile_dir"], gone)
+                    self.assertIn("Compile: cancelled.", logged[-1])
+                    os.makedirs(os.path.join(old, "New folder"), exist_ok=True)
+                # nothing remembered: the opened map's folder
+                app._cfg = {}
+                asked.clear()
+                app._edit_compile(json.dumps({"changed": False}))
+                self.assertEqual(os.path.normcase(asked[0]["initialdir"]), os.path.normcase(os.path.dirname(src)))
+        finally:
+            E.filedialog.asksaveasfilename = real_save
+
+    def test_skc_save_box(self):
+        """The Model Viewer's .skc Save box: <output folder>/skc, but no deleted output folder
+        made again."""
+        with tempfile.TemporaryDirectory() as d:
+            app = ML.anim_AnimApp.__new__(ML.anim_AnimApp)
+            app.tk = None                       # no window: Tk's attribute lookup stops here
+            app._outdir = os.path.join(d, "views", "gone")
+            self.assertEqual(app._anim_save_start(), d)
+            self.assertFalse(os.path.exists(os.path.join(d, "views")))
+            app._outdir = d
+            self.assertEqual(app._anim_save_start(), os.path.join(d, "skc"))
+            self.assertTrue(os.path.isdir(os.path.join(d, "skc")))
+            # the program's own output folder is made when it isn't there yet
+            own = os.path.join(d, "data")
+            # (DATADIR as the method itself reads it, in the module it was written in)
+            with mock.patch.dict(ML.anim_AnimApp._anim_save_start.__globals__, {"DATADIR": own}):
+                app._outdir = os.path.join(own, app.OUTDIR_NAME)
+                self.assertEqual(app._anim_save_start(), os.path.join(own, app.OUTDIR_NAME, "skc"))
+                self.assertTrue(os.path.isdir(os.path.join(own, app.OUTDIR_NAME, "skc")))
+
+
 class edit_CompileOptions(unittest.TestCase):
     """The switches Compile passes on, and a .bsp's vis groups written into the .map made
     from it."""
@@ -4951,7 +5035,7 @@ class edit_PickerLists(unittest.TestCase):
         self.assertFalse(got["defs"]["static_chair"]["br"])
 
 
-edit_CASES = (edit_StarterMap, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
+edit_CASES = (edit_StarterMap, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_SaveBoxFolders, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
 
 
 # ============================================================================
