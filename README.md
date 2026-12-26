@@ -487,7 +487,7 @@ Undo step. Each tool's cursor carries its button's picture, so you can tell whic
 | **Classname** | Make brushes into a crate, door, trigger or other brush entity, and back into the world (`worldspawn`), and **Move into** another entity. |
 | **Surface content** | Whether brushes block vis. |
 | **Surface flags** | A brush's material (what bullets and footsteps sound like), and no marks, slick or no fall damage. |
-| **Class specs** | Every key a brush entity's class takes, including `func_ladder`. |
+| **Class specs** | Every key a brush entity's class takes, including `func_ladder`, with what each value of keys like `debristype` and `spawnflags` does, and the point a crate or door turns about. |
 | **▲ Terrain** | Cut and fill triangles, raise, flatten, smooth, paint, draw new blocks, fill holes and fill gaps.<br>• **Join edges** and **Fit to neighbours** close steps between blocks. |
 | **Patches** | Add or remove rows and columns, **Cap ends** and **Thicken**. |
 | **Region, Exact values** | **Region** limits the view to a margin round the selection, and **Exact values** types every number. |

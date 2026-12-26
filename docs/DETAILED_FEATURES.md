@@ -1088,6 +1088,13 @@ way here.
     - A plain brush made a crate: select it, type `func_crate` and press Enter, then set its
       `debristype` in Class specs. Several brushes selected become **one** entity, so make
       separate crates one at a time.
+    - The new entity gets an `"origin"` key at the middle of its brushes (of its origin brush,
+      when one is selected too), as EA's maps give every brush entity, and so does one made with
+      **New**. The game turns a brush entity about its origin: a crate wiggles there when shot.
+      With no origin it turns about the world's 0 0 0, so a crate far from there jumps about.
+    - A `func_rotatingdoor` gets one only from an origin brush, since its middle isn't its hinge.
+    - An origin brush moved (**Move into**) or drawn (*in entity*) into an entity that has an
+      origin key moves the key to the origin brush's middle, which the compiler uses.
     - **worldspawn** (first in Browse... when a brush entity is selected) does the opposite: the
       entity's brushes go back into the world, where you see them, and the entity is deleted with
       its keys, as Modify's Delete deletes one. Undo puts it all back (its DEL tag in Modify brings
@@ -1176,6 +1183,36 @@ way here.
       and **Delete** deletes the whole entity. Delete is always last in the section, under Class
       specs or, for a world brush, a patch or a terrain block (nothing to edit but its shape),
       under Exact values on its own.
+    * **No "origin"** (a warning over Class specs): a `func_crate`, `func_barrel`,
+      `script_object` or `func_rotatingdoor` with no origin key and no origin brush, such as a
+      crate made before 1.0.375. The game turns it about the world's 0 0 0, far from itself.
+      - **Origin at its middle** writes the key into the map (Undo puts it back). With several
+        selected it is **Origin at their middles (n)**, rotating doors left out.
+      - **Select all (n)**, beside it, selects every entity in the map with the warning.
+      - **Every crate and barrel (n)** does all of them in the map at once (shown when that is
+        more than the selection).
+      - A door needs an origin brush at its hinge instead (Move one into it), or the hinge point
+        typed in its **hinge origin**.
+      - Compile to see it in the game.
+    * **wiggle origin** (a crate or barrel), **turn origin** (a script_object) or **hinge origin**
+      (a rotating door), under the class's own keys: the point the game turns it about, as x y z
+      where it is drawn.
+      - It shows the origin key (bold), the middle of its brushes when there is none (Enter gives
+        it that one; a door's is left empty), or, greyed, its origin brush's middle, which wins
+        over any key.
+      - Enter writes the key into the map, empty takes it away, and clicking away from the
+        field sets it too (after a drag in the view ends). Its brushes stay where they are: only
+        the point moves. After Enter the field stays selected for the next value.
+      - A bullet tilts a crate a few degrees about that point. At its middle it wobbles in place,
+        at its base it rocks on the floor, raised its bottom swings sideways more, and set to one
+        side it bobs up and down. A door at its middle would spin like a revolving door.
+      - The `origin` under *more* (which moves the entity, as Modify's Move does) is left out for
+        these classes.
+    * Keys that take one of a few values list them in their tooltips: `debristype`,
+      `barreltype`, `doortype`, `angle`, `multifaceted`, `damage_type`, a `func_useanim`'s
+      `camera`, `trigger_music`'s moods, and `spawnflags` (the class's own bits, the ones every
+      class has, and which are on). More info's Class specs table lists them too for the class's
+      own keys (`debristype`, `doortype`...). Each key's description is its own class's.
     * A door that opens to one side only usually needs the `angle` its neighbours have
       (Door::SetDir turns its direction from it), and `doortype metal` makes it take 1.5 s
       instead of 1.

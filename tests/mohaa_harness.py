@@ -2936,6 +2936,108 @@ class edit_BrushDuplicates(unittest.TestCase):
         names = re.findall(r"^function (\w+)\(", ed, re.M)
         self.assertEqual([n for n, c in collections.Counter(names).items() if c > 1], [])
 
+    def test_new_brush_entity_origin_page(self):
+        """A brush entity the editor makes (Classname on the world's brushes, New) gets an "origin"
+        key as EA's maps give every one: the game turns a brush entity about its origin, and with
+        none that is the world's 0 0 0, so a crate far from it jumped about when shot. A crate,
+        barrel, script_object or rotating door with no origin and no origin brush is flagged over
+        Class specs with a button that writes one at its middle (Modify's anchor)."""
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edOriginFor(P,needBrush){", "  if(needBrush&&!ob)return null;",
+                     "    if(r.origin){ob=[0,1,2].map(k=>(a[k]+b[k])/2);continue;}",
+                     # a rotating door gets one only from an origin brush (its middle isn't its hinge)
+                     "    const ne=MAP.nMap,org=WORLDLIKE[cl]?null:edOriginFor(prims,cl==='func_rotatingdoor');",
+                     # an origin brush moved or drawn into an entity with a key: the key goes to its middle
+                     "function edOriginKeyOp(ei,mid){", "  const obi=ti>0?P.find(pi=>SC.prims[pi].origin):undefined;",
+                     "  if(ei>0&&faces.length&&faces.every(f=>/(^|\\/)origin$/i.test(f.tex))){const b=edBounds(faces);kop=edOriginKeyOp(ei,",
+                     # the class as Modify has it
+                     "!ED_ORIGIN_TURNS[String(edClsOf(ei)).toLowerCase()])return false;",
+                     "\"classname\" \"'+cls+'\"\\n'+(org?'\"origin\" \"'+org.map(fmt).join(' ')+'\"\\n':'');",
+                     "  const org=edOriginFor(P);",
+                     "\"classname\" \"script_object\"'+nl+(org?'\"origin\" \"'+org.map(fmt).join(' ')+'\"'+nl:'');",
+                     "function edNoOrigin(ei){", "function edNoOriginAll(){", "function edGiveOrigin(L){",
+                     "    const o=brOk(ei)?brInfo(ei).anchor:edOriginFor(primsOfEnt(ei));if(!o)continue;",
+                     "    ops.push({at:b+1,del:'',ins:'\\n\"origin\" \"'+o.map(fmt).join(' ')+'\"',sel:null});}",
+                     "  h+=edNoOriginHtml();\n  h+=edSpecHtml();",
+                     "  on('bEdOrg',()=>{const S=edNoOriginSel();", "  on('bEdOrgAll',()=>edGiveOrigin(edNoOriginAll()));"):
+            self.assertIn(frag, ed)
+        # what the page tells of an entity with no origin: the game's is 0 0 0
+        for frag in ("how:how,exact:!!inf.originBrush,none:!inf.originBrush&&!o};",
+                     "  if(b.none)sm.push('No \"origin\" key or origin brush: in the game it turns about the world\\'s 0 0 0",
+                     "    if(b.none&&X.hasGeo)h+='<div class=\"note\">In the game its origin is 0 0 0"):
+            self.assertIn(frag, page)
+        self.assertNotIn("how='the middle of its brushes, where the compiler puts its origin';", page)
+
+    def test_origin_row_select_all_values_page(self):
+        """Class specs' origin warning works on the selection (one entity or many) with Select all
+        beside Origin at its middle; the crate's, barrel's, script_object's or rotating door's
+        "origin" is a row of its own (wiggle / turn / hinge origin) that writes the key into the
+        text and leaves the brushes where they are; the "more" list's origin (which would move it)
+        is left out for them; a one-brush entity's key follows its brush when it is moved; the
+        keys that take one of a few values list them in their tooltips; and a class whose event
+        says something other than the shared one keeps its own description."""
+        import json
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edNoOriginEvery(only){", "function edNoOriginAll(){return edNoOriginEvery(['func_crate','func_barrel']);}",
+                     "function edNoOriginSel(){", "  const L=c.ents.filter(edNoOrigin);if(!L.length)return null;",
+                     "  h+=edBtn('bEdOrgSel','Select all ('+every.length+')',",
+                     "  if(all.some(ei=>!S.fix.includes(ei)))h+=",
+                     "function edSelectNoOrigin(){", "  for(const ei of L)for(const pi of primsOfEnt(ei)){const k=edKeyOfPrim(pi);if(k)SEL.add(k);}",
+                     "  on('bEdOrgSel',edSelectNoOrigin);",
+                     # the selection stays over a change to an entity's keys
+                     "function edSelKeep(){return{k:[...SEL],s:ED.sel?{ei:ED.sel.ei,bn:ED.sel.bn}:null};}",
+                     # the origin row
+                     "const ED_ORIGIN_NAMES={func_crate:'wiggle origin',func_barrel:'wiggle origin',script_object:'turn origin',func_rotatingdoor:'hinge origin'};",
+                     "function edOriginRow(ei){", "  const d=edEntDelta(ei),key=parseVec(e.kvl.origin,3);",
+                     "  else if(door)how='No key yet, so the game swings it about 0 0 0",
+                     "  if(!m){if(e.kvl.origin!=null)throw new Error(",
+                     "  const cut=D.srcText.slice(at-2,at)==='\\r\\n'?2:D.srcText[at-1]==='\\n'?1:0;",
+                     "function edOriginSet(ei,v,quiet){", "    kv='\"origin\" \"'+a.map((x,k)=>fmt(x-d[k])).join(' ')+'\"';}",
+                     "  if(inf&&inf.originBrush)throw new Error('its origin brush sets where it turns",
+                     "  const keys=g=>turns?g.keys.filter(k=>k.n.toLowerCase()!=='origin'):g.keys;",
+                     "  if(turns)h+=edOriginRow(ei);",
+                     "    inp.addEventListener('change',()=>later(inp.value,true));});}",
+                     # it waits for the press that took the focus away, and for a view drag to end
+                     "      edRun(()=>edOriginSet(ei,v,quiet))();};setTimeout(go,0);};",
+                     "      if(EDDRAG){if(n++<600)setTimeout(go,100);",
+                     # only Enter takes the focus back to the field
+                     "  if(!quiet)try{const inp=document.querySelector('input[data-orgset]');",
+                     # a one-brush entity's key moves with its brush
+                     "function edSoleKeyOp(ei,o){", "  if(!(ei>0)||isWorldlike(ei)||primsOfEnt(ei).length!==1)return null;",
+                     "    if(q.kind===0)edMoveBrush(q.pr,q.ei,o,ED.lock!==false,",
+                     "  edMoveBrush(pr,ED.sel.ei,d,$('edLock').checked,",
+                     # a one-patch entity's key moves with its patch
+                     "        edDoMany([{at:q.pr.ts,del:D.srcText.slice(q.pr.ts,q.pr.te),ins:edPatchNewText(q.pr,P),sel:null},kop],",
+                     "      else{edPatchCheck(P);const K=edSelKeep();",
+                     # trigger_hurt deals crush with no key, so "all" isn't one of its values
+                     "  'TriggerHurt.damagetype':['The kind of damage it does; crush with no key:',CSPEC_MOD.replace('all (any kind: the default), ','')],",
+                     # what the values mean
+                     "const CSPEC_VALS={", "'CrateObject.debristype':", "'BarrelObject.barreltype':", "'Door.doortype':",
+                     "'Trigger.multifaceted':", "'Entity.damage_type':", "const CSPEC_FLAGS={", "const CSPEC_FLAGS_ALL=[[256,'NOT_EASY'",
+                     "function cspecValHelp(gc,cls,k,cur){",
+                     "  const row=(k,gc)=>{const v=val.get(k.n.toLowerCase()),vh=cspecValHelp(gc,cls,k.n,v),",
+                     "cspecValHelp:cspecValHelp,"):
+            self.assertIn(frag, ed)
+        # the editor's own tooltip quotes are escaped (a raw " in title="..." cut it short)
+        self.assertNotIn("edBtn('bEdOrgAll','Every crate and barrel ('+all.length+')','Give", ed)
+        # the class's own description, and More info's lists
+        for frag in ("    const K=[];for(const[k,sig,v,own]of C.classes[c].k){",
+                     "      const d=own||ev.d;",
+                     "EA.cspecValHelp(g.c,e.kvl.classname||e.cls,k.n,v)"):
+            self.assertIn(frag, page)
+        with open(os.path.join(BIN, "data", "class_specs.json"), encoding="utf-8") as f:
+            cs = json.load(f)
+        own = {k[0]: k[3] for k in cs["classes"]["WindowObject"]["k"] if len(k) > 3}
+        self.assertEqual(own.get("debristype"), "Sets the debris type of the Window")
+        own = {k[0]: k[3] for k in cs["classes"]["SlidingDoor"]["k"] if len(k) > 3}
+        self.assertEqual(own.get("speed"), "Sets the speed of the sliding door.")
+        gen = open(os.path.join(ROOT, "tools", "make_class_specs.py"), encoding="utf-8").read()
+        self.assertIn('keys.append([k, sig, ver, doc] if doc != rec[sig]["d"] else [k, sig, ver])', gen)
+
     def test_texture_mirror_page(self):
         """Mirror left-right / up-down on a brush face keeps the picture where it is: it mirrors about
         the face's middle (a scale below 0 alone slides it), the shift stays in its repeat so

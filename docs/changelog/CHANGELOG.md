@@ -5899,3 +5899,64 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   - A slide no longer rounds a shift it doesn't change.
   - Pressing one lock takes the other off; pressing it again slides freely.
   - Turning Slide off takes the lock off.
+
+## 1.0.375 (December 2026)
+
+- Version 1.0.375. A brush entity the Map Editor makes (**Classname** on the world's brushes, or
+  **New**) gets an `"origin"` key at the middle of its brushes, or of its origin brush when it
+  has one, as EA's maps give every brush entity.
+  - The game turns a brush entity about its origin, and with no origin key or origin brush that
+    is the world's 0 0 0: the compiler leaves its brushes where they are.
+  - A `func_crate` made from a brush jumped up and down when shot, where the map's own crates
+    only wiggle. Each bullet tips a crate a few degrees, and turned about 0 0 0 a crate 2000 units
+    away swings about 175 units.
+- A `func_crate`, `func_barrel`, `script_object` or `func_rotatingdoor` with no origin and no
+  origin brush has a warning over its **Class specs**.
+  - **Origin at its middle** writes one into the map. One change, so Undo puts it back.
+  - **Every crate and barrel (n)** gives one to all of them in the map at once.
+  - A door needs an origin brush at its hinge instead, and its warning says so.
+  - A crate Modify has moved keeps its place.
+  - Compile to see it in the game.
+- A `func_rotatingdoor` made with Classname gets an origin key only from an origin brush
+  selected with it.
+- An origin brush moved or drawn into an entity that has an origin key moves the key to its middle,
+  the point the compiler takes.
+- More info's origin line and SIMULATE's turn card say so for an entity with no origin, where they
+  said the compiler puts its origin at the middle of its brushes.
+
+## 1.0.376 (December 2026)
+
+- Version 1.0.376. **Select all (n)** sits beside **Origin at its middle** on the warning over
+  Class specs. It selects every `func_crate`, `func_barrel`, `script_object` and
+  `func_rotatingdoor` in the map with no origin key and no origin brush.
+  - With several selected the warning counts them, and **Origin at their middles (n)** gives each
+    one, leaving rotating doors out (a door needs its hinge). One change, so Undo puts them all back.
+  - The selection stays after it, and after Origin at its middle.
+  - **Every crate and barrel (n)** shows only when it would do more than the selection.
+  - The buttons' tooltips stopped at the first quote mark; they show whole now.
+- Class specs has a row for the point a crate, barrel, script_object or rotating door turns
+  about: **wiggle origin**, **turn origin** or **hinge origin**, under the class's own keys.
+  - It shows the origin key, the middle of its brushes when there is none (Enter gives it that
+    one), or, greyed, its origin brush's middle (the brush wins over any key).
+  - A value typed and Enter writes the key into the map; empty takes it away. The brushes stay
+    where they are: the compiler builds the model round the key, so only the point moves. The
+    field stays selected for the next value.
+  - A bullet tilts a crate a few degrees about that point. Raised, its bottom swings sideways
+    more; at its base it rocks on the floor; set to one side it bobs up and down. A door at its
+    middle would spin like a revolving door, so its row asks for the hinge point.
+  - On a crate Modify has moved, the value is where it is drawn, and Save as .map writes it there.
+  - Clicking away from the field sets it too. A drag in the view started that way is let go
+    first, so the map's text is never changed under it.
+  - The `origin` under *more* (which moves the entity) is left out for these classes.
+- Keys that take one of a few values list them in their tooltips: `debristype` (crate and
+  window), `barreltype`, `doortype`, `angle`, `multifaceted`, `damage_type` / `damagetype`, a
+  `func_useanim`'s `camera`, `trigger_music`'s moods, and `spawnflags` (the class's own bits, the
+  ones every class has, and which are on). More info's Class specs table lists them for the
+  class's own keys. They come from OpenMoHAA's game code and the game's own debris models.
+- A key's description is its own class's. A window's `debristype` said "of the crate", a sliding
+  door's `speed` "the camera speed" and a falling rock's `wait` a door's text.
+  `tools/make_class_specs.py` keeps a class's own text where it differs (81 keys).
+- Moving the only brush (or patch) of a brush entity that has an origin key moves the key with
+  it, as moving all of an entity's brushes already did, so the point it turns about stays on it.
+- New and Move into counted a Modify move twice when they worked out a new origin from the
+  brushes of an entity Modify had moved.

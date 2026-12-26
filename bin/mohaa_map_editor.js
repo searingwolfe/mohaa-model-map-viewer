@@ -42,10 +42,12 @@ function edNew(){
 // =============================================================================
 // A brush entity's place is its "origin" key, as in the game: SV_SetBrushModel gives the
 // entity its brush model's bounds, and the model is drawn and collides at origin + bounds.
-// The compiler writes an origin only for an entity with an origin brush (a door's hinge);
-// the others have none, which is 0 0 0. In Modify such an entity's row gets an origin at the
-// middle of its brushes (its anchor), so moving, trimming and Edit parameters work as for
-// any entity. Saving turns that back into what the file holds:
+// The compiler keeps the .map's "origin" key (an origin brush's middle, a door's hinge, wins
+// over it) and builds the brushes around it, so the game turns the entity about that point.
+// An entity with neither has none, which is 0 0 0: its brushes stay where they are and it
+// turns about the world's middle (edNoOrigin). In Modify such an entity's row gets an origin
+// at the middle of its brushes (its anchor), so moving, trimming and Edit parameters work as
+// for any entity. Saving turns that back into what the file holds:
 //   .bsp  origin = the offset from where the compiler put it (left out when there is none),
 //         or, with an origin brush, the origin moved by that offset;
 //   .map  the brushes and patches themselves moved (texture shifts kept with them, as
@@ -1311,8 +1313,8 @@ function edClsApply(cls){
     const items=prims.map(pi=>{const r=SC.prims[pi];return MAP.ents[r.ent].prims[r.bn];});
     if(items.some(pr=>pr.kind===2))throw new Error('terrain stays in the world: leave the terrain block out of the selection');
     const ops=items.map(pr=>({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:'',sel:null}));
-    const ne=MAP.nMap;
-    let ins=(/\n$/.test(D.srcText)?'':'\n')+'// entity '+ne+' (Map Editor: '+cls+')\n{\n"classname" "'+cls+'"\n';
+    const ne=MAP.nMap,org=WORLDLIKE[cl]?null:edOriginFor(prims,cl==='func_rotatingdoor');
+    let ins=(/\n$/.test(D.srcText)?'':'\n')+'// entity '+ne+' (Map Editor: '+cls+')\n{\n"classname" "'+cls+'"\n'+(org?'"origin" "'+org.map(fmt).join(' ')+'"\n':'');
     items.forEach((pr,k)=>{ins+='// '+(pr.kind?'patch':'brush')+' '+k+'\n'+D.srcText.slice(pr.ts,pr.te)+'\n';});
     ins+='}\n';
     ops.push({at:D.srcText.length,del:'',ins:ins,sel:null,ents:1});
@@ -1613,6 +1615,12 @@ function edJoin(ti){
   const dt=edEntDelta(ti);
   let ins='';items.forEach((x,k)=>{ins+='// '+(x.pr.kind===1?'patch':x.pr.kind===2?'terrain':'brush')+' '+(e.prims.length+k)+' (Map Editor: from '+(x.ei?'entity '+x.ei:'the world')+')\n'+edMoveText(D.srcText.slice(x.pr.ts,x.pr.te),vsub(edEntDelta(x.ei),dt))+'\n';});
   ops.push({at:end,del:'',ins:ins,sel:null});
+  // (an origin brush among them: the entity's origin key, if it has one, goes to its middle)
+  const obi=ti>0?P.find(pi=>SC.prims[pi].origin):undefined;
+  // (its bounds are where it is drawn, a Modify move already in them, brPose: the text it gets
+  // in the entity is that less the entity's own move)
+  if(obi!=null){const r=SC.prims[obi];
+    const kop=edOriginKeyOp(ti,[0,1,2].map(k=>(r.mins[k]+r.maxs[k])/2-dt[k]));if(kop)ops.push(kop);}
   const nb0=e.prims.length,origin=items.some(x=>x.pr.kind===0&&x.pr.d&&x.pr.d.faces&&x.pr.d.faces.some(f=>/(^|\/)origin$/i.test(f.tex)));
   // (entities aren't added or taken away, so the target keeps its number)
   edDoMany(ops,(items.length===1?'1 brush':items.length+' brushes')+' moved into '+(ti?'entity '+ti+' ('+(e.kvl.classname||e.cls)+')':'the world')+
@@ -1623,6 +1631,184 @@ function edJoin(ti){
   if(ti>0)for(const pi of primsOfEnt(ti))SEL.add(edKeyOfPrim(pi));
   else for(let k=0;k<items.length;k++){const pi=SC.prims.findIndex(p=>p.ent===0&&p.bn===nb0+k);if(pi>=0)SEL.add('p'+pi);}
   selectionChanged();lineDirty=true;requestDraw();}
+// ---- a brush entity's origin: the point the game turns it about ---------------------------
+// EA's maps give every brush entity an "origin" key: the middle of its origin brush when it
+// has one, else the middle of its brushes. With none the game's origin is the world's 0 0 0,
+// and the compiler leaves the brushes where they are, so a turn swings the whole entity round
+// that point: a crate 2000 units away, wiggled 5 degrees by a bullet, jumps about 175 units.
+// The origin a new entity of these brushes gets (SC.prims indices), or null when none of them
+// has a size. Their bounds are where they are drawn: a brush entity Modify has moved is posed
+// there (brPose moves SC.prims' bounds with it), which is where their text is written out. A
+// rotating door (needBrush) gets one only from an origin brush: its middle isn't its hinge, and
+// with no key its warning over Class specs still asks for the brush
+function edOriginFor(P,needBrush){
+  const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];let ob=null;
+  for(const pi of P){const r=SC.prims[pi];if(!r||!isFinite(r.mins[0]))continue;
+    const a=r.mins,b=r.maxs;
+    if(r.origin){ob=[0,1,2].map(k=>(a[k]+b[k])/2);continue;}
+    for(let k=0;k<3;k++){if(a[k]<mn[k])mn[k]=a[k];if(b[k]>mx[k])mx[k]=b[k];}}
+  if(needBrush&&!ob)return null;
+  const o=ob||(isFinite(mn[0])?[0,1,2].map(k=>(mn[k]+mx[k])/2):null);
+  return o?o.map(v=>+fmt(v)):null;}
+// An origin brush joining an entity that has an "origin" key: the key becomes the brush's
+// middle, the point the compiler takes over the key, so the file and the page agree on where
+// it turns (a script_object made with New, then given a hinge). The change, or null
+function edOriginKeyOp(ei,mid){
+  const e=MAP.ents[ei];if(!(ei>0)||!e||!mid)return null;
+  const first=e.prims.filter(Boolean).reduce((a,pr)=>Math.min(a,pr.ts),e.te);
+  const m=/"origin"\s+"([^"]*)"/i.exec(D.srcText.slice(e.ts,first));if(!m)return null;
+  const v='"origin" "'+mid.map(x=>fmt(x)).join(' ')+'"';
+  return m[0]===v?null:{at:e.ts+m.index,del:m[0],ins:v,sel:null};}
+// the classes the game turns about their origin, and how
+const ED_ORIGIN_TURNS={func_crate:'a bullet wiggles it',func_barrel:'a bullet wiggles it',
+  script_object:'a script turns it',func_rotatingdoor:'it swings open'};
+// a brush entity of those with no "origin" key and no origin brush: the game turns it about 0 0 0
+function edNoOrigin(ei){
+  const e=MAP.ents[ei];
+  if(!(ei>0)||!e||e.scr||e.kvl.origin!=null||!e.prims.some(Boolean)||!ED_ORIGIN_TURNS[String(edClsOf(ei)).toLowerCase()])return false;
+  const inf=SC.entInfo&&SC.entInfo[ei];if(inf&&inf.originBrush)return false;
+  return !MOD.ents.some(m=>m.ei===ei&&m.del);}
+// every entity of those classes in the map that edNoOrigin finds (Select all), or only those of
+// the classes listed (Every crate and barrel)
+function edNoOriginEvery(only){
+  const L=[];for(let ei=1;ei<MAP.ents.length;ei++){if(!MAP.ents[ei]||!edNoOrigin(ei))continue;
+    const c=String(edClsOf(ei)).toLowerCase();if(!only||only.includes(c))L.push(ei);}
+  return L;}
+function edNoOriginAll(){return edNoOriginEvery(['func_crate','func_barrel']);}
+// the selected brush entities with no origin: L all of them, fix those Origin at its middle
+// takes (a rotating door needs its hinge instead), n how many brush entities are selected
+function edNoOriginSel(){
+  let c=null;try{c=edClsTargets();}catch(_e){c=null;}
+  if(!c||!c.ents.length)return null;
+  const L=c.ents.filter(edNoOrigin);if(!L.length)return null;
+  return{L:L,fix:L.filter(ei=>String(edClsOf(ei)).toLowerCase()!=='func_rotatingdoor'),n:c.ents.length};}
+// the warning over Class specs, for one entity selected or many (after Select all), with the
+// buttons that give them an origin, select every entity in the map with the warning, or give
+// every crate and barrel one
+function edNoOriginHtml(){
+  const S=edNoOriginSel();if(!S)return'';
+  const doors=S.L.length-S.fix.length,every=edNoOriginEvery(),all=edNoOriginAll();
+  let h='<div class="co" style="margin-top:6px;color:var(--warn)">\u26a0 ';
+  if(S.L.length===1&&S.n===1){const cls=String(edClsOf(S.L[0])).toLowerCase();
+    h+='No "origin": in the game '+ED_ORIGIN_TURNS[cls]+' about the world\'s 0 0 0, not about '+(doors?'its hinge, so it sweeps across the map. Move an origin brush (common/origin) into it at the hinge, or type the hinge point in its hinge origin below.':'itself, so it swings far across the map.');}
+  else h+='No "origin" on '+S.L.length+' of the '+S.n+' selected: in the game each turns about the world\'s 0 0 0 (a bullet wiggles a crate or barrel, a script turns a script_object, a door swings open), not about itself, so it swings far across the map.'+
+    (doors?' '+(doors===1?'The rotating door':doors+' rotating doors')+' among them need'+(doors===1?'s':'')+' a hinge: an origin brush there, or the hinge point typed in its own Class specs.':'');
+  h+='</div><div class="row" style="gap:4px;margin-top:2px;flex-wrap:wrap">';
+  if(S.fix.length)h+=edBtn('bEdOrg',S.fix.length===1?'Origin at its middle':'Origin at their middles ('+S.fix.length+')',
+    esc('Give '+(S.fix.length===1?entName(S.fix[0])+' an "origin" key at the middle of its brushes':'each of these '+S.fix.length+' an "origin" key at the middle of its brushes')+', as the map\'s own crates have (one change: Undo puts it back). Compile to see it in the game.'));
+  h+=edBtn('bEdOrgSel','Select all ('+every.length+')',esc('Select every entity in the map with this warning: each func_crate, func_barrel, script_object and func_rotatingdoor that has no "origin" key and no origin brush ('+every.length+'). Origin at their middles then gives them one.'));
+  h+='</div>';
+  if(all.some(ei=>!S.fix.includes(ei)))h+='<div class="row" style="gap:4px;margin-top:2px">'+
+    edBtn('bEdOrgAll','Every crate and barrel ('+all.length+')',esc('Give every func_crate and func_barrel in the map that has no "origin" key (and no origin brush) one at the middle of its brushes, in one change (Undo puts them all back). Compile to see it in the game.'))+'</div>';
+  return h;}
+// Select all: every entity in the map with the warning, all of its brushes
+function edSelectNoOrigin(){
+  const L=edNoOriginEvery();
+  SEL.clear();lastHit=null;
+  for(const ei of L)for(const pi of primsOfEnt(ei)){const k=edKeyOfPrim(pi);if(k)SEL.add(k);}
+  selectionChanged();lineDirty=true;requestDraw();
+  flash(L.length?L.length+(L.length===1?' entity':' entities')+' with no "origin" selected: Origin at their middles gives them one':'No entity in the map is missing its origin');}
+// The selection, kept over a change to the text that adds and takes away no brush (an entity's
+// keys), which edRebuild clears: the same selection keys, and the brush Exact values shows
+function edSelKeep(){return{k:[...SEL],s:ED.sel?{ei:ED.sel.ei,bn:ED.sel.bn}:null};}
+function edSelBack(K){
+  SEL.clear();for(const k of K.k)SEL.add(k);
+  if(K.s&&MAP.ents[K.s.ei]&&MAP.ents[K.s.ei].prims[K.s.bn])ED.sel=K.s;
+  selectionChanged();lineDirty=true;requestDraw();}
+// those entities' "origin" keys written into the text, each just inside its block's {
+function edGiveOrigin(L){
+  L=L.filter(edNoOrigin);
+  if(!L.length){flash('They all have an origin already');return;}
+  const ops=[];
+  for(const ei of L){const e=MAP.ents[ei],first=Math.min(...e.prims.filter(Boolean).map(pr=>pr.ts));
+    const b=D.srcText.indexOf('{',e.ts);
+    if(b<0||b>first)throw new Error('entity '+ei+'\'s block can\'t be found in the text');
+    // the middle Modify already uses for it (its anchor), so a row that has moved it keeps its place
+    const o=brOk(ei)?brInfo(ei).anchor:edOriginFor(primsOfEnt(ei));if(!o)continue;
+    ops.push({at:b+1,del:'',ins:'\n"origin" "'+o.map(fmt).join(' ')+'"',sel:null});}
+  if(!ops.length){flash('No brushes to find a middle for');return;}
+  const K=edSelKeep();
+  edDoMany(ops,(ops.length===1?entName(L[0])+' has':ops.length+' entities have')+' an "origin" at the middle of '+(ops.length===1?'its':'their')+' brushes now: compile to see it in the game');
+  edSelBack(K);}
+// ---- Class specs' origin row: the point the game turns the entity about ----------------------
+// The "origin" key of a crate, barrel, script_object or rotating door, typed as x y z where it is
+// drawn now. The compiler builds the entity's model round that point (AdjustBrushesForOrigin),
+// so only the point it turns about moves: its brushes stay where they are. An origin brush sets
+// the point itself (its middle, over any key), so with one the row only shows it.
+const ED_ORIGIN_NAMES={func_crate:'wiggle origin',func_barrel:'wiggle origin',script_object:'turn origin',func_rotatingdoor:'hinge origin'};
+const ED_ORIGIN_HELP={
+  wiggle:'The point a bullet wiggles it about. A shot tilts it a few degrees back and forth for a moment (less the taller it is: about 2.5\u00b0 for a crate 32 high), turning about this point, so each part moves by its distance from the point times the tilt.\n'+
+    '\u2022 At its middle (as the map\'s own crates have it): it wobbles in place\n\u2022 Lower, at its base: it rocks on the floor\n'+
+    '\u2022 Higher: its bottom swings sideways more, like something hung from the point (it doesn\'t hop: above it, a tilt moves it sideways)\n'+
+    '\u2022 To one side: it bobs up and down (2.5\u00b0 lifts or drops a point 64 units away by about 3 units)\n\u2022 Far off (0 0 0, with no key): it swings across the map',
+  script_object:'The point its script turns it about: its rotate commands (rotateX, rotateYdownto...) and its angles turn it about here, and moveto or jumpto puts this point on the spot named.',
+  func_rotatingdoor:'The hinge: the door swings its openangle about the upright line through this point. At its middle it would spin in place like a revolving door, half of it swinging each way: put it on the hinge edge. An origin brush (common/origin) there does the same, and wins over the key.'};
+function edOriginRow(ei){
+  const cls=String(edClsOf(ei)).toLowerCase(),name=ED_ORIGIN_NAMES[cls];if(!name)return'';
+  const e=MAP.ents[ei],inf=SC.entInfo&&SC.entInfo[ei],ob=!!(inf&&inf.originBrush),door=cls==='func_rotatingdoor';
+  const d=edEntDelta(ei),key=parseVec(e.kvl.origin,3);
+  let v='',how;
+  if(ob){const o=edOriginFor(primsOfEnt(ei),true);v=o?o.map(fmt).join(' '):'';
+    how='Set by its origin brush: the compiler puts the origin at that brush\'s middle (and leaves any key aside). Move or resize the origin brush to move it.';}
+  else if(key){v=key.map((x,k)=>fmt(x+d[k])).join(' ');how='Its "origin" key (where it is drawn now).';}
+  else if(door)how='No key yet, so the game swings it about 0 0 0: type the hinge point (x y z) and Enter.';
+  else{const o=edOriginFor(primsOfEnt(ei));v=o?o.map(fmt).join(' '):'';
+    how='No key yet, so the game turns it about 0 0 0. This is the middle of its brushes: Enter gives it this one, or type another.';}
+  const help=ED_ORIGIN_HELP[cls==='func_crate'||cls==='func_barrel'?'wiggle':cls];
+  const tip=how+'\n\n'+help+'\n\nOnly the point moves: its brushes stay where they are. Compile to see it in the game.'+(ob?'':'\n\nEnter sets it; empty takes the key away (Undo puts it back)');
+  return'<div class="row" style="gap:4px;align-items:center;margin-top:4px"><span style="width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(name+': x y z\n\n'+tip)+'">'+
+    (key&&!ob?'<b>'+name+'</b>':name)+'</span><input type="text" data-orgset="1" value="'+esc(v)+'" placeholder="'+(door?'the hinge: x y z':'x y z')+'"'+(ob?' disabled':'')+
+    ' title="'+esc(tip)+'" style="flex:1;min-width:60px;padding:1px 3px;font:inherit;font-size:11px"></div>';}
+// the change that writes kv ('"origin" "x y z"', or null to take the key away) into the
+// entity's block: the key replaced, put in just inside the {, or its line taken out; null when
+// there is nothing to change
+function edOriginTextOp(ei,kv){
+  const e=MAP.ents[ei],first=e.prims.filter(Boolean).reduce((a,pr)=>Math.min(a,pr.ts),e.te);
+  const b=D.srcText.indexOf('{',e.ts);
+  if(b<0||b>first)throw new Error('entity '+ei+'\'s block can\'t be found in the text');
+  const m=/"origin"\s+"[^"]*"/i.exec(D.srcText.slice(b+1,first));
+  if(!m){if(e.kvl.origin!=null)throw new Error('entity '+ei+'\'s "origin" key can\'t be found in the text before its brushes');
+    return kv?{at:b+1,del:'',ins:'\n'+kv,sel:null}:null;}
+  const at=b+1+m.index;
+  if(kv)return m[0]===kv?null:{at:at,del:m[0],ins:kv,sel:null};
+  // the whole line goes, with the line break before it
+  const cut=D.srcText.slice(at-2,at)==='\r\n'?2:D.srcText[at-1]==='\n'?1:0;
+  return{at:at-cut,del:D.srcText.slice(at-cut,at+m[0].length),ins:'',sel:null};}
+// the row's value typed: three numbers, where it is drawn now (a Modify row that has moved the
+// entity moves the key with it when it is saved, so the text gets the number less that move)
+function edOriginSet(ei,v,quiet){
+  v=String(v==null?'':v).trim();
+  const e=MAP.ents[ei];if(!(ei>0)||!e||e.scr)throw new Error('select a brush entity first');
+  const inf=SC.entInfo&&SC.entInfo[ei];
+  if(inf&&inf.originBrush)throw new Error('its origin brush sets where it turns (the compiler puts the origin at that brush\'s middle, over any key): move the origin brush instead');
+  const d=edEntDelta(ei);let kv=null,a=null;
+  if(v!==''){a=v.replace(/,/g,' ').split(/\s+/).map(Number);
+    if(a.length!==3||!a.every(isFinite))throw new Error('the origin is three numbers: x y z');
+    kv='"origin" "'+a.map((x,k)=>fmt(x-d[k])).join(' ')+'"';}
+  const op=edOriginTextOp(ei,kv);
+  if(!op){if(!quiet)flash(kv?entName(ei)+' turns about that point already':entName(ei)+' has no "origin" key to take away');return;}
+  const K=edSelKeep();
+  edDoMany([op],kv?entName(ei)+' turns about '+a.map(fmt).join(' ')+' now (its brushes stay where they are): compile to see it in the game'
+    :entName(ei)+' has no "origin" key now: in the game it turns about 0 0 0 (compile to see it)');
+  edSelBack(K);
+  // after Enter, the field again for the next value (not when the focus left it: that set it)
+  if(!quiet)try{const inp=document.querySelector('input[data-orgset]');if(inp&&!inp.disabled){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);}}catch(_e){}}
+// The only brush of a brush entity moved by o: its "origin" key goes with it, as it does when a
+// whole entity is moved (edMoveOps), so the point the game turns it about stays on it. The
+// change, or null (no key, more than one brush, or the world's)
+function edSoleKeyOp(ei,o){
+  if(!(ei>0)||isWorldlike(ei)||primsOfEnt(ei).length!==1)return null;
+  const v=parseVec(MAP.ents[ei].kvl.origin,3);if(!v)return null;
+  return edOriginKeyOp(ei,v.map((x,k)=>x+o[k]));}
+// a brush moved by o (Move's drag, Exact values' Move), with that key when there is one (Move's
+// drag of a patch does the same, with edPatchNewText)
+function edMoveBrush(pr,ei,o,lock,what){
+  const fs=edMoveFaces(edFaces(pr),o,lock),kop=edSoleKeyOp(ei,o);
+  if(!kop){edSetFaces(fs,what);return;}
+  edCheck(fs);
+  const K=edSelKeep();
+  edDoMany([{at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:edBrushText(fs),sel:null},kop],what+' (its entity\'s "origin" key with it)');
+  edSelBack(K);}
 // New: the brushes selected become a new script_object entity of their own (as Classname does
 // for the world's brushes), taken out of the entities they are in now. A brush copied out of one
 // entity, an origin brush say, then belongs to its own entity instead of joining the first.
@@ -1638,7 +1824,8 @@ function edNewEnt(){
   const ops=items.map(x=>({at:x.pr.ts,del:D.srcText.slice(x.pr.ts,x.pr.te),ins:'',sel:null}));
   const ne=MAP.nMap;
   const nl=String.fromCharCode(10);
-  let ins=(D.srcText.endsWith(nl)?'':nl)+'// entity '+ne+' (Map Editor: new script_object)'+nl+'{'+nl+'"classname" "script_object"'+nl;
+  const org=edOriginFor(P);
+  let ins=(D.srcText.endsWith(nl)?'':nl)+'// entity '+ne+' (Map Editor: new script_object)'+nl+'{'+nl+'"classname" "script_object"'+nl+(org?'"origin" "'+org.map(fmt).join(' ')+'"'+nl:'');
   items.forEach((x,k)=>{ins+='// '+(x.pr.kind?'patch':'brush')+' '+k+' (Map Editor: from '+(x.ei?'entity '+x.ei:'the world')+')'+nl+edMoveText(D.srcText.slice(x.pr.ts,x.pr.te),edEntDelta(x.ei))+nl;});
   ins+='}'+nl;
   ops.push({at:D.srcText.length,del:'',ins:ins,sel:null,ents:1});
@@ -1748,21 +1935,116 @@ function edBeamBind(el){
       edBeamSet(o,'spawnflags',String(sf));})());});
   const e=$('bBeamEnd');
   if(e)e.onclick=edRun(()=>{const val=o.m?modKvl(o.m):MAP.ents[o.ei].kvl;edBeamSet(o,'endpoint',val.origin||'0 0 0');});}
+// ---- Class specs: what a key's values mean ---------------------------------------------------
+// For the keys that take one of a few values, the row's tooltip lists them (and More info's
+// Class specs table). Read from OpenMoHAA's game code (code/fgame: crateobject.cpp, windows.cpp,
+// barrels.cpp, doors.cpp, trigger.cpp, g_utils.cpp, misc.cpp, characterstate.cpp, q_shared.c)
+// and Allied Assault's own paks (models/fx/crates/debris_<n>.tik). Keyed by the game class and
+// key (CrateObject.debristype), or by the key alone for every class that takes it: [what the
+// value does, the values as [value, meaning] pairs or one line of names]
+const CSPEC_MOD='all (any kind: the default), bullet, fast_bullet, shotgun, grenade, rocket, explosion, explodewall, landmine, aagun,\n'+
+  'bash, fire, on_fire, flashbang, crush, crush_every_frame, falling, vehicle, impact, thrownobject, impale,\n'+
+  'gib, beam, electric, electricwater, telefrag, lava, slime, suicide, last_self_inflicted, none';
+const CSPEC_MOODS='none, normal, action, suspense, mystery, success, failure, surprise, special, aux1 to aux7';
+const CSPEC_VALS={
+  'CrateObject.debristype':['What flies out when it breaks (models/fx/crates/debris_<n>.tik); 0 with no key.',
+    [['0','wood, for a crate about 32 across: chunks, planks and splinters'],['1','wood, for a crate about 64 across: more chunks, spread twice as far'],
+     ['2','cardboard, for a box about 16 across: a few light scraps'],['3','cardboard, for a box about 32 across: cardboard bits, no sound']]],
+  'WindowObject.debristype':['What flies out when it breaks (models/fx/windows/debris_<n>.tik); 0 with no key.',
+    [['0','glass: a shatter of glass bits (1 to 3 are the same glass in Allied Assault\'s paks)']]],
+  'BarrelObject.barreltype':['What it holds (75 health); with no key, or any other word, it is empty.',
+    [['water','it never explodes: only an explosion breaks it'],['oil','a shot makes it leak oil (it isn\'t destroyed); an explosion bursts it in a shower of flames'],
+     ['gas','a few bullet hits, or an explosion, make it explode (even INDESTRUCTABLE)'],['empty','nothing special: it just thunks']]],
+  'Door.doortype':['Its sounds (door_<type>_open_move, _open_stop, _close_move, _close_stop, _locked) and how long it takes to open (a "time" key sets its own); wood with no key.',
+    [['wood','wooden door sounds; it opens in 1 second'],['metal','metal door sounds; it opens in 1.5 seconds']]],
+  'angle':['',[['-1','straight up'],['-2','straight down'],['0 to 359','a yaw in degrees: 0 east (+x), 90 north (+y), 180 west, 270 south']]],
+  'Trigger.multifaceted':['Two sides, by where the one setting it off is, measured from its origin (0 0 0 with no origin key): on the first side it does what it always does, on the other its alt (trigger_music\'s altcurrent and altfallback).',
+    [['0','one side (the default)'],['1','north / south: +y is the first side'],['2','east / west: +x is the first'],['3','above / below: +z is the first']]],
+  'Entity.damage_type':['The one kind of damage it takes (any other does nothing to it):',CSPEC_MOD],
+  'UseObject.damage_type':['The kind of damage that sets it off; none with no key, so no damage does:',CSPEC_MOD.replace('all (any kind: the default)','all (any kind)')],
+  'TriggerHurt.damagetype':['The kind of damage it does; crush with no key:',CSPEC_MOD.replace('all (any kind: the default), ','')],
+  'ScriptSlave.setmeansofdeath':['The kind of damage its "dmg" does:',CSPEC_MOD.replace('all (any kind: the default), ','')],
+  'UseAnim.camera':['',[['topdown',''],['behind',''],['front',''],['side',''],['behind_fixed',''],['side_left',''],['side_right',''],['behind_nopitch','']]],
+  'TriggerMusic.current':['The moods:',CSPEC_MOODS],'TriggerMusic.fallback':['The moods:',CSPEC_MOODS],
+  'TriggerMusic.altcurrent':['The moods:',CSPEC_MOODS],'TriggerMusic.altfallback':['The moods:',CSPEC_MOODS]};
+// spawnflags: each class's own bits (the QUAKED lines of the game code), then the ones every
+// class has (Level::inhibitEntity: the game leaves the entity out)
+const CSPEC_TRIG=[[4,'NOT_PLAYERS','players don\'t set it off'],[8,'MONSTERS','AI sets it off too'],[16,'PROJECTILES','rockets and grenades set it off too']];
+const CSPEC_DOOR=[[1,'START_OPEN','it starts open and works the other way round'],[4,'DOOR_DONT_LINK','it doesn\'t open with the doors touching it'],
+  [8,'NOT_PLAYERS','players can\'t open it'],[16,'NOT_MONSTERS','AI can\'t open it'],[32,'TOGGLE','it stays open until it is used again'],
+  [64,'AUTO_OPEN','it opens when someone comes near'],[128,'TARGETED','only a trigger or a script opens it']];
+const CSPEC_NOTOUCH=[[1,'NOTOUCH','touching it doesn\'t set it off (a trigger or script does)']].concat(CSPEC_TRIG);
+const CSPEC_USE=CSPEC_TRIG.slice(0,2);
+const CSPEC_EXPL=[[1,'MULTI_USE','it can be set off more than once'],[2,'RANDOM_TIME','the wait between explosions varies by its "random"'],
+  [4,'VISIBLE','the trigger is drawn'],[8,'RANDOM_SCALE','explosions (and debris) 0.25 to 1 times its scale']];
+const CSPEC_FLAGS={
+  func_crate:[[1,'INDESTRUCTABLE','in OpenMoHAA\'s code a shot only wiggles it, but EA\'s own crates that have it still break in Allied Assault'],[2,'NOTSTACKEDON','when it breaks or falls, the crates on top of it aren\'t told to fall']],
+  func_barrel:[[1,'INDESTRUCTABLE','explosions don\'t break it (a gas barrel still explodes)']],
+  func_door:CSPEC_DOOR,script_door:CSPEC_DOOR,
+  func_rotatingdoor:CSPEC_DOOR.slice(0,1).concat([[2,'OPEN_DIRECTION','with START_OPEN: the other way open']],CSPEC_DOOR.slice(1)),
+  script_object:[[1,'NOT_SOLID','not solid: things pass through it']],script_model:[[1,'NOT_SOLID','not solid: things pass through it']],
+  func_beam:BEAM_FLAGS,
+  func_explodeobject:CSPEC_EXPL.concat([[16,'NO_EXPLOSIONS','no explosions'],[32,'METAL_DEBRIS','metal debris, with no debrismodel'],
+    [64,'ROCK_DEBRIS','rock debris, with no debrismodel'],[128,'NOTSOLID','the debris isn\'t solid']]),
+  func_multi_exploder:CSPEC_EXPL,
+  func_explodingwall:[[1,'RANDOMANGLES','its pieces fly off at random angles'],[2,'LANDSHATTER','it shatters when it lands']].concat(CSPEC_TRIG,
+    [[32,'INVISIBLE','invisible and not solid until it is set off'],[64,'ACCUMALATIVE','damage adds up (no one-shot threshold)'],[128,'TWOSTAGE','once landed, it can be shattered']]),
+  func_fallingrock:[[1,'AUTO_RESET','back to the start when done falling'],[2,'NO_RANDOMNESS','it falls the same way each time'],[4,'REMOVE_ON_GROUND','removed when done']],
+  func_fulcrum:[[1,'X_AXIS_ONLY','it tips about X only'],[2,'Y_AXIS_ONLY','it tips about Y only']],
+  func_sinkobject:[[2,'FALLAWAY','it sinks faster and faster'],[4,'NO_RESET','it never comes back up']],
+  func_objective:[[1,'StartOn','shown when the level loads']],
+  func_towobjective:[[1,'StartOn','shown when the level loads'],[2,'Respawner','a team\'s respawn point']],
+  func_useanim:[[1,'VISIBLE','the trigger is drawn'],[2,'TOUCHABLE','standing in it sets it off'],[4,'CONTINUOUS','it keeps setting itself off']],
+  func_useobject:[[1,'MULTI-STATE','two states: each use switches it']],
+  trigger_multiple:CSPEC_TRIG.concat([[128,'DAMAGE','only shooting it sets it off']]),
+  trigger_multipleall:CSPEC_TRIG.concat([[128,'DAMAGE','only shooting it sets it off']]),
+  trigger_once:CSPEC_NOTOUCH,trigger_save:CSPEC_NOTOUCH,trigger_secret:CSPEC_NOTOUCH,
+  trigger_use:CSPEC_USE,trigger_useonce:CSPEC_USE,trigger_sideduse:CSPEC_USE,trigger_nodamage:CSPEC_USE,
+  trigger_camerause:[[1,'VISIBLE','the trigger is drawn']].concat(CSPEC_USE),
+  trigger_givepowerup:CSPEC_USE.concat([[128,'DAMAGE','only shooting it sets it off']]),
+  trigger_changelevel:[[1,'NO_INTERMISSION','no intermission view first']].concat(CSPEC_TRIG),
+  trigger_relay:[[4,'NOT_PLAYERS','not set off by players\' events'],[8,'MONSTERS','set off by AI\'s too'],[16,'PROJECTILES','and by rockets\' and grenades\'']],
+  trigger_hurt:[[4,'NOT_PLAYERS','it doesn\'t hurt players'],[8,'MONSTERS','it hurts AI'],[16,'PROJECTILES','it hurts rockets and grenades']],
+  trigger_damagetargets:[[1,'SOLID','a shot at it passes its damage on to its targets'],[4,'NOT_PLAYERS','it doesn\'t hurt players'],[8,'NOT_MONSTERS','it doesn\'t hurt AI'],[16,'PROJECTILES','it hurts rockets and grenades']],
+  trigger_push:[[4,'NOT_PLAYERS','it doesn\'t push players'],[8,'MONSTERS','it pushes AI'],[16,'PROJECTILES','it pushes rockets and grenades']],
+  trigger_pushany:[[4,'NOT_PLAYERS','it doesn\'t push players'],[8,'MONSTERS','it pushes AI'],[16,'PROJECTILES','it pushes rockets and grenades']],
+  trigger_teleport:[[1,'VISIBLE','the trigger is drawn'],[4,'NOT_PLAYERS','it doesn\'t teleport players'],[8,'NOT_MONSTERS','it doesn\'t teleport AI'],
+    [16,'NOT_PROJECTILES','it doesn\'t teleport rockets and grenades'],[32,'NO_EFFECTS','no effect: the teleport is instant']],
+  trigger_music:[[1,'NORMAL','the mood it plays (the first one ticked)'],[2,'ACTION','']].concat(CSPEC_TRIG,[[32,'SUSPENSE',''],[64,'MYSTERY',''],[128,'SURPRISE','']])};
+const CSPEC_FLAGS_ALL=[[256,'NOT_EASY','not in the game on easy'],[512,'NOT_MEDIUM','not on medium'],[1024,'NOT_HARD','not on hard'],
+  [2048,'NOT_DEATHMATCH','not in multiplayer'],[4096,'DETAIL','left out when the detail setting is 0 (it is 1 unless changed)'],[8192,'DEVELOPMENT','only with developer 1']];
+// the list for the key k of game class gc (cls: the entity's classname; cur: its value now),
+// or '' for a key without one
+function cspecValHelp(gc,cls,k,cur){
+  const l=String(k||'').toLowerCase();
+  if(l==='spawnflags'){
+    const F=CSPEC_FLAGS[String(cls||'').toLowerCase()]||[],n=parseInt(cur,10)|0;
+    const line=f=>'\u2022 '+f[0]+' '+f[1]+(f[2]?': '+f[2]:'')+(n&f[0]?' (on)':'');
+    return'Bits added together (1 + 2 = 3).'+(F.length?' Its own:\n'+F.map(line).join('\n'):'')+'\nEvery class:\n'+CSPEC_FLAGS_ALL.map(line).join('\n');}
+  const V=CSPEC_VALS[gc+'.'+l]||CSPEC_VALS[l];if(!V)return'';
+  const L=typeof V[1]==='string'?V[1]:V[1].map(x=>'\u2022 '+x[0]+(x[1]?' = '+x[1]:'')).join('\n');
+  return(V[0]?V[0]+'\n':'')+L;}
 function edSpecHtml(){
   if(typeof cspecGroups!=='function')return'';
   const ei=edSpecEnt();if(ei<0)return'';
+  return edSpecInner(ei);}
+function edSpecInner(ei){
   const cls=edClsOf(ei),G=cspecGroups(cls);
   if(!G)return'<div class="co" style="margin-top:6px">Class specs: '+esc(cls)+' isn\'t a class the game code lists.</div>'+edTnRow(ei);
-  const val=cspecValues(ei);
-  const row=k=>{const v=val.get(k.n.toLowerCase());
-    return'<div class="row" style="gap:4px;align-items:center;margin-top:2px"><span style="width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(k.n+': '+cspecArgs(k)+(k.d?'\n\n'+k.d:''))+'">'+
+  const val=cspecValues(ei),turns=!!ED_ORIGIN_NAMES[String(cls).toLowerCase()];
+  const row=(k,gc)=>{const v=val.get(k.n.toLowerCase()),vh=cspecValHelp(gc,cls,k.n,v),tip=cspecArgs(k)+(k.d?'\n\n'+k.d:'')+(vh?'\n\n'+vh:'');
+    return'<div class="row" style="gap:4px;align-items:center;margin-top:2px"><span style="width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(k.n+': '+tip)+'">'+
       (v!=null?'<b>'+esc(k.n)+'</b>':esc(k.n))+'</span>'+cspecBadge(k.v)+
-      '<input type="text" data-spec="'+esc(k.n)+'" value="'+esc(v!=null?v:'')+'" placeholder="'+esc(cspecArgs(k))+'" title="'+esc(cspecArgs(k)+(k.d?'\n\n'+k.d:'')+'\n\nEnter sets it; empty takes the key away')+'" style="flex:1;min-width:60px;padding:1px 3px;font:inherit;font-size:11px"></div>';};
-  const own=G.filter(g=>g.own),more=G.filter(g=>!g.own&&g.keys.length);
+      '<input type="text" data-spec="'+esc(k.n)+'" value="'+esc(v!=null?v:'')+'" placeholder="'+esc(cspecArgs(k))+'" title="'+esc(tip+'\n\nEnter sets it; empty takes the key away')+'" style="flex:1;min-width:60px;padding:1px 3px;font:inherit;font-size:11px"></div>';};
+  // a crate's (barrel's, script_object's, rotating door's) "origin" is where it turns: its own
+  // row under the class's keys; the one under "more" would move it instead (Modify's Move)
+  const keys=g=>turns?g.keys.filter(k=>k.n.toLowerCase()!=='origin'):g.keys;
+  const own=G.filter(g=>g.own),more=G.filter(g=>!g.own&&keys(g).length);
   let h='<details id="edSpecs"'+(ED.specs!==false?' open':'')+' style="margin-top:6px"><summary style="cursor:pointer" title="The keys '+esc(cls)+' takes from the map, from OpenMoHAA\'s game code (its events: a key is sent to the entity as the event of that name). SH / BT: Spearhead / Breakthrough only.">Class specs: '+esc(cls)+'</summary>'+edTnRow(ei);
-  for(const g of own){if(!g.keys.length)continue;h+='<div class="co" style="margin-top:4px">'+esc(g.c)+'</div>';for(const k of g.keys)h+=row(k);}
+  for(const g of own){const K=keys(g);if(!K.length)continue;h+='<div class="co" style="margin-top:4px">'+esc(g.c)+'</div>';for(const k of K)h+=row(k,g.c);}
+  if(turns)h+=edOriginRow(ei);
   if(more.length){h+='<details id="edSpecMore"'+(ED.specMore?' open':'')+' style="margin-top:4px"><summary style="cursor:pointer">more, from '+esc(more.map(g=>g.c).join(', '))+'</summary>';
-    if(ED.specMore)for(const g of more){h+='<div class="co" style="margin-top:4px">'+esc(g.c)+'</div>';for(const k of g.keys)h+=row(k);}
+    if(ED.specMore)for(const g of more){h+='<div class="co" style="margin-top:4px">'+esc(g.c)+'</div>';for(const k of keys(g))h+=row(k,g.c);}
     h+='</details>';}
   h+='<div class="co" style="margin-top:4px">Bold: set on this entity. Enter sets a key, empty takes it away (Modify\'s Undo, Alt+Z, puts it back).</div></details>';
   return h;}
@@ -1787,7 +2069,18 @@ function edSpecBind(el){
   const ei=edSpecEnt();if(ei<0)return;
   el.querySelectorAll('input[data-spec]').forEach(inp=>{
     inp.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();e.stopImmediatePropagation();edRun(()=>edSpecSet(ei,inp.dataset.spec,inp.value))();});
-    inp.addEventListener('change',()=>edRun(()=>edSpecSet(ei,inp.dataset.spec,inp.value))());});}
+    inp.addEventListener('change',()=>edRun(()=>edSpecSet(ei,inp.dataset.spec,inp.value))());});
+  // the origin row: its own setter (a typed "origin" above would move the entity instead). It
+  // changes the map's text, so it waits for a drag of the view's Move tool to end: a drag holds
+  // the text's places from when it began, and a change before it lets go would put its brush
+  // wrong. Pressing the view to start one redraws this panel, and taking the field away sets it
+  // there and then, before the drag has begun, so the check waits for that press to finish
+  const later=(v,quiet)=>{let n=0;const go=()=>{
+      if(EDDRAG){if(n++<600)setTimeout(go,100);else flash('The origin wasn\'t set: a drag in the view never ended. Type it again.');return;}
+      edRun(()=>edOriginSet(ei,v,quiet))();};setTimeout(go,0);};
+  el.querySelectorAll('input[data-orgset]').forEach(inp=>{
+    inp.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();e.stopImmediatePropagation();later(inp.value,false);});
+    inp.addEventListener('change',()=>later(inp.value,true));});}
 // the list: the definitions' brush classes and the map's own brush entities' classes
 const ECL={el:null,back:null,hot:0,hits:[]};
 function edClsAll(){
@@ -1976,7 +2269,14 @@ function edAddBrush(ei,faces,what){
   const e=MAP.ents[ei],end=D.srcText.lastIndexOf('}',e.te-1);
   if(end<e.ts)throw new Error('the entity\'s block can\'t be found in the text');
   const ins='// brush '+e.prims.length+' (Map Editor)\n'+edBrushText(faces)+'\n';
-  edDo(end,'',ins,{ei:ei,bn:e.prims.length},what);
+  // an origin brush drawn into an entity with an origin key: the key goes to its middle
+  let kop=null;
+  if(ei>0&&faces.length&&faces.every(f=>/(^|\/)origin$/i.test(f.tex))){const b=edBounds(faces);kop=edOriginKeyOp(ei,[0,1,2].map(k=>(b.mn[k]+b.mx[k])/2));}
+  if(!kop){edDo(end,'',ins,{ei:ei,bn:e.prims.length},what);return;}
+  const nb=e.prims.length;
+  edDoMany([{at:end,del:'',ins:ins,sel:null},kop],what+' (its origin key moved to the middle of the origin brush)');
+  SEL.clear();lastHit=null;const pi=SC.prims.findIndex(p=>p.ent===ei&&p.bn===nb);if(pi>=0)SEL.add(edKeyOfPrim(pi));
+  selectionChanged();lineDirty=true;requestDraw();
 }
 
 // several new brushes in one Undo step, all selected after (a staircase, an archway...)
@@ -2112,7 +2412,9 @@ function edOpBox(){
 }
 function edOpMove(sign){
   const d=vscale(edVec('edMv'),sign||1);if(!d[0]&&!d[1]&&!d[2])throw new Error('type how far to move it');
-  edSetFaces(edMoveFaces(edFaces(edPrim()),d,$('edLock').checked),'Brush moved '+d.map(fmt).join(' '));
+  const pr=edPrim();if(!pr)throw new Error('select a brush first');
+  if(pr.kind!==0)throw new Error('select a brush first');
+  edMoveBrush(pr,ED.sel.ei,d,$('edLock').checked,'Brush moved '+d.map(fmt).join(' '));
 }
 function edOpCopy(){
   const d=edVec('edMv');const pr=edPrim();
@@ -6073,9 +6375,14 @@ function edMoveDown0(x,y,e){
       const A=[x0,y0,z],B=[x0+X,y0,z],C=[x0+X,y0+Y,z],D2=[x0,y0+Y,z];segPush(H,A,B,c);segPush(H,B,C,c);segPush(H,C,D2,c);segPush(H,D2,A,c);}
     edShow(H,null,true);flash('move '+o.map(fmt).join(' ')+edMoveTxt(S));};
   d.up=()=>{EDDRAG=null;edMoveXY=null;edShow();const o=d.off;if(!o[0]&&!o[1]&&!o[2])return;
-    if(q.kind===0)edSetFaces(edMoveFaces(edFaces(q.pr),o,ED.lock!==false),'Brush moved '+o.map(fmt).join(' '));
+    if(q.kind===0)edMoveBrush(q.pr,q.ei,o,ED.lock!==false,'Brush moved '+o.map(fmt).join(' '));
     else if(q.kind===1){const P=edPatchData(q.pr);for(let i=0;i<P.pts.length;i+=5){P.pts[i]+=o[0];P.pts[i+1]+=o[1];P.pts[i+2]+=o[2];}
-      edSetPatch(P,'Patch moved '+o.map(fmt).join(' '));}
+      // a patch that is all of its entity (a patch barrel) takes the entity's origin key along
+      const what='Patch moved '+o.map(fmt).join(' '),kop=edSoleKeyOp(q.ei,o);
+      if(!kop)edSetPatch(P,what);
+      else{edPatchCheck(P);const K=edSelKeep();
+        edDoMany([{at:q.pr.ts,del:D.srcText.slice(q.pr.ts,q.pr.te),ins:edPatchNewText(q.pr,P),sel:null},kop],what+' (its entity\'s "origin" key with it)');
+        edSelBack(K);}}
     else{const T=edTerrData(q.pr);T.org=[T.org[0]+o[0],T.org[1]+o[1],T.org[2]];edSetTerr(T,'Terrain moved '+o.map(fmt).join(' '));}};
   EDDRAG=d;return true;}
 
@@ -7962,6 +8269,7 @@ function edPanel(){
   }else h+='<div class="co" style="margin-top:4px">Select a brush, patch or terrain block to type its values here.</div>';
   h+='</details>';
   h+=edBeamHtml();
+  h+=edNoOriginHtml();
   h+=edSpecHtml();
   h+=edEntBtns();
   h+='<div class="co" id="edBrSt" style="margin-top:4px"></div>';
@@ -8007,6 +8315,9 @@ function edPanel(){
   on('bEdParm',()=>{const ei=edSpecEnt();if(ei<0)throw new Error('select a brush entity first');
     const i=MOD.ents.indexOf(modRowFor(ei));if(i<0)throw new Error('it has no Modify row');
     if(MOD.edit>=0)modEditClose(true);modEditOpen(i);});
+  on('bEdOrg',()=>{const S=edNoOriginSel();if(!S||!S.fix.length)throw new Error('select a crate, barrel or script_object with no origin first');edGiveOrigin(S.fix);});
+  on('bEdOrgSel',edSelectNoOrigin);
+  on('bEdOrgAll',()=>edGiveOrigin(edNoOriginAll()));
   on('bEdTrim',()=>edTrim());on('bEdTile',edTileSet);
   on('bEdAng',edAngTurn);on('bEdYaw',()=>modTurn(90));on('bEdRotT',()=>edRotMode('rotate'));on('bEdAxesT',()=>edRotMode('axes'));
   el.querySelectorAll('input[id^="edTl"]').forEach(i=>i.addEventListener('change',()=>{try{ED.tileV=edTileRead();}catch(_e){}}));
@@ -8171,7 +8482,8 @@ window.__EDITHOOKS__&&window.__EDITHOOKS__.push(edMode);
 // what the editor holds, for the test harness and the console (read it; change it through the panel)
 window.MOHAA_EDITOR_API={rsFlushFaces:rsFlushFaces,rsNear:rsNear,rsFaces:rsFaces,edMirrorFaces:edMirrorFaces,edTexHover:edTexHover,get txKey(){return _edTxKey;},edRotApply:edRotApply,edRotCenter:edRotCenter,edRotMode:edRotMode,edRingHit:edRingHit,edRotG:edRotG,edDrawShape:edDrawShape,get rot(){return EDROT;},edPatchTrimText:edPatchTrimText,edPatchAxes:edPatchAxes,edTrimBoxes:edTrimBoxes,edDrawTrim:edDrawTrim,edTrim:edTrim,edTrimKey:edTrimKey,edDeleteSel:edDeleteSel,edTileSet:edTileSet,edTileAt:edTileAt,edSelTile:edSelTile,edSetFaces:edSetFaces,edSelWhole:edSelWhole,edJoin:edJoin,edJoinHtml:edJoinHtml,edRzOutlines:edRzOutlines,get rzKey(){return _edRzKey;},get drag(){return EDDRAG;},ED:ED,edMoveDown:edMoveDown,edMoveSelDown:edMoveSelDown,edPrimOfHit:edPrimOfHit,edResizeHover:edResizeHover,edKeyOfPrim:edKeyOfPrim,edClsApply:edClsApply,edClsShown:edClsShown,edClsTargets:edClsTargets,edClsAll:edClsAll,edCopySet:edCopySet,edCarryStart:edCarryStart,edCarryPlace:edCarryPlace,edCarryEnd:edCarryEnd,edSelTex:edSelTex,edTexApplySel:edTexApplySel,edTexChoose:edTexChoose,edDrop:edDrop,edTexAt:edTexAt,edDropTake:edDropTake,edPaintDown:edPaintDown,edFaces:edFaces,edFaceLine:edFaceLine,edBounds:edBounds,edCheck:edCheck,edPanel:edPanel,brRow:brRow,edPatchData:edPatchData,edTerrData:edTerrData,edTerrSpan:edTerrSpan,edMarks:edMarks,edPatchFacing:edPatchFacing,edTerrFitSel:edTerrFitSel,edRegionSet:edRegionSet,edSetTerr:edSetTerr,terrHeightsMap:terrHeightsMap,
   edAddBrush:edAddBrush,edBoxFaces:edBoxFaces,edNew:()=>EDNEW,edNewLines:edNewLines,edNewSync:edNewSync,
-  edPrim:edPrim,edMulti:edMulti,edFacesPicked:edFacesPicked,edFaceTex:edFaceTex,edContApply:edContApply,edClsApply:edClsApply,edClsAll:edClsAll,edJoin:edJoin,edClipSnap:edClipSnap,edClipHalves:edClipHalves,get clipHov(){return _edClipHov;}};
+  edPrim:edPrim,edMulti:edMulti,edFacesPicked:edFacesPicked,edFaceTex:edFaceTex,edContApply:edContApply,edClsApply:edClsApply,edClsAll:edClsAll,edJoin:edJoin,edClipSnap:edClipSnap,edClipHalves:edClipHalves,get clipHov(){return _edClipHov;},
+  cspecValHelp:cspecValHelp,edNoOriginEvery:edNoOriginEvery,edOriginSet:edOriginSet,edSelectNoOrigin:edSelectNoOrigin};
 
 try{edSection();}catch(err){console.error(err);}
 })();

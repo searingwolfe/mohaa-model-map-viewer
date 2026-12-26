@@ -709,4 +709,63 @@ time. That is on purpose, so one click can't lose the work: **File → Clear uns
 geometry** is what removes it for good, as does **Discard changes** when closing the map.
 Pages opened in an outside browser keep their copy in that browser's storage, which the
 launcher can't clear.
-
+- A brush entity's origin (1.0.375). The compiler (`tools/ommap/map.c`) takes the .map's
+  `"origin"` key, an origin brush's middle overriding it, and moves the entity's brushes round it
+  (`AdjustBrushesForOrigin`). With neither, the model stays in world coordinates and the game's
+  origin is 0 0 0, so CrateObject's jitter (`setAngles` in `CrateThink`) and BarrelObject's turn it
+  about the world's middle.
+  - `edOriginFor(P,needBrush)` (SC.prims indices; their bounds are where they are drawn, see
+    1.0.376) gives the middle of an origin brush among them, else of all of them. With needBrush
+    (a func_rotatingdoor) it gives nothing without an origin brush. `edClsApply` (not for
+    WORLDLIKE classes, which the compiler merges into the world) and `edNewEnt` write it after
+    the classname.
+  - `edOriginKeyOp(ei,mid)`: when an origin brush joins an entity that has an `origin` key
+    (`edJoin`, or `edAddBrush` with *in entity*), the key is rewritten to the brush's middle in
+    the same change. The rebuild then gives Modify rows the new anchor, keeping any delta.
+  - The class checks read `edClsOf(ei)`, so a class changed in a Modify row counts.
+  - Save as .bsp refuses any text edit (`modSave`'s `ED.n>0`), so a compiled model never meets an
+    origin it wasn't built around.
+  - `edNoOrigin(ei)` is a func_crate, func_barrel, script_object or func_rotatingdoor (ED_ORIGIN_TURNS)
+    with no `origin` key, no origin brush (`SC.entInfo[ei].originBrush`) and not deleted in Modify.
+    `edNoOriginHtml` draws its warning over Class specs (`edSpecHtml` is now that plus
+    `edSpecInner`), with `bEdOrg` and, for crates and barrels, `bEdOrgAll` (`edNoOriginAll`).
+  - `edGiveOrigin(L)` inserts the key just inside each entity's `{` in one `edDoMany`. The value is
+    `brInfo(ei).anchor`, the middle Modify already uses, so after the rebuild a row that has
+    moved the entity keeps its delta (base and anchor are the same numbers).
+  - `entityBox` marks `none: true` for a brush entity with neither. Its `how`, the More info
+    note and SIMULATE's turn summary say the game's origin is 0 0 0. The numbers stay measured
+    from the middle, since Modify, doors and ladders use that point.
+- Class specs' origin row, Select all and value lists (1.0.376).
+  - The panel draws the warning (`edNoOriginHtml()` before `edSpecHtml`) from
+    `edClsTargets().ents` (`edNoOriginSel`), so it shows with many selected. `bEdOrg` gives
+    `fix` (the non-doors); `bEdOrgSel` is `edSelectNoOrigin`, every `edNoOriginEvery()` entity's
+    prims by `edKeyOfPrim`.
+  - `edSelKeep` / `edSelBack` keep the selection keys (and `ED.sel`) over an `edDoMany` that adds
+    or takes away no brush: `edRebuild(null)` clears them, and prim numbers don't change.
+  - `edOriginRow(ei)` for the `ED_ORIGIN_NAMES` classes: an origin brush's middle (disabled),
+    else the key plus `edEntDelta` (bold), else the middle (`edOriginFor`; a door's is empty). It
+    has its own `data-orgset` input, since a `data-spec` origin goes to `edSpecSet`, a Modify move.
+  - `edOriginSet` writes typed minus delta through `edOriginTextOp`: the key replaced, put in
+    after the `{`, or its line taken out. It throws when `kvl.origin` exists but can't be found
+    before the first prim. The rebuild gives an unmoved Modify row the new anchor and a moved one
+    keeps its delta, so the row and the saved key are the typed point. The `change` that follows
+    Enter is quiet when nothing changes, and only Enter puts the focus back in the field.
+  - The row's handlers wait a turn (`setTimeout`) and then for `EDDRAG` to be null. Pressing the
+    view redraws the panel (`edSelectHit`), and taking the focused field away fires its `change`
+    there and then, inside `edMoveDown0` before its drag exists; that drag's `q.pr` holds the
+    text's offsets from the press, so an `edDoMany` before its `up` would move the wrong text.
+  - SC.prims' bounds are where an entity is drawn: `brPose` (entPose) moves them with a Modify
+    move. `edOriginFor` no longer adds `edEntDelta`, and `edJoin`'s origin-brush key is the
+    brush's middle less the target's delta.
+  - `edSoleKeyOp` / `edMoveBrush`: Move's drag of one brush and Exact values' Move also move the
+    origin key of an entity whose only brush it is (`edMoveOps` already did for whole entities,
+    `edOriginOps` for Rotate and Mirror). Move's drag of a patch does too (`edPatchCheck`, then
+    Trim's `edPatchNewText` for its text).
+  - `CSPEC_VALS`, `CSPEC_FLAGS`, `CSPEC_FLAGS_ALL` and `cspecValHelp(gc,cls,k,cur)` are in the
+    editor; `row(k,gc)` adds the list to both titles, and the page's `cspecInfo` asks
+    `MOHAA_EDITOR_API.cspecValHelp`. The tooltips are kept under 1,000 characters (the longest
+    is 936).
+  - A class_specs.json key may have a fourth item, the class's own description
+    (`make_class_specs.py`), which `cspecGroups` uses over the shared event's. The shipped file
+    got its 81 own descriptions merged in with its SH / BT marks kept: those come from Allied
+    Assault's dumpallclasses listing, which a rebuild needs.

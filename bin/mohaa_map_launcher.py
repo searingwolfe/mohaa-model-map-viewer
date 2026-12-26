@@ -3779,8 +3779,9 @@ function markerBoxOf(X){
 }
 // The entity's box as the game sees it: origin plus setsize mins/maxs, and where it
 // comes from. Brush entities: a .bsp gives the exact box; a .map is worked out the way
-// the compiler does it (origin brush centre, else the "origin" key, else the middle of
-// the brushes). Point entities: the model's .tik setsize, else its size, else the
+// the compiler does it (origin brush centre, else the "origin" key). With neither, the
+// game's origin is 0 0 0 and the box is measured here from the middle of the brushes
+// instead (none: true), the point Modify moves it by. Point entities: the model's .tik setsize, else its size, else the
 // class's editor box.
 function entityBox(ei){
   const e=MAP.ents[ei], X=ENTS[ei], inf=SC.entInfo[ei];
@@ -3792,8 +3793,8 @@ function entityBox(ei){
     let org=null,how='';
     if(inf.originBrush){org=inf.originBrush;how='origin brush centre (exact)';}
     else if(o){org=o;how='"origin" key';}
-    else{org=[(inf.mins[0]+inf.maxs[0])/2,(inf.mins[1]+inf.maxs[1])/2,(inf.mins[2]+inf.maxs[2])/2];how='the middle of its brushes, where the compiler puts its origin';}
-    return{origin:org,mins:[inf.mins[0]-org[0],inf.mins[1]-org[1],inf.mins[2]-org[2]],maxs:[inf.maxs[0]-org[0],inf.maxs[1]-org[1],inf.maxs[2]-org[2]],how:how,exact:!!inf.originBrush};
+    else{org=[(inf.mins[0]+inf.maxs[0])/2,(inf.mins[1]+inf.maxs[1])/2,(inf.mins[2]+inf.maxs[2])/2];how='the middle of its brushes: it has no "origin" key or origin brush, so in the game its origin is 0 0 0 and it turns about the world\'s middle (EDITOR, Class specs: Origin at its middle)';}
+    return{origin:org,mins:[inf.mins[0]-org[0],inf.mins[1]-org[1],inf.mins[2]-org[2]],maxs:[inf.maxs[0]-org[0],inf.maxs[1]-org[1],inf.maxs[2]-org[2]],how:how,exact:!!inf.originBrush,none:!inf.originBrush&&!o};
   }
   if(!o)return null;
   // A model's setsize box turns with its angles when the game turns it (boxTurns); its own
@@ -8530,12 +8531,14 @@ function cspecGroups(cls){
   // keys in every game, Allied Assault too: no SH / BT, which compare the game modules' lists
   const comp=CSPEC_COMPILER.has(String(cls||'').toLowerCase());
   while(c&&C.classes[c]&&!seen.has(c)){seen.add(c);if(c!==first&&CSPEC_STOP.has(c)&&!(trig&&c==='Trigger'))own=false;
-    const K=[];for(const[k,sig,v]of C.classes[c].k){const l=k.toLowerCase();if(names.has(l))continue;
+    const K=[];for(const[k,sig,v,own]of C.classes[c].k){const l=k.toLowerCase();if(names.has(l))continue;
       const ev=(C.events[l]||[]).find(x=>x.a+'|'+x.an===sig);if(!ev)continue;
+      // (a fourth item: the class's own text, where the shared event's is another class's)
+      const d=own||ev.d;
       // a key without a value only where it sets something (lock, alwaysaway...), not the
       // events the game sends itself (doorclosed, trysolid...)
-      if(!ev.a&&!/^(makes?|sets?|turns?|lock|unlock|enables?|disables?|allows?|start)/i.test(ev.d))continue;
-      names.add(l);K.push({n:k,a:ev.a,an:ev.an,d:ev.d,v:comp?'':(v||C.classes[c].v||'')});}
+      if(!ev.a&&!/^(makes?|sets?|turns?|lock|unlock|enables?|disables?|allows?|start)/i.test(d))continue;
+      names.add(l);K.push({n:k,a:ev.a,an:ev.an,d:d,v:comp?'':(v||C.classes[c].v||'')});}
     out.push({c:c,own:own,keys:K});c=C.classes[c].p;}
   return out;}
 // what a key's value is: its argument types and names ("float open_angle"); capitals optional
@@ -8550,9 +8553,12 @@ function cspecValues(ei){const m=(typeof MOD!=='undefined'&&MOD.ents)?MOD.ents.f
 function cspecInfo(ei){
   const e=MAP.ents[ei];if(!e||e.scr)return'';const G=cspecGroups(e.kvl.classname||e.cls);if(!G)return'';
   const own=G.filter(g=>g.own&&g.keys.length);if(!own.length)return'';
-  const val=cspecValues(ei),rows=[];
+  const val=cspecValues(ei),rows=[],EA=window.MOHAA_EDITOR_API;
   for(const g of own)for(const k of g.keys){const v=val.get(k.n.toLowerCase());
-    rows.push([k.n,(v!=null?'<b>'+esc(v)+'</b> ':'<span class="co">-</span> ')+cspecBadge(k.v)+'<div class="co">'+esc(cspecArgs(k))+(k.d?' · '+esc(k.d):'')+'</div>']);}
+    // what its values mean, where it takes one of a few (the editor's list)
+    let vh='';try{vh=EA&&EA.cspecValHelp?EA.cspecValHelp(g.c,e.kvl.classname||e.cls,k.n,v):'';}catch(_e){vh='';}
+    rows.push([k.n,(v!=null?'<b>'+esc(v)+'</b> ':'<span class="co">-</span> ')+cspecBadge(k.v)+'<div class="co">'+esc(cspecArgs(k))+(k.d?' · '+esc(k.d):'')+'</div>'+
+      (vh?'<div class="co" style="white-space:pre-line">'+esc(vh)+'</div>':'')]);}
   const comp=CSPEC_COMPILER.has(String(e.kvl.classname||e.cls||'').toLowerCase());
   return '<h4>Class specs ('+esc(own.map(g=>g.c).join(', '))+')</h4>'+kvTable(rows)+
     '<div class="note">The keys this class takes from the map (from OpenMoHAA\'s game code); '+(comp?'read by the map compiler as it bakes the lighting, in every game (Allied Assault too): the game itself never spawns it. ':'SH / BT: Spearhead / Breakthrough only. ')+
@@ -12429,7 +12435,8 @@ function infoEntity(ei){
       ['size',esc(fvec([b.maxs[0]-b.mins[0],b.maxs[1]-b.mins[1],b.maxs[2]-b.mins[2]]))],
       ['absmin',esc(fvec(amin))],['absmax',esc(fvec(amax))]]);
     h+='<div class="note'+(b.exact?'':' warn')+'">'+(b.exact?'From: ':'Approximate - from: ')+esc(b.how)+'</div>';
-    if(!b.exact&&X.hasGeo)h+='<div class="note">MOHAA keeps no readable setsize for brush entities, so this is the box around its brushes measured from where the compiler puts its origin. Open the .bsp instead of the .map for the exact box.</div>';
+    if(b.none&&X.hasGeo)h+='<div class="note">In the game its origin is 0 0 0 and its box is absmin to absmax as they are (the compiler leaves the brushes where they are). The origin and setsize above are measured from the middle of its brushes, the one Origin at its middle would give it.</div>';
+    else if(!b.exact&&X.hasGeo)h+='<div class="note">MOHAA keeps no readable setsize for brush entities, so this is the box around its brushes measured from where the compiler puts its origin. Open the .bsp instead of the .map for the exact box.</div>';
     // script lines
     const name=tn?'$'+tn:'local.ent';
     // a door's "angle" is the way it opens (Door::SetDir), not a turn of the door
@@ -16570,7 +16577,8 @@ function objPanel(f){
       if(!objTimeNum()&&!(Math.hypot(o.pos[0]-s.pos[0],o.pos[1]-s.pos[1],o.pos[2]-s.pos[2])>0))sm.push('No time and no distance: the turn is instant (one server frame). Give it a time.');
       else sm.push('Takes '+_r2(dur)+' s.');}
     sm.push('The script lines for it:\n'+note.join('\n'));}
-  if(!b.exact&&b.how)sm.push('No origin brush: it turns about the point above, which the compiler makes its origin.');
+  if(b.none)sm.push('No "origin" key or origin brush: in the game it turns about the world\'s 0 0 0, not the point above, so it swings far off. EDITOR, Class specs: Origin at its middle gives it one.');
+  else if(!b.exact&&b.how)sm.push('No origin brush: it turns about the point above, which the compiler makes its origin.');
   $('objSum').textContent=sm.join('\n');
 }
 function objInit(){
@@ -18149,7 +18157,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 257
+MAPV_MAP_VIEWER_REV = 259
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 14
@@ -25148,7 +25156,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 257
+MAP_VIEWER_REV_REQUIRED = 259
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

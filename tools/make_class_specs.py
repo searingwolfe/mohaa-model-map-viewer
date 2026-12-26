@@ -11,7 +11,10 @@ A map's key becomes an event of the same name, its value the event's arguments
 (SpawnArgs::Spawn in g_spawn.cpp: ev = new Event(key); ev->AddToken(value)), so a class
 takes as keys the events it and its parents respond to. Kept here: normal and setter events
 whose arguments a key can hold (no entity arguments); getters and return events are left
-out. Optionally, an Allied Assault "dumpallclasses" listing (g_allclasses.html) is read to
+out. Each key is [name, "format|argument names", version], with a fourth item, the class's
+own documentation, when its event says something other than the shared one in "events"
+(several classes have an event of the same name and arguments: "speed", "dmg", "debristype").
+Optionally, an Allied Assault "dumpallclasses" listing (g_allclasses.html) is read to
 mark the events of each class that Allied Assault itself doesn't have, where OpenMoHAA's
 comments don't say.
 
@@ -174,9 +177,12 @@ def main(argv):
             k = e["n"]
             rec = events.setdefault(k.lower(), {})
             sig = e["a"] + "|" + e["an"]
+            doc = e["d"][:400]
             if sig not in rec:
-                rec[sig] = {"n": k, "a": e["a"], "an": e["an"], "d": e["d"][:400]}
-            keys.append([k, sig, ver])
+                rec[sig] = {"n": k, "a": e["a"], "an": e["an"], "d": doc}
+            # the shared record holds the first class's text; a class whose own event of that
+            # name says something else (a door's "speed", not the camera's) keeps its own
+            keys.append([k, sig, ver, doc] if doc != rec[sig]["d"] else [k, sig, ver])
         classes[c] = {"p": d["p"], "id": d["id"], "k": keys, "v": d["v"]}
     out = {"src": "OpenMoHAA code/fgame (GPLv2)", "types": _ARGTYPE, "classes": classes,
            "events": {k: list(v.values()) for k, v in events.items()}}

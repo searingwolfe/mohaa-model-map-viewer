@@ -121,7 +121,7 @@ Model Viewer and what both share; the Map Viewer has its own notes in
 
 ## Current state
 
-- Version 1.0.374 (the last number counts delivered changes), with both viewers and the Map Editor (Edit map: brushes, patches,
+- Version 1.0.376 (the last number counts delivered changes), with both viewers and the Map Editor (Edit map: brushes, patches,
   terrain, Modify, the level script, Compile with the built-in compiler ommap) and
   SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 84; the Map Viewer's `MAP_VIEWER_REV` 160 and
   `INDEX_VERSION` 12. 1.0.010 added the Map Editor and the compiler; 1.0.011 adds the
@@ -137,6 +137,12 @@ Model Viewer and what both share; the Map Viewer has its own notes in
   terrain patches and keeps new terrain within a .bsp cell's height; 1.0.224 also adds the
   program's logo (window icons and the shortcut helpers) for the first official release (see the
   changelog).
+  1.0.376 adds Select all beside Origin at its middle, a row in Class specs for the point a
+  crate, barrel, script_object or rotating door turns about, and what each value of a key like
+  debristype or spawnflags does in its tooltip;
+  1.0.375 gives a brush entity the Map Editor makes an "origin" at its middle, as EA's maps
+  give every one, so a new crate wiggles when shot instead of swinging about the world's 0 0 0,
+  and Class specs gives one to those that have none;
   1.0.374 puts Same faces, mirror and (with Slide on) lock slide on one row of the Texture
   tool, the lock keeping a slide left-right or up-down;
   1.0.373 lets go of an entity in Modify when a plain click selects something else, an
