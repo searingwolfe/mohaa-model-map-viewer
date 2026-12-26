@@ -2773,7 +2773,13 @@ class edit_BrushDuplicates(unittest.TestCase):
             with open(js, "w", encoding="utf-8") as f:
                 f.write(self.core_js(self.map_text()) + "process.stdout.write(OUT_);")
             out = json.loads(subprocess.run([node, js], capture_output=True, text=True, check=True).stdout)
+            # the func_group (entity 1) deleted in Modify: its copy of the world's brush 4 isn't one
+            with open(js, "w", encoding="utf-8") as f:
+                f.write(self.core_js(self.map_text()) + "process.stdout.write(JSON.stringify(brushDupGroups(SC_,MAP_,ei=>ei===1)"
+                        ".map(g=>[g.prims.map(pi=>[SC_.prims[pi].ent,SC_.prims[pi].bn]),g.kind])));")
+            gone = json.loads(subprocess.run([node, js], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(out, self.WANT)
+        self.assertEqual(gone, [g for g in self.WANT if [1, 0] not in g[0]])
 
     def test_face_differences(self):
         # a brush with the same corners as another but some other faces: which faces, and how
@@ -2821,14 +2827,16 @@ class edit_BrushDuplicates(unittest.TestCase):
         js = self.core_js('{\n"classname" "worldspawn"\n' + world + '}\n') + (
             "const P_=samePlaneFaces(SC_,MAP_,()=>0,null).map(o=>[SC_.prims[o.pa].bn,SC_.prims[o.pb].bn,o.at.map(Math.round),Math.round(o.area)]);"
             "const skip_=samePlaneFaces(SC_,MAP_,()=>0,()=>true).length,off_=samePlaneFaces(SC_,MAP_,()=>TF_OFFSET,null).length;"
-            "process.stdout.write(JSON.stringify([P_,skip_,off_]));")
+            "const gone_=samePlaneFaces(SC_,MAP_,()=>0,null,ei=>ei===0).length;"
+            "process.stdout.write(JSON.stringify([P_,skip_,off_,gone_]));")
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "plane.js")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(js)
             r = subprocess.run([node, path], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
-        pairs, skipped, offset = json.loads(r.stdout)
+        pairs, skipped, offset, gone = json.loads(r.stdout)
+        self.assertEqual(gone, 0)                       # (every brush's entity deleted in Modify)
         # (the caulk brush's faces count here: the page's texture flags tell it isn't drawn)
         self.assertEqual([p for p in pairs if 9 not in p[:2]], [[0, 1, [48, 48, 16], 1024]])
         self.assertEqual((skipped, offset), (0, 0))
@@ -2867,7 +2875,7 @@ class edit_BrushDuplicates(unittest.TestCase):
         import mohaa_map_page as P
         page = open(P.__file__, encoding="utf-8").read()
         core = page[page.index("/*CORE-BEGIN*/"):page.index("/*CORE-END*/")]
-        self.assertIn("function samePlaneFaces(sc,map,flags,skip){", core)
+        self.assertIn("function samePlaneFaces(sc,map,flags,skip,gone){", core)
         for frag in ("function samePlanes()", "function planeCardHtml(pi)", "same plane, flickers: "):
             self.assertIn(frag, page)
         self.assertEqual(MV.TF_OFFSET, 1024)
@@ -2908,6 +2916,33 @@ class edit_BrushDuplicates(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         self.assertEqual(json.loads(r.stdout), [[[[1, 2], True], [[3, 4], False], [[12, 13], True]], [[1, 2]]])
 
+    def test_brush_entity_back_to_world_page(self):
+        """A brush entity's brushes go back into the world (Classname worldspawn, or Move into the
+        world with all of them selected): copied where Modify shows them, the entity deleted as
+        Modify's Delete does (no renumbering), and Brush errors leaves deleted entities out."""
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edEntsToWorld(whole,rest){", "    if(ti===0){whole.push(ei);continue;}",
+                     "  if(whole.length)return edEntsToWorld(whole,items.filter(x=>!whole.includes(x.ei)));",
+                     "  if(world&&ents.length){edEntsToWorld(ents.filter(ei=>!MOD.ents.some(m=>m.ei===ei&&m.del)),[]);return;}",
+                     "  for(const ei of whole)modRowFor(ei).del=true;",
+                     "for(const pr of e.prims){if(!pr)continue;if(edIsOriginBrush(pr)){org++;continue;}put(pr,ei,d);}",
+                     "  const alone=!worldIn&&ents.length===2&&full.length===1;",
+                     "edMoveText(D.srcText.slice(x.pr.ts,x.pr.te),vsub(edEntDelta(x.ei),dt))",
+                     "edMoveText(D.srcText.slice(x.pr.ts,x.pr.te),edEntDelta(x.ei))",
+                     "L.unshift({c:'worldspawn',",
+                     "type its class in Classname above and press Enter",
+                     # a moved entity keeps its move when its brushes (so its middle) change
+                     "moved.set(m,brDelta(m));", "      if(o===ko(m.orig)){if(a!==o){put(m.kv,a);put(m.orig,a);}continue;}",
+                     "      put(m.orig,a);put(m.kv,A.map((v,k)=>fmt(v+d[k])).join(' '));"):
+            self.assertIn(frag, ed)
+        self.assertNotIn("don\'t go back into the world here", ed)
+        for frag in ("function modGone(){", "if(m.del&&m.ei!=null&&MAP.ents[m.ei]&&MAP.ents[m.ei].prims.some(Boolean))S.add(m.ei);",
+                     "g=brushDupGroups(SC,MAP,ei=>G.has(ei));",
+                     "if(SAMEPL.sc===SC&&SAMEPL.gk===D.gk)return SAMEPL;", "(a,b)=>D.of.has(a)&&D.of.get(a)===D.of.get(b),ei=>G.has(ei));"):
+            self.assertIn(frag, page)
+
     def test_stacked_and_held_copies_page(self):
         """Brush errors tags stacked entities and their cards link to each other; a Copy still
         following the mouse isn't saved, compiled or kept in the recovery copy; a selected entity
@@ -2944,7 +2979,7 @@ class edit_BrushDuplicates(unittest.TestCase):
         self.assertIn("function dupFaceDiff(", core)
         self.assertIn("function dupLook(", core)
         for frag in ('<button id="bBrErr"', "'Nodraw','#bBrErr',", "drawBrushIssues2D();",
-                     "||(BRERR&&!!SC&&(brushDups().groups.length>0||samePlanes().tags.length>0||entDups().groups.length>0));", "if(BRDUP.sc!==SC)",
+                     "||(BRERR&&!!SC&&(brushDups().groups.length>0||samePlanes().tags.length>0||entDups().groups.length>0));", "if(BRDUP.sc!==SC||BRDUP.gk!==gk)",
                      "if(gi!=null)h+=dupCardHtml(B.groups[gi],pi0);", "if(e.target.closest('[data-seldups]')){selectDupCopies();return;}",
                      "be:BRERR,", "if('be' in o)BRERR=!!o.be;", "for(const L of dupKinds(g))for(const pi of L.slice(1))", "const b=$('bBrErr');b.classList.toggle('on',BRERR);"):
             self.assertIn(frag, page)

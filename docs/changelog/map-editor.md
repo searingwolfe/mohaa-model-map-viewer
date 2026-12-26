@@ -558,6 +558,20 @@ Not yet the same (details in `tools/ommap/README.md`):
   and the line reads "waiting for ..." meanwhile.
 - `edJoin` lets a `detail` or `func_group` entity be emptied: its block stays in the text with
   its keys only, so no entity number changes, and ommap drops it.
+- `edEntsToWorld` (Classname `worldspawn`, or `edJoin(0)` with every brush of an entity
+  selected) copies the entity's brushes and patches to the end of the world's block, moved by
+  `edEntDelta` (how far Modify has moved it, `brDelta`) with `edMoveText`. It then marks the
+  entity deleted in Modify (`modRowFor(ei).del`).
+  - Its block stays in the text, hidden, so no entity number changes; `modMapText` drops it.
+  - One `modHist` covers both, so it is one Undo.
+  - Origin brushes stay with it (ommap: "origin brushes not allowed in world").
+  - `edJoin` and `edNewEnt` move brushes by the same delta (target's subtracted).
+  - `edRebuild` keeps the delta of a row Modify has moved when the entity's anchor (the middle
+    of its brushes, when it has no origin key) changes with them: the row's `orig` origin
+    becomes the new anchor and its origin the new anchor plus the old delta. After an Undo the
+    restored `orig` already matches the restored brushes, so it is left alone.
+- Brush errors leaves out entities deleted in Modify: `brushDupGroups` and `samePlaneFaces`
+  take a `gone(ent)` test (`modGone`), and their caches are keyed on that set too.
 - A texture new to the page starts as `texFor`'s stand-in. `edTexMissing`, at the end of
   `edRebuild`, asks the launcher for every one, whichever edit made it; a name the paks don't
   have is asked for once. `MOHAA_EDIT_TEX` puts the selection back after its rebuild.

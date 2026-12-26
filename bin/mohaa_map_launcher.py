@@ -2808,12 +2808,12 @@ function dupFaceDiff(sc,map,ra,rb){
     const A=dupLook(sc,map,ra,g),B=dupLook(sc,map,rb,f);
     if(A.key!==B.key)out.push({fa:sc.faceSide[g],fb:sc.faceSide[f],a:A,b:B});}
   return out.sort((x,y)=>x.fa-y.fa);}
-function brushDupGroups(sc,map){
+function brushDupGroups(sc,map,gone){
   const recs=[],cells=new Map();
   for(let pi=0;pi<sc.prims.length;pi++){
     const r=sc.prims[pi];
     if(r.kind!==0||r.f1<=r.f0||!isFinite(r.mins[0]))continue;
-    const e=map.ents[r.ent];if(!e)continue;
+    const e=map.ents[r.ent];if(!e||(gone&&gone(r.ent)))continue;        // (gone: deleted in Modify)
     const pts=[];
     for(let f=r.f0;f<r.f1;f++){const v0=sc.faceV0[f],n=sc.faceVN[f];
       for(let q=0;q<n;q++){const o=(v0+q)*3;pts.push(sc.pos[o],sc.pos[o+1],sc.pos[o+2]);}}
@@ -2894,12 +2894,12 @@ function faceUV(sc,f){
   return q=>{const d=[q[0]-o[0],q[1]-o[1],q[2]-o[2]],x=d[0]*best.u[0]+d[1]*best.u[1]+d[2]*best.u[2],y=d[0]*best.v[0]+d[1]*best.v[1]+d[2]*best.v[2];
     const a=(x*best.vv-y*best.uv)/best.det,b=(y*best.uu-x*best.uv)/best.det;
     return[0,1].map(k=>t0[k]+a*(t1[k]-t0[k])+b*(t2[k]-t0[k]));};}
-function samePlaneFaces(sc,map,flags,skip){
+function samePlaneFaces(sc,map,flags,skip,gone){
   const recs=[],cover=[],own=new Map(),F=new Map(),fl=f=>flags(sc.faceTex[f])|0;
   const face=f=>{let x=F.get(f);if(!x){const V=facePoly(sc,f),mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
     for(const v of V)for(let k=0;k<3;k++){if(v[k]<mn[k])mn[k]=v[k];if(v[k]>mx[k])mx[k]=v[k];}F.set(f,x={V:V,mn:mn,mx:mx,uv:undefined});}return x;};
   for(let pi=0;pi<sc.prims.length;pi++){const r=sc.prims[pi];
-    if(r.kind!==0||r.f1<=r.f0||!isFinite(r.mins[0])||!map.ents[r.ent])continue;
+    if(r.kind!==0||r.f1<=r.f0||!isFinite(r.mins[0])||!map.ents[r.ent]||(gone&&gone(r.ent)))continue;
     const D=[];let solid=true,full=false;
     for(let f=r.f0;f<r.f1;f++){const c=sc.faceCat[f],b=fl(f);
       if(!(c&COP_UNDRAWN)&&!(b&(TF_NODRAW|TF_SKY|TF_SPRITE|TF_OFFSET))&&sc.faceVN[f]>2&&sc.facePlane[f])D.push(f);
@@ -3264,10 +3264,15 @@ let AIERR=false;
 let BRERR=true;
 const BRERR_FAR=2048;
 let BRDUP={sc:null,groups:[],of:new Map()};
+// the entities deleted in Modify (their brushes are still in the text, hidden, until a save):
+// left out of Brush errors, so a brush put back in the world isn't tagged against its old copy
+// (brush entities only: deleting a light or a pathnode doesn't make them be looked for again)
+function modGone(){const S=new Set();if(typeof MOD!=='undefined'&&MOD&&MOD.ents)for(const m of MOD.ents)if(m.del&&m.ei!=null&&MAP.ents[m.ei]&&MAP.ents[m.ei].prims.some(Boolean))S.add(m.ei);return S;}
 function brushDups(){
   if(typeof SC==='undefined'||!SC||!MAP)return BRDUP;
-  if(BRDUP.sc!==SC){let g=[];try{g=brushDupGroups(SC,MAP);}catch(err){console.error(err);}
-    const of=new Map();g.forEach((x,i)=>{for(const pi of x.prims)of.set(pi,i);});BRDUP={sc:SC,groups:g,of:of};}
+  const G=modGone(),gk=[...G].sort((a,b)=>a-b).join(',');
+  if(BRDUP.sc!==SC||BRDUP.gk!==gk){let g=[];try{g=brushDupGroups(SC,MAP,ei=>G.has(ei));}catch(err){console.error(err);}
+    const of=new Map();g.forEach((x,i)=>{for(const pi of x.prims)of.set(pi,i);});BRDUP={sc:SC,gk:gk,groups:g,of:of};}
   return BRDUP;}
 // The faces that flicker: two brushes' textures on the very same plane (samePlaneFaces), found on
 // the first draw after a change, as the duplicates are. tags: one for each set of faces that
@@ -3275,9 +3280,10 @@ function brushDups(){
 let SAMEPL={sc:null,pairs:[],tags:[],of:new Map()};
 function samePlanes(){
   if(typeof SC==='undefined'||!SC||!MAP)return SAMEPL;
-  if(SAMEPL.sc===SC)return SAMEPL;
-  const D=brushDups();let L=[];
-  try{L=samePlaneFaces(SC,MAP,ti=>(TEX[ti]||{}).f|0,(a,b)=>D.of.has(a)&&D.of.get(a)===D.of.get(b));}catch(err){console.error(err);}
+  const D=brushDups();
+  if(SAMEPL.sc===SC&&SAMEPL.gk===D.gk)return SAMEPL;
+  const G=modGone();let L=[];
+  try{L=samePlaneFaces(SC,MAP,ti=>(TEX[ti]||{}).f|0,(a,b)=>D.of.has(a)&&D.of.get(a)===D.of.get(b),ei=>G.has(ei));}catch(err){console.error(err);}
   const of=new Map(),tags=[],tagOf=new Map();
   for(const o of L){
     for(const pi of[o.pa,o.pb]){if(!of.has(pi))of.set(pi,[]);of.get(pi).push(o);}
@@ -3287,7 +3293,7 @@ function samePlanes(){
       if(y.big>x.big){x.big=y.big;x.at=y.at;x.f=y.f;}tags.splice(tags.indexOf(y),1);t=x;}
     t.pairs.push(o);t.prims.add(o.pa);t.prims.add(o.pb);tagOf.set(o.a,t);tagOf.set(o.b,t);
     if(o.area>t.big){t.big=o.area;t.at=o.at;t.f=o.a;}}
-  return SAMEPL={sc:SC,pairs:L,tags:tags,of:of};}
+  return SAMEPL={sc:SC,gk:D.gk,pairs:L,tags:tags,of:of};}
 function dupName(pi){const p=SC.prims[pi];return p.ent?p.bn+'/e'+p.ent:String(p.bn);}
 function dupCount(){const g=brushDups().groups;return {groups:g.length,extra:g.reduce((a,x)=>a+x.prims.length-1,0)};}
 function drawBrushIssues2D(){
@@ -18134,7 +18140,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 253
+MAPV_MAP_VIEWER_REV = 254
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 14
@@ -25133,7 +25139,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 253
+MAP_VIEWER_REV_REQUIRED = 254
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

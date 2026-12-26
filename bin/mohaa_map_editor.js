@@ -652,15 +652,23 @@ function edRebuild(sel){
   buildEntities();prepMaterials();prepSeeThrough();doorsInit();expInit();
   ENTPRIMS=null;LINE_STARTS=null;TRACEBR=null;_texCounts=null;TEXUSE=null;SEARCH=null;TARGETED_BY=null;LBLOCC=null;
   GAME_TN=null;PNIDX=null;ENTVIS=null;
+  // how far Modify has moved each brush entity, from the anchor it had before this change
+  const moved=new Map();
+  try{for(const m of MOD.ents)if(m.ei!=null&&m.brA&&!m.del&&BR.has(m.ei)&&brOk(m.ei))moved.set(m,brDelta(m));}catch(err){console.error(err);}
   BR.clear();brPosed.clear();hidPrim.clear();
   // a brush entity's Modify row holds its anchor as its origin: where its brushes' middle
   // was when the row was made. Brushes moved here move the middle; a row Modify itself hasn't
-  // moved takes the new anchor, so the entity isn't drawn shifted back to where it was
+  // moved takes the new anchor, so the entity isn't drawn shifted back to where it was, and a
+  // row it has moved keeps how far (a brush moved into it or out of it moves the middle too,
+  // which would shift all its brushes by the difference)
   try{const ko=kv=>{for(const[k,v]of kv||[])if(k.toLowerCase()==='origin')return v;return null;};
+    const put=(L,v)=>{for(const kv of L)if(kv[0].toLowerCase()==='origin')kv[1]=v;};
     for(const m of MOD.ents){if(m.ei==null||!m.brA||m.del||!brOk(m.ei))continue;
-      const o=ko(m.kv);if(o==null||o!==ko(m.orig))continue;
-      const a=brInfo(m.ei).anchor.map(fmt).join(' ');if(a===o)continue;
-      for(const L of[m.kv,m.orig])for(const kv of L)if(kv[0].toLowerCase()==='origin')kv[1]=a;}}catch(err){console.error(err);}
+      const o=ko(m.kv);if(o==null)continue;
+      const A=brInfo(m.ei).anchor,a=A.map(fmt).join(' ');
+      if(o===ko(m.orig)){if(a!==o){put(m.kv,a);put(m.orig,a);}continue;}
+      const d=moved.get(m);if(!d||a===ko(m.orig))continue;
+      put(m.orig,a);put(m.kv,A.map((v,k)=>fmt(v+d[k])).join(' '));}}catch(err){console.error(err);}
   try{paDirty();paGeoChanged();}catch(_e){}
   if(gl){
     gl.bindBuffer(gl.ARRAY_BUFFER,B.pos);gl.bufferData(gl.ARRAY_BUFFER,SC.pos,gl.STATIC_DRAW);
@@ -1268,7 +1276,7 @@ function edClsHtml(){
   const S=new Set();for(const pi of c.prims){const r=SC.prims[pi];S.add(MAP.ents[r.ent].kvl.classname||MAP.ents[r.ent].cls);}for(const ei of c.ents)S.add(edClsOf(ei));
   const v=S.size===1?[...S][0]:'';
   return'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">Classname '+edField('edCls',v,148).replace('<input ','<input placeholder="'+(S.size>1?'(several)':'')+'" ')+
-    '<button class="sm" id="bEdCls" title="The brush entity classes: the world\'s brushes selected become one new entity of the class chosen (the brushes moved into it); a brush entity selected gets the class (a key change, kept by Save as .bsp). Typing a class and Enter does the same.">Browse...</button></div>';}
+    '<button class="sm" id="bEdCls" title="The brush entity classes: the world\'s brushes selected become one new entity of the class chosen (the brushes moved into it); a brush entity selected gets the class (a key change, kept by Save as .bsp), or with worldspawn its brushes go back into the world (the entity deleted). Typing a class and Enter does the same.">Browse...</button></div>';}
 // what a class still needs once a brush has it (its keys are in Class specs)
 function edClsHint(cl){
   if(cl==='func_rotatingdoor')return' (it turns on its origin brush: Move into one, or Draw one with common/origin and \'in entity\' ticked; its "angle" and "doortype" are in Class specs)';
@@ -1285,7 +1293,8 @@ function edClsApply(cls){
   if(c.pts)throw new Error('point entities are selected too: theirs is in Modify\'s Edit parameters (Alt+E)');
   const cl=cls.toLowerCase(),world=cl==='worldspawn';
   const ents=c.ents.filter(ei=>edClsOf(ei)!==cls),prims=world?[]:c.prims;
-  if(world&&ents.length)throw new Error('a brush entity\'s brushes don\'t go back into the world here: give it another class');
+  // worldspawn: a brush entity's brushes go back into the world, and the entity is deleted
+  if(world&&ents.length){edEntsToWorld(ents.filter(ei=>!MOD.ents.some(m=>m.ei===ei&&m.del)),[]);return;}
   if(!ents.length&&!prims.length){flash('Classname: no change');return;}
   if(ents.length){modHist();for(const ei of ents)modSetKv(modRowFor(ei),'classname',cls);modChanged(true);
     flash('Classname '+cls+': '+(ents.length===1?entName(ents[0]):ents.length+' brush entities')+' (Save as .bsp keeps it without compiling)'+edClsHint(cl));}
@@ -1477,12 +1486,68 @@ function edFacePickHtml(){
   // so it takes only the room left beside it
   return'<div class="row" style="gap:4px;flex-wrap:nowrap;align-items:center;margin-top:4px" title="The faces selected on this brush. Pick one to select it alone (with the Texture tool).">Faces '+
     edSel('edFacePick',opts,'').replace('style="','style="flex:1;min-width:0;')+'</div>';}
+// how far Modify has moved a brush entity from where the text has it (the world: not at all)
+function edEntDelta(ei){
+  if(!(ei>0))return[0,0,0];
+  const m=MOD.ents.find(x=>x.ei===ei&&!x.del);
+  if(!brRow(m)||modKv(m,'origin')==null)return[0,0,0];
+  return brDelta(m);}
+// a brush's or patch's text moved by d, as brBlock moves a brush entity's brushes when it is saved
+function edMoveText(txt,d){
+  if(!(d[0]||d[1]||d[2]))return txt;
+  let kind='';
+  return txt.split('\n').map(ln=>{const s=ln.trim();
+    if(/^(patchdef2|patchdef3)$/i.test(s)){kind='patch';return ln;}
+    if(/^brushdef$/i.test(s)){kind='bp';return ln;}
+    if(kind==='patch'&&/^\(\s*\(/.test(s))return brMovePatchRow(ln,d);
+    if(s[0]==='('&&kind!=='patch'){const f=brMoveFace(ln,d);if(f==null)throw new Error('a brush line it can\'t read: '+s.slice(0,50));return f;}
+    return ln;}).join('\n');}
+const edIsOriginBrush=pr=>!!pr&&pr.kind===0&&!!pr.d&&!!pr.d.faces&&pr.d.faces.some(f=>/(^|\/)origin$/i.test(f.tex));
+// ---- Back into the world: a brush entity's brushes made the world's again ---------------------
+// Classname worldspawn, or Move into the world with every brush of an entity selected (a crate
+// turned back into plain brushes, say). Each brush and patch is written into the world's block
+// where it is seen (as far as Modify has moved the entity), and the entity, left with none, is
+// deleted as Modify's Delete deletes one: it keeps its number (and its block, hidden) until the
+// map is saved, so no other entity is renumbered. Undo puts it all back (its DEL tag in Modify
+// brings the entity back but leaves the copies in the world). Its keys go with it, and so does
+// an origin brush (the compiler takes none in the world). rest: brushes
+// of other entities selected too, moved as Move into moves them. One Undo.
+function edEntsToWorld(whole,rest){
+  rest=rest||[];
+  const W=MAP.ents[0],end=W?D.srcText.lastIndexOf('}',W.te-1):-1;
+  if(!W||end<W.ts)throw new Error('the world\'s block can\'t be found in the text');
+  const nl=String.fromCharCode(10),nb0=W.prims.length,ops=[];
+  let ins='',n=0,org=0,solid=0;
+  const put=(pr,from,d)=>{
+    ins+='// '+(pr.kind===1?'patch':'brush')+' '+(nb0+n)+' (Map Editor: from '+(from?'entity '+from:'the world')+')'+nl+edMoveText(D.srcText.slice(pr.ts,pr.te),d)+nl;n++;
+    // a brush entity's brushes block no vis, the world's solid ones do
+    const f0=pr.kind===0&&pr.d&&pr.d.faces&&pr.d.faces[0];
+    if(f0){const k=edContKind(f0.cont);if(k==='structural'||(k==='shader'&&!edContShader(f0.tex).length))solid++;}};
+  for(const x of rest){ops.push({at:x.pr.ts,del:D.srcText.slice(x.pr.ts,x.pr.te),ins:'',sel:null});put(x.pr,x.ei,edEntDelta(x.ei));}
+  for(const ei of whole){const e=MAP.ents[ei],d=edEntDelta(ei);
+    for(const pr of e.prims){if(!pr)continue;if(edIsOriginBrush(pr)){org++;continue;}put(pr,ei,d);}}
+  if(!n)throw new Error('there are no brushes to put in the world (an origin brush stays with its entity)');
+  ops.push({at:end,del:'',ins:ins,sel:null});
+  const names=whole.map(ei=>entKvlNow(ei).targetname).filter(Boolean);
+  const what=whole.map(ei=>ei+' ('+edClsOf(ei)+')').join(', ');
+  const them=n===1?'it':'them';
+  edDoMany(ops,(n===1?'1 brush':n+' brushes')+' of '+(whole.length===1?'entity ':'entities ')+what+' now in the world, and the '+(whole.length===1?'entity is':'entities are')+' deleted'+
+    (names.length?' (with its keys: $'+names.join(', $')+' is gone from the map)':' (with its keys)')+
+    (org?'; its origin brush goes with it (the compiler takes none in the world)':'')+
+    (solid?'. In the world '+(n===1?'it is solid and blocks':'they are solid and block')+' vis: set Surface content to detail to have '+them+' block none, as in the entity':'')+
+    '. Undo (Alt+Z) puts it back');
+  for(const ei of whole)modRowFor(ei).del=true;
+  modChanged(true);
+  SEL.clear();lastHit=null;
+  for(let k=0;k<n;k++){const pi=SC.prims.findIndex(p=>p.ent===0&&p.bn===nb0+k);if(pi>=0)SEL.add('p'+pi);}
+  selectionChanged();lineDirty=true;requestDraw();}
 // ---- Entity: the selected brushes moved into one entity -----------------------------------
 // MOHRadiant's "move into entity": the brushes (and patches) selected go into the entity
 // picked in the list (one of theirs, or the world), out of the ones they are in now. A
 // door's origin brush made apart (a copy of another door's) joins its door so; one taken
-// out of a door goes back to the world. No entity is left without brushes (delete that one
-// in Modify instead), and terrain stays in the world.
+// out of a door goes back to the world. Every brush of an entity given to the world takes
+// the entity away (edEntsToWorld); no other entity is left without brushes, and terrain
+// stays in the world.
 function edJoinPrims(){
   const out=[];for(const pi of selectedPrims())if(SC.prims[pi])out.push(pi);
   for(const ei of selectedEnts())for(const pi of primsOfEnt(ei))if(!out.includes(pi))out.push(pi);
@@ -1493,8 +1558,10 @@ function edJoinHtml(){
   const ents=[];for(const pi of P){const ei=SC.prims[pi].ent;if(!ents.includes(ei))ents.push(ei);}
   // the world's brushes alone: nothing to move them into, but New (or Classname) makes them an entity
   if(ents.length<2&&ents[0]===0)return'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">Entity the world '+
-    '<button class="sm" id="bEdNewEnt" title="Make the selected brushes and patches a new script_object entity (an entity number of its own). Classname above makes other classes. One Undo.">New</button></div>';
-  if(!ents.includes(0))ents.push(0);
+    '<button class="sm" id="bEdNewEnt" title="Make the selected brushes and patches a new script_object entity (an entity number of its own). Classname above makes other classes. One Undo.">New</button></div>'+
+    '<div class="co">A func_crate, a door, a trigger...: type its class in Classname above and press Enter (or Browse...).</div>';
+  const worldIn=ents.includes(0);
+  if(!worldIn)ents.push(0);
   // An entity whose every brush is selected can't give them all away (a group can), so when there is
   // one such entity the others go into it: an origin brush's own entity, picked after the brushes it
   // should turn. Otherwise the first of them (the one selected first), as a door built from a brush
@@ -1503,13 +1570,17 @@ function edJoinHtml(){
   const full=ents.filter(ei=>ei>0&&!/^(detail|func_group)$/i.test(edClsOf(ei))&&cnt.get(ei)>=MAP.ents[ei].prims.filter(Boolean).length);
   const key=P.slice().sort((a,b)=>a-b).join(',');
   let def=full.length===1?full[0]:ents.find(ei=>ei>0)||0;
+  // one entity's every brush alone: the only place they can go is back into the world
+  const alone=!worldIn&&ents.length===2&&full.length===1;
+  if(alone)def=0;
   if(ED.joinPick&&ED.joinPick.k===key&&ents.includes(ED.joinPick.t))def=ED.joinPick.t;
   ED.joinKey=key;
   // (with the targetname, so two script_objects can be told apart)
   const opts=ents.map(ei=>[String(ei),ei===0?'the world':ei+' '+esc(entName(ei))]);
   return'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">Entity '+edSel('edJoinT',opts,String(def))+
-    '<button class="sm" id="bEdJoin" title="Move the selected brushes and patches into this entity (out of the ones they are in now), as MOHRadiant\'s move into entity: a door\'s origin brush joins its door so, and the world takes brushes back out of an entity. One Undo.&#10;&#10;Select the brushes of both entities (a door and an origin brush, say) to have both in the list.">Move into</button>'+
-    '<button class="sm" id="bEdNewEnt" title="Make the selected brushes and patches a new script_object entity of their own (an entity number of its own, out of the ones they are in now), so a copied origin brush can turn or move a different model than the entity it was copied from. Its targetname is set in the entity\'s own row below. One Undo.">New</button></div>';}
+    '<button class="sm" id="bEdJoin" title="Move the selected brushes and patches into this entity (out of the ones they are in now), as MOHRadiant\'s move into entity: a door\'s origin brush joins its door so, and the world takes brushes back out of an entity. With every brush of an entity selected, the world takes them all and the entity is deleted (its keys with it), as Classname worldspawn does. One Undo.&#10;&#10;Select the brushes of both entities (a door and an origin brush, say) to have both in the list.">Move into</button>'+
+    '<button class="sm" id="bEdNewEnt" title="Make the selected brushes and patches a new script_object entity of their own (an entity number of its own, out of the ones they are in now), so a copied origin brush can turn or move a different model than the entity it was copied from. Its targetname is set in the entity\'s own row below. One Undo.">New</button></div>'+
+    (alone?'<div class="co">the world, then Move into (or Classname worldspawn): its brushes go back into the world and the entity is deleted.</div>':'');}
 function edJoin(ti){
   if(!(ti>=0)||!MAP.ents[ti])throw new Error('pick the entity to move them into');
   const P=edJoinPrims().filter(pi=>SC.prims[pi].ent!==ti);
@@ -1520,14 +1591,18 @@ function edJoin(ti){
   // a "detail" or func_group entity only groups brushes, so all of them may leave it: the
   // compiler throws the empty group away. Any other entity needs a brush to stay one
   const group=ei=>/^(detail|func_group)$/i.test(edClsOf(ei));
-  let emptied=0;
+  let emptied=0;const whole=[];
   for(const[ei,n]of took)if(ei>0&&n>=MAP.ents[ei].prims.filter(Boolean).length){
     if(group(ei)){emptied++;continue;}
+    if(ti===0){whole.push(ei);continue;}            // the world takes it all: the entity goes
     throw new Error('entity '+ei+' ('+entName(ei)+') would have no brushes left: to move the others into it, pick '+ei+' in the list beside Move into (or leave one of its brushes out)');}
+  if(whole.length)return edEntsToWorld(whole,items.filter(x=>!whole.includes(x.ei)));
   const e=MAP.ents[ti],end=D.srcText.lastIndexOf('}',e.te-1);
   if(end<e.ts)throw new Error('the entity\'s block can\'t be found in the text');
   const ops=items.map(x=>({at:x.pr.ts,del:D.srcText.slice(x.pr.ts,x.pr.te),ins:'',sel:null}));
-  let ins='';items.forEach((x,k)=>{ins+='// '+(x.pr.kind===1?'patch':x.pr.kind===2?'terrain':'brush')+' '+(e.prims.length+k)+' (Map Editor: from '+(x.ei?'entity '+x.ei:'the world')+')\n'+D.srcText.slice(x.pr.ts,x.pr.te)+'\n';});
+  // (where they are seen: the text of an entity Modify has moved is moved too)
+  const dt=edEntDelta(ti);
+  let ins='';items.forEach((x,k)=>{ins+='// '+(x.pr.kind===1?'patch':x.pr.kind===2?'terrain':'brush')+' '+(e.prims.length+k)+' (Map Editor: from '+(x.ei?'entity '+x.ei:'the world')+')\n'+edMoveText(D.srcText.slice(x.pr.ts,x.pr.te),vsub(edEntDelta(x.ei),dt))+'\n';});
   ops.push({at:end,del:'',ins:ins,sel:null});
   const nb0=e.prims.length,origin=items.some(x=>x.pr.kind===0&&x.pr.d&&x.pr.d.faces&&x.pr.d.faces.some(f=>/(^|\/)origin$/i.test(f.tex)));
   // (entities aren't added or taken away, so the target keeps its number)
@@ -1555,7 +1630,7 @@ function edNewEnt(){
   const ne=MAP.nMap;
   const nl=String.fromCharCode(10);
   let ins=(D.srcText.endsWith(nl)?'':nl)+'// entity '+ne+' (Map Editor: new script_object)'+nl+'{'+nl+'"classname" "script_object"'+nl;
-  items.forEach((x,k)=>{ins+='// '+(x.pr.kind?'patch':'brush')+' '+k+' (Map Editor: from '+(x.ei?'entity '+x.ei:'the world')+')'+nl+D.srcText.slice(x.pr.ts,x.pr.te)+nl;});
+  items.forEach((x,k)=>{ins+='// '+(x.pr.kind?'patch':'brush')+' '+k+' (Map Editor: from '+(x.ei?'entity '+x.ei:'the world')+')'+nl+edMoveText(D.srcText.slice(x.pr.ts,x.pr.te),edEntDelta(x.ei))+nl;});
   ins+='}'+nl;
   ops.push({at:D.srcText.length,del:'',ins:ins,sel:null,ents:1});
   if(ED.nText0==null)ED.nText0=MAP.nMap;
@@ -1711,7 +1786,12 @@ function edClsAll(){
   for(const x of(D.bcls||[]))d.set(x[0].toLowerCase(),{c:x[0],t:x[1]||'',n:0});
   for(let ei=1;ei<MAP.nMap;ei++){const e=MAP.ents[ei];if(!e.prims.length||WORLDLIKE[e.cls])continue;const k=e.cls;
     const r=d.get(k)||{c:e.kvl.classname||k,t:'',n:0};r.n++;d.set(k,r);}
-  return[...d.values()].sort((a,b)=>a.c.toLowerCase()<b.c.toLowerCase()?-1:1);}
+  const L=[...d.values()].sort((a,b)=>a.c.toLowerCase()<b.c.toLowerCase()?-1:1);
+  // a brush entity selected: worldspawn first, which puts its brushes back into the world
+  let c=null;try{c=edClsTargets();}catch(_e){c=null;}
+  if(c&&c.ents.length){L.splice(0,L.length,...L.filter(x=>x.c.toLowerCase()!=='worldspawn'));
+    L.unshift({c:'worldspawn',t:'the world: the brushes go back into it, and the entity is deleted',n:0});}
+  return L;}
 function edClsClose(){if(ECL.back)ECL.back.remove();ECL.el=ECL.back=null;document.removeEventListener('keydown',edClsKey,true);}
 function edClsPick(cl){edClsClose();edRun(()=>edClsApply(cl))();}
 function edClsOpen(){
@@ -8033,7 +8113,7 @@ window.__EDITHOOKS__&&window.__EDITHOOKS__.push(edMode);
 // what the editor holds, for the test harness and the console (read it; change it through the panel)
 window.MOHAA_EDITOR_API={rsFlushFaces:rsFlushFaces,rsNear:rsNear,rsFaces:rsFaces,edMirrorFaces:edMirrorFaces,edTexHover:edTexHover,get txKey(){return _edTxKey;},edRotApply:edRotApply,edRotCenter:edRotCenter,edRotMode:edRotMode,edRingHit:edRingHit,edRotG:edRotG,edDrawShape:edDrawShape,get rot(){return EDROT;},edPatchTrimText:edPatchTrimText,edPatchAxes:edPatchAxes,edTrimBoxes:edTrimBoxes,edDrawTrim:edDrawTrim,edTrim:edTrim,edTrimKey:edTrimKey,edDeleteSel:edDeleteSel,edTileSet:edTileSet,edTileAt:edTileAt,edSelTile:edSelTile,edSetFaces:edSetFaces,edSelWhole:edSelWhole,edJoin:edJoin,edJoinHtml:edJoinHtml,edRzOutlines:edRzOutlines,get rzKey(){return _edRzKey;},get drag(){return EDDRAG;},ED:ED,edMoveDown:edMoveDown,edMoveSelDown:edMoveSelDown,edPrimOfHit:edPrimOfHit,edResizeHover:edResizeHover,edKeyOfPrim:edKeyOfPrim,edClsApply:edClsApply,edClsTargets:edClsTargets,edClsAll:edClsAll,edCopySet:edCopySet,edCarryStart:edCarryStart,edCarryPlace:edCarryPlace,edCarryEnd:edCarryEnd,edSelTex:edSelTex,edTexApplySel:edTexApplySel,edTexChoose:edTexChoose,edDrop:edDrop,edTexAt:edTexAt,edDropTake:edDropTake,edPaintDown:edPaintDown,edFaces:edFaces,edFaceLine:edFaceLine,edBounds:edBounds,edCheck:edCheck,edPanel:edPanel,brRow:brRow,edPatchData:edPatchData,edTerrData:edTerrData,edTerrSpan:edTerrSpan,edMarks:edMarks,edPatchFacing:edPatchFacing,edTerrFitSel:edTerrFitSel,edRegionSet:edRegionSet,edSetTerr:edSetTerr,terrHeightsMap:terrHeightsMap,
   edAddBrush:edAddBrush,edBoxFaces:edBoxFaces,edNew:()=>EDNEW,edNewLines:edNewLines,edNewSync:edNewSync,
-  edPrim:edPrim,edMulti:edMulti,edFacesPicked:edFacesPicked,edFaceTex:edFaceTex,edContApply:edContApply,edClipSnap:edClipSnap,edClipHalves:edClipHalves,get clipHov(){return _edClipHov;}};
+  edPrim:edPrim,edMulti:edMulti,edFacesPicked:edFacesPicked,edFaceTex:edFaceTex,edContApply:edContApply,edClsApply:edClsApply,edClsAll:edClsAll,edJoin:edJoin,edClipSnap:edClipSnap,edClipHalves:edClipHalves,get clipHov(){return _edClipHov;}};
 
 try{edSection();}catch(err){console.error(err);}
 })();

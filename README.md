@@ -484,7 +484,7 @@ Undo step. Each tool's cursor carries its button's picture, so you can tell whic
 | **✂ Clip** | Cut a brush through two or three points, or in one `Alt+click` straight through it as you see it.<br>• **Cut intersects**: the brush selected first cuts through the others it overlaps. They lose the part inside it, split into pieces where one brush can't keep the shape, deleted when wholly inside. |
 | **▦ Texture** | Select faces, then fit, turn, flip, shift or scale their texture, or lay a held one.<br>• The **eyedropper** takes a surface's texture and tiling.<br>• **Same faces** and **Apply** retexture many brushes at once.<br>• `Shift+click` selects several faces, and `Ctrl` takes the whole brush. |
 | **Angles** | Turn the selection by typing, or with **⟳ Rotate** and **⊕ Axes**. |
-| **Classname** | Make brushes into a door, trigger or other brush entity, and **Move into** another entity. |
+| **Classname** | Make brushes into a crate, door, trigger or other brush entity, and back into the world (`worldspawn`), and **Move into** another entity. |
 | **Surface content** | Whether brushes block vis. |
 | **Surface flags** | A brush's material (what bullets and footsteps sound like), and no marks, slick or no fall damage. |
 | **Class specs** | Every key a brush entity's class takes, including `func_ladder`. |

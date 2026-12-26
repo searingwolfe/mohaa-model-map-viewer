@@ -1062,6 +1062,16 @@ way here.
     ticked while the door is selected. A brush entity selected just gets the new class, as a key
     change, so **Save as .bsp** keeps it without compiling. Point entities' classname is in Modify's
     Edit parameters.
+    - A plain brush made a crate: select it, type `func_crate` and press Enter, then set its
+      `debristype` in Class specs. Several brushes selected become **one** entity, so make
+      separate crates one at a time.
+    - **worldspawn** (first in Browse... when a brush entity is selected) does the opposite: the
+      entity's brushes go back into the world, where you see them, and the entity is deleted with
+      its keys, as Modify's Delete deletes one. Undo puts it all back (its DEL tag in Modify brings
+      back the entity only, and its brushes stay in the world too). An
+      origin brush goes with the entity, since the compiler takes none in the world. A brush
+      entity's brushes block no vis; in the world a solid one does, so set **Surface content** to
+      detail to keep it that way.
   * **Same faces** and **Apply** (Draw brush and Texture tools; Terrain has Same faces only):
     the **Texture** box shows the texture of the face selected.
     * **Same faces** (beside Region) selects, on each selected brush, every face wearing it;
@@ -1111,10 +1121,13 @@ way here.
     they are in now, as MOHRadiant's move into entity. Select a door's brush, Shift+click an
     origin brush (a copy of another door's, say), pick the door and **Move into**: the door
     then turns about that origin brush. Picking *the world* takes brushes back out of an
-    entity. The list starts on the entity that can't give its brushes away (every one of its
-    brushes selected, an origin brush's own entity say), else on the one selected first; each
+    entity; with every brush of an entity selected, the world takes them all and the entity is
+    deleted, as Classname worldspawn does. The list starts on the entity that can't give its brushes away (every one of its
+    brushes selected, an origin brush's own entity say), else on the one selected first, and on
+    *the world* when one entity's brushes alone are selected; each
     entity is named with its targetname, and a pick stays while the same brushes are selected.
-    No entity is left with no brushes, and terrain stays in the world; one Undo.
+    No other entity is left with no brushes, and terrain stays in the world; one Undo.
+    Brushes keep the place Modify has moved their entity to.
     **New**, beside it, makes the selected brushes a new `script_object` entity of their own (taken out of
     the ones they are in now), so a copied origin brush can belong to its own entity, not the one it was
     copied from; give it a targetname, then Move the model's clip brushes into it.

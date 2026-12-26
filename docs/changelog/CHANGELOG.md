@@ -5843,3 +5843,23 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - The other file boxes that start in a folder used before do the same: Modify's **Save as .map**
   / **Save as .bsp**, the Model Viewer's animation **Save as .skc** (its `skc` folder is made only
   inside an output folder that is there), and the boxes for choosing a program or the output folder.
+
+## 1.0.371 (December 2026)
+
+- Version 1.0.371. A brush entity, a `func_crate` say, can be turned back into plain brushes of
+  the world: **Classname** `worldspawn` (first in **Browse...** when a brush entity is selected),
+  or **Move into** *the world* with all of its brushes selected (the list now starts on *the
+  world* then). The brushes stay where you see them, Modify's moves included, and the entity is
+  deleted with its keys, as Modify's Delete deletes one, so no other entity is renumbered. One
+  Undo puts it all back.
+- The message says when a brush that blocked no vis in its entity is solid in the world, and
+  that **Surface content** detail keeps it from blocking vis.
+- The **Entity the world** row says how to make plain brushes a crate, door or trigger: type
+  the class in **Classname** and press Enter.
+- **Move into** and **New** keep a brush where Modify has moved its entity (it went back to
+  where the map had it before).
+- Moving a brush into a brush entity that Modify has moved (or out of it) no longer shifts the
+  entity's other brushes. Its middle changes with its brushes, and Modify's move was counted
+  again from the new middle.
+- **Brush errors** leaves out entities deleted in Modify (a deleted crate's brush no longer tags
+  the brush that replaced it).
