@@ -2916,6 +2916,66 @@ class edit_BrushDuplicates(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         self.assertEqual(json.loads(r.stdout), [[[[1, 2], True], [[3, 4], False], [[12, 13], True]], [[1, 2]]])
 
+    def test_modify_lets_go_on_plain_click_page(self):
+        """A plain click on something else lets go of Modify's focus on a map entity, even a changed
+        one (a new func_crate with its debristype), unless it is busy; and the Classname box is
+        drawn again when Modify's focus changes what it shows."""
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("  const curBusy=MOD.sel>=0&&modBusy(MOD.sel);",
+                     "  else if(cur&&modIsMap(cur)&&(!SEL.size||(!curBusy&&!selHoldsEnt(cur.ei))))sel=null;",
+                     "function selHoldsEnt(ei){"):
+            self.assertIn(frag, page)
+        self.assertNotIn("  else if(cur&&modIsMap(cur)&&!SEL.size)sel=null;", page)
+        for frag in ("function edClsShown(){", "  try{ED._clsKey=edClsShown();}catch(_e){ED._clsKey='';}",
+                     "if(EON()&&ED._clsKey!==edClsShown()&&!(el&&el.contains(document.activeElement)))edPanel();"):
+            self.assertIn(frag, ed)
+        # one function to a name: a second declaration would silently replace the first
+        import collections
+        names = re.findall(r"^function (\w+)\(", ed, re.M)
+        self.assertEqual([n for n, c in collections.Counter(names).items() if c > 1], [])
+
+    def test_texture_mirror_page(self):
+        """Mirror left-right / up-down on a brush face keeps the picture where it is: it mirrors about
+        the face's middle (a scale below 0 alone slides it), the shift stays in its repeat so
+        mirroring twice gives the same numbers (not on a clampmap's clamped side), Fit keeps a
+        mirror, and the buttons sit before Same faces."""
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("  else if(op==='fh'||op==='fv'){",
+                     "    const a=op==='fh'?0:1,old=f.sc[a]||1;f.sc[a]=-old;",
+                     "    let w=null;try{w=edCheck(fs).ws[k];}catch(_e){w=null;}",
+                     "size=te&&!te.standin&&!(te.f&TF_MISSING)&&!((te.cm|0)&(a+1))?[te.w,te.h][a]:0;",
+                     "      const d=(lo+hi)/old,was=f.sh[a];let v=was+d;",
+                     "let r=(((v-base)%size)+size)%size;if(size-r<1e-4)r=0;v=base+r;}",
+                     # Fit keeps a mirror
+                     "    const sg=f.sc.map(v=>v<0?-1:1);",
+                     "    f.sh=[-(sg[0]<0?b:a)/f.sc[0],-(sg[1]<0?dd:cc)/f.sc[1]]",
+                     "fh:'mirrored left-right',fv:'mirrored up-down',",
+                     "edBtn('bTxFh','↔',", "edBtn('bTxFv','↕',",
+                     # Slide's lock, shown only while Slide is on
+                     "(ED.txAdj==='slide'?'<span style=\"display:inline-flex;gap:4px;align-items:center;white-space:nowrap\">lock slide '+",
+                     "lk('bTxLkH',ED.slideLock==='h','↔',", "lk('bTxLkV',ED.slideLock==='v','↕',",
+                     # the lock limits the drag on the face pressed; every face takes that same move
+                     "function edSlideDrag(dd,V,n){", "  const u=vcross(n,hold),k=vdot(go,u);",
+                     "return Math.abs(m)<1e-6?sh[a]:Math.round((sh[a]-m)*10)/10;",
+                     "      const dd=edSlideDrag(vsub(P,P0),V0,n);", "      const dd=edSlideDrag(vsub(P,P0),L.V0,n);",
+                     "      for(const t of T){t.f.sh=edSlideShift(t.sh,t.V0,dd);t.f.rot=t.rot;}",
+                     "  if(ED.txAdj!=='slide')ED.slideLock=null;",
+                     "then fit, turn, mirror, shift or scale its texture below."):
+            self.assertIn(frag, ed)
+        # off the face row, and before Same faces on the row below
+        face_row = ed[ed.index("h+=edRow('face '+edBtn('bTxFit'"):]
+        face_row = face_row[:face_row.index("edRow('shift '")]
+        self.assertNotIn("bTxFh", face_row)
+        # the Texture tool's row: Same faces first, then mirror, then lock slide
+        row = ed[ed.index("  if(ED.tool==='texture'){\n    const lk="):]
+        row = row[:row.index("lock slide")+400]
+        self.assertLess(row.index("edBtn('bEdSame','Same faces',"), row.index("mirror '+"))
+        self.assertLess(row.index("mirror '+"), row.index("lock slide '+"))
+        self.assertLess(ed.index("edBtn('bTxNat','Natural',"), ed.index("edBtn('bTxFh','↔',"))
+        self.assertNotIn("op==='fh')f.sc[0]=-f.sc[0]", ed)
+
     def test_brush_entity_back_to_world_page(self):
         """A brush entity's brushes go back into the world (Classname worldspawn, or Move into the
         world with all of them selected): copied where Modify shows them, the entity deleted as

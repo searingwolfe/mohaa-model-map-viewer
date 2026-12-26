@@ -183,6 +183,9 @@ function brSync(){
 const _modRender=modRender;
 modRender=function(){_modRender();try{brSync();}catch(err){console.error(err);}try{edSaveButtons();}catch(_e){}try{edCopyBtn();}catch(_e){}
   try{if(EON()&&!!ED._entOnly!==edEntOnly())edPanel();}catch(_e){}   // the tools on or off as Modify's selection changes
+  // the Classname box counts Modify's focus too, so it is drawn again when that changes (Esc
+  // letting go of an entity in Modify), but not while something in the panel is being typed in
+  try{const el=$('edBr');if(EON()&&ED._clsKey!==edClsShown()&&!(el&&el.contains(document.activeElement)))edPanel();}catch(_e){}
   // Clip's Cut intersects: on once 2 or more brushes are selected, off again with fewer
   try{const b=EON()&&ED.tool==='clip'?$('bEdCutX'):null;if(b&&b.disabled!==(edIxPis().length<2))edPanel();}catch(_e){}};
 // Modify's own render enables its saves by its entities only: brush, patch and terrain
@@ -1271,9 +1274,15 @@ function edClsTargets(){
   if(ED.sel&&ED.sel.ei>0&&edBrushEnt(ED.sel.ei)&&!c.ents.includes(ED.sel.ei))c.ents.push(ED.sel.ei);
   return(c.prims.length||c.ents.length)?c:null;}
 function edClsOf(ei){const m=MOD.ents.find(x=>x.ei===ei);const v=m?modKv(m,'classname'):null;return v||MAP.ents[ei].kvl.classname||MAP.ents[ei].cls;}
+// the classes the Classname box shows: what is selected, the world's brushes as worldspawn
+function edClsSet(c){
+  const S=new Set();for(const pi of c.prims){const r=SC.prims[pi];S.add(MAP.ents[r.ent].kvl.classname||MAP.ents[r.ent].cls);}for(const ei of c.ents)S.add(edClsOf(ei));
+  return S;}
+// what the Classname box would show now, to tell when it needs drawing again
+function edClsShown(){if(!EON())return'';const c=edClsTargets();return c?[...edClsSet(c)].sort().join('|'):'';}
 function edClsHtml(){
   const c=edClsTargets();if(!c)return'';
-  const S=new Set();for(const pi of c.prims){const r=SC.prims[pi];S.add(MAP.ents[r.ent].kvl.classname||MAP.ents[r.ent].cls);}for(const ei of c.ents)S.add(edClsOf(ei));
+  const S=edClsSet(c);
   const v=S.size===1?[...S][0]:'';
   return'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">Classname '+edField('edCls',v,148).replace('<input ','<input placeholder="'+(S.size>1?'(several)':'')+'" ')+
     '<button class="sm" id="bEdCls" title="The brush entity classes: the world\'s brushes selected become one new entity of the class chosen (the brushes moved into it); a brush entity selected gets the class (a key change, kept by Save as .bsp), or with worldspawn its brushes go back into the world (the entity deleted). Typing a class and Enter does the same.">Browse...</button></div>';}
@@ -2895,7 +2904,7 @@ const EDTOOLS=[['select','Select','↖','Click to select; the view and Modify wo
   ['resize','Resize','⇕','Drag a face of a brush to pull it out or push it in; drag a corner or an edge (the white crosses) to reshape it; drag a patch\'s control point. Shift+drag: along the edge; Ctrl+drag: across it, either way square to it (the way the mouse goes first picks); Ctrl+Shift+drag: the whole face grows or shrinks, every edge together; Ctrl+drag a face: it and the opposite face together; Alt+drag on an edge: add a corner in its middle and drag it; Alt+Shift+drag: up and down. With Grid off it stops exactly flush with the brush beside it (outlined green), and moves by less than a unit when you are close.'],
   ['move','Move','✥','Drag a brush, patch or terrain block to slide it across at its height (a brush in a selection of more: all of them); Shift+click: add to the selection. Held while dragging: Shift up and down; Ctrl along the face\'s normal; Ctrl+Shift along one axis; Ctrl+Alt stacked over where it started.'],
   ['clip','Clip','✂','Click the brush to cut, then two points: the cut runs through them straight through the brush from the face clicked (or, set below, along the line as you see it). A third point tilts it: the cut then passes through all three. With Grid on, the points snap to the grid on the face clicked. The part that stays is tinted red, the cut face cyan, the part cut away a faint outline. Enter cuts, Shift+Enter splits it in two, Tab swaps the side kept. Ctrl+click picks another brush.'],
-  ['texture','Texture','▦','Click a face to select it (Ctrl+click: the whole brush), to fit, turn, flip, shift or scale its texture. Take a texture with the eyedropper or Alt+click (or choose one with Browse or tool textures) and each click lays it, until Let go or Esc. Shift+click adds a face to the selection or takes it out, Ctrl+Shift+click a whole brush; neither lays the texture.'],
+  ['texture','Texture','▦','Click a face to select it (Ctrl+click: the whole brush), to fit, turn, mirror, shift or scale its texture. Take a texture with the eyedropper or Alt+click (or choose one with Browse or tool textures) and each click lays it, until Let go or Esc. Shift+click adds a face to the selection or takes it out, Ctrl+Shift+click a whole brush; neither lays the texture.'],
   ['terrain','Terrain','▲','Click or drag on terrain: cut or fill single triangles, raise or lower ground, flatten or smooth it.']];
 // The selection is only what Modify changes (point entities, path nodes, a .bsp's static
 // props, Modify's new entities): the tools that work on brushes, patches and terrain are off,
@@ -2933,7 +2942,7 @@ function edToolHtml(){
   if(edTerrSelPis().length)h+=edRow('terrain block'+(edTerrSelPis().length>1?'s':'')+' '+edBtn('bEdTJoin','Join edges','Make the selected blocks meet their neighbours with no gaps or steps, keeping their shape. With a brush selected too (Shift+click), the terrain edge along it is bent to meet its top edge. Ground too tall for a .bsp (over 510 in one block) is lowered, on the neighbours too')+
       edBtn('bEdTFit','Fit to neighbours','The same as Join edges, then the whole inside is smoothed out again between the edges (this replaces the inside\'s shape)'));
   if(ED.tool==='texture')h+=edRow('face '+edBtn('bTxFit','Fit','Stretch the texture once across the face')+edBtn('bTxRl','⟲','Turn it 90 degrees')+edBtn('bTxRr','⟳','Turn it -90 degrees')+
-    edBtn('bTxFh','↔','Flip it left-right')+edBtn('bTxFv','↕','Flip it up-down')+edBtn('bTxUp','×2','Twice as big')+edBtn('bTxDn','÷2','Half as big'))+
+    edBtn('bTxUp','×2','Twice as big')+edBtn('bTxDn','÷2','Half as big'))+
     edRow('shift '+edBtn('bTxSl','←')+edBtn('bTxSr','→')+edBtn('bTxSu','↑')+edBtn('bTxSd','↓')+edAdjBtns());
   if(ED.tool==='texture'&&edTerr()){const one=edTerrPicked();
     h+=edRow('<span class="co">'+(one?'face and shift: terrain patch '+one.join(' ')+', outlined yellow':'face and shift: every patch of this block (click a patch to work on it alone)')+'</span>'+
@@ -2949,13 +2958,24 @@ function edToolHtml(){
   const regRow=edRow(edBtn('bEdReg',ED.region?'Region off':'Region: selection',ED.region?'Draw the whole map again':'Draw only what is near the selection (plus the margin), as MOHRadiant\'s Region: easier to work in a crowded spot')+
     (ED.region?'':' margin '+edSel('edRegM',[0,64,128,256,512,1024].map(n=>[String(n),String(n)]),String(ED.regm||256)))+
     (ED.tool==='texture'?edBtn('bTxNat','Natural','No shift or turn; scale 0.5 on a brush face (the editor\'s default), the texture\'s own size on terrain'):'')+
-    (same?edBtn('bEdSame','Same faces','On each selected brush, select the faces that wear the texture in the Texture box below'):'')+
+    (same&&ED.tool!=='texture'?edBtn('bEdSame','Same faces','On each selected brush, select the faces that wear the texture in the Texture box below'):'')+
     (ED.tool==='terrain'?edDropHtml():'')+
     (ED.tool==='move'||ED.tool==='resize'?'<button class="sm'+(ED.trim?' on':'')+'" id="bEdTrim"'+(off?' data-off="1"':'')+(off||(!ED.trim&&!edHasTrimmable())?' disabled':'')+' title="'+esc((off?'Trim (brushes): Modify\'s Trim origin moves the selected entity.\n\n':'')+(ED.tool==='move'?'Greyed out until a brush, patch or terrain block is selected.\n\n':'Greyed out until a brush or patch is selected.\n\n')+(ED.tool==='move'?
       'Trim: W A S D / arrows move the selected brushes along the world axis nearest the way you look, Space / C up and down, one trim step (the slider below, as Modify\'s Trim origin) per key press. Esc or T stops. One Undo for the whole trim.':
       'Trim: W A S D / arrows / Space / C push the face of each selected brush that faces that way out by one trim step (the slider below) per key press (Shift+key pulls it in): a way to stretch a brush too thin to grab a side of (a wire). Esc or T stops. One Undo for the whole trim.'))+'">'+(ED.tool==='move'?'✥':'⇕')+' Trim</button>':''));
   h+=same&&ED.tool!=='texture'?regRow.replace('gap:4px;flex-wrap:wrap','gap:3px;flex-wrap:nowrap;white-space:nowrap')
     .replace(/class="sm"/g,'class="sm" style="padding-left:4px;padding-right:4px"').replace('<select ','<select data-fit="1" '):regRow;
+  // the Texture tool's own row: Same faces, the two mirrors and, while Slide is on, its two locks
+  // (a lock keeps the slide to the picture's left-right or up-down, as the shift arrows move it)
+  if(ED.tool==='texture'){
+    const lk=(id,on,label,tip)=>'<button class="sm'+(on?' on':'')+'" id="'+id+'" title="'+esc(tip)+'">'+label+'</button>';
+    h+=edRow((same?edBtn('bEdSame','Same faces','On each selected brush, select the faces that wear the texture in the Texture box below'):'')+
+      '<span style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap">mirror '+
+      edBtn('bTxFh','↔','Mirror the texture left-right on the face selected (or the faces: Shift+click, Ctrl+click for the whole brush, Same faces; or the terrain patch), about its middle, so it shows the same part of the picture: writing that reads backwards then reads the right way. Left-right is the picture\'s own, whatever its turn. A face that already reads right comes out backwards, so select only the backwards ones')+
+      edBtn('bTxFv','↕','Mirror the texture up-down about the middle of the face (the same as left-right plus a half turn)')+'</span>'+
+      (ED.txAdj==='slide'?'<span style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap">lock slide '+
+        lk('bTxLkH',ED.slideLock==='h','↔','Slide left-right only: a drag moves the texture along the picture\'s width (as the ← → shift buttons do) and its up-down shift stays as it is. Press again to slide freely')+
+        lk('bTxLkV',ED.slideLock==='v','↕','Slide up-down only: a drag moves the texture along the picture\'s height (as the ↑ ↓ shift buttons do) and its left-right shift stays as it is. Press again to slide freely')+'</span>':''));}
   // copies of Modify's trim step and Display's grid, by the tools that use them (they stay
   // one setting: moving either moves both)
   if(ED.tool==='move'||ED.tool==='resize')h+='<div class="row co" style="align-items:center;margin-top:3px">trim step <input type="range" id="edStepC" min="0" max="13" step="1" value="'+MOD.stepI+'" style="flex:1;min-width:0" title="Trim step, 1 to 50 units: each key press while Trim is on moves the selected brushes (✥ Trim) or pushes their faces out (⇕ Trim) by this many units, step by step, as Modify\'s Trim origin moves the selected entity or node. The same setting as Modify\'s trim step"><span id="edStepCV" style="min-width:22px;text-align:right">'+MOD_STEPS[MOD.stepI]+'</span></div>';
@@ -3028,7 +3048,7 @@ function edHelp(){
         'Shift+click: select brushes without drawing',sn?sn:'');}
   if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it.\n'+B('With a patch selected, drag its control points','Shift: left / right (along edge)','Ctrl: forward / backward (across edge)','Alt: split edge (adds new vertex)','Ctrl+Shift on a face: the whole face, every edge in or out together','Ctrl+Shift on a corner: every edge meeting it longer or shorter alike (start near edge)','Ctrl+Shift on an edge: the edge longer or shorter, both ends alike (start near vertex)','Ctrl+Alt+click a corner: remove it; an edge: its corners join at its middle','Ctrl on a face: it and the opposite face together',GRID.on?'Grid '+g:'Lands flush on the brush beside it (outlined green); finer steps closer up. Grid + snaps to the grid');
   if(t==='texture')return ED.hold?'Click: lay '+ED.hold.tx+' on that face.\n'+B('Ctrl+click: the whole brush (patches and terrain too)','Esc or Let go: stop laying it'):
-    'Click: select that face, then fit, turn, flip, shift or scale its texture below.\n'+B('Ctrl+click: the whole brush','Shift+click: add a face or take one out','On terrain a click picks one 512 patch','To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures)');
+    'Click: select that face, then fit, turn, mirror, shift or scale its texture below.\n'+B('Ctrl+click: the whole brush','Shift+click: add a face or take one out','On terrain a click picks one 512 patch','To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures)');
   if(t==='move')return'Drag a brush, patch or terrain block across at its height.\n'+B.apply(null,[(GRID.on?'Grid '+g:'Whole units (Grid + snaps to the grid)')+' (terrain moves in 64s, across only)','Press on one that is in a selection of more and they all move'].concat(moveKeyLines(true),['Keys can change during a drag; each goes on from where it is','Shift+click (no drag): add to the selection or take out']));
   if(t==='clip'){const n=ED.clip?ED.clip.pts.length:0;
     if(!edPrim())return'Click the brush to cut (it is selected), then click two points for the cut.\n'+B(ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP);
@@ -3082,6 +3102,8 @@ function edToolBind(el){
   const tfs=$('edTfShape');if(tfs)tfs.onchange=()=>{ED.tfShape=tfs.checked;};
   for(const id in ED_TX_BTNS)on(id,()=>edFaceTex(ED_TX_BTNS[id]));
   on('bTxStreak',edTerrFixStreaks);
+  for(const[id,a]of[['bTxLkH','h'],['bTxLkV','v']])on(id,()=>{ED.slideLock=ED.slideLock===a?null:a;edPanel();
+    flash(ED.slideLock?'Slide locked: a drag moves the texture '+(a==='h'?'left-right':'up-down')+' only':'Slide unlocked: a drag moves the texture freely');});
   for(const[id,m]of[['bTxRot','rot'],['bTxSlide','slide']]){const b=$(id);if(b)b.onclick=()=>{
     ED.txAdj=ED.txAdj===m?null:m;
     // one of the three at a time: Rotate and Slide put the Dropper (and the texture it holds) away
@@ -6858,6 +6880,18 @@ function edAdjGroup(q){
   if(S&&r&&ED.sel&&r.ent===ED.sel.ei&&r.bn===ED.sel.bn&&S.has(q.side))return[...S].map(k=>({pi:q.pi,k:k}));
   return null;
 }
+// Slide's lock (lock slide ↔ / ↕): the drag dd (a move in the world, on the face pressed, whose
+// texture vectors are V and normal n) kept to the way that moves its picture left-right only
+// (or up-down only). Every face the drag moves takes this same move, so faces side by side stay
+// lined up as they do in a free slide.
+function edSlideDrag(dd,V,n){
+  if(!ED.slideLock)return dd;
+  const S=V.slice(0,3),T=V.slice(4,7),h=ED.slideLock==='h',go=h?S:T,hold=h?T:S;
+  const u=vcross(n,hold),k=vdot(go,u);       // u: in the face, along which the held one doesn't change
+  return Math.abs(k)<1e-9?dd:vscale(u,vdot(go,dd)/k);}
+// a face's shift after the move dd: a shift the move doesn't change keeps its exact number
+function edSlideShift(sh,V,dd){
+  return[0,1].map(a=>{const m=V[a*4]*dd[0]+V[a*4+1]*dd[1]+V[a*4+2]*dd[2];return Math.abs(m)<1e-6?sh[a]:Math.round((sh[a]-m)*10)/10;});}
 // Rotate or Slide on every selected face at once. The drag is measured on the pressed face. Slide
 // moves each face's picture by the same distance in the world. Rotate turns each face's picture by
 // the same angle (the other way on a face turned away from the pressed one) about the middle of the
@@ -6889,8 +6923,8 @@ function edTexAdjGroup(x,y,h,q,group){
     const P=rayPlane(mx,my,n,L.pl[3]);if(!P)return;
     let say;
     if(mode==='slide'){
-      const dd=vsub(P,P0);
-      for(const t of T){const V=t.V0;t.f.sh=[r1(t.sh[0]-(V[0]*dd[0]+V[1]*dd[1]+V[2]*dd[2])),r1(t.sh[1]-(V[4]*dd[0]+V[5]*dd[1]+V[6]*dd[2]))];t.f.rot=t.rot;}
+      const dd=edSlideDrag(vsub(P,P0),L.V0,n);
+      for(const t of T){t.f.sh=edSlideShift(t.sh,t.V0,dd);t.f.rot=t.rot;}
       say='shift '+L.f.sh.map(fmt).join(' ');}
     else{
       const r=vsub(P,C),th=Math.atan2(vdot(r,e2),vdot(r,e1))*180/Math.PI;
@@ -6946,8 +6980,8 @@ function edTexAdjDown(x,y,h,q){
   d.move=(mx,my)=>{
     const P=rayPlane(mx,my,n,pl[3]);if(!P)return;
     if(mode==='slide'){
-      const dd=vsub(P,P0);
-      d.sh=[r1(base.sh[0]-(V0[0]*dd[0]+V0[1]*dd[1]+V0[2]*dd[2])),r1(base.sh[1]-(V0[4]*dd[0]+V0[5]*dd[1]+V0[6]*dd[2]))];d.rot=base.rot;}
+      const dd=edSlideDrag(vsub(P,P0),V0,n);
+      d.sh=edSlideShift(base.sh,V0,dd);d.rot=base.rot;}
     else{
       const r=vsub(P,C),th=Math.atan2(vdot(r,e2),vdot(r,e1))*180/Math.PI;
       let best=null;
@@ -6997,7 +7031,7 @@ function edPaintDown(x,y,e,terr){
     ED.txPatch=whole&&!ED.hold?null:{id:q.ei+':'+q.bn,org:q.pr.d.org.join(' '),pi:at[0],pj:at[1]};}
   edSelectHit(h);
   if(onTerr){edPanel();edSelFaceShow();}
-  const terrSay=()=>{const one=edTerrPicked();flash((one?'Terrain patch '+one.join(' ')+' selected':'Every patch of the terrain block selected')+': the buttons below turn, flip and shift its texture');};
+  const terrSay=()=>{const one=edTerrPicked();flash((one?'Terrain patch '+one.join(' ')+' selected':'Every patch of the terrain block selected')+': the buttons below turn, mirror and shift its texture');};
   // a click selects the face it lands on (Ctrl+click: the whole brush), so what is
   // highlighted is what the texture, the face buttons and the eyedropper change
   if(q.kind===0){ED.faceOnly=!whole;ED.txBrush=whole;ED.face=q.side;ED.faces=null;ED.multi=null;edSelFaceShow();}
@@ -7058,27 +7092,49 @@ function edMultiFaces(M,change,what){
   edDoMany(ops,n+(n===1?' face, ':' faces, ')+what);
   SEL.clear();for(const k of keys)SEL.add(k);lastHit=null;selectionChanged();
   ED.face=-1;ED.faceOnly=true;ED.txBrush=false;ED.faces=null;ED.multi=M;edSelFaceShow();edPanel();}
-// how a face's texture lies: fit once across, turn, flip, shift, scale, reset
+// how a face's texture lies: fit once across, turn, mirror, shift, scale, reset
 function edFaceOp(op,fs,k){
   const f=fs[k],pl=planeOf(f),[tw,th]=edTexSize(f.tex);
   if(op==='fit'){const c=edCheck(fs),w=c.ws[k];if(!w)throw new Error('the face has no surface');
     const V=texVecs(pl,[0,0],f.rot,[1,1]);let a=Infinity,b=-Infinity,cc=Infinity,dd=-Infinity;
     for(let i=0;i<w.length;i+=3){const s=V[0]*w[i]+V[1]*w[i+1]+V[2]*w[i+2],t=V[4]*w[i]+V[5]*w[i+1]+V[6]*w[i+2];a=Math.min(a,s);b=Math.max(b,s);cc=Math.min(cc,t);dd=Math.max(dd,t);}
-    f.sc=[(b-a)/tw,(dd-cc)/th].map(v=>Math.round(v*10000)/10000);f.sh=[-a/f.sc[0],-cc/f.sc[1]].map((v,i)=>Math.round((((v%[tw,th][i])+[tw,th][i])%[tw,th][i])*100)/100);}
+    // a scale below 0 (a mirrored texture) stays below 0, so the picture reads the same way round
+    const sg=f.sc.map(v=>v<0?-1:1);
+    f.sc=[(b-a)/tw*sg[0],(dd-cc)/th*sg[1]].map(v=>Math.round(v*10000)/10000);
+    f.sh=[-(sg[0]<0?b:a)/f.sc[0],-(sg[1]<0?dd:cc)/f.sc[1]].map((v,i)=>Math.round((((v%[tw,th][i])+[tw,th][i])%[tw,th][i])*100)/100);}
   else if(op==='rl')f.rot=(f.rot+90)%360;else if(op==='rr')f.rot=(f.rot+270)%360;
-  else if(op==='fh')f.sc[0]=-f.sc[0];else if(op==='fv')f.sc[1]=-f.sc[1];
+  else if(op==='fh'||op==='fv'){
+    // mirrored about the middle of the face, so it shows the same part of the picture the other
+    // way round (a scale below 0 alone mirrors it about the texture's own corner, which slides
+    // it across the face). Left-right is along the picture's width, whatever its turn.
+    const a=op==='fh'?0:1,old=f.sc[a]||1;f.sc[a]=-old;
+    let w=null;try{w=edCheck(fs).ws[k];}catch(_e){w=null;}
+    if(w&&w.length>=9){
+      const V=texVecs(pl,[0,0],f.rot,[1,1]),o=a*4;let lo=Infinity,hi=-Infinity;
+      for(let i=0;i<w.length;i+=3){const v=V[o]*w[i]+V[o+1]*w[i+1]+V[o+2]*w[i+2];lo=Math.min(lo,v);hi=Math.max(hi,v);}
+      // the shift that keeps the middle on the same texel, less whole repeats of the picture
+      // when its size is known, so mirroring twice gives back the same numbers (a stand-in or
+      // a texture the paks don't have has no real size yet). Not on a clampmap's clamped side:
+      // whole repeats there would move the face off the picture, into long bars.
+      const te=TEXI.get('textures/'+String(f.tex).toLowerCase());
+      const size=te&&!te.standin&&!(te.f&TF_MISSING)&&!((te.cm|0)&(a+1))?[te.w,te.h][a]:0;
+      // (in the same repeat as before: 0 to the picture's size stays there; a hair under the
+      // size, from rounding, is the 0 it came from)
+      const d=(lo+hi)/old,was=f.sh[a];let v=was+d;
+      if(size>0){const base=size*Math.floor(was/size);let r=(((v-base)%size)+size)%size;if(size-r<1e-4)r=0;v=base+r;}
+      f.sh[a]=v;}}
   else if(op==='up2')f.sc=f.sc.map(v=>v*2);else if(op==='dn2')f.sc=f.sc.map(v=>v/2);
   else if(op==='sl')f.sh[0]-=8;else if(op==='sr')f.sh[0]+=8;else if(op==='su')f.sh[1]-=8;else if(op==='sd')f.sh[1]+=8;
   else if(op==='nat'){f.sh=[0,0];f.rot=0;f.sc=[0.5,0.5];}}
 // every face of the one brush selected, after a Ctrl+click took it whole
 function edWholeBrush(){return ED.tool==='texture'&&ED.txBrush&&!ED.faceOnly;}
 // ---- the texture buttons' clicks, added up --------------------------------------------------
-// Fit, turn, flip, x2, /2 and shift: each click shows on the faces at once, but the map's text is
+// Fit, turn, mirror, x2, /2 and shift: each click shows on the faces at once, but the map's text is
 // changed (and the view rebuilt, which takes long enough on a big map to lag behind quick
 // clicking) once, when no click has followed for a moment: one edit, one Undo, as Trim's keys do.
 const ED_TX_QUIET=600;     // ms after the last click
 const ED_TX_BTNS={bTxFit:'fit',bTxRl:'rl',bTxRr:'rr',bTxFh:'fh',bTxFv:'fv',bTxUp:'up2',bTxDn:'dn2',bTxSl:'sl',bTxSr:'sr',bTxSu:'su',bTxSd:'sd',bTxNat:'nat'};
-const ED_TX_SAID={fit:'fitted',rl:'turned 90',rr:'turned -90',fh:'flipped',fv:'flipped',up2:'twice as big',dn2:'half as big',sl:'shift',sr:'shift',su:'shift',sd:'shift',nat:'natural'};
+const ED_TX_SAID={fit:'fitted',rl:'turned 90',rr:'turned -90',fh:'mirrored left-right',fv:'mirrored up-down',up2:'twice as big',dn2:'half as big',sl:'shift',sr:'shift',su:'shift',sd:'shift',nat:'natural'};
 let edTxQ=null,edTxTimer=0;
 const edTxSig=()=>{const M=edMulti(),t=edTerrPicked();
   return[ED.tool,ED.n,[...SEL].join(','),ED.face,ED.faceOnly,ED.txBrush,M?[...M].map(([k,s])=>k+':'+[...s].join('.')).join(','):edPrim()&&edFaceSet()?edFacesPicked().join('.'):'',t?t.join(' '):''].join('|');};
@@ -7845,6 +7901,8 @@ function edHead(t){return'<div style="margin-top:8px;padding-top:4px;border-top:
 function edDropHtml(){return'<button class="sm'+(ED.drop?' on':'')+'" id="bEdDrop" title="Eyedropper (green while it picks): click this, then click any surface in the view; its texture goes into the Texture box. With the Texture tool it is held, with its tiling, to lay on each face clicked (the panel shows it; Let go or Esc drops it). Esc or a second click here cancels the picking.">'+DROPICON+'</button>';}
 function edPanel(){
   const el=$('edBr');if(!el||typeof MAP==='undefined'||!MAP)return;
+  if(ED.txAdj!=='slide')ED.slideLock=null;     // Slide's lock goes with it
+  try{ED._clsKey=edClsShown();}catch(_e){ED._clsKey='';}
   const pr=edPrim();let h=edToolHtml();
   const tex=edTexFollow(($('edTex')&&$('edTex').value)||'');
   // the Texture box: only the tools that use a texture show it (Draw brush: new brushes;
@@ -8111,7 +8169,7 @@ function edMode(on){
 window.__EDITHOOKS__&&window.__EDITHOOKS__.push(edMode);
 
 // what the editor holds, for the test harness and the console (read it; change it through the panel)
-window.MOHAA_EDITOR_API={rsFlushFaces:rsFlushFaces,rsNear:rsNear,rsFaces:rsFaces,edMirrorFaces:edMirrorFaces,edTexHover:edTexHover,get txKey(){return _edTxKey;},edRotApply:edRotApply,edRotCenter:edRotCenter,edRotMode:edRotMode,edRingHit:edRingHit,edRotG:edRotG,edDrawShape:edDrawShape,get rot(){return EDROT;},edPatchTrimText:edPatchTrimText,edPatchAxes:edPatchAxes,edTrimBoxes:edTrimBoxes,edDrawTrim:edDrawTrim,edTrim:edTrim,edTrimKey:edTrimKey,edDeleteSel:edDeleteSel,edTileSet:edTileSet,edTileAt:edTileAt,edSelTile:edSelTile,edSetFaces:edSetFaces,edSelWhole:edSelWhole,edJoin:edJoin,edJoinHtml:edJoinHtml,edRzOutlines:edRzOutlines,get rzKey(){return _edRzKey;},get drag(){return EDDRAG;},ED:ED,edMoveDown:edMoveDown,edMoveSelDown:edMoveSelDown,edPrimOfHit:edPrimOfHit,edResizeHover:edResizeHover,edKeyOfPrim:edKeyOfPrim,edClsApply:edClsApply,edClsTargets:edClsTargets,edClsAll:edClsAll,edCopySet:edCopySet,edCarryStart:edCarryStart,edCarryPlace:edCarryPlace,edCarryEnd:edCarryEnd,edSelTex:edSelTex,edTexApplySel:edTexApplySel,edTexChoose:edTexChoose,edDrop:edDrop,edTexAt:edTexAt,edDropTake:edDropTake,edPaintDown:edPaintDown,edFaces:edFaces,edFaceLine:edFaceLine,edBounds:edBounds,edCheck:edCheck,edPanel:edPanel,brRow:brRow,edPatchData:edPatchData,edTerrData:edTerrData,edTerrSpan:edTerrSpan,edMarks:edMarks,edPatchFacing:edPatchFacing,edTerrFitSel:edTerrFitSel,edRegionSet:edRegionSet,edSetTerr:edSetTerr,terrHeightsMap:terrHeightsMap,
+window.MOHAA_EDITOR_API={rsFlushFaces:rsFlushFaces,rsNear:rsNear,rsFaces:rsFaces,edMirrorFaces:edMirrorFaces,edTexHover:edTexHover,get txKey(){return _edTxKey;},edRotApply:edRotApply,edRotCenter:edRotCenter,edRotMode:edRotMode,edRingHit:edRingHit,edRotG:edRotG,edDrawShape:edDrawShape,get rot(){return EDROT;},edPatchTrimText:edPatchTrimText,edPatchAxes:edPatchAxes,edTrimBoxes:edTrimBoxes,edDrawTrim:edDrawTrim,edTrim:edTrim,edTrimKey:edTrimKey,edDeleteSel:edDeleteSel,edTileSet:edTileSet,edTileAt:edTileAt,edSelTile:edSelTile,edSetFaces:edSetFaces,edSelWhole:edSelWhole,edJoin:edJoin,edJoinHtml:edJoinHtml,edRzOutlines:edRzOutlines,get rzKey(){return _edRzKey;},get drag(){return EDDRAG;},ED:ED,edMoveDown:edMoveDown,edMoveSelDown:edMoveSelDown,edPrimOfHit:edPrimOfHit,edResizeHover:edResizeHover,edKeyOfPrim:edKeyOfPrim,edClsApply:edClsApply,edClsShown:edClsShown,edClsTargets:edClsTargets,edClsAll:edClsAll,edCopySet:edCopySet,edCarryStart:edCarryStart,edCarryPlace:edCarryPlace,edCarryEnd:edCarryEnd,edSelTex:edSelTex,edTexApplySel:edTexApplySel,edTexChoose:edTexChoose,edDrop:edDrop,edTexAt:edTexAt,edDropTake:edDropTake,edPaintDown:edPaintDown,edFaces:edFaces,edFaceLine:edFaceLine,edBounds:edBounds,edCheck:edCheck,edPanel:edPanel,brRow:brRow,edPatchData:edPatchData,edTerrData:edTerrData,edTerrSpan:edTerrSpan,edMarks:edMarks,edPatchFacing:edPatchFacing,edTerrFitSel:edTerrFitSel,edRegionSet:edRegionSet,edSetTerr:edSetTerr,terrHeightsMap:terrHeightsMap,
   edAddBrush:edAddBrush,edBoxFaces:edBoxFaces,edNew:()=>EDNEW,edNewLines:edNewLines,edNewSync:edNewSync,
   edPrim:edPrim,edMulti:edMulti,edFacesPicked:edFacesPicked,edFaceTex:edFaceTex,edContApply:edContApply,edClsApply:edClsApply,edClsAll:edClsAll,edJoin:edJoin,edClipSnap:edClipSnap,edClipHalves:edClipHalves,get clipHov(){return _edClipHov;}};
 

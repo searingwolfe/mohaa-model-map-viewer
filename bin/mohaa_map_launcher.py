@@ -13159,6 +13159,7 @@ function modSyncSel(){
   // selection too (the focus, the one clicked last, its MOD.sel; the others MOD.multi), as
   // long as the focus is one (or, with no focus, all of them are, with no brushes)
   const all=[...selectedEnts()],selE=all.filter(x=>modTakes(x)),cur=MOD.ents[MOD.sel],keep=new Set();
+  const curBusy=MOD.sel>=0&&modBusy(MOD.sel);
   let ei=selFocusEnt();
   if(!modTakes(ei)&&ei<0&&selE.length&&selE.length===all.length&&![...selectedPrims()].length)ei=selE[selE.length-1];
   const many=modTakes(ei)?new Set(selE):new Set();
@@ -13174,12 +13175,20 @@ function modSyncSel(){
     return m;};
   for(const m of[...MOD.multi])if(modIsMap(m)&&!many.has(m.ei))MOD.multi.delete(m);
   if(modTakes(ei)){sel=rowOf(ei);for(const x of many){const m=rowOf(x);if(m!==sel)MOD.multi.add(m);}}
-  else if(cur&&modIsMap(cur)&&!SEL.size)sel=null;
+  // a map entity stays the focus only while some of it is still selected in the view, or
+  // while it is being edited, trimmed or moved: a plain click on a world brush lets go of a
+  // changed crate (whose row stays in the list) as it does of an unchanged one
+  else if(cur&&modIsMap(cur)&&(!SEL.size||(!curBusy&&!selHoldsEnt(cur.ei))))sel=null;
   MOD.sel=sel?MOD.ents.indexOf(sel):-1;
   if(edit)MOD.edit=MOD.ents.indexOf(edit);
   if(mv)MOD.placing.move=MOD.ents.indexOf(mv);
   modRender();
 }
+// true when the view's selection holds the entity ei: the entity itself, or one of its brushes
+function selHoldsEnt(ei){
+  if(SEL.has('e'+ei))return true;
+  for(const pi of selectedPrims()){const r=SC.prims[pi];if(r&&r.ent===ei)return true;}
+  return false;}
 // a temporary node is part of the paths unless it is being edited or trimmed
 function modBusy(i){const m=MOD.ents[i],P=MOD.placing;
   return MOD.edit===i||(MOD.trim&&modIsSel(i))||(!!P&&P.move!=null&&(P.move===i||(!!P.group&&P.group.includes(m))));}
@@ -18140,7 +18149,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 254
+MAPV_MAP_VIEWER_REV = 257
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 14
@@ -25139,7 +25148,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 254
+MAP_VIEWER_REV_REQUIRED = 257
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

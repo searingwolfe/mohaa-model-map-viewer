@@ -121,7 +121,7 @@ Model Viewer and what both share; the Map Viewer has its own notes in
 
 ## Current state
 
-- Version 1.0.371 (the last number counts delivered changes), with both viewers and the Map Editor (Edit map: brushes, patches,
+- Version 1.0.374 (the last number counts delivered changes), with both viewers and the Map Editor (Edit map: brushes, patches,
   terrain, Modify, the level script, Compile with the built-in compiler ommap) and
   SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 84; the Map Viewer's `MAP_VIEWER_REV` 160 and
   `INDEX_VERSION` 12. 1.0.010 added the Map Editor and the compiler; 1.0.011 adds the
@@ -137,6 +137,11 @@ Model Viewer and what both share; the Map Viewer has its own notes in
   terrain patches and keeps new terrain within a .bsp cell's height; 1.0.224 also adds the
   program's logo (window icons and the shortcut helpers) for the first official release (see the
   changelog).
+  1.0.374 puts Same faces, mirror and (with Slide on) lock slide on one row of the Texture
+  tool, the lock keeping a slide left-right or up-down;
+  1.0.373 lets go of an entity in Modify when a plain click selects something else, an
+  entity changed in Modify included;
+  1.0.372 has the Texture tool's Mirror buttons, which mirror a face's texture about its middle;
   1.0.371 turns a brush entity (a func_crate, say) back into the world's brushes, with Classname
   worldspawn or Move into the world, the entity deleted as Modify deletes one;
   1.0.370 has the file boxes start in the nearest folder still there when the one remembered was deleted,

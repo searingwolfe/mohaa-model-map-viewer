@@ -5863,3 +5863,39 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   again from the new middle.
 - **Brush errors** leaves out entities deleted in Modify (a deleted crate's brush no longer tags
   the brush that replaced it).
+
+## 1.0.372 (December 2026)
+
+- Version 1.0.372. The Texture tool's flip buttons are now **Mirror ↔** and **Mirror ↕**, on the
+  row with **Same faces** (before it), and on a brush face they mirror the texture about the
+  middle of the face. Writing that reads backwards (one side of a crate, say) then reads the right
+  way with the same part of the picture showing. Before, the picture slid across the face,
+  because only the scale's sign changed.
+  - Left-right is the picture's own, whatever its turn.
+  - Mirroring twice gives the same numbers back.
+  - On a clampmap texture the face stays on its picture.
+  - Terrain patches mirrored about their middle already.
+- **Fit** on a brush face keeps a mirror. It made every scale positive before, so a face that
+  read the right way through a scale below 0 (as on EA's crates) came out backwards.
+
+## 1.0.373 (December 2026)
+
+- Version 1.0.373. A plain click on something else (a brush of the world, say) lets go of the
+  entity Modify had selected, even one changed in Modify, such as a brush just made a
+  `func_crate` with its `debristype` set. Before, a changed one stayed selected in Modify. The
+  Editor's **Classname** box then counted it and showed "(several)", and Modify's buttons
+  still acted on it. Shift+click keeps it, as before.
+- When Esc (or anything else) lets go of an entity in Modify, the **Classname** box shows what is
+  still selected straight away.
+
+## 1.0.374 (December 2026)
+
+- Version 1.0.374. The Texture tool's row under Region is now **Same faces**, then **mirror ↔ ↕**.
+- While **Slide** is on, the same row has **lock slide ↔ ↕**: a drag then moves the texture
+  left-right only, or up-down only, along the picture's own width or height on the face pressed,
+  as the shift arrows move it. Its other shift stays exactly as it was.
+  - Every other face the drag moves (Same faces, Shift+click) takes the same move, so faces side
+    by side stay lined up.
+  - A slide no longer rounds a shift it doesn't change.
+  - Pressing one lock takes the other off; pressing it again slides freely.
+  - Turning Slide off takes the lock off.

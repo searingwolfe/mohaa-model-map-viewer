@@ -409,6 +409,9 @@ opened in a plain browser shows everything already built into it.
       **Delete** it from the saved copy. It's marked DEL until you save: click its DEL tag, Restore
       or Undo to put it back. A deleted entity isn't hidden, so Show all and its square don't bring
       it back.
+    - A plain click on something else (a brush of the world, say) lets go of it in Modify, as it does
+      in the view, even once it has been changed (its row stays in the list). Shift+click keeps it,
+      and so does editing, trimming or moving it.
     - A `.bsp`'s static props (static_* models) aren't in its entity lump, but Modify takes them
       too, with Edit map on or off (see Static props below). Brush entities need Edit map on;
       without it, Copy, Move, Trim origin, Delete or an Alt key with one selected says so and
@@ -975,13 +978,33 @@ way here.
         same way. The new faces get the texture Clip gives a cut face. Pairs that only touch,
         patches, terrain blocks and origin brushes are left alone.
   * **▦ Texture**: a click selects the face it lands on (Ctrl+click: the whole brush), for
-    **Fit** (once across the face), turn ⟲ ⟳, flip, shift, scale up or down, or **Natural**
+    **Fit** (once across the face), turn ⟲ ⟳, mirror, shift, scale up or down, or **Natural**
     (reset). Quick clicks show at once and are made as one change, one Undo step, when you stop.
+    * **mirror ↔ ↕** (after **Same faces**, on its row) mirror the texture left-right or
+      up-down about the middle of the face, so it shows the same part of the picture the other
+      way round. Use them on writing that reads backwards, such as one side of a crate.
+      - Left-right is the picture's own, whatever its turn; up-down is the same as left-right plus a half turn.
+      - A face is flat, so these two are all there are (no x, y, z as for brushes).
+      - They work on every face selected. Ctrl+click or Same faces picks the faces that already
+        read right as well, and those would come out backwards, so click only the backwards
+        face. (With plain positive scales the texture reads backwards on a brush's -x, +y and
+        bottom faces.)
+      - Mirroring twice gives the same numbers back.
+      - **Fit** keeps a mirror (and a face that reads right through a scale below 0, as on EA's
+        crates, keeps reading right).
     * **Rotate** and **Slide** (one at a time) turn or slide a face's texture by any amount with
       a drag on the face. With several faces selected (Shift+click, or Same faces), a drag that
       starts on one of them moves all of them: Slide by the same distance, Rotate by the same
       angle about the middle of the face pressed, as one Undo step. They go off when you leave
       the Texture tool.
+      - **lock slide ↔ / ↕** (on the Same faces row while Slide is on) keeps a slide to the
+        picture's left-right or up-down on the face pressed, as the ← → or ↑ ↓ shift buttons move
+        it; its other shift stays exactly as it was. Every other face the drag moves takes the same
+        move, so faces side by side stay lined up (on a box, lock up-down on a side moves the
+        sides and leaves the top alone).
+      - The directions are the picture's own: on a texture turned 90 degrees, ↔ runs up and down
+        the wall.
+      - One lock at a time; press it again to slide freely. Turning Slide off takes the lock off.
     * To lay a texture, take one with the eyedropper or **Alt+click** (or choose one with
       **Browse...** or *- tool textures -*, which also puts it on the face selected): the panel
       then shows **Holding** *texture* with its scale, rotate and shift, and each click lays it
@@ -1035,7 +1058,7 @@ way here.
   * **Terrain textures** (Texture tool): a click on terrain picks the 512-unit patch under it,
     framed in yellow.
     * The **face** and **shift** buttons then work on that patch alone: **⟲** **⟳** turn its
-      texture and the two flip buttons mirror it about the patch's middle, so a border or corner
+      texture and the two Mirror buttons mirror it about the patch's middle, so a border or corner
       piece stays in its square; **×2** **÷2** change the *size* number; the arrows move it 8 at
       a time; **Fit** lays it once across the patch; **Natural** is no turn or shift at the
       texture's own size.

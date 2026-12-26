@@ -101,7 +101,7 @@ on release as one text change (one Undo step).
 | ⇕ Resize | a face along its normal; a corner or edge anywhere (convex hull of the corners, textures from the nearest-facing old face), with Shift along the edge, Ctrl across it, Ctrl+Shift the whole face's edges together; Ctrl on a face pulls it with the opposite one; a patch control point | `edResizeDown`, `edGrabAt`, `edGrabDown`, `edAlongDir`, `edScaleTarget`, `edScaleFaceDown`, `pointDrag`, `hull3`, `facesFromCorners`, `edCornerMarks` |
 | ✥ Move | a brush, patch or terrain block; Shift up and down; Alt a copy | `edMoveDown` |
 | ✂ Clip | two points and the eye make the plane (a third tilts it); Enter, Shift+Enter split, Tab flips | `edClipDown`, `edClipFace`, `edClipDo` |
-| ▦ Texture | click selects a face (and lays a held texture), Ctrl the whole brush, Shift adds or takes out a face (Ctrl+Shift a brush), Alt picks; Fit / turn / flip / shift / scale / Natural | `edPaintDown`, `edTexToggle`, `edFaceTex`, `edMultiFaces`, `TEXPRESETS` |
+| ▦ Texture | click selects a face (and lays a held texture), Ctrl the whole brush, Shift adds or takes out a face (Ctrl+Shift a brush), Alt picks; Fit / turn / mirror / shift / scale / Natural | `edPaintDown`, `edTexToggle`, `edFaceTex`, `edMultiFaces`, `TEXPRESETS` |
 | ▲ Terrain | triangles cut / filled, raise, flatten, smooth, paint a patch's texture (and fill its holes), draw a new block, fill empty cells | `edTerrHit`, `edTerrDown`, `edPaintDown(..., true)`, `edTerrNewDown`, `edTerrNewText`, `terrFillCell`, `edTerrFillHolesSel`, `edTerrFillDown`, `edTerrFillGaps`, `edTerrAddCells` |
 
 Shift+click (no drag) adds to the selection or takes out with Resize, Clip (before its
@@ -570,6 +570,37 @@ Not yet the same (details in `tools/ommap/README.md`):
     of its brushes, when it has no origin key) changes with them: the row's `orig` origin
     becomes the new anchor and its origin the new anchor plus the old delta. After an Undo the
     restored `orig` already matches the restored brushes, so it is left alone.
+- The Texture tool's own row (built after regRow): Same faces (`bEdSame`; for Draw brush and
+  Terrain it stays in regRow), "mirror" `bTxFh` `bTxFv`, and while `ED.txAdj==='slide'` "lock
+  slide" `bTxLkH` `bTxLkV`.
+  - `ED.slideLock` is 'h', 'v' or null.
+  - `edSlideDrag(dd,V,n)` limits the drag on the face pressed to the line in it along which its
+    other texture vector doesn't change (`n × hold`), scaled so its own shift moves as the drag
+    does.
+  - `edTexAdjDown` and `edTexAdjGroup` give every face that one world move (`edSlideShift`), so a
+    group stays lined up. A face's own axes would differ: a box's side and top.
+  - `edSlideShift` keeps a shift the move doesn't change exactly (no rounding to 0.1).
+  - `edPanel` clears the lock whenever Slide isn't on.
+- `edFaceOp` `fh` / `fv` (**mirror ↔ / ↕**, ids `bTxFh` / `bTxFv`):
+  - the scale's sign changes, and the shift moves by `(lo+hi)/scale`, where lo and hi are the face
+    winding's range along that texture axis at scale 1 (from `edCheck`), so the middle keeps its texel;
+  - the shift is then kept in the repeat it was in, but only when the texture's real size is known
+    (no stand-in, no `TF_MISSING`) and that side isn't clamped (`te.cm`, as `edTerrUnstreak`
+    reads it: whole repeats would move a clampmap face off its picture), so two mirrors give the
+    same numbers back. A hair under the size from rounding counts as 0;
+  - a brush that `edCheck` can't close only gets the scale's sign changed, as before;
+  - terrain patches already mirrored about their middle (`edTerrTexOp`).
+- `modSyncSel` lets go of a map entity's focus (`MOD.sel`) when none of it is selected in the
+  view (`selHoldsEnt`: its `e` key or one of its brushes), unless it is busy (`modBusy`: edited,
+  trimmed, moved). It used to keep it whenever anything was selected, so a changed row (a new
+  func_crate with its `debristype`) stayed Modify's focus after a click on a world brush, and the
+  Classname box (`edCopySet` counts Modify's focus) showed "(several)".
+- The editor's `modRender` wrapper draws the panel again when the Classname box's classes
+  change (`edClsShown`, kept in `ED._clsKey` by `edPanel`), so Esc letting go of an entity in
+  Modify updates it. It doesn't while something in the panel has the focus.
+- `edFaceOp` `fit` keeps each scale's sign. It wrote positive scales before, which turned a face
+  that read the right way through a negative scale (EA's crate sides) backwards. With a scale
+  below 0 the shift is taken from the high end of the range.
 - Brush errors leaves out entities deleted in Modify: `brushDupGroups` and `samePlaneFaces`
   take a `gone(ent)` test (`modGone`), and their caches are keyed on that set too.
 - A texture new to the page starts as `texFor`'s stand-in. `edTexMissing`, at the end of
