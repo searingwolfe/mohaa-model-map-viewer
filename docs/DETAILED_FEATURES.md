@@ -455,9 +455,13 @@ opened in a plain browser shows everything already built into it.
   labels, X-ray, fog and cubic clipping. **New brushes** (`Alt+B`) and **New entities** (`Alt+N`) show or
   hide what the Map Editor and Modify added or changed and haven't saved yet; each look
   keeps your choice for them (set it while the look is on).
-* **Brush errors** (SHOW, beside Nodraw; on until turned off): a tag over each brush that is in
-  the map more than once, the very same corners in the same entity (the world's func_groups
-  count as the world). Red, **duplicate**: the copies have the same textures and contents too.
+* **Map errors** (SHOW, beside Nodraw; on until turned off; called Brush errors before 1.0.377): a
+  tag over what is wrong in the map's brushes and in the entities Modify can change. Red is an
+  error, amber likely one. The tags follow every edit and Modify change, and brush entities are
+  checked where Modify has moved them. Click the button for a count of everything found in the
+  map; its tooltip has it too.
+  Brushes: a tag over each one that is in the map more than once, the very same corners in the
+  same entity (the world's func_groups count as the world). Red, **duplicate**: the copies have the same textures and contents too.
   Amber, **same shape**: one has other textures, contents or surface flags, on every face or
   only one. The tag says on how many faces the texture is another ("other texture on 1
   face", "on every face") or that only the contents or flags differ, and its info card names
@@ -478,15 +482,31 @@ opened in a plain browser shows everything already built into it.
     under a unit wide, faces that aren't drawn (caulk, clips, triggers...), and textures made to
     lie on others (`polygonOffset`). A brush of another entity doesn't hide them: it may move or
     break.
-  - Red, **stacked**: two or more entities with a model (static props, script_models...) of one
-    class and model, every other key alike, whose origins are within a unit of each other (amber
-    when they are turned different ways). The one on top hides the other, which shows like a
-    ghost once one of them is moved, turned or mirrored, and can be clicked, being an entity of
-    its own. Entities with no model, or another targetname, #set or other key, aren't tagged: the
-    stock maps stack path nodes, waypoints, script_origins and lights on purpose. The info card
-    names the others on the spot, each a link that selects it, and **Select every extra copy**
-    selects all but the first on each spot (not ones with a targetname), ready for Modify's
-    Delete. The tags follow Modify's changes as they are made.
+  - Entities: the map's own point entities, a .bsp's static props, brush entities (crates, doors,
+    triggers...) and the ones added in Modify, not saved yet ("new 1" in a tag). Left out: deleted
+    ones, a Copy still following the mouse, and what the level script spawns.
+  - Red, **duplicate**: the same entity twice or more on one spot (origins within a unit, or the very
+    same brushes): one class and model, the same angles, scale and every other key. The one on top
+    hides the other, which shows like a ghost once one of them is moved, and can be clicked, being
+    an entity of its own. Two lights on one spot are both baked, and of two path nodes the game links
+    only one.
+  - Amber, **stacked**: one class and model (or the same brushes) on one spot, but turned another way
+    or with another key, named in the tag: "stacked: entities 3, 4 (other angles)". A copy of an
+    entity with a targetname says "no targetname", as Copy leaves it out.
+  - Not tagged, as the game's own maps do them on purpose: two that each have another targetname,
+    target or #set (an exploder and its broken version), two whose spawnflags never put them in one
+    game (easy only and not easy), different classes on the same brushes, entities parked far outside
+    the map, and lights, path nodes, waypoints and script_origins that differ in any other key.
+  - The info card names the others on the spot and in which keys they differ, each a link that selects
+    it, and **Select every extra copy** selects all but the first of the exact copies on every spot
+    (brush entities or point entities, not ones with a targetname), ready for Delete.
+  - An entity by itself: **model not in the paks**; **scale** of 0 or less; **no "model" key** on a
+    class the game only finds through its model's .tik (it would spawn as an unseen Object);
+    **unknown class**; **trigger with no size** (no brushes, no setsize and no targetname to set it
+    off by); **no brushes** on a brush class such as func_crate; **no origin** on a crate, barrel,
+    script_object or rotating door (the game turns it about 0 0 0; Class specs gives it one); and
+    **target missing** on a spotlight (it is baked as a plain light) or on a trigger with no
+    setthread. The info card says what the game or the compiler makes of it.
 * **In the game** on a brush's info card (**N**): what it stops once compiled (players, actors,
   bullets, vehicles), its material, contents and surface flags, from its textures and face
   numbers as the built-in Compile reads them. Each face's own numbers and its shader's

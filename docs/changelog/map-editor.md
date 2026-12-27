@@ -601,7 +601,7 @@ Not yet the same (details in `tools/ommap/README.md`):
 - `edFaceOp` `fit` keeps each scale's sign. It wrote positive scales before, which turned a face
   that read the right way through a negative scale (EA's crate sides) backwards. With a scale
   below 0 the shift is taken from the high end of the range.
-- Brush errors leaves out entities deleted in Modify: `brushDupGroups` and `samePlaneFaces`
+- Map errors leaves out entities deleted in Modify: `brushDupGroups` and `samePlaneFaces`
   take a `gone(ent)` test (`modGone`), and their caches are keyed on that set too.
 - A texture new to the page starts as `texFor`'s stand-in. `edTexMissing`, at the end of
   `edRebuild`, asks the launcher for every one, whichever edit made it; a name the paks don't

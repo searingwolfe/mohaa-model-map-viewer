@@ -588,7 +588,8 @@ run at once.
     attack faces the node's yaw, `PathNode::GetSpecialAttack`, so it faces east; `nodeNoAngle`). It turns on and off with AI routes and
     can be turned off while AI routes stays on; DONT_LINK, duplicate, 48 paths and cell
     full always show.
-    **Brush errors** (SHOW, beside Nodraw since 1.0.358; `BRERR`, kept in the page's options) tags
+    **Map errors** (SHOW, beside Nodraw since 1.0.358, called Brush errors before 1.0.377; the button
+    is still `bBrErr`, the option `BRERR` / `be`, so saved options hold) tags
     duplicate brushes: `brushDupGroups` (in the core) groups brushes of one entity (the
     world-like ones count as one) whose corners are the same within 0.05 units, found by
     the middle of their box on an 8-unit grid. Within a group, brushes are of one kind
@@ -603,7 +604,19 @@ run at once.
     faces that differ the same way together, each a `data-facesel` link. `brushDups` keeps the groups until the scene is
     rebuilt. One tag a group (`drawBrushIssues2D`), 6 units over its top, within 2048
     units, past 350 only in sight, never through a wall with X-ray off, and only when one
-    of its brushes has a face shown. `dupCardHtml` puts the copies on a brush's info card. The `.pth` is the one beside the map on disk, else `maps/<map>.pth`
+    of its brushes has a face shown. `dupCardHtml` puts the copies on a brush's info card.
+    Entities: `errItems` lists them as Modify has them (map rows, and `modNewEnts` for new ones),
+    `stackedEnts` (core) groups the ones on one spot (point entities within a unit; brush
+    entities whose brushes `entGeoSame` finds alike) with kinds as `brushDupGroups` has them,
+    `entOwnErrs` finds what is wrong in one alone, and `entDups` keeps it all with one tag a
+    group. `errStale` (called by `modRender`, `modChanged`) has them found again. The checks look
+    at `errScene`: the scene with each brush entity where the map and Modify's offset
+    (`modGeoMove`, the editor's) put it, whatever `entPose` has it posed as (`posedNote` keeps the
+    unposed geometry), so an open door changes nothing. `cardFollowMod` has an open card built again when its
+    entity's keys or its errors (`_cardErr`, whose they are) change. While brush entities are being moved the
+    brush checks wait for `ERR_REST` ms of rest. `D.nomdl` lists the models the build didn't find
+    in the paks; Modify's own come from `SIM.fail`. Measured on the 58 maps of the game and some
+    custom ones: 80 tags, mostly path nodes, lights and props put down twice. The `.pth` is the one beside the map on disk, else `maps/<map>.pth`
     in the paks (the game reads loose files before any `.pk3`, so the `.pth` it wrote
     when it built the map's paths wins over a stock one),
     unpacked (`CSVG` + LZ77, `lz77.cpp`) and read as `PathSearch::ArchiveLoadNodes` reads

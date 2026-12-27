@@ -2030,7 +2030,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
    </div>
    <div class="sect">
      <h2>Show</h2>
-     <div class="tg" style="margin-bottom:7px"><button id="bFull" title="Full Brightness (B). Off: the map lit the way the game lights it (lightmaps, vertex light); a .map without baked light gets the light preview: its ambient light, plus the lights you Turn on and the sun. On: every texture at full brightness, as MOHRadiant shows it.">Full Brightness<span class="k">B</span></button><button id="bSimpleSky" title="Simple Sky (K). On: the sky brushes solid, their picture tiled, as MOHRadiant draws them. Off: the game's sky box and its moving clouds, drawn behind everything, so whatever is behind a sky brush shows through it as in game.">Simple Sky<span class="k">K</span></button><button id="bSimpleMod" title="Simple models (M). On: each tree that has a sprite version is drawn as that sprite alone, the way the game draws trees far away; it turns about its upright axis to face the camera. Off: the whole tree. Models with no sprite version (bushes, props) don't change. Emitters (waterfalls, sparks, electrical fire) stop and their models are drawn still.">Simple models<span class="k">M</span></button><button id="bRoutes" title="AI routes: the game cvar ai_showroutes (game cvars, `): the connections the AI can walk between path nodes, from the map's .pth file (worked out here when it has none, and for Modify's new nodes), green both ways, a red arrowhead one way. Only the nodes within ai_showroutes_distance of the camera (I). Alt+I: switch between the game's .pth and the viewer's own paths, worked out here as the game does for a map with no .pth (from the map as it is now: the Map Editor's new brushes and Modify's nodes too) and kept in the output folder, so the next switch is instant. Alt+Shift+I: work the viewer's out again. Esc cancels while they are being worked out. While they are in use, the Map Editor's brush changes rework them by themselves (when that takes under 2.5 seconds).">AI routes<span class="k">I</span></button><button id="bAiErr" title="AI errors: the tags over path nodes saying what is wrong with them: no paths, N one-way, own group of N (joined to each other but not to the map's other nodes), in the wall, no angle (a CORNER_LEFT, CORNER_RIGHT, CRATE or LOW_WALL_ARC node without an angle). On by itself when AI routes is turned on and off when it is turned off; click to hide or show them while AI routes stays on. Tags that aren't errors (DONT_LINK, a duplicate, 48 paths or a cell full) stay">AI errors</button><button id="bBrErr" title="Brush errors: a tag over each brush that is in the map more than once, the very same corners in the same entity (the world's func_groups count as the world). Red, duplicate: the copies have the same textures and contents too. Amber, same shape: their textures or contents differ. The copies hide each other, and a doubled clip stays solid whichever copy is changed. Red, same plane: faces of two brushes lie on the very same plane and overlap, so their textures flicker through each other in the game. Red, stacked: two entities with a model, of one class and model and every other key alike, on the very same spot (amber when turned other ways); the one on top hides the other, which shows like a ghost once one is moved. Tags show near the camera, where one of the brushes is drawn (a doubled clip's with Clips on); a brush's info card links to its copies, or to the face it flickers with, and an entity's to the others on its spot">Brush errors</button><button id="bSunFlare" title="Sun flare (J). On: the game's lens flare, drawn as the game draws it when the view looks toward the map's sun and nothing solid is between the camera and the sky that way, with the screen's glare that fades when the sun goes out of sight. Off: no flare, as in MOHRadiant.">Sun flare<span class="k">J</span></button></div>
+     <div class="tg" style="margin-bottom:7px"><button id="bFull" title="Full Brightness (B). Off: the map lit the way the game lights it (lightmaps, vertex light); a .map without baked light gets the light preview: its ambient light, plus the lights you Turn on and the sun. On: every texture at full brightness, as MOHRadiant shows it.">Full Brightness<span class="k">B</span></button><button id="bSimpleSky" title="Simple Sky (K). On: the sky brushes solid, their picture tiled, as MOHRadiant draws them. Off: the game's sky box and its moving clouds, drawn behind everything, so whatever is behind a sky brush shows through it as in game.">Simple Sky<span class="k">K</span></button><button id="bSimpleMod" title="Simple models (M). On: each tree that has a sprite version is drawn as that sprite alone, the way the game draws trees far away; it turns about its upright axis to face the camera. Off: the whole tree. Models with no sprite version (bushes, props) don't change. Emitters (waterfalls, sparks, electrical fire) stop and their models are drawn still.">Simple models<span class="k">M</span></button><button id="bRoutes" title="AI routes: the game cvar ai_showroutes (game cvars, `): the connections the AI can walk between path nodes, from the map's .pth file (worked out here when it has none, and for Modify's new nodes), green both ways, a red arrowhead one way. Only the nodes within ai_showroutes_distance of the camera (I). Alt+I: switch between the game's .pth and the viewer's own paths, worked out here as the game does for a map with no .pth (from the map as it is now: the Map Editor's new brushes and Modify's nodes too) and kept in the output folder, so the next switch is instant. Alt+Shift+I: work the viewer's out again. Esc cancels while they are being worked out. While they are in use, the Map Editor's brush changes rework them by themselves (when that takes under 2.5 seconds).">AI routes<span class="k">I</span></button><button id="bAiErr" title="AI errors: the tags over path nodes saying what is wrong with them: no paths, N one-way, own group of N (joined to each other but not to the map's other nodes), in the wall, no angle (a CORNER_LEFT, CORNER_RIGHT, CRATE or LOW_WALL_ARC node without an angle). On by itself when AI routes is turned on and off when it is turned off; click to hide or show them while AI routes stays on. Tags that aren't errors (DONT_LINK, a duplicate, 48 paths or a cell full) stay">AI errors</button><button id="bBrErr" title="Map errors: a tag over what is wrong in the map's brushes and in the entities MODIFY can change, new ones not saved yet too. Red is an error, amber likely one.&#10;&#10;Brushes. Duplicate: the very same brush twice in one entity (the world's func_groups count as the world). Same shape (amber): the same corners, other textures or contents. Same plane: two brushes' textures lie on one plane and flicker through each other in the game.&#10;&#10;Entities. Duplicate: the same class, model or brushes, angles, scale and every other key twice on one spot. Stacked (amber): the same class and model or brushes on one spot, with another angle or key, named in the tag. And by itself: a model that isn't in the paks, a class the game hasn't got, a trigger with no size, a crate or door with no origin, a scale of 0, a spotlight whose target is missing.&#10;&#10;Tags show near the camera, where the brush or entity is drawn (a doubled clip's with Clips on). Info cards say what is wrong, link to the others and select every extra copy">Map errors</button><button id="bSunFlare" title="Sun flare (J). On: the game's lens flare, drawn as the game draws it when the view looks toward the map's sun and nothing solid is between the camera and the sky that way, with the screen's glare that fades when the sun goes out of sight. Off: no flare, as in MOHRadiant.">Sun flare<span class="k">J</span></button></div>
      <div class="tg" id="filtBtns" style="margin-bottom:7px"></div>
      <button id="bShowAll" title="Show every group (Ctrl+A)">All<span class="k">Ctrl+A</span></button>
      <button id="bShowNone" title="Hide everything with a label or a marker (entities, models, paths, AI nodes, lights, triggers, clips, caulk...): only the map's own surfaces stay, World, Patches, Translucent, Liquids, Details and Terrain (Ctrl+Shift+A)">None</button>
@@ -2808,26 +2808,28 @@ function dupFaceDiff(sc,map,ra,rb){
     const A=dupLook(sc,map,ra,g),B=dupLook(sc,map,rb,f);
     if(A.key!==B.key)out.push({fa:sc.faceSide[g],fb:sc.faceSide[f],a:A,b:B});}
   return out.sort((x,y)=>x.fa-y.fa);}
+// the corners of a brush, patch or terrain block, [x,y,z,x,y,z,...]
+function primPts(sc,r){const o=[];for(let f=r.f0;f<r.f1;f++)for(let i=sc.faceV0[f]*3,e=i+sc.faceVN[f]*3;i<e;i++)o.push(sc.pos[i]);return o;}
+// every one of the corners A within DUP_TOL of one of B's
+function ptsCover(A,B){
+  for(let i=0;i<A.length;i+=3){let hit=false;
+    for(let j=0;j<B.length&&!hit;j+=3)hit=Math.abs(A[i]-B[j])<=DUP_TOL&&Math.abs(A[i+1]-B[j+1])<=DUP_TOL&&Math.abs(A[i+2]-B[j+2])<=DUP_TOL;
+    if(!hit)return false;}
+  return true;}
 function brushDupGroups(sc,map,gone){
   const recs=[],cells=new Map();
   for(let pi=0;pi<sc.prims.length;pi++){
     const r=sc.prims[pi];
     if(r.kind!==0||r.f1<=r.f0||!isFinite(r.mins[0]))continue;
     const e=map.ents[r.ent];if(!e||(gone&&gone(r.ent)))continue;        // (gone: deleted in Modify)
-    const pts=[];
-    for(let f=r.f0;f<r.f1;f++){const v0=sc.faceV0[f],n=sc.faceVN[f];
-      for(let q=0;q<n;q++){const o=(v0+q)*3;pts.push(sc.pos[o],sc.pos[o+1],sc.pos[o+2]);}}
+    const pts=primPts(sc,r);
     const c=[0,1,2].map(k=>Math.floor((r.mins[k]+r.maxs[k])/2/DUP_CELL));
     const rec={pi:pi,scope:WORLDLIKE[e.cls]?0:r.ent,pts:pts,r:r,c:c,i:recs.length,up:recs.length};
     recs.push(rec);
     const key=c.join(',');let L=cells.get(key);if(!L)cells.set(key,L=[]);L.push(rec);}
-  // every corner of one within DUP_TOL of a corner of the other, both ways
-  const covers=(A,B)=>{for(let i=0;i<A.length;i+=3){let hit=false;
-      for(let j=0;j<B.length&&!hit;j+=3)hit=Math.abs(A[i]-B[j])<=DUP_TOL&&Math.abs(A[i+1]-B[j+1])<=DUP_TOL&&Math.abs(A[i+2]-B[j+2])<=DUP_TOL;
-      if(!hit)return false;}return true;};
   const same=(a,b)=>{if(a.scope!==b.scope)return false;
     for(let k=0;k<3;k++)if(Math.abs(a.r.mins[k]-b.r.mins[k])>DUP_TOL||Math.abs(a.r.maxs[k]-b.r.maxs[k])>DUP_TOL)return false;
-    return covers(a.pts,b.pts)&&covers(b.pts,a.pts);};
+    return ptsCover(a.pts,b.pts)&&ptsCover(b.pts,a.pts);};
   const root=i=>{while(recs[i].up!==i){recs[i].up=recs[recs[i].up].up;i=recs[i].up;}return i;};
   for(const a of recs)for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++){
     const L=cells.get((a.c[0]+dx)+','+(a.c[1]+dy)+','+(a.c[2]+dz));if(!L)continue;
@@ -2953,32 +2955,95 @@ function samePlaneFaces(sc,map,flags,skip,gone){
     let big=0;for(const q of L){const z=polySize(q);if(z.area>big){big=z.area;o.at=z.mid;}}o.area=L.reduce((s,q)=>s+polySize(q).area,0);
     return true;}).sort((x,y)=>x.a-y.a||x.b-y.b);
 }
-// Stacked entities: point entities with a model (no brushes) of one class and model, every other
-// key the same but their angles, whose origins are within a unit of each other. The one drawn on
-// top hides the other, which only shows once one of them is moved, turned or mirrored, like a
-// ghost left behind (and can be clicked, being an entity of its own). Entities with no model, or
-// another targetname, #set or any other key, are left out: the stock maps stack path nodes,
-// waypoints, script_origins and lights on purpose. at(ei) gives an entity's keys as they are now
-// (lower-case names, with Modify's changes), or null for one that is deleted. Groups of entity
-// numbers in map order; same: every one of them turned the same way.
-function stackedEnts(map,at){
-  const L=[],cell=new Map(),up=[],ck=(c,f)=>c+'|'+f.join(' ');
+// ---- entities on one spot ------------------------------------------------------------------
+// Two or more entities of one class and model in the same place: point entities whose origins are
+// within a unit of each other, or brush entities (crates, doors, triggers...) with the very same
+// brushes. The one drawn on top hides the other, which only shows once one of them is moved,
+// turned or mirrored, like a ghost left behind (and can be clicked, being an entity of its own).
+// A copy put down on its original is the usual way to get one.
+// L: the entities, each {k: its keys (lower-case names), c: class, m: model path or '',
+// o: origin, p: its brushes (prim numbers; empty for a point entity)}. Each group:
+//   {at: places in L, in L's order, kind: [k, ...], how: ['', ...]}
+// kind numbers the exact copies as brushDupGroups does (one number: the same in every key); how
+// says in what an entity differs from the group's first exact copy (or its first entity).
+// Left out, as the game's own maps have them on purpose: two that each have another targetname,
+// target or #set (an exploder and its broken version); two whose spawnflags never put them in one
+// game (easy only and hard only); entities with neither a model nor brushes (lights, path nodes,
+// script_origins...) unless they are alike in every key but a targetname or target only one of
+// them has; and entities parked far outside the map.
+const ENT_NAMES=['targetname','target','set'], ENT_PARKED=32768;
+// an entity's keys ready to compare: names without the "$" or "#" they can start with, numbers
+// written one way ("1.0" is "1"), and no key that only says what the game takes without it
+function entKeysFlat(k,geo){
+  const o={};
+  for(const n0 of Object.keys(k)){
+    const n=n0.replace(/^[$#]/,'');
+    if(/^(classname|model|angles?)$/.test(n)||(n==='origin'&&!geo)||(n!==n0&&k[n]!=null))continue;
+    const v=String(k[n0]).trim(),w=v.split(/\s+/).map(Number),s=v!==''&&w.every(isFinite)?w.join(' '):v;
+    if(s===''||(n==='scale'&&s==='1')||(n==='spawnflags'&&s==='0'))continue;
+    o[n]=s;}
+  const a=k.angles!=null?String(k.angles).trim().split(/\s+/).map(Number):[0,parseFloat(k.angle)||0,0];
+  o.angles=a.map(v=>(Math.round((((v%360)+360)%360)*100)/100)%360).join(' ');
+  return o;}
+// the keys two entities differ in: [{n: name, a, b: the values, undefined for none}]
+function entKeysDiff(a,b){
+  return [...new Set([...Object.keys(a),...Object.keys(b)])].filter(n=>a[n]!==b[n]).sort().map(n=>({n:n,a:a[n],b:b[n]}));}
+// in what b differs from a, in words: "other angles, no targetname"
+function entDiffText(D,tex){
+  return D.map(d=>(d.b==null&&d.n!=='scale'&&d.n!=='spawnflags'?'no ':d.a==null&&ENT_NAMES.includes(d.n)?'has a ':'other ')+d.n).concat(tex?['other textures']:[]).join(', ');}
+// Two brush entities' brushes, patches and terrain, one by one: 0 not the same shapes in the same
+// places, 1 the same but for their textures or contents, 2 the very same.
+function entGeoSame(sc,map,P,Q){
+  if(P.length!==Q.length)return 0;
+  const left=Q.slice();let same=2;
+  for(const pi of P){const a=sc.prims[pi];let hit=-1,look=0;
+    for(let i=0;i<left.length&&look<2;i++){const b=sc.prims[left[i]];
+      if(a.kind!==b.kind||a.f1-a.f0!==b.f1-b.f0||[0,1,2].some(k=>Math.abs(a.mins[k]-b.mins[k])>DUP_TOL||Math.abs(a.maxs[k]-b.maxs[k])>DUP_TOL))continue;
+      const x=primPts(sc,a),y=primPts(sc,b);if(!ptsCover(x,y)||!ptsCover(y,x))continue;
+      let ok;
+      if(a.kind===0){const D=dupFaceDiff(sc,map,a,b);if(!D)continue;ok=!D.length;}
+      else{ok=true;for(let f=0;f<a.f1-a.f0;f++)ok=ok&&sc.faceTex[a.f0+f]===sc.faceTex[b.f0+f];}
+      if(ok||hit<0){hit=i;look=ok?2:1;}}
+    if(hit<0)return 0;
+    left.splice(hit,1);same=Math.min(same,look);}
+  return same;}
+function stackedEnts(sc,map,L){
+  const X=[],kin=new Map(),up=L.map((_,i)=>i);
   const find=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i;};
-  for(let ei=1;ei<map.ents.length;ei++){const e=map.ents[ei];if(!e||e.scr||(e.prims&&e.prims.some(Boolean)))continue;
-    const k=at?at(ei):e.kvl;if(!k)continue;
-    const o=String(k.origin==null?'':k.origin).trim().split(/\s+/).map(Number);if(o.length!==3||!o.every(isFinite))continue;
-    const mdl=String(k.model||'').toLowerCase().replace(/\\/g,'/').replace(/\/{2,}/g,'/').replace(/^models\//,'');if(!mdl||mdl[0]==='*')continue;
-    const rest=Object.keys(k).filter(n=>!/^(origin|angles?|model|classname)$/.test(n)).sort().map(n=>n+'='+String(k[n]).trim()).join('|');
-    const a=k.angles!=null?String(k.angles).trim().split(/\s+/).map(Number):[0,parseFloat(k.angle)||0,0];
-    const n=L.length,x={ei:ei,c:String(k.classname||e.cls||'').toLowerCase()+'|'+mdl+'|'+rest,o:o,a:a.map(v=>Math.round((((v%360)+360)%360)*100)/100).join(' ')};
-    L.push(x);up.push(n);
-    const f=o.map(Math.floor);
-    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++)
-      for(const j of cell.get(ck(x.c,[f[0]+dx,f[1]+dy,f[2]+dz]))||[]){const q=L[j].o;
-        if(Math.abs(q[0]-o[0])<=1&&Math.abs(q[1]-o[1])<=1&&Math.abs(q[2]-o[2])<=1)up[find(n)]=find(j);}
-    const key=ck(x.c,f);if(!cell.has(key))cell.set(key,[]);cell.get(key).push(n);}
-  const by=new Map();L.forEach((x,i)=>{const r=find(i);if(!by.has(r))by.set(r,[]);by.get(r).push(x);});
-  return [...by.values()].filter(g=>g.length>1).map(g=>({ents:g.map(x=>x.ei),same:g.every(x=>x.a===g[0].a)})).sort((p,q)=>p.ents[0]-q.ents[0]);}
+  const flat=x=>x.f||(x.f=entKeysFlat(x.k,x.geo));
+  // the games an entity is in, by its spawnflags (easy, medium, hard, deathmatch); path nodes use
+  // the same bits for something else
+  const games=x=>{const f=parseInt(flat(x).spawnflags||'0',10)|0;return /^info_path/.test(x.c)?15:(f&0x100?0:1)|(f&0x200?0:2)|(f&0x400?0:4)|(f&0x800?0:8);};
+  // in one game: at a skill both are in, or both only for deathmatch
+  const together=(p,q)=>!!(p&q&7)||(p===8&&q===8);
+  const alike=(a,b)=>{
+    if(a.geo&&!entGeoSame(sc,map,a.p,b.p))return false;
+    const A=flat(a),B=flat(b);
+    if(!together(games(a),games(b))||ENT_NAMES.some(n=>A[n]!=null&&B[n]!=null&&A[n]!==B[n]))return false;
+    return a.geo||!!a.m||entKeysDiff(A,B).every(d=>ENT_NAMES.includes(d.n));};
+  L.forEach((it,i)=>{
+    const geo=!!it.p.length;let o=it.o;
+    if(geo){const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+      for(const pi of it.p)for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],sc.prims[pi].mins[k]);mx[k]=Math.max(mx[k],sc.prims[pi].maxs[k]);}
+      o=mn.map((v,k)=>(v+mx[k])/2);}
+    if(!o||!o.every(v=>Math.abs(v)<ENT_PARKED))return;
+    X[i]={k:it.k,c:it.c,m:it.m,p:it.p,o:o,geo:geo,f:null};
+    const key=it.c+'|'+(geo?'*'+it.p.length:it.m);if(!kin.has(key))kin.set(key,[]);kin.get(key).push(i);});
+  // each compared with the others of its class and model near it: in order of x, as far as x reaches
+  for(const g of kin.values()){if(g.length<2)continue;
+    g.sort((a,b)=>X[a].o[0]-X[b].o[0]||a-b);
+    for(let n=0;n<g.length;n++)for(let q=n+1;q<g.length;q++){const a=X[g[n]],b=X[g[q]];
+      if(b.o[0]-a.o[0]>1)break;
+      if(Math.abs(a.o[1]-b.o[1])>1||Math.abs(a.o[2]-b.o[2])>1||find(g[n])===find(g[q])||!alike(a,b))continue;
+      up[find(g[q])]=find(g[n]);}}
+  const by=new Map();X.forEach((x,i)=>{const r=find(i);if(!by.has(r))by.set(r,[]);by.get(r).push(i);});
+  const out=[];
+  for(const g of by.values()){if(g.length<2)continue;
+    const tex=(a,b)=>X[a].geo&&entGeoSame(sc,map,X[a].p,X[b].p)<2;
+    const firsts=[],kind=g.map(i=>{let k=firsts.findIndex(j=>!entKeysDiff(flat(X[j]),flat(X[i])).length&&!tex(j,i));if(k<0){k=firsts.length;firsts.push(i);}return k;});
+    const ref=firsts[Math.max(0,firsts.findIndex((_,k)=>kind.filter(q=>q===k).length>1))];
+    out.push({at:g,kind:kind,how:g.map((i,n)=>firsts[kind[n]]===ref?'':entDiffText(entKeysDiff(flat(X[ref]),flat(X[i])),tex(ref,i)))});}
+  return out.sort((p,q)=>p.at[0]-q.at[0]);}
 /*CORE-END*/
 
 // =============================================================================
@@ -3255,35 +3320,81 @@ function nodeName(A,j){
 // AI errors (the button by AI routes): its "no paths", "one-way", "own group" and "in the
 // wall" tags. It follows AI routes (setCvar), and can be turned off while AI routes is on.
 let AIERR=false;
-// Brush errors (the button by AI errors): a tag over each group of duplicate brushes
-// (brushDupGroups), red when the copies are exact, amber when only their corners are the
-// same, and over each place where two brushes' textures flicker on one plane
-// (samePlaneFaces). Like the path nodes' tags they show near the camera, and only where one of
-// the brushes is drawn (a doubled clip's tag comes with Clips). Both are found again whenever
-// the scene is rebuilt (an edit, Undo, Redo), on the first draw after it.
+// Map errors (the button by AI errors): a tag over what is wrong in the map's brushes and in the
+// entities MODIFY can change, near the camera and only where one of them is drawn (a doubled
+// clip's tag comes with Clips), as the path nodes' tags are. Brushes: duplicates (brushDupGroups)
+// and textures that flicker on one plane (samePlaneFaces). Entities: the same one twice or
+// stacked on one spot (stackedEnts), and what is wrong in one by itself (entOwnErrs). Red: an
+// error; amber: likely one. All are found again after an edit, an Undo or a Modify change, on the
+// first draw after it.
 let BRERR=true;
 const BRERR_FAR=2048;
 let BRDUP={sc:null,groups:[],of:new Map()};
 // the entities deleted in Modify (their brushes are still in the text, hidden, until a save):
-// left out of Brush errors, so a brush put back in the world isn't tagged against its old copy
+// left out of Map errors, so a brush put back in the world isn't tagged against its old copy
 // (brush entities only: deleting a light or a pathnode doesn't make them be looked for again)
 function modGone(){const S=new Set();if(typeof MOD!=='undefined'&&MOD&&MOD.ents)for(const m of MOD.ents)if(m.del&&m.ei!=null&&MAP.ents[m.ei]&&MAP.ents[m.ei].prims.some(Boolean))S.add(m.ei);return S;}
-function brushDups(){
+// how far Modify has moved a brush entity's row, [x, y, z], or null (only the Map Editor moves them)
+function modGeoMove(m){return null;}
+// What Modify has done to the brush entities: gone, the deleted ones; off, how far each of the
+// others has been moved; gk, both as text, for the caches below. Read again after a change
+// (errStale); at: when it last came out different.
+let ERRMOD={sc:null,gone:new Set(),off:new Map(),gk:'',at:-1e9};
+function errMod(){
+  if(ERRMOD.sc===SC)return ERRMOD;
+  const G=modGone(),off=new Map();
+  for(const m of MOD.ents)if(m.ei!=null&&!m.del){const t=modGeoMove(m);if(t)off.set(m.ei,t);}
+  const gk=[...G].sort((a,b)=>a-b).join(',')+'/'+[...off].sort((a,b)=>a[0]-b[0]).map(x=>x[0]+':'+x[1].join(' ')).join(',');
+  return ERRMOD={sc:SC,gone:G,off:off,gk:gk,at:ERRMOD.sc0===SC&&ERRMOD.gk===gk?ERRMOD.at:performance.now(),sc0:SC};}
+function errStale(){ERRMOD.sc=null;ENTDUP.sc=null;}
+// The scene the checks look at: every brush entity where the map and Modify have it, whatever
+// has it elsewhere just now (an open door, a flying exploder chunk, an object Simulate moves).
+// POSED holds the entities entPose has put somewhere, with their geometry as the map has it: what
+// they had the first time, kept until the scene is built again, as something that takes hold of an
+// entity later (an exploder's run) may find it already moved.
+const POSED={sc:null,m:new Map()};
+function posedNote(d,X){
+  if(POSED.sc!==SC){POSED.sc=SC;POSED.m.clear();}
+  if(X&&!POSED.m.has(d.ei))POSED.m.set(d.ei,d.gm);}
+let ERRSC={sc:null,gk:'',s:null};
+function errScene(){
+  const M=errMod(),P=POSED.sc===SC?POSED.m:new Map();
+  if(ERRSC.sc===SC&&ERRSC.gk===M.gk)return ERRSC.s||SC;
+  if(!M.off.size&&!P.size){ERRSC={sc:null,gk:'',s:null};return SC;}
+  const sc=Object.assign({},SC,{pos:SC.pos.slice(),facePlane:SC.facePlane.slice(),prims:SC.prims.slice()});
+  for(const ei of new Set([...M.off.keys(),...P.keys()])){const g=P.get(ei),t=M.off.get(ei)||[0,0,0];
+    if(g){if(g.sc)sc.pos.set(g.sc.P,g.sc.v0*3);g.faces.forEach((f,i)=>{sc.facePlane[f]=g.pl[i];});}
+    for(const pi of primsOfEnt(ei)){const r=sc.prims[pi],mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
+      for(let f=r.f0;f<r.f1;f++){const q=sc.facePlane[f];if(q)sc.facePlane[f]=[q[0],q[1],q[2],q[3]+vdot(q,t)];
+        for(let v=sc.faceV0[f],e=v+sc.faceVN[f];v<e;v++)for(let k=0;k<3;k++){const w=(sc.pos[v*3+k]+=t[k]);if(w<mn[k])mn[k]=w;if(w>mx[k])mx[k]=w;}}
+      if(isFinite(mn[0]))sc.prims[pi]=Object.assign({},r,{mins:mn,maxs:mx});}}
+  ERRSC={sc:SC,gk:M.gk,s:sc};return sc;}
+// The brush checks take a moment on a big map, so while Modify is moving brush entities (Trim
+// origin's keys) they wait until it has stopped for ERR_REST ms; now: don't wait (a card, the count).
+const ERR_REST=250;let _errWait=0;
+function brushDups(now){
   if(typeof SC==='undefined'||!SC||!MAP)return BRDUP;
-  const G=modGone(),gk=[...G].sort((a,b)=>a-b).join(',');
-  if(BRDUP.sc!==SC||BRDUP.gk!==gk){let g=[];try{g=brushDupGroups(SC,MAP,ei=>G.has(ei));}catch(err){console.error(err);}
-    const of=new Map();g.forEach((x,i)=>{for(const pi of x.prims)of.set(pi,i);});BRDUP={sc:SC,gk:gk,groups:g,of:of};}
-  return BRDUP;}
+  const M=errMod(),gk=M.gk;
+  if(BRDUP.sc===SC&&BRDUP.gk===gk)return BRDUP;
+  if(!now&&BRDUP.sc===SC&&performance.now()-M.at<ERR_REST){
+    if(!_errWait)_errWait=setTimeout(()=>{_errWait=0;requestDraw();},ERR_REST+10);return BRDUP;}
+  let g=[];try{g=brushDupGroups(errScene(),MAP,ei=>M.gone.has(ei));}catch(err){console.error(err);}
+  const of=new Map();g.forEach((x,i)=>{for(const pi of x.prims)of.set(pi,i);});
+  return BRDUP={sc:SC,gk:gk,groups:g,of:of};}
 // The faces that flicker: two brushes' textures on the very same plane (samePlaneFaces), found on
 // the first draw after a change, as the duplicates are. tags: one for each set of faces that
-// overlap one another, {pairs, prims, at}; of: the pairs each brush is in
+// overlap one another, {pairs, prims, at, n}; of: the pairs each brush is in
 let SAMEPL={sc:null,pairs:[],tags:[],of:new Map()};
-function samePlanes(){
+function samePlanes(now){
   if(typeof SC==='undefined'||!SC||!MAP)return SAMEPL;
-  const D=brushDups();
-  if(SAMEPL.sc===SC&&SAMEPL.gk===D.gk)return SAMEPL;
-  const G=modGone();let L=[];
-  try{L=samePlaneFaces(SC,MAP,ti=>(TEX[ti]||{}).f|0,(a,b)=>D.of.has(a)&&D.of.get(a)===D.of.get(b),ei=>G.has(ei));}catch(err){console.error(err);}
+  const D=brushDups(now);
+  // brush entities one on the other (entDups) have a tag of their own, as copies of a brush do
+  const on=new Map();entDups().groups.forEach((g,i)=>{for(const x of g.items)if(x.p.length)on.set(x.ei,i);});
+  const gk=D.gk+'/'+[...on].map(x=>x.join(':')).join(',');
+  if(SAMEPL.sc===SC&&(SAMEPL.gk===gk||D.gk!==errMod().gk))return SAMEPL;
+  const M=errMod(),sc=errScene();let L=[];
+  const twin=(a,b)=>on.has(a)&&a!==b&&on.get(a)===on.get(b);
+  try{L=samePlaneFaces(sc,MAP,ti=>(TEX[ti]||{}).f|0,(a,b)=>(D.of.has(a)&&D.of.get(a)===D.of.get(b))||twin(SC.prims[a].ent,SC.prims[b].ent),ei=>M.gone.has(ei));}catch(err){console.error(err);}
   const of=new Map(),tags=[],tagOf=new Map();
   for(const o of L){
     for(const pi of[o.pa,o.pb]){if(!of.has(pi))of.set(pi,[]);of.get(pi).push(o);}
@@ -3293,44 +3404,39 @@ function samePlanes(){
       if(y.big>x.big){x.big=y.big;x.at=y.at;x.f=y.f;}tags.splice(tags.indexOf(y),1);t=x;}
     t.pairs.push(o);t.prims.add(o.pa);t.prims.add(o.pb);tagOf.set(o.a,t);tagOf.set(o.b,t);
     if(o.area>t.big){t.big=o.area;t.at=o.at;t.f=o.a;}}
-  return SAMEPL={sc:SC,gk:D.gk,pairs:L,tags:tags,of:of};}
+  for(const t of tags)t.n=sc.facePlane[t.f];
+  return SAMEPL={sc:SC,gk:gk,pairs:L,tags:tags,of:of};}
 function dupName(pi){const p=SC.prims[pi];return p.ent?p.bn+'/e'+p.ent:String(p.bn);}
-function dupCount(){const g=brushDups().groups;return {groups:g.length,extra:g.reduce((a,x)=>a+x.prims.length-1,0)};}
+function dupCount(){const g=brushDups(true).groups;return {groups:g.length,extra:g.reduce((a,x)=>a+x.prims.length-1,0)};}
 function drawBrushIssues2D(){
   if(!BRERR||!SC)return;
-  const B=brushDups(),Z=samePlanes(),E=entDups();if(!B.groups.length&&!Z.tags.length&&!E.groups.length)return;
+  const B=brushDups(),Z=samePlanes(),E=entDups();if(!B.groups.length&&!Z.tags.length&&!E.tags.length)return;
   ctx.font='bold 11px ui-monospace,Menlo,Consolas,monospace';ctx.textBaseline='middle';
-  B.groups.forEach((g,gi)=>{
-    if(!g.prims.some(pi=>{const q=SC.prims[pi];for(let f=q.f0;f<q.f1;f++)if(faceShown(f))return true;return false;}))return;
-    const r=SC.prims[g.prims[0]],wp=[(r.mins[0]+r.maxs[0])/2,(r.mins[1]+r.maxs[1])/2,r.maxs[2]+6];
-    const d=Math.hypot(wp[0]-cam.pos[0],wp[1]-cam.pos[1],wp[2]-cam.pos[2]);
-    if(d>BRERR_FAR)return;
-    const s=project(wp);if(!s||s[0]<0||s[0]>W||s[1]<0||s[1]>H)return;
-    if((d>350||!view.xray)&&!lblSeen('bd'+gi,wp))return;        // X-ray off: no tag through a wall
-    if(g.tag==null)g.tag=dupTagText(g);
-    const txt=g.tag,tw=ctx.measureText(txt).width;
-    ctx.fillStyle='rgba('+TH.labelbg+',.85)';ctx.fillRect(s[0]-tw/2-4,s[1]-8,tw+8,16);
-    ctx.fillStyle=g.kind.some((k,i)=>g.kind.indexOf(k)!==i)?'#ff6b5b':'#ffb020';ctx.fillText(txt,s[0]-tw/2,s[1]);});
-  // the flickering faces: the tag just in front of where they overlap
-  Z.tags.forEach((t,ti)=>{
-    if(!t.pairs.some(o=>faceShown(o.a)&&faceShown(o.b)))return;
-    const n=SC.facePlane[t.f],wp=[0,1,2].map(k=>t.at[k]+n[k]*3);
+  // One tag at wp, near the camera and in sight; key names it for lblSeen, which is asked again when
+  // the spot changes (Modify moves an entity while the camera stands still). Tags that would lie
+  // over one another (a crate whose own brush is doubled too) go one above the other.
+  const put=[];
+  const tag=(key,wp,txt,col)=>{
     const d=Math.hypot(wp[0]-cam.pos[0],wp[1]-cam.pos[1],wp[2]-cam.pos[2]);if(d>BRERR_FAR)return;
     const s=project(wp);if(!s||s[0]<0||s[0]>W||s[1]<0||s[1]>H)return;
-    if((d>350||!view.xray)&&!lblSeen('bz'+ti,wp))return;
-    const L=[...t.prims],txt='\u26a0 same plane, flickers: brushes '+L.slice(0,6).map(dupName).join(', ')+(L.length>6?' and '+(L.length-6)+' more':''),tw=ctx.measureText(txt).width;
-    ctx.fillStyle='rgba('+TH.labelbg+',.85)';ctx.fillRect(s[0]-tw/2-4,s[1]-8,tw+8,16);
-    ctx.fillStyle='#ff6b5b';ctx.fillText(txt,s[0]-tw/2,s[1]);});
-  // stacked entities: over the first of them that is drawn, where Modify has it now
-  E.groups.forEach((g,gi)=>{
-    const ei=g.ents.find(x=>entShown(x)||MOD_HID.has(x));if(ei==null)return;
-    const m=MOD.ents.find(r=>r.ei===ei),o=m?modOrigin(m):ENTS[ei].origin,b=ENTS[ei].box;if(!o)return;
-    const wp=[o[0],o[1],o[2]+(b?b.maxs[2]:16)+6],d=Math.hypot(wp[0]-cam.pos[0],wp[1]-cam.pos[1],wp[2]-cam.pos[2]);if(d>BRERR_FAR)return;
-    const s=project(wp);if(!s||s[0]<0||s[0]>W||s[1]<0||s[1]>H)return;
-    if((d>350||!view.xray)&&!lblSeen('be'+gi,wp))return;
-    const txt='\u26a0 stacked: entities '+g.ents.join(', ')+(g.same?'':' (turned other ways)'),tw=ctx.measureText(txt).width;
-    ctx.fillStyle='rgba('+TH.labelbg+',.85)';ctx.fillRect(s[0]-tw/2-4,s[1]-8,tw+8,16);
-    ctx.fillStyle=g.same?'#ff6b5b':'#ffb020';ctx.fillText(txt,s[0]-tw/2,s[1]);});
+    if((d>350||!view.xray)&&!lblSeen(key+':'+wp.map(Math.round).join(' '),wp))return;      // X-ray off: no tag through a wall
+    if(typeof txt==='function')txt=txt();
+    const tw=ctx.measureText(txt).width+8,x=s[0]-tw/2;let y=s[1]-8;
+    for(let n=0;n<8;n++){const o=put.find(q=>q[0]<x+tw&&x<q[0]+q[2]&&Math.abs(q[1]-y)<17);if(!o)break;y=o[1]-17;}
+    put.push([x,y,tw]);
+    ctx.fillStyle='rgba('+TH.labelbg+',.85)';ctx.fillRect(x,y,tw,16);ctx.fillStyle=col;ctx.fillText(txt,x+4,y+8);};
+  B.groups.forEach(g=>{
+    if(!g.prims.some(pi=>{const q=SC.prims[pi];for(let f=q.f0;f<q.f1;f++)if(faceShown(f))return true;return false;}))return;
+    const r=SC.prims[g.prims[0]];
+    tag('bd'+g.prims[0],[(r.mins[0]+r.maxs[0])/2,(r.mins[1]+r.maxs[1])/2,r.maxs[2]+6],()=>{if(g.tag==null)g.tag=dupTagText(g);return g.tag;},
+      g.kind.some((k,i)=>g.kind.indexOf(k)!==i)?'#ff6b5b':'#ffb020');});
+  // the flickering faces: the tag just in front of where they overlap
+  Z.tags.forEach(t=>{
+    if(!t.n||!t.pairs.some(o=>faceShown(o.a)&&faceShown(o.b)))return;
+    tag('bz'+t.f,[0,1,2].map(k=>t.at[k]+t.n[k]*3),()=>{const L=[...t.prims];
+      return '\u26a0 same plane, flickers: brushes '+L.slice(0,6).map(dupName).join(', ')+(L.length>6?' and '+(L.length-6)+' more':'');},'#ff6b5b');});
+  // the entities: over the first of them that is drawn, where Modify has it now
+  for(const t of E.tags){const x=t.items.find(errDrawn),wp=x&&errTop(x);if(wp)tag('be'+x.key,wp,t.txt,t.lv>1?'#ff6b5b':'#ffb020');}
 }
 // A group's tag: its exact copies, then the brushes with the same corners but another look,
 // each with how it differs from the group's first copy (or its first brush, when nothing in
@@ -3388,7 +3494,7 @@ function dupCardHtml(g,pi){
 // The line on a brush's info card for its faces that flicker against another brush's: which, with
 // links to both, and what to do about it
 function planeCardHtml(pi){
-  const L=samePlanes().of.get(pi);if(!L||!L.length)return '';
+  const L=samePlanes(true).of.get(pi);if(!L||!L.length)return '';
   const nm=f=>esc(((TEX[SC.faceTex[f]]||{}).n||'').replace(/^textures\//,'')),link=(p,f,t)=>'<a class="fsel" data-facesel="'+p+':'+SC.faceSide[f]+'" title="Select this face">'+t+'</a>';
   let other=false;
   const say=o=>{const mine=o.pa===pi,f=mine?o.a:o.b,g=mine?o.b:o.a,q=mine?o.pb:o.pa,r=SC.prims[q],ent=r.ent!==SC.prims[pi].ent;other=other||ent;
@@ -3399,33 +3505,162 @@ function planeCardHtml(pi){
     (other?' (No harm if the level script only ever shows one of the two.)':'')+'</div>';}
 function dupExtraCopies(){
   const out=[];
-  for(const g of brushDups().groups)for(const L of dupKinds(g))for(const pi of L.slice(1))if(isWorldlike(SC.prims[pi].ent))out.push(pi);
+  for(const g of brushDups(true).groups)for(const L of dupKinds(g))for(const pi of L.slice(1))if(isWorldlike(SC.prims[pi].ent))out.push(pi);
   return out;}
-// Stacked entities (stackedEnts), as Modify has them now: found again after every Modify change
-// (modChanged) and every scene rebuild
-let ENTDUP={sc:null,groups:[]};
+// ---- Map errors: the entities ----------------------------------------------------------------
+// The entities the checks look at, as Modify has them now: the map's own (a .bsp's static props
+// and the brush entities too) and the ones added in Modify that no save has written yet. Left
+// out: deleted ones, a Copy still following the mouse (modNewEnts), the kinds that become part
+// of the world, the viewer's own leaf groups, and what the level script spawns. Each:
+//   {key: 'e'+entity number or 'n'+Modify's own number, ei: null for a new one, m: Modify's row or
+//    null, n: which new one, k: keys, c: class, m0: model path, o: origin, p: brushes}
+// An entity Modify hasn't touched keeps its record while the map's text stays the same.
+let ERRITEMS={map:null,L:[]};
+function errItem(key,ei,m,n,k){
+  const c=String(k.classname||'').toLowerCase();
+  return{key:key,ei:ei,m:m,n:n,k:k,c:c,m0:tikOf(String(k.model||''),c),o:parseVec(k.origin,3),
+    p:ei==null?[]:primsOfEnt(ei).filter(pi=>SC.prims[pi].f1>SC.prims[pi].f0&&isFinite(SC.prims[pi].mins[0]))};}
+function errItems(){
+  if(ERRITEMS.map!==MAP)ERRITEMS={map:MAP,L:MAP.ents.map((e,ei)=>ei<1||e.scr||WORLDLIKE[e.cls]||e.cls==='vis_leafgroup'?null:errItem('e'+ei,ei,null,0,e.kvl))};
+  const L=ERRITEMS.L.slice();
+  for(const m of MOD.ents){if(m.ei==null||!L[m.ei])continue;
+    if(m.del){L[m.ei]=null;continue;}
+    if(!modKvEdited(m)){L[m.ei]=Object.assign({},L[m.ei],{m:m});continue;}
+    const k=simKvl(m);
+    // (a brush entity's row always has an "origin", its anchor, whether the map gives it one or not)
+    if(MAP.ents[m.ei].prims.some(Boolean)&&MAP.ents[m.ei].kvl.origin==null)delete k.origin;
+    L[m.ei]=errItem('e'+m.ei,m.ei,m,0,k);}
+  modNewEnts().forEach((m,i)=>L.push(errItem('n'+m.id,null,m,i+1,simKvl(m))));
+  return L.filter(Boolean);}
+function errName(x){return x.ei!=null?String(x.ei):'new '+x.n;}
+function errDrawn(x){return x.ei!=null&&!MOD_HID.has(x.ei)?entVisible(x.ei):!!x.m&&modDrawn(MOD.ents.indexOf(x.m));}
+// where an entity's tag goes: just over its brushes, or over its box
+function errTop(x){
+  if(x.p.length){const mn=[1e30,1e30],mx=[-1e30,-1e30,-1e30];
+    for(const pi of x.p){const r=SC.prims[pi];for(let k=0;k<3;k++){if(k<2)mn[k]=Math.min(mn[k],r.mins[k]);mx[k]=Math.max(mx[k],r.maxs[k]);}}
+    return[(mn[0]+mx[0])/2,(mn[1]+mx[1])/2,mx[2]+6];}
+  if(!x.o)return null;
+  const b=x.m&&(x.ei==null||modKvEdited(x.m))?modBox(x.m):ENTS[x.ei].box;
+  return[x.o[0],x.o[1],x.o[2]+(b?b.maxs[2]:16)+6];}
+// the models the build (D.nomdl) or Modify looked for and the loaded paks don't have
+let NOMDL=null;
+function modelMissing(p){
+  if(!NOMDL||NOMDL.d!==D)NOMDL={d:D,s:new Set(D.nomdl||[])};
+  return NOMDL.s.has(p)||SIM.fail.get(p)==='not found in the loaded paks';}
+// What is wrong in one entity by itself, from what the game does with it (OpenMoHAA's code) or the
+// map compiler says of it: [{lv: 2 an error, 1 likely one, t: the tag's words, why: the card's}].
+// tn: every targetname there is; brush: the classes made of brushes; noOrg: the turning brush
+// entities with no origin (the Map Editor's edNoOrigin).
+function entOwnErrs(x,tn,brush,noOrg){
+  const out=[],add=(lv,t,why)=>out.push({lv:lv,t:t,why:why}),k=x.k,c=x.c,mdl=String(k.model||'').trim();
+  // Entity::setModel: "Bad model name"
+  if(x.m0&&!/\.(spr|bsp)$/i.test(mdl)&&modelMissing(x.m0))
+    add(2,'model not in the paks',x.m0+' isn\'t in the loaded paks, so the game can\'t show it: check its "model" key, or add the pak it comes in to the viewer\'s pak list');
+  if(x.m0&&k.scale!=null&&!(parseFloat(k.scale)>0))
+    add(2,'scale '+k.scale,'"scale" "'+k.scale+'" leaves nothing of the model to see: it takes a number above 0 (1 is the model\'s own size)');
+  // SpawnArgs::getClassDef: a class the game hasn't got is looked for in the model's .tik, else it is an Object
+  if(c&&c!=='light'&&!GAME_CLASS[c]&&!cspecClass(c)&&!mdl){
+    if(!x.p.length&&tikOf('',c))add(2,'no "model" key','the game finds the class '+c+' only through its model\'s .tik, so with no "model" key it spawns as a plain Object with nothing to see: give it "model" "'+tikOf('',c).replace(/^models\//,'')+'"');
+    else add(1,'unknown class','the game has no class '+c+' and it has no model to take one from, so it spawns as a plain Object that does nothing: check how "classname" is spelled');}
+  // a trigger nothing can touch, and no targetname to set it off by
+  if(!x.p.length&&!k.setsize&&!mdl&&!k.targetname){
+    if(/^trigger_/.test(c)&&c!=='trigger_relay')add(2,'trigger with no size','it has neither brushes nor a "setsize", so nothing can touch it, and no targetname for something else to set it off by: it never goes off');
+    else if(/^func_/.test(c)&&brush.has(c)&&!/^func_(remove|emitter)$/.test(c))add(2,'no brushes','a '+c+' is made of brushes and this one has none (and no model): there is nothing of it in the game');}
+  if(noOrg.has(x.ei))add(c==='script_object'?1:2,'no origin','it has no "origin" key or origin brush, so the game turns it about the world\'s 0 0 0'+(/^func_(crate|barrel)$/.test(c)?': shot, it jumps about':c==='func_rotatingdoor'?': opened, it swings away':' when a script does')+'. Class specs in the EDITOR section (Edit map on) gives it one');
+  // a target nothing has: the compiler's "light ... has missing target"; a trigger that only sets something off
+  const tg=String(k.target||'').replace(/^\$/,'').toLowerCase();
+  if(tg&&!tn.has(tg)){
+    if(c==='light')add(1,'target missing','no entity has the targetname '+k.target+', which it aims at: the compiler bakes it as a plain light shining every way, not a spotlight');
+    else if(/^trigger_/.test(c)&&!k.setthread)add(1,'target missing','no entity has the targetname '+k.target+', and it has no "setthread": its target sets nothing off (unless the level script spawns an entity with that name)');}
+  return out;}
+// Everything found in the entities. groups: stackedEnts', {items, kind, how}; of: item key -> its
+// group; own: item key -> its own errors; tags: one for each group and each other entity with an
+// error, {items, txt, lv}. Found again after every Modify change (errStale) and scene rebuild.
+let ENTDUP={sc:null,items:[],groups:[],of:new Map(),own:new Map(),tags:[]};
+let ERRBRUSH=null;
 function entDups(){
-  if(typeof SC==='undefined'||!SC||!MAP)return ENTDUP;
-  if(ENTDUP.sc!==SC){const rows=new Map();for(const m of MOD.ents)if(m.ei!=null)rows.set(m.ei,m);let g=[];
-    try{g=stackedEnts(MAP,ei=>{const m=rows.get(ei);return !m?MAP.ents[ei].kvl:m.del?null:modKvl(m);});}catch(err){console.error(err);}
-    ENTDUP={sc:SC,groups:g};}
-  return ENTDUP;}
-// every stacked spot's extra copies (all but the first in map order; only where they are turned
-// alike and have no targetname, which the level script may use)
-function entDupExtras(){const out=[];for(const g of entDups().groups)if(g.same&&!g.ents.some(ei=>entKvlNow(ei).targetname))for(const ei of g.ents.slice(1))out.push(ei);return out;}
-function selectEntDupCopies(){
-  const L=entDupExtras();SEL.clear();for(const ei of L)SEL.add('e'+ei);lastHit=null;selectionChanged();
-  flash(L.length?L.length+' stacked extra cop'+(L.length===1?'y':'ies')+' selected (the first on each spot is left out): Modify\'s Delete takes them away':'No stacked copies to select');}
-// The line on a stacked entity's info card: the others on its spot, each a link that selects it
-function entDupCardHtml(ei){
-  const g=entDups().groups.find(x=>x.ents.includes(ei));if(!g)return '';
-  const o=g.ents.filter(x=>x!==ei),link=x=>'<a class="fsel" data-sel="'+x+'" title="Select this entity">entity '+x+'</a>';
-  let s='<div class="note" style="color:var(--err);margin-top:4px">\u26a0 Stacked: '+o.map(link).join(', ')+(o.length===1?' is':' are')+
-    (g.same?' this entity again (the same class, model and angles)':' the same class and model, turned another way,')+' on this very spot. The one on top hides the other,'+
-    ' which shows like a ghost once one of them is moved, turned or mirrored: delete the one not wanted.</div>';
-  const n=entDupExtras().length;
-  if(n)s+='<div class="row" style="margin-top:2px"><button class="sm" data-selentdups="1" title="Select the extra copy on every stacked spot in the map (the first on each is left out), for Modify\'s Delete">Select every extra copy ('+n+')</button></div>';
+  if(typeof SC==='undefined'||!SC||!MAP||ENTDUP.sc===SC)return ENTDUP;
+  const R={sc:SC,items:[],groups:[],of:new Map(),own:new Map(),tags:[]};
+  try{
+    const L=R.items=errItems(),EA=window.MOHAA_EDITOR_API;
+    if(!ERRBRUSH||ERRBRUSH.d!==D)ERRBRUSH={d:D,s:new Set((D.bcls||[]).map(b=>String(b[0]).toLowerCase()))};
+    for(const g of stackedEnts(errScene(),MAP,L.map(x=>({k:x.k,c:x.c,m:x.m0,o:x.o,p:x.p})))){
+      const q={items:g.at.map(i=>L[i]),kind:g.kind,how:g.how};R.groups.push(q);for(const x of q.items)R.of.set(x.key,q);}
+    const tn=new Set();for(const x of L)if(x.k.targetname)tn.add(x.k.targetname.toLowerCase());
+    for(const e of MAP.ents)if(e.scr&&e.kvl.targetname)tn.add(e.kvl.targetname.toLowerCase());
+    let no=new Set();try{no=new Set(EA&&EA.edNoOriginEvery?EA.edNoOriginEvery():[]);}catch(_e){}
+    for(const x of L){const o=entOwnErrs(x,tn,ERRBRUSH.s,no);if(o.length)R.own.set(x.key,o);}
+    for(const g of R.groups)R.tags.push(entTag(g.items,g,R.own));
+    for(const x of L)if(R.own.has(x.key)&&!R.of.has(x.key))R.tags.push(entTag([x],null,R.own));
+  }catch(err){console.error(err);}
+  return ENTDUP=R;}
+// a group's entities by kind: [[item, ...], ...], each list in map order
+function entKinds(g){const K=[];g.items.forEach((x,i)=>{(K[g.kind[i]]=K[g.kind[i]]||[]).push(x);});return K;}
+// A tag's words: "duplicate: entities 12, new 1 \u00b7 stacked: 14 (other angles)", with what is wrong in
+// each by itself after it: "12, 14: model not in the paks"
+function entTag(items,g,own){
+  const few=L=>L.slice(0,8).map(errName).join(', ')+(L.length>8?' and '+(L.length-8)+' more':''),part=[];let lv=1;
+  if(g){const K=entKinds(g),how=x=>{const h=g.how[g.items.indexOf(x)];return h?' ('+h+')':'';};
+    const dup=K.filter(l=>l.length>1),lone=K.filter(l=>l.length===1).map(l=>l[0]);
+    if(dup.length){lv=2;part.push('duplicate: entities '+dup.map(l=>few(l)+how(l[0])).join(' \u00b7 '));}
+    if(lone.length)part.push('stacked: '+(dup.length?'':'entities ')+lone.slice(0,8).map(x=>errName(x)+how(x)).join(', ')+(lone.length>8?' and '+(lone.length-8)+' more':''));}
+  const by=new Map();for(const x of items)for(const e of own.get(x.key)||[]){lv=Math.max(lv,e.lv);if(!by.has(e.t))by.set(e.t,[]);by.get(e.t).push(x);}
+  for(const[t,l]of by)part.push((g?few(l):'entity '+errName(l[0]))+': '+t);
+  return{items:items,txt:'\u26a0 '+part.join(' \u00b7 '),lv:lv};}
+// Every spot's extra copies, brush entities (geo) or point entities: all but the first of the ones
+// alike in every key, and none that have a targetname, which the level script may use
+function entDupExtras(geo){const out=[];
+  for(const g of entDups().groups)for(const l of entKinds(g))if(l.length>1&&!!l[0].p.length===geo&&!l[0].k.targetname)out.push(...l.slice(1));
+  return out;}
+function selectEntDupCopies(geo){
+  if(MOD.trim||MOD.placing){flash('Finish moving or trimming first');return;}
+  const L=entDupExtras(geo);SEL.clear();MOD.sel=-1;MOD.multi.clear();
+  for(const x of L)if(x.ei!=null)SEL.add('e'+x.ei);
+  lastHit=null;selectionChanged();
+  // the ones not saved yet are only in Modify
+  for(const x of L)if(x.ei==null){if(MOD.sel<0)MOD.sel=MOD.ents.indexOf(x.m);else MOD.multi.add(x.m);}
+  modRender();requestDraw();
+  flash(L.length?L.length+' extra cop'+(L.length===1?'y':'ies')+' of duplicate entities selected (the first on each spot is left out): '+(geo&&!window.__EDITON__?'with Edit map on, ':'')+'Delete takes '+(L.length===1?'it':'them')+' away'+
+    (!geo&&L.some(x=>x.ei!=null&&x.m&&modKvEdited(x.m))?' (one of the map\'s own that Modify has changed goes back to how the map has it)':''):'No exact copies to select');}
+// The lines on an entity's info card (key: its item's): the others on its spot, each a link that
+// selects it, what is wrong in it by itself, and its brushes with errors of their own
+function entErrHtml(key){
+  const E=entDups(),g=E.of.get(key),x=E.items.find(q=>q.key===key),own=E.own.get(key)||[];if(!x)return '';
+  const note=(s,lv)=>'<div class="note" style="color:var(--'+(lv>1?'err':'warn')+');margin-top:4px">\u26a0 '+s+'</div>';
+  const link=q=>q.ei!=null?'<a class="fsel" data-sel="'+q.ei+'" title="Select this entity">entity '+q.ei+'</a>':
+    '<a class="fsel" data-modsel="'+q.m.id+'" title="Select this entity in Modify (not saved yet)">new entity '+q.n+'</a>';
+  let s='';
+  if(g){const mine=g.kind[g.items.indexOf(x)],geo=!!x.p.length,same=[],other=[];
+    g.items.forEach((q,i)=>{if(q!==x)(g.kind[i]===mine?same:other).push(q);});
+    const v=(q,d)=>esc(d.n)+' '+esc(d.b==null?'none':d.b)+' there, '+esc(d.a==null?'none':d.a)+' here';
+    const how=q=>{const D=entKeysDiff(entKeysFlat(x.k,geo),entKeysFlat(q.k,geo)),w=D.slice(0,4).map(d=>v(q,d));if(D.length>4)w.push((D.length-4)+' more keys');
+      if(geo&&entGeoSame(errScene(),MAP,x.p,q.p)<2)w.push('other textures or contents');return w.length?' ('+w.join('; ')+')':'';};
+    const does=x.c==='light'?'The compiler bakes them all, so the spot is lit that many times over':
+      x.c==='info_pathnode'?'The game links only one of them ("Duplicate node ... not linked")':
+      /^trigger_/.test(x.c)?'Each goes off by itself':
+      x.m0||geo?'The one on top hides the other, which shows like a ghost once one of them is moved, turned or broken':'The game spawns each of them';
+    if(same.length)s+=note('Duplicate: '+same.map(link).join(', ')+(same.length===1?' is':' are')+' this very entity again, on this very spot (the same class, '+(geo?'brushes':'model, angles, scale')+' and every other key). '+does+': delete the one not wanted.',2);
+    if(other.length)s+=note((same.length?'Also stacked':'Stacked')+' on this very spot, the same class and '+(geo?'brushes':'model')+' but not alike: '+other.map(q=>link(q)+how(q)).join(', ')+'. '+does+': delete the one not wanted, or leave them if they are meant so.',1);
+    const n=entDupExtras(geo).length;
+    if(n)s+='<div class="row" style="margin-top:2px"><button class="sm" data-selentdups="'+(geo?1:0)+'" title="Select the extra copy on every such spot in the map, '+(geo?'brush':'point')+' entities only (the first on each is left out, and any with a targetname), for Delete">Select every extra copy ('+n+')</button></div>';}
+  for(const e of own)s+=note(esc(e.t[0].toUpperCase()+e.t.slice(1))+': '+esc(e.why)+'.',e.lv);
+  if(x.p.length){const D=brushDups(true),Z=samePlanes(true),L=x.p.filter(pi=>D.of.has(pi)||Z.of.has(pi));
+    if(L.length)s+=note((L.length===1?'One of its brushes has an error':L.length+' of its brushes have errors')+' of '+(L.length===1?'its':'their')+' own: '+
+      L.slice(0,8).map(pi=>'<a class="fsel" data-primsel="'+pi+'" title="Select this brush: its card says what is wrong">brush '+SC.prims[pi].bn+'</a>').join(', ')+(L.length>8?' and '+(L.length-8)+' more':'')+'.',2);}
   return s;}
+// What Map errors has found in the whole map, in words, for the button's click and its tooltip
+function errCounts(){
+  const c=dupCount(),z=samePlanes(true).tags.length,E=entDups(),n=(k,one,many)=>k+' '+(k===1?one:many),out=[];
+  if(c.groups)out.push(n(c.groups,'brush is','brushes are')+' in the map more than once ('+n(c.extra,'extra copy','extra copies')+')');
+  if(z)out.push(n(z,'place has','places have')+' textures flickering on the same plane');
+  const dup=E.groups.filter(g=>entKinds(g).some(l=>l.length>1)).length,st=E.groups.length-dup;
+  if(dup)out.push(n(dup,'spot has','spots have')+' the same entity more than once');
+  if(st)out.push(n(st,'spot has','spots have')+' entities stacked on it');
+  const by=new Map();for(const l of E.own.values())for(const e of l){const t=/^scale /.test(e.t)?'bad scale':e.t;by.set(t,(by.get(t)||0)+1);}
+  if(E.own.size)out.push(n(E.own.size,'entity has','entities have')+' an error of '+(E.own.size===1?'its':'their')+' own ('+[...by].map(([t,k])=>t+(k>1?' \u00d7'+k:'')).join(', ')+')');
+  return out;}
+function errTip(){const b=$('bBrErr');if(!b)return;if(b.dataset.t0==null)b.dataset.t0=b.title;
+  const L=SC&&MAP?errCounts():null;b.title=b.dataset.t0+(L?'\n\nThis map: '+(L.length?L.join('; '):'none found'):'');}
 function selectDupCopies(){
   const L=dupExtraCopies();SEL.clear();for(const pi of L)SEL.add('p'+pi);lastHit=null;selectionChanged();
   flash(L.length?L.length+' extra cop'+(L.length===1?'y':'ies')+' of duplicate brushes selected (the first of each is left out)'+(window.__EDITON__?': Delete takes them away':': with Edit map on, Delete takes them away'):'No exact copies to select');}
@@ -7382,7 +7617,7 @@ function drawLines(vp){
 // ---- 2D overlay: labels, the Radiant fly crosshair -------------------------------------
 let _d2d=true;                // the overlay has something on it (cleared only then)
 function draw2D(){
-  const any=view.labels||radFly||(view.leak&&leakHas())||GRID.on||!!(PA_ISS&&PA_ISS.n&&MOD.ents.length)||!!(CVARS.ai_showroutes&&ROUTES&&ROUTES.tags&&ROUTES.tags.size)||(BRERR&&!!SC&&(brushDups().groups.length>0||samePlanes().tags.length>0||entDups().groups.length>0));
+  const any=view.labels||radFly||(view.leak&&leakHas())||GRID.on||!!(PA_ISS&&PA_ISS.n&&MOD.ents.length)||!!(CVARS.ai_showroutes&&ROUTES&&ROUTES.tags&&ROUTES.tags.size)||(BRERR&&!!SC&&(brushDups().groups.length>0||samePlanes().tags.length>0||entDups().tags.length>0));
   if(!any&&!_d2d)return;
   ctx.clearRect(0,0,W,H);_d2d=!!any;
   const selE=selectedEnts();
@@ -8424,7 +8659,7 @@ function doorPose(d){entPose(d,doorXf(d.ei));}
 // and box (o, mins, maxs) and a cache for its geometry (gm).
 function entPose(d,X){
   if(!gl)return;
-  const g=doorGeom(d);
+  const g=doorGeom(d);posedNote(d,X);
   if(g.sc){const s=g.sc;xfSpan(X,s.P,SC.pos,s.v0*3);
     gl.bindBuffer(gl.ARRAY_BUFFER,B.pos);gl.bufferSubData(gl.ARRAY_BUFFER,s.v0*12,SC.pos.subarray(s.v0*3,s.v1*3));}
   g.faces.forEach((f,i)=>{const p=g.pl[i];if(!p)return;
@@ -11568,9 +11803,9 @@ function buildPanel(){
   $('bRoutes').onclick=()=>{setCvar('ai_showroutes',CVARS.ai_showroutes?0:1);syncButtons();
     flash(CVARS.ai_showroutes?'AI routes on (ai_showroutes 1): '+routesFrom():'AI routes off (ai_showroutes 0)');};
   AIERR=TRACEPATH=!!CVARS.ai_showroutes;
-  $('bBrErr').onclick=()=>{BRERR=!BRERR;syncButtons();saveOpts();requestDraw();const c=dupCount(),z=BRERR?samePlanes().tags.length:0,se=BRERR?entDups().groups.length:0;
-    flash(!BRERR?'Brush errors hidden':c.groups||z?'Brush errors shown: '+[c.groups?c.groups+(c.groups===1?' brush is':' brushes are')+' in the map more than once ('+
-      c.extra+' extra cop'+(c.extra===1?'y':'ies')+')':'',z?z+(z===1?' place has':' places have')+' textures flickering on the same plane':'',se?se+(se===1?' spot has':' spots have')+' entities stacked on it':''].filter(Boolean).join(', ')+', each tagged near the camera where it is drawn':'Brush errors shown: no brush is in the map twice, no textures flicker on the same plane and no entities are stacked');};
+  $('bBrErr').onclick=()=>{BRERR=!BRERR;syncButtons();saveOpts();requestDraw();const L=BRERR?errCounts():[];
+    flash(!BRERR?'Map errors hidden':L.length?'Map errors shown: '+L.join('; ')+'. Each is tagged near the camera where it is drawn':'Map errors shown: none found in the map\'s brushes or entities');};
+  $('bBrErr').onmouseenter=errTip;       // the counts as they are now, after Modify's changes too
   $('bAiErr').onclick=()=>{AIERR=!AIERR;syncButtons();requestDraw();
     flash(AIERR?'AI errors shown: no paths, one-way, own group, in the wall, no angle':'AI errors hidden');};
   if(!routesOk()){$('bRoutes').disabled=true;$('bRoutes').title='This map has no AI paths (no .pth file in the paks, or one the viewer couldn\'t read): ai_showroutes has nothing to draw';}
@@ -11655,8 +11890,7 @@ function syncButtons(){
   $('bSunFlare').classList.toggle('on',sunFlare&&sunHas());
   $('bRoutes').classList.toggle('on',!!CVARS.ai_showroutes&&routesOk());
   $('bAiErr').classList.toggle('on',AIERR);
-  {const b=$('bBrErr');b.classList.toggle('on',BRERR);if(b.dataset.t0==null)b.dataset.t0=b.title;
-    const c=SC?dupCount():null;b.title=b.dataset.t0+(c?'\nThis map: '+(c.groups?c.groups+(c.groups===1?' brush':' brushes')+' more than once ('+c.extra+' extra cop'+(c.extra===1?'y':'ies')+')':'no brush twice')+(BRERR?(z=>z?', '+z+(z===1?' place':' places')+' where textures flicker on the same plane':', no textures flickering on the same plane')(samePlanes().tags.length)+(n=>n?', '+n+(n===1?' spot':' spots')+' with entities stacked':'')(entDups().groups.length):''):'');}
+  {const b=$('bBrErr');b.classList.toggle('on',BRERR);}
   // a look is on while everything it sets is still as it set it
   $('bGameView').classList.toggle('on',lookOn('game')&&(hiddenMask&C_NEW)===LOOK_NEW.game);
   $('bEditView').classList.toggle('on',lookOn('edit')&&(hiddenMask&C_NEW)===LOOK_NEW.edit);
@@ -12320,27 +12554,37 @@ $('stats').addEventListener('click',e=>{if(e.target.closest('[data-errs]'))showI
   if(e.target.closest('[data-leak]')){if(!view.leak)toggleDisplay('leak');else leakCard();}});
 function showInfo(mode){
   showInfoCard(mode);
-  // the entities a selection card shows (not a new entity's card: its own box keeps it up to
-  // date), so it can follow Modify (cardFollowMod)
+  // what a selection card shows, so it can follow Modify (cardFollowMod): the map's entities by
+  // number, or the one new entity ("n" and its id); and whose errors it lists
   const cur=MOD&&MOD.ents?MOD.ents[MOD.sel]:null;
-  _cardEnts=infoMode==='sel'&&SEL.size&&!(cur&&!modIsMap(cur))?[...selectedEnts()].slice(0,400):null;
+  _cardEnts=null;_cardErr='';
+  if(infoMode==='sel'&&cur&&!modIsMap(cur)){_cardErr='n'+cur.id;_cardEnts=[_cardErr];}
+  else if(infoMode==='sel'&&SEL.size){
+    _cardEnts=[...selectedEnts()].slice(0,400);const P=selectedPrims();
+    if(SEL.size===1){const ei=P.length?(SC.prims[P[0]]||{ent:0}).ent:_cardEnts[0];if(ei>0&&!isWorldlike(ei))_cardErr='e'+ei;}}
   _cardSig=_cardEnts?cardModSig(_cardEnts):'';
 }
 // The info card follows Modify: when the keys of an entity it shows change (typed in Edit
 // parameters, Trim origin, Yaw, Undo, Redo...), the card and the Selection panel are built
-// again a moment later, the card kept where it was scrolled to. Not while something on the
+// again a moment later, the card kept where it was scrolled to. So they are when only its
+// errors change: the entity it was stacked with has moved away. Not while something on the
 // card itself is being typed in.
-let _cardEnts=null,_cardSig='',_cardFollowT=0;
+let _cardEnts=null,_cardErr='',_cardSig='',_cardFollowT=0;
 function cardModSig(L){
-  if(!L.length||!MOD||!MOD.ents)return '';
-  const by=new Map();for(const m of MOD.ents)if(modIsMap(m))by.set(m.ei,m);
-  let s='';for(const ei of L){const m=by.get(ei);s+=ei+(m?(m.del?':del:':':')+JSON.stringify(m.kv):'')+'|';}
-  return s;}
+  if(!MOD||!MOD.ents)return '';
+  const by=new Map();for(const m of MOD.ents)by.set(modIsMap(m)?m.ei:'n'+m.id,m);
+  let s='';for(const k of L){const m=by.get(k);s+=k+(m?(m.del?':del:':':')+JSON.stringify(m.kv)+(!modIsMap(m)&&MOD.ents[MOD.edit]===m?':edit':''):'')+'|';}
+  return s+(_cardErr?entErrHtml(_cardErr):'');}
 function cardFollowMod(){
-  if(!_cardEnts||_cardFollowT||!$('info').classList.contains('on')||cardModSig(_cardEnts)===_cardSig)return;
+  if(!_cardEnts||_cardFollowT||!$('info').classList.contains('on'))return;
   _cardFollowT=setTimeout(()=>{_cardFollowT=0;
-    if(!_cardEnts||!$('info').classList.contains('on')||cardModSig(_cardEnts)===_cardSig)return;
-    const a=document.activeElement;
+    if(!_cardEnts||!SC||!$('info').classList.contains('on'))return;
+    // a brush entity is being moved: its brushes are looked at once it rests
+    if(performance.now()-errMod().at<ERR_REST){cardFollowMod();return;}
+    const sig=cardModSig(_cardEnts);if(sig===_cardSig)return;
+    const a=document.activeElement,box=$('cardModTxt'),i=box?MOD.ents.findIndex(m=>'n'+m.id===_cardEnts[0]):-1;
+    // a new entity's parameters being typed, or typed but not readable yet: they stay as they are
+    if(i>=0&&(a===box||$('cardModErr').classList.contains('warn'))){$('cardModDyn').innerHTML=infoModDyn(i);_cardSig=sig;return;}
     if(a&&$('info').contains(a)&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)){cardFollowMod();return;}
     const top=$('infoBody').scrollTop;showInfo(infoMode);$('infoBody').scrollTop=top;updateSelPanel();},150);}
 function showInfoCard(mode){
@@ -12383,6 +12627,7 @@ function infoModDyn(i){
   const m=MOD.ents[i],o=modOrigin(m),b=modBox(m),X=modLook(m),c=X.mcol||X.col,cls=modCls(m),tn=modKv(m,'targetname');
   let h='<div><span class="sw" style="background:rgb('+c.map(v=>Math.round(v*255)).join(',')+')"></span><b>'+esc(modKv(m,'classname')||'?')+'</b>'+(tn?'  <span style="color:var(--accent)">$'+esc(tn)+'</span>':'')+' <span class="warn">new</span></div>';
   h+='<div class="note">Added in Modify, not saved: it isn\'t in the .bsp or the .map yet, so it has no entity number (the game gives one when the saved map loads) and the level script, Find and the cvars don\'t see it. Save as .bsp / .map writes it after the map\'s own entities.</div>';
+  h+=entErrHtml('n'+m.id);
   const amin=[o[0]+b.mins[0],o[1]+b.mins[1],o[2]+b.mins[2]],amax=[o[0]+b.maxs[0],o[1]+b.maxs[1],o[2]+b.maxs[2]];
   const rows=[['origin',esc(fvec(o))+copyBtn(fvec(o))],['box',esc(fvec(b.mins)+' '+fvec(b.maxs))],['absmin',esc(fvec(amin))],['absmax',esc(fvec(amax))]];
   const sf=parseInt(modKv(m,'spawnflags')||'0',10)>>>0;
@@ -12421,7 +12666,7 @@ function infoEntity(ei){
   h+='<div><span class="sw" style="background:rgb('+X.col.map(v=>Math.round(v*255)).join(',')+')"></span><b>'+esc(cls)+'</b>'+(tn?'  <span style="color:var(--accent)">$'+esc(tn)+'</span>':'')+'</div>';
   h+='<div class="note">'+(e.scr?'spawned by the level script ('+esc(scrWhere(e.scr.f,e.scr.l))+'), not in the .map':'entity '+ei+' in the .map')+(e.prims.length?' · '+e.prims.filter(p=>p&&p.kind===0).length+' brush(es)'+(e.patches.length?', '+e.patches.length+' patch(es)':'')+(e.terrains.length?', '+e.terrains.length+' terrain block(s)':''):'')+
      (X.model>=0?' · model '+esc(D.models[X.model].p):'')+'</div>'+
-     (e.prims.length?'<div class="row"><button class="sm" data-selentbr="'+ei+'" title="Select every brush of this entity (Ctrl+click on it in the view does the same)">Select all brushes</button></div>':'')+entDupCardHtml(ei);
+     (e.prims.length?'<div class="row"><button class="sm" data-selentbr="'+ei+'" title="Select every brush of this entity (Ctrl+click on it in the view does the same)">Select all brushes</button></div>':'')+entErrHtml('e'+ei);
   // the number the game gives it (sv_showentnums, script errors), for the game the list's cvars set
   if(ei>0){const R=gameEnts()[ei];
     h+='<div class="note">in game: '+(R.num>=0?'entity number '+R.num+', radnum '+R.rad+(R.gone?' ('+esc(R.why)+')':''):esc(R.why||'no entity number'))+
@@ -12641,7 +12886,8 @@ function infoPrim(pi){
   const p=SC.prims[pi],e=MAP.ents[p.ent],pr=e.prims[p.bn];
   const kind=p.kind===1?'patch':p.kind===2?'terrain':'brush';
   let h='<div><b>'+kind+' '+p.bn+'</b> of '+(p.ent?linkEnt(p.ent):'the world (worldspawn)')+'</div>';
-  if(p.kind===0){const B=brushDups(),gi=B.of.get(pi0);if(gi!=null)h+=dupCardHtml(B.groups[gi],pi0);h+=planeCardHtml(pi0);}
+  if(p.kind===0){const B=brushDups(true),gi=B.of.get(pi0);if(gi!=null)h+=dupCardHtml(B.groups[gi],pi0);h+=planeCardHtml(pi0);}
+  if(p.ent>0&&!isWorldlike(p.ent))h+=entErrHtml('e'+p.ent);
   // the entity's other brushes (a door's origin brush, a ladder's parts): each a link that selects it
   if(p.ent>0&&!isWorldlike(p.ent)){
     const L=primsOfEnt(p.ent);
@@ -12789,7 +13035,8 @@ $('infoBody').addEventListener('click',e=>{
     if(infoMode!=='leak'){const t=$('infoBody').scrollTop;leakCard();$('infoBody').scrollTop=t;}flash('The brushes either side of the gap are selected (N: their info)');return;}
   const sb=e.target.closest('[data-selentbr]');if(sb){const ei=+sb.getAttribute('data-selentbr'),top=$('infoBody').scrollTop;selectEntBrushes(ei,e.shiftKey);showInfo(infoMode);$('infoBody').scrollTop=top;return;}
   if(e.target.closest('[data-seldups]')){selectDupCopies();return;}
-  if(e.target.closest('[data-selentdups]')){selectEntDupCopies();return;}
+  const xd=e.target.closest('[data-selentdups]');if(xd){selectEntDupCopies(xd.getAttribute('data-selentdups')==='1');return;}
+  const ms=e.target.closest('[data-modsel]');if(ms){const i=MOD.ents.findIndex(m=>m.id===+ms.getAttribute('data-modsel'));if(i>=0){SEL.clear();lastHit=null;selectionChanged();modSelect(i);showInfo('sel');}return;}
   const ps=e.target.closest('[data-primsel]');
   if(ps){const pi=+ps.getAttribute('data-primsel'),q=SC.prims[pi],top=$('infoBody').scrollTop;
     if(q){lastHit={face:-1,prim:pi,ent:q.ent,point:null};SEL.clear();SEL.add(keyOfHit(lastHit));selectionChanged();showInfo(infoMode);$('infoBody').scrollTop=top;}return;}
@@ -13357,11 +13604,13 @@ function modColour(m){const X=modLook(m);return X.mcol||X.col;}
 // The .tik it draws, as the map build picks one for a map entity (entity_model_path): its
 // "model" key, else its class's .tik (the /*QUAKED*/ header the class came from), else a
 // classname that is a model path. '' for none (a brush model "*N" too).
-function modTik(m){
-  let p=(modKv(m,'model')||'').toLowerCase().replace(/\\/g,'/').trim();
+function modTik(m){return tikOf(modKv(m,'model')||'',modCls(m));}
+// the .tik an entity with this "model" key and class (lower case) draws, or ''
+function tikOf(mdl,c){
+  let p=mdl.toLowerCase().replace(/\\/g,'/').trim();
   if(p.startsWith('*'))return '';
-  if(!p){const d=(D.defs||{})[modCls(m)];if(d&&d.t)p=String(d.t).toLowerCase();}
-  if(!p){const c=modCls(m);if(c.includes('/'))p=c;}
+  if(!p){const d=(D.defs||{})[c];if(d&&d.t)p=String(d.t).toLowerCase();}
+  if(!p&&c.includes('/'))p=c;
   if(!p)return '';
   while(p.includes('//'))p=p.replace('//','/');
   if(!p.startsWith('models/'))p='models/'+p;
@@ -13992,7 +14241,7 @@ function modCopyOwn(){
   flash('Copied '+(copies.length>1?copies.length+' (as they are spaced)':modName(copies[0]))+': click on the map to put '+(copies.length>1?'them':'it')+' down (Esc takes '+(copies.length>1?'them':'it')+' away)'+(dropped?'. Their targetname and target were left out':''));
 }
 // after any change: the list, the drawing, and the paths when nodes changed
-function modChanged(paths){if(paths)paDirty();ENTDUP.sc=null;modHideSync();modRender();requestDraw();modBackupSoon();}
+function modChanged(paths){if(paths)paDirty();errStale();modHideSync();modRender();requestDraw();modBackupSoon();}
 // ---- Modify's work kept safe ----------------------------------------------------------------
 // Unsaved work is copied, a moment after each change, to the launcher (a file in the
 // output folder's modify_recovery, per map and map_time; mohaa-modify-backup) or, in a
@@ -14642,6 +14891,7 @@ function modListDraw(L){
   L._rows.innerHTML=h;
 }
 function modRender(){
+  errStale();
   const L=$('modList');if(!L)return;
   modEditFollow();
   try{alignRows();}catch(err){console.error(err);}
@@ -15391,7 +15641,7 @@ window.MOHAA_SIMMODEL=async function(path,b64){
 };
 window.MOHAA_SIMMODEL_FAIL=function(path,why){
   const p=String(path||'').toLowerCase();if(SIM.busy===p)SIM.busy='';
-  SIM.fail.set(p,String(why||'not built'));
+  SIM.fail.set(p,String(why||'not built'));errStale();cardFollowMod();
   if(MOD.mwant&&MOD.mwant.delete(p)){if(!MOD.mr)MOD.mr=new Map();MOD.mr.set(p,null);requestDraw();}
   if(SIM.pick===p){flash('Simulate: '+p+' can\'t be drawn ('+why+'): the box flies instead');simUseModel();}
 };
@@ -18157,7 +18407,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 259
+MAPV_MAP_VIEWER_REV = 260
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 14
@@ -23581,6 +23831,8 @@ def mapv_build(src, args):
               "src": blobs.add(text.encode("latin-1", "replace")),
               "tex": texs.entries, "models": mb.models if mb else [], "modelOf": model_of,
               "csh": mapv_common_shaders(shaders),
+              # the models the map asks for that the paks don't have (Map errors)
+              "nomdl": sorted(p for p, why in mb.failed.items() if why == "not found in the paks") if mb else [],
               "defs": defs, "editorFlags": {str(k): v for k, v in ENT_EDITOR_FLAGS.items()},
               "bsp": bspinfo, "lit": lit, "sky": skies, "clouds": clouds, "legend": legend,
               "vis": vis, "paths": paths, "lg": lgrid, "rain": rain, "sun": sun, "dcl": dcl, "leak": leak, "scr": scr, "weather": weather,
@@ -25156,7 +25408,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 259
+MAP_VIEWER_REV_REQUIRED = 260
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

@@ -154,6 +154,8 @@ function brOffset(ei){
   const m=MOD.ents.find(x=>x.ei===ei);if(!m||m.del||!brRow(m))return null;
   const d=brDelta(m);return(d[0]||d[1]||d[2])?d:null;
 }
+// Map errors looks at them there too
+modGeoMove=function(m){if(!brRow(m)||m.del)return null;const d=brDelta(m);return(d[0]||d[1]||d[2])?d:null;};
 const _doorXf=doorXf;
 doorXf=function(ei){
   const X=_doorXf(ei),t=brOffset(ei);if(!t)return X;

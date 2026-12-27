@@ -806,7 +806,11 @@ class LayoutTests(unittest.TestCase):
                 continue
             for name in files:
                 if name.lower().endswith(SIZE_CHECKED_TYPES):
-                    size = os.path.getsize(os.path.join(folder, name))
+                    with open(os.path.join(folder, name), "rb") as f:
+                        data = f.read()
+                    # as Git stores it: a Windows checkout or zip has a CR more on every line, but
+                    # GitHub shows the file without them (.bat files are stored with theirs)
+                    size = len(data if name.lower().endswith(".bat") else data.replace(b"\r\n", b"\n"))
                     checked += 1
                     with self.subTest(os.path.join(rel, name)):
                         self.assertLessEqual(size, FILE_SIZE_LIMIT,
@@ -2728,7 +2732,7 @@ modCopyStep({copy:true,step:3});got.push(MOD.undo.length);process.stdout.write(J
 
 
 class edit_BrushDuplicates(unittest.TestCase):
-    """Brush errors: brushes in the map more than once are found (brushDupGroups, in the page's
+    """Map errors: brushes in the map more than once are found (brushDupGroups, in the page's
     core), tagged in the view, named on their info cards and counted on the Show button."""
     W = "general_industrial/concrete_wall1"
 
@@ -2876,15 +2880,15 @@ class edit_BrushDuplicates(unittest.TestCase):
         page = open(P.__file__, encoding="utf-8").read()
         core = page[page.index("/*CORE-BEGIN*/"):page.index("/*CORE-END*/")]
         self.assertIn("function samePlaneFaces(sc,map,flags,skip,gone){", core)
-        for frag in ("function samePlanes()", "function planeCardHtml(pi)", "same plane, flickers: "):
+        for frag in ("function samePlanes(now)", "function planeCardHtml(pi)", "same plane, flickers: "):
             self.assertIn(frag, page)
         self.assertEqual(MV.TF_OFFSET, 1024)
 
     def test_stacked_entities(self):
         """Point entities with a model, of one class and model and every other key alike, within a
-        unit of each other are stacked (turned alike or not); another model, a unit and a half
-        apart, no model (path nodes), another targetname, or one Modify has deleted or moved away
-        is not."""
+        unit of each other are stacked (turned alike or not), and so are two with no model (path
+        nodes) that are alike in everything; another model, a unit and a half apart, another
+        targetname, or one Modify has deleted or moved away is not."""
         import shutil, subprocess
         node = shutil.which("node")
         if not node: self.skipTest("node not found")
@@ -2898,15 +2902,18 @@ class edit_BrushDuplicates(unittest.TestCase):
                 + ent("classname", "static_item_mg42ammobox-wbelt", "model", box, "origin", "201.5 0 0")                        # 5
                 + ent("classname", "static_item_mg42ammobox-wbelt", "model", box, "origin", "200 0 0")                          # 6: 1.5 from 5
                 + ent("classname", "static_item_crate", "model", "static/crate.tik", "origin", "0 0 0")                         # 7: another model
-                + ent("classname", "info_pathnode", "origin", "300 0 0") + ent("classname", "info_pathnode", "origin", "300 0 0")  # 8, 9: no model
+                + ent("classname", "info_pathnode", "origin", "300 0 0") + ent("classname", "info_pathnode", "origin", "300 0 0")  # 8, 9: no model, alike
                 + ent("classname", "script_model", "model", "fx/dummy.tik", "origin", "400 0 0", "targetname", "a")
                 + ent("classname", "script_model", "model", "fx/dummy.tik", "origin", "400 0 0", "targetname", "b")      # 10, 11: other names
                 + ent("classname", "script_model", "model", "fx/dummy.tik", "origin", "500 0 0", "targetname", "c")
                 + ent("classname", "script_model", "model", "fx/dummy.tik", "origin", "500 0 0", "targetname", "c"))     # 12, 13
         js = self.core_js(text) + (
-            "const all=stackedEnts(MAP_,null).map(g=>[g.ents,g.same]);"
+            "const num=s=>String(s||'').split(' ').map(Number);"
+            "const L=at=>MAP_.ents.map((e,i)=>{const k=at(i);return i&&k?{k:k,c:e.cls,m:String(k.model||'').replace('//','/'),o:num(k.origin),p:[]}:null;});"
+            "const run=at=>{const l=L(at),ix=l.map((x,i)=>i).filter(i=>l[i]);return stackedEnts(SC_,MAP_,ix.map(i=>l[i])).map(g=>[g.at.map(i=>ix[i]),g.kind,g.how]);};"
+            "const all=run(i=>MAP_.ents[i].kvl);"
             # Modify: 13 deleted, 4 moved away
-            "const mod=stackedEnts(MAP_,ei=>ei===13?null:ei===4?Object.assign({},MAP_.ents[4].kvl,{origin:'100 50 0'}):MAP_.ents[ei].kvl).map(g=>g.ents);"
+            "const mod=run(i=>i===13?null:i===4?Object.assign({},MAP_.ents[4].kvl,{origin:'100 50 0'}):MAP_.ents[i].kvl).map(g=>g[0]);"
             "process.stdout.write(JSON.stringify([all,mod]));")
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "stacked.js")
@@ -2914,7 +2921,110 @@ class edit_BrushDuplicates(unittest.TestCase):
                 f.write(js)
             r = subprocess.run([node, path], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
-        self.assertEqual(json.loads(r.stdout), [[[[1, 2], True], [[3, 4], False], [[12, 13], True]], [[1, 2]]])
+        self.assertEqual(json.loads(r.stdout), [[[[1, 2], [0, 0], ["", ""]], [[3, 4], [0, 1], ["", "other angles"]],
+                                                [[8, 9], [0, 0], ["", ""]], [[12, 13], [0, 0], ["", ""]]], [[1, 2], [8, 9]]])
+
+    @classmethod
+    def ents_js(cls, text, setup=""):
+        """The page's own entity checks (Map errors) over a map, with Modify and the paks stood in
+        for: setup is run first (MOD.ents rows, D.nomdl...). OUT() gives the tags' texts."""
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        def part(a, z):
+            i = page.index(a)
+            return page[i:page.index(z, i)]
+        return (cls.core_js(text)
+                + "let MAP=MAP_,SC=SC_;const MOD={ents:[]},MOD_HID=new Set(),SIM={fail:new Map()},window={};"
+                  "const D={defs:{static_vase:{t:'models/static/vase.tik'}},bcls:[['func_crate',''],['trigger_multiple','']],nomdl:['models/static/nope.tik']};"
+                  "const primsOfEnt=ei=>SC.prims.map((p,pi)=>pi).filter(pi=>SC.prims[pi].ent===ei);"
+                  "const cspecClass=c=>null,modKvEdited=m=>m.ei==null||!!m.ed,modNewEnts=()=>MOD.ents.filter(m=>m.ei==null&&!m.held);"
+                  "const simKvl=m=>{const k={};for(const[a,v]of m.kv)k[a.toLowerCase()]=v;return k;};\n"
+                + part("const GAME_CLASS={};", "// solid as they set themselves up")
+                + part("function tikOf(mdl,c){", "\n}\n") + "\n}\n"
+                + part("function modGone(){", "// The brush checks take a moment")
+                + part("let ERRITEMS=", "// Every spot's extra copies")
+                + "const OUT=()=>{errStale();return entDups().tags.map(t=>t.lv+t.txt.slice(1));};\n" + setup)
+
+    def run_js(self, js):
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "t.js")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(js)
+            r = subprocess.run([node, path], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((r.returncode, r.stderr[-1800:]), (0, ""), r.stderr[-1800:])
+        return json.loads(r.stdout)
+
+    @staticmethod
+    def ent(*kv, box=None, tex="general_industrial/concrete_wall1"):
+        """An entity of these keys, with one box brush (its low and high corners) or none."""
+        return ("{\n" + "".join('"%s" "%s"\n' % (kv[i], kv[i + 1]) for i in range(0, len(kv), 2))
+                + ("{\n%s\n}\n" % edit__box_faces(box[0], box[1], tex) if box else "") + "}\n")
+
+    def test_brush_entities_twice(self):
+        """Two brush entities of one class with the very same brushes: a duplicate when every key is
+        the same, stacked when a texture or a key differs, neither when each has another targetname
+        (an exploder and its broken version) or another class. Modify's moves count: a crate moved
+        onto another is a duplicate and one moved off it isn't, wherever an open door or Simulate
+        has the brushes just now."""
+        e = self.ent
+        A, B, C, G = ((0, 0, 0), (64, 64, 64)), ((200, 0, 0), (264, 64, 64)), ((400, 0, 0), (464, 64, 64)), ((600, 0, 0), (664, 64, 64))
+        text = (e("classname", "worldspawn")
+                + e("classname", "func_crate", "origin", "32 32 32", box=A) + e("classname", "func_crate", "origin", "32 32 32", box=A)      # 1, 2
+                + e("classname", "func_crate", "origin", "232 32 32", box=B)
+                + e("classname", "func_crate", "origin", "232 32 32", box=B, tex="misc/crate")                                              # 3, 4
+                + e("classname", "script_object", "targetname", "exploder", box=C) + e("classname", "script_object", "targetname", "explodersmashed", box=C)  # 5, 6
+                + e("classname", "func_window", box=C)                                                                                      # 7
+                + e("classname", "func_crate", "debristype", "0", "origin", "632 32 32", box=G)
+                + e("classname", "func_crate", "debristype", "0", "origin", "632 32 132", box=((600, 0, 100), (664, 64, 164))))             # 8, 9
+        out = self.run_js(self.ents_js(text) + (
+            "const a=OUT();modGeoMove=m=>m.t||null;"
+            # 2 moved off 1, and 9 down onto 8 (its row holds the new origin)
+            "MOD.ents=[{ei:2,ed:1,t:[0,0,8],kv:[['classname','func_crate'],['origin','32 32 40']]},"
+            "{ei:9,ed:1,t:[0,0,-100],kv:[['classname','func_crate'],['debristype','0'],['origin','632 32 32']]}];const b=OUT();"
+            # the brushes posed there too, as the view does it: the same answer
+            "const P=primsOfEnt(9)[0],r=SC.prims[P],v0=SC.faceV0[r.f0],v1=SC.faceV0[r.f1-1]+SC.faceVN[r.f1-1],gm={sc:{v0:v0,v1:v1,P:SC.pos.slice(v0*3,v1*3)},faces:[],pl:[]};"
+            "for(let f=r.f0;f<r.f1;f++){gm.faces.push(f);gm.pl.push(SC.facePlane[f].slice());}"
+            "posedNote({ei:9,gm:gm},{});for(let i=v0;i<v1;i++)SC.pos[i*3+2]+=500;ERRSC.sc=null;const c=OUT();"
+            # an exploder's run takes hold of it there and lets go again: it isn't moved twice over
+            "const g2=Object.assign({},gm,{sc:{v0:v0,v1:v1,P:SC.pos.slice(v0*3,v1*3)}});posedNote({ei:9,gm:g2},{});posedNote({ei:9,gm:g2},null);ERRSC.sc=null;const c2=OUT();"
+            # unmoved again, but still posed (an open door): it isn't on 8
+            "MOD.ents=[];const d=OUT();process.stdout.write(JSON.stringify([a,b,c,c2,d]));"))
+        crates, tex = "2 duplicate: entities 1, 2", "1 stacked: entities 3, 4 (other textures)"
+        self.assertEqual(out, [[crates, tex], [tex, "2 duplicate: entities 8, 9"], [tex, "2 duplicate: entities 8, 9"], [tex, "2 duplicate: entities 8, 9"], [crates, tex]])
+
+    def test_entity_errors(self):
+        """What is wrong in one entity by itself, and the entities Modify has added: a copy put down
+        on its original is tagged (its targetname is left out of a copy, so that is what differs), one
+        still following the mouse or deleted isn't."""
+        e = self.ent
+        crate = ("classname", "static_item_crate", "model", "static/crate.tik")
+        text = (e("classname", "worldspawn")
+                + e("classname", "trigger_multiple", "origin", "0 0 0") + e("classname", "trigger_relay", "origin", "0 0 0")      # 1, 2
+                + e("classname", "trigger_multiple", "origin", "50 0 0", "targetname", "t")                                       # 3: a script may size it
+                + e("classname", "trigger_multiple", "origin", "90 0 0", "setsize", "-8 -8 -8 8 8 8", "target", "nobody")         # 4
+                + e("classname", "light", "origin", "100 0 0", "target", "nobody") + e("classname", "light", "origin", "150 0 0", "target", "t")  # 5, 6
+                + e("classname", "script_model", "model", "static/nope.tik", "origin", "200 0 0")                                 # 7
+                + e("classname", "script_model", "model", "static/crate.tik", "origin", "250 0 0", "scale", "0")                  # 8
+                + e("classname", "static_vase", "origin", "300 0 0") + e("classname", "info_plyer_start", "origin", "350 0 0")    # 9, 10
+                + e("classname", "func_crate", "origin", "400 0 0")                                                               # 11
+                + e(*crate, "origin", "500 0 0", "spawnflags", "1536") + e(*crate, "origin", "500 0 0", "spawnflags", "256")      # 12, 13: easy only, not easy
+                + e(*crate, "origin", "600 0 0", "targetname", "box")                                                             # 14
+                + e(*crate, "origin", "99999 99999 99999") + e(*crate, "origin", "99999 99999 99999"))                            # 15, 16: parked
+        out = self.run_js(self.ents_js(text) + (
+            "const a=OUT(),row=(o,x)=>Object.assign({id:7,kv:[['classname','static_item_crate'],['model','static/crate.tik'],['origin',o]]},x||{});"
+            "MOD.ents=[row('600 0 0')];const b=OUT(),key=entDups().groups[0].items[1].key;"
+            "MOD.ents=[row('600 0 0',{held:1})];const c=OUT();"
+            "MOD.ents=[row('600 0 0'),{id:8,ei:14,del:1,kv:[]}];const d=OUT();"
+            "MOD.ents=[row('700 0 0'),row('700 0 0',{id:8})];const f=OUT();"
+            "process.stdout.write(JSON.stringify([a,b.filter(x=>!a.includes(x)),key,c.length-a.length,d.length-a.length,f.filter(x=>!a.includes(x))]));"))
+        own = ["2 entity 1: trigger with no size", "1 entity 4: target missing", "1 entity 5: target missing",
+               "2 entity 7: model not in the paks", "2 entity 8: scale 0", '2 entity 9: no "model" key', "1 entity 10: unknown class",
+               "2 entity 11: no brushes"]
+        self.assertEqual(out[0], own)
+        self.assertEqual(out[1:], [["1 stacked: entities 14, new 1 (no targetname)"], "n7", 0, 0, ["2 duplicate: entities new 1, new 2"]])
 
     def test_modify_lets_go_on_plain_click_page(self):
         """A plain click on something else lets go of Modify's focus on a map entity, even a changed
@@ -3081,7 +3191,7 @@ class edit_BrushDuplicates(unittest.TestCase):
     def test_brush_entity_back_to_world_page(self):
         """A brush entity's brushes go back into the world (Classname worldspawn, or Move into the
         world with all of them selected): copied where Modify shows them, the entity deleted as
-        Modify's Delete does (no renumbering), and Brush errors leaves deleted entities out."""
+        Modify's Delete does (no renumbering), and Map errors leaves deleted entities out."""
         import mohaa_map_page as P
         page = open(P.__file__, encoding="utf-8").read()
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
@@ -3101,24 +3211,25 @@ class edit_BrushDuplicates(unittest.TestCase):
             self.assertIn(frag, ed)
         self.assertNotIn("don\'t go back into the world here", ed)
         for frag in ("function modGone(){", "if(m.del&&m.ei!=null&&MAP.ents[m.ei]&&MAP.ents[m.ei].prims.some(Boolean))S.add(m.ei);",
-                     "g=brushDupGroups(SC,MAP,ei=>G.has(ei));",
-                     "if(SAMEPL.sc===SC&&SAMEPL.gk===D.gk)return SAMEPL;", "(a,b)=>D.of.has(a)&&D.of.get(a)===D.of.get(b),ei=>G.has(ei));"):
+                     "g=brushDupGroups(errScene(),MAP,ei=>M.gone.has(ei));",
+                     "if(SAMEPL.sc===SC&&(SAMEPL.gk===gk||D.gk!==errMod().gk))return SAMEPL;", "(a,b)=>(D.of.has(a)&&D.of.get(a)===D.of.get(b))||twin(SC.prims[a].ent,SC.prims[b].ent),ei=>M.gone.has(ei));"):
             self.assertIn(frag, page)
 
     def test_stacked_and_held_copies_page(self):
-        """Brush errors tags stacked entities and their cards link to each other; a Copy still
+        """Map errors tags stacked entities and their cards link to each other; a Copy still
         following the mouse isn't saved, compiled or kept in the recovery copy; a selected entity
         Modify draws elsewhere leaves no box where it was."""
         import mohaa_map_page as P
         page = open(P.__file__, encoding="utf-8").read()
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
         core = page[page.index("/*CORE-BEGIN*/"):page.index("/*CORE-END*/")]
-        self.assertIn("function stackedEnts(map,at){", core)
-        self.assertIn("if(!mdl||mdl[0]==='*')continue;", core)
-        for frag in ("function entDups(){", "if(g.same&&!g.ents.some(ei=>entKvlNow(ei).targetname))", "function entDupCardHtml(ei){", "function selectEntDupCopies(){",
-                     "if(e.target.closest('[data-selentdups]')){selectEntDupCopies();return;}",
-                     "+entDupCardHtml(ei);", "'\\u26a0 stacked: entities '",
-                     "function modChanged(paths){if(paths)paDirty();ENTDUP.sc=null;",
+        self.assertIn("function stackedEnts(sc,map,L){", core)
+        for frag in ("function entDups(){", "&&!l[0].k.targetname)out.push(...l.slice(1));", "function entErrHtml(key){", "function selectEntDupCopies(geo){",
+                     "const xd=e.target.closest('[data-selentdups]');if(xd){selectEntDupCopies(xd.getAttribute('data-selentdups')==='1');return;}",
+                     "const ms=e.target.closest('[data-modsel]');", "+entErrHtml('e'+ei);", "h+=entErrHtml('n'+m.id);", "h+=entErrHtml('e'+p.ent);",
+                     "'stacked: '+(dup.length?'':'entities ')",
+                     "function modChanged(paths){if(paths)paDirty();errStale();", "function modRender(){\n  errStale();\n",
+                     "function errStale(){ERRMOD.sc=null;ENTDUP.sc=null;}", "why||'not built'));errStale();",
                      "function modNewEnts(){return MOD.ents.filter(m=>!modIsMap(m)&&!modCopyHeld(m));}",
                      "function modEntsText(){return modNewEnts().map(modText).join('\\n')+'\\n';}",
                      "  const add=modNewEnts();\n", "  const nw=modNewEnts().length,ch=",
@@ -3129,6 +3240,25 @@ class edit_BrushDuplicates(unittest.TestCase):
                      "  const snap=un?modKeptSnap():null,br="):
             self.assertIn(frag, ed)
         self.assertNotIn("MOD.ents.filter(m=>!modIsMap(m));\n  if(add.length)", ed)
+
+    def test_map_errors_page(self):
+        """The button is Map errors (its id and saved option as they were), its click and tooltip count
+        everything found, moved brush entities are checked where Modify has them, and the build tells
+        the page which models the paks don't have."""
+        import collections
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in (">Map errors</button>", "$('bBrErr').onmouseenter=errTip;", "const L=BRERR?errCounts():[];",
+                     "const g=doorGeom(d);posedNote(d,X);", "function errScene(){",
+                     '"nomdl": sorted(p for p, why in mb.failed.items() if why == "not found in the paks") if mb else [],',
+                     'raise ValueError("not found in the paks")', 'fail("not found in the loaded paks")',
+                     "SIM.fail.get(p)==='not found in the loaded paks'"):
+            self.assertIn(frag, page)
+        self.assertNotIn("Brush errors", page)
+        self.assertIn("modGeoMove=function(m){if(!brRow(m)||m.del)return null;const d=brDelta(m);", ed)
+        names = re.findall(r"^(?:async )?function (\w+)\(", page, re.M)
+        self.assertEqual([n for n, c in collections.Counter(names).items() if c > 1], [])
 
     def test_page_parts(self):
         import mohaa_map_page as P
@@ -3141,7 +3271,7 @@ class edit_BrushDuplicates(unittest.TestCase):
         self.assertIn("function dupFaceDiff(", core)
         self.assertIn("function dupLook(", core)
         for frag in ('<button id="bBrErr"', "'Nodraw','#bBrErr',", "drawBrushIssues2D();",
-                     "||(BRERR&&!!SC&&(brushDups().groups.length>0||samePlanes().tags.length>0||entDups().groups.length>0));", "if(BRDUP.sc!==SC||BRDUP.gk!==gk)",
+                     "||(BRERR&&!!SC&&(brushDups().groups.length>0||samePlanes().tags.length>0||entDups().tags.length>0));", "if(BRDUP.sc===SC&&BRDUP.gk===gk)return BRDUP;",
                      "if(gi!=null)h+=dupCardHtml(B.groups[gi],pi0);", "if(e.target.closest('[data-seldups]')){selectDupCopies();return;}",
                      "be:BRERR,", "if('be' in o)BRERR=!!o.be;", "for(const L of dupKinds(g))for(const pi of L.slice(1))", "const b=$('bBrErr');b.classList.toggle('on',BRERR);"):
             self.assertIn(frag, page)
@@ -3226,11 +3356,14 @@ class edit_StaticPropsInModify(unittest.TestCase):
         self.assertNotIn("Modify changes it with Edit map on", page)
 
     def test_card_follows_modify(self):
-        # the info card and the Selection panel are built again when an entity's Modify keys change
+        # the info card and the Selection panel are built again when an entity's Modify keys change,
+        # a new entity's card too, and when only its errors do (what it was stacked with moved away)
         import mohaa_map_page as P
         page = open(P.__file__, encoding="utf-8").read()
         for frag in ("function showInfo(mode){\n  showInfoCard(mode);".replace("\n", "\r\n" if "\r\n" in page[:5000] else "\n"),
                      "_cardSig=_cardEnts?cardModSig(_cardEnts):'';", "function cardFollowMod(){",
+                     "{_cardErr='n'+cur.id;_cardEnts=[_cardErr];}", "return s+(_cardErr?entErrHtml(_cardErr):'');}",
+                     "$('cardModDyn').innerHTML=infoModDyn(i);_cardSig=sig;return;}", "errStale();cardFollowMod();",
                      "const top=$('infoBody').scrollTop;showInfo(infoMode);$('infoBody').scrollTop=top;updateSelPanel();},150);}",
                      "  sfRender();\n  cardFollowMod();".replace("\n", "\r\n" if "\r\n" in page[:5000] else "\n")):
             self.assertIn(frag, page)

@@ -5960,3 +5960,35 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   it, as moving all of an entity's brushes already did, so the point it turns about stays on it.
 - New and Move into counted a Modify move twice when they worked out a new origin from the
   brushes of an entity Modify had moved.
+
+## 1.0.377 (December 2026)
+
+- Version 1.0.377. **Brush errors** in SHOW is now **Map errors**: it tags what is wrong in the
+  entities Modify can change too, not only in brushes. Red is an error, amber likely one.
+- Entities on one spot, new ones added in Modify and not saved yet included ("new 1"):
+  - **duplicate** (red): the same class, model, angles, scale and every other key. Lights and path
+    nodes, which have no model, count too now.
+  - **stacked** (amber): the same class and model but turned another way or with another key, which
+    the tag names ("other angles", "no targetname").
+  - Brush entities (crates, doors, triggers, script_objects) are checked as well: two with the very
+    same brushes used to go untagged.
+  - Two that each have another targetname, target or #set, or whose spawnflags keep them out of the
+    same game, are left alone.
+- What is wrong in one entity by itself: a model that isn't in the loaded paks, a scale of 0, a class
+  the game doesn't have, no "model" key where the class needs one, a trigger with no size, a brush
+  class with no brushes, a crate, barrel, script_object or rotating door with no origin, and a
+  spotlight or plain trigger whose target is missing.
+- A brush entity moved in Modify is checked where it is now, by every check: a crate moved onto
+  another is tagged and one moved away isn't. An open door or an object Simulate moves changes
+  nothing.
+- The info card says what is wrong and why it matters, names the keys two stacked entities differ
+  in, links to the others (new ones too) and lists which of an entity's brushes have errors.
+  **Select every extra copy** takes brush entities and new entities as well.
+- An open info card keeps up: a new entity's card (its origin, box and parameters too) follows Trim
+  origin, Yaw, Undo and Redo as a map entity's does, and a card's errors go when the entity it was
+  stacked with is moved away.
+- Clicking the button said no entities were stacked when stacked entities were all there was. It
+  counts everything now, and so does its tooltip, as things are at that moment.
+- Tags that would lie over one another go one above the other.
+- The harness's file size check measures each file as Git stores it, so it no longer fails on a
+  Windows checkout or zip, whose line endings are longer.
