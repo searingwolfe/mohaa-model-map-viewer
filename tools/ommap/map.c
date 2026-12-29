@@ -691,6 +691,75 @@ void TextureAxisFromPlane(plane_t *pln, vec3_t xv, vec3_t yv)
 
 /*
 =================
+TextureAxisPlane
+
+A plane whose normal is the base axis a brush face's texture is laid along, chosen from
+the face's own three points as they stand in the .map. The face's plane isn't used for
+this: its numbers are shorter, and it can be another brush's that lies within a hair of
+it, so on a face at exactly 45 degrees, where two axes are equally near, it could name the
+other one and lay the texture somewhere else than the editor shows it. The Map Viewer's
+texVecs and the decompiler choose the same way, so keep the three alike: in double, the
+first axis of the largest. (Each product is stored before it is used, or a compiler could
+join it with the subtraction, which rounds differently and breaks an exact tie.)
+=================
+*/
+static void TextureAxisPlane( double p[3][3], plane_t *out ) {
+	double			t1[3], t2[3], n[3], d, best;
+	volatile double	a, b;
+	int				i, j, k, bestaxis;
+
+	for ( i = 0 ; i < 3 ; i++ ) {
+		t1[i] = p[0][i] - p[1][i];
+		t2[i] = p[2][i] - p[1][i];
+	}
+	for ( i = 0 ; i < 3 ; i++ ) {
+		j = ( i + 1 ) % 3;
+		k = ( i + 2 ) % 3;
+		a = t1[j] * t2[k];
+		b = t1[k] * t2[j];
+		n[i] = a - b;
+	}
+
+	best = 0;
+	bestaxis = 0;
+	for ( i = 0 ; i < 6 ; i++ ) {
+		// a base axis has one number that isn't zero, 1 or -1
+		for ( j = 0, d = 0 ; j < 3 ; j++ ) {
+			if ( baseaxis[i*3][j] ) {
+				d = baseaxis[i*3][j] > 0 ? n[j] : -n[j];
+			}
+		}
+		if ( d > best ) {
+			best = d;
+			bestaxis = i;
+		}
+	}
+
+	memset( out, 0, sizeof( *out ) );
+	VectorCopy( baseaxis[bestaxis*3], out->normal );
+}
+
+/*
+=================
+ParsePlanePoint
+
+One ( x y z ) of a brush face, as the compiler's own shorter numbers and in full
+=================
+*/
+static void ParsePlanePoint( vec3_t p, double full[3] ) {
+	int		i;
+
+	MatchToken( "(" );
+	for ( i = 0 ; i < 3 ; i++ ) {
+		GetToken( qfalse );
+		full[i] = atof( token );
+		p[i] = full[i];
+	}
+	MatchToken( ")" );
+}
+
+/*
+=================
 QuakeTextureVecs
 
 Creates world-to-texture mapping vecs for crappy quake plane arrangements
@@ -778,6 +847,8 @@ NOTE : it would be "cleaner" to have seperate functions to parse between old and
 void	ParseRawBrush( ) {
 	side_t		*side;
 	vec3_t		planepts[3];
+	double		fullpts[3][3];
+	plane_t		axisPlane;
 	int			planenum;
 	shaderInfo_t	*si;
 	// old brushes
@@ -823,9 +894,9 @@ void	ParseRawBrush( ) {
 		buildBrush->numsides++;
 
 		// read the three point plane definition
-		Parse1DMatrix( 3, planepts[0] );
-		Parse1DMatrix( 3, planepts[1] );
-		Parse1DMatrix( 3, planepts[2] );
+		ParsePlanePoint( planepts[0], fullpts[0] );
+		ParsePlanePoint( planepts[1], fullpts[1] );
+		ParsePlanePoint( planepts[2], fullpts[2] );
 
 		if (g_bBrushPrimit==BPRIMIT_NEWBRUSHES)
 			// read the texture matrix
@@ -844,12 +915,15 @@ void	ParseRawBrush( ) {
 
 		if (g_bBrushPrimit==BPRIMIT_OLDBRUSHES)
 		{
+			// with their decimals, as EA's compiler reads them: the turn is about the
+			// world's origin, so half a degree less moves a texture far from it by
+			// whole pictures
 			GetToken (qfalse);
-			shift[0] = atoi(token);
+			shift[0] = atof(token);
 			GetToken (qfalse);
-			shift[1] = atoi(token);
+			shift[1] = atof(token);
 			GetToken (qfalse);
-			rotate = atoi(token);	
+			rotate = atof(token);
 			GetToken (qfalse);
 			scale[0] = atof(token);
 			GetToken (qfalse);
@@ -891,8 +965,11 @@ void	ParseRawBrush( ) {
 		side->planenum = planenum;
 
 		if (g_bBrushPrimit==BPRIMIT_OLDBRUSHES)
+		{
 			// get the texture mapping for this texturedef / plane combination
-			QuakeTextureVecs( &mapplanes[planenum], shift, rotate, scale, side->vecs );
+			TextureAxisPlane( fullpts, &axisPlane );
+			QuakeTextureVecs( &axisPlane, shift, rotate, scale, side->vecs );
+		}
 
 		// su44: check for extra MoHAA-specific keywords
 		while(1) {

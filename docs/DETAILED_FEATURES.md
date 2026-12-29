@@ -409,6 +409,9 @@ opened in a plain browser shows everything already built into it.
       **Delete** it from the saved copy. It's marked DEL until you save: click its DEL tag, Restore
       or Undo to put it back. A deleted entity isn't hidden, so Show all and its square don't bring
       it back.
+    - **Backspace** hides what is selected, changed and new entities too, and their names turn red in
+      the list. Ctrl+Z, Show all (Shift+H) or Shift+click on the square before the name shows them
+      again.
     - A plain click on something else (a brush of the world, say) lets go of it in Modify, as it does
       in the view, even once it has been changed (its row stays in the list). Shift+click keeps it,
       and so does editing, trimming or moving it.
@@ -435,7 +438,8 @@ opened in a plain browser shows everything already built into it.
     - **Make path** sets the selected entity's `target` by clicking the next one (waypoints,
       spline paths, script origins), drawn as a target link.
     - **Grid** (+) draws a see-through 3D grid of MOHRadiant's sizes (1 to 512) that Add and
-      Move snap to.
+      Move snap to. It is drawn round the selected entity, else where the camera looks, and
+      fades out 48 units away at size 1, 384 at size 8 (half that for **Grid all**).
 * **Game cvars** (`` ` ``): the game's debugging cvars, working in the page: `r_showtris`,
   `r_farplane`, `ai_showroutes` (from the map's `.pth`, or worked out when it has none: only
   once AI routes or another `ai_show...` cvar is turned on, or a Simulate run needs them, never
@@ -794,6 +798,8 @@ way here.
     * **mirror x / y / z** flips the selection across its middle (z: upside down): several brushes
       and patches, whole brush entities and the point entities selected with them all go together,
       as one piece. With **texture lock** on, the textures stay where they were on each face.
+    * Every face's texture compiles where the view shows it, and changing one thing on a brush
+      leaves the textures on its other faces alone, sides at 45 degrees included.
     * **Merge** (beside Split, on with 2 or more brushes of one entity selected, two of them
       touching or overlapping) makes them one brush where together they fill one shape with no
       dent or gap: boxes side by side, a brush inside another or poking out flush.
@@ -1029,7 +1035,8 @@ way here.
       **Browse...** or *- tool textures -*, which also puts it on the face selected): the panel
       then shows **Holding** *texture* with its scale, rotate and shift, and each click lays it
       on the face clicked (Ctrl+click: every face of the brush; patches and terrain patches
-      too) until **Let go** or **Esc**.
+      too) until **Let go** or **Esc**. A brush's **surface content** and **surface flags** come
+      along: see the eyedropper below.
     * **Selecting several**
       - **Shift+click** adds the face to the selection or takes it out, on the same brush or
         another one.
@@ -1052,6 +1059,21 @@ way here.
       the same way. The panel's *line up with where it was taken* box turns that off, for the very
       same numbers (faces side by side then carry one picture across). The eyedropper, Rotate and
       Slide are never on together.
+    * From a brush face it takes the **surface content** and **surface flags** too, and so does
+      Alt+click. The panel names them (*weaponclip detail translucent · metal*, say).
+      - **Ctrl+click** lays them on the whole brush, just as they were taken. So one helmet's
+        `common/weapon` clip, taken and Ctrl+clicked onto another's `metalclip`, makes the two
+        clips alike in one step. It works on a brush that has the texture already, too.
+      - For several brushes at once: select them, take the texture, then **Apply** (one Undo).
+        Selecting a brush puts its own texture in the box, so take the texture last.
+      - A click on **one face** lays only *no marks*, *slick* and *no fall damage*. Detail, what
+        the brush stops and its material belong to the whole brush, and one face with others could
+        turn a wall into detail.
+      - A detail brush's content on a wall that blocks vis makes the wall detail, and an outer wall
+        would then leak. The message says so when it happens; **Surface content** *solid* sets it
+        back.
+      - Untick *its surface content too* in the panel to lay the texture and tiling only, as
+        before: the brush stays detail or solid as it was.
     * With the Terrain tool the eyedropper is on the **Region** line, and the Texture box has
       **Browse...** only (no *tool textures* or **Apply**).
     * A texture taken from terrain keeps how it lay (scale, rotate, shift, size): *paint
@@ -1129,8 +1151,9 @@ way here.
     * Put another texture in the box (type it, **Browse...** or *- tool textures -*) and
       **Apply** (beside the eyedropper) lays it on everything selected, as one Undo. So
       `common/nodraw` faces become `common/caulk` on many brushes at once.
-    * A face given another texture drops the surface flags its old shader had put on it (such as
-      nodraw), and keeps its contents (see Surface content).
+    * A face given another texture this way drops the surface flags its old shader had put on it
+      (such as nodraw), and of its contents keeps only *detail* and *structural*. A texture the
+      eyedropper took brings its own (see the eyedropper above).
   * **Surface content** (under Classname, with brushes selected): whether they block vis, which
     is what `r_showtris` culls by.
     * **solid: blocks vis** makes structural walls; **detail** and **detail translucent**

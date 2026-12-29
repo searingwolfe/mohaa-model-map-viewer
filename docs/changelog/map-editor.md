@@ -533,6 +533,16 @@ Not yet the same (details in `tools/ommap/README.md`):
   keeps the old material and nomarks (`carry`). A stock `textures/common/` stand-in is filled
   from `D.csh` (`mapv_common_shaders`, built from the shader index) and marked `pk`, so this
   works before the launcher's `MOHAA_EDIT_TEX` answer, and In the game doesn't wait for it.
+- The eyedropper and Alt+click also take the face's contents and surface flags numbers
+  (`edSurfAt`, null off a brush), held apart from the tiling as `ED.hold.surf`, since a
+  brush-primitive face has no tiling to take. `edSurfHeld(tx)` gives them while the box
+  (`ED.surfToo`) is ticked and the hold still names that texture; Browse and tool textures make a
+  hold without them.
+  - `edSurfLay` runs after `edRetex`, which does nothing for a face that has the texture already.
+    A whole brush gets both numbers as taken, and loses `+surfaceparm detail` in words when they
+    aren't detail. One face gets only the `SURF_TICKS` bits: the compiler takes detail from the
+    first side and ORs the rest, so a face's number is never only that face's.
+  - `edOpenedSay` adds the note when a brush that blocked vis (`edBlocksVis`) no longer does.
 - **Surface flags** (`edSurfHtml`, `edSurfApply`) write the faces' surface flags number. The
   material (`SF_MATERIAL` bits, `edSurfMat`) is set on every face of each brush (`edContPrims`),
   replacing any other: ommap's `BrushSurfaceFlags` gives every side the material of all of them
@@ -627,11 +637,15 @@ height, origins and angles, with the grid down to 1 unit.
   stay on the world). It can be moved, not turned: angles on a brush entity without an
   origin brush would turn it round the world's 0 0 0.
 - A static prop in a `.bsp` (its own lump, not the entity lump) can't be changed here.
-- A terrain texture line with a scale other than 1 **and** a shift compiles differently from
-  how the editor draws it. The compiler (`mohterrain.c`) works out
-  `(u + shift) / (size * scale)`; the page, and the shipped mohdm7, use
-  `(u / scale + shift) / size`. Not fixed. Some scaled, shifted and turned patches in
-  obj_team1 and obj_team4 match neither.
+- A terrain texture line that is both turned and shifted (or turned with two different scales)
+  is laid out by EA's compiler in another order than ours. EA's, worked out from what Q3map.exe
+  writes for a test map: `p = x / sx + shift_s`, `q = -y / sy + shift_t`, then turned,
+  `s = (p cos - q sin) / size`, `t = (p sin + q cos) / size`. The page, the decompiler and ommap
+  turn first and add the shift last, all three alike, so a map made or decompiled here compiles
+  as it is drawn. Only a `.map` made in MOHRadiant with such a line looks shifted. Changing it
+  would move the terrain of maps already saved from here.
+- A side leaning both ways at once at exactly 45 degrees, where no rounding of its points keeps
+  its texture on the same wall, gets the nearest shift, rotate and scale (`edKeepAxis`).
 - Some 6-sided frustums drawn on a wall fail the closed-solid check. Shapes built from
   corners rounded to whole units (`edHullB`) can do that where two faces are nearly level;
   the round shapes use exact faces instead (`edLathe`).
@@ -769,3 +783,12 @@ launcher can't clear.
     (`make_class_specs.py`), which `cspecGroups` uses over the shared event's. The shipped file
     got its 81 own descriptions merged in with its SH / BT marks kept: those come from Allied
     Assault's dumpallclasses listing, which a rebuild needs.
+- Textures that stay put (1.0.380).
+  - A texture is laid along the wall or floor nearest to the way its face points. At exactly 45
+    degrees two are equally near and the last decimal of the points decides (`edTexAxis`, the same
+    choice as the page's `texVecs`). `edFaceLine` writes points to 3 places, or up to 6 where
+    3 would name the other wall (`edFaceWritten`). `edShiftFace` moves a face and keeps its wall
+    (`edKeepAxis`: other roundings first, then `edTurnLock` for the new wall); Move, Copy, Resize,
+    Push out, `facesFromCorners`, `edMatchFaces` and Modify's `brMoveFace` use it.
+  - Scales are written to 9 places (`edN9`). `edNumField`, `edNumOf` and `edNumPut` are number
+    boxes that show 3 places and stand for the whole number until something is typed in them.

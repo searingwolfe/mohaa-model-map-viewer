@@ -2673,7 +2673,7 @@ class edit_EditorSums(unittest.TestCase):
         # the part of the picture it showed before; mirrored again they are back
         text = ('{\n"classname" "worldspawn"\n{\n' + edit__box_faces((0, 0, 0), (64, 32, 16), self.WALL).replace(" 0 0 0 1 1 ", " 5 9 30 0.5 0.25 ")
                 + '\n}\n{\n' + edit__box_faces((100, 0, 0), (120, 32, 16), self.WALL) + '\n}\n}\n')
-        out = self.run_js(("vadd", "vscale", "edFaces", "edTexST", "edFit3", "edTurnLock", "edMirrorFaces"), text, """
+        out = self.run_js(("vadd", "vscale", "edFaces", "edTexST", "edFit3", "edTexAxis", "edTurnLock", "edMirrorFaces"), text, """
 const all=[];for(const pr of MAP.ents[0].prims){const was=edFaces(pr),now=edMirrorFaces(edFaces(pr),0,120,true);let far=0,tex=0;
   was.forEach((f,i)=>{const a=planeOf(f),b=planeOf(now[i]);
     for(let k=0;k<3;k++){const p=f.p.slice(k*3,k*3+3),q=[120-p[0],p[1],p[2]];far=Math.max(far,Math.abs(vdot(b,q)-b[3]));
@@ -3337,6 +3337,133 @@ class edit_Retexture(unittest.TestCase):
         self.assertEqual(t["textures/common/metalclip"]["sf"] & 0x8000, 0x8000)   # metal
 
 
+class edit_HideChanged(unittest.TestCase):
+    """Hide, its Undo and Redo, Show all and the squares in Modify and Find are one thing for an
+    entity changed or added in Modify: out of sight and its row red, or neither."""
+
+    def test_every_way_to_hide_and_show(self):
+        import shutil, subprocess
+        import mohaa_map_page as P
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        page = open(P.__file__, encoding="utf-8").read().replace("\r\n", "\n")
+        def fn(name):
+            i = page.index("\nfunction " + name + "(") + 1; j = page.index("{", page.index(")", i)); d = 0
+            for k in range(j, len(page)):
+                d += {"{": 1, "}": -1}.get(page[k], 0)
+                if d == 0: return page[i:k + 1]
+        names = ("hideStep showAgain hideReady hidRows hidCount hideSelection unhideAll undoHide redoHide toggleHideEnts "
+                 "modHid modDrawn modSeen entSeen modHideSync modToggleHide modBusy modIsSel modSelEnts modEdited").split()
+        js = "\n".join([
+            "const ENTS=[{},{},{},{}],MAP={ents:[{},{},{},{}]},hidEnt=new Set(),hidPrim=new Set(),SEL=new Set(),HIDE_UNDO=[],HIDE_REDO=[],REDO_KINDS=[];",
+            "let _hideRedoing=false,MOD_HID=new Set(),hiddenMask=0,gl=null,lineDirty=false,said='';const C_NEWENT=0;",
+            # 1 and 2 changed in Modify, 3 as the map has it; two new entities
+            "const kv=(o)=>[['classname','x'],['origin',o]];",
+            "const MOD={ents:[{id:1,ei:1,kv:kv('1 0 0'),orig:kv('0 0 0')},{id:2,ei:2,kv:kv('2 0 0'),orig:kv('0 0 0')},{id:3,kv:kv('3 0 0')},{id:4,kv:kv('4 0 0')}],"
+            "sel:-1,multi:new Set(),edit:-1,trim:false,placing:null};",
+            "const flash=m=>{said=m;},flashWarn=flash,modName=m=>'n'+m.id,entName=ei=>'e'+ei,modIsMap=m=>m.ei!=null,modCopyHeld=()=>false,modNewHid=()=>false,",
+            "filterNamesOf=()=>'?',whoEnts=()=>'?',rebuildWorld=()=>{},updateSelPanel=()=>{},rebuildMarkers=()=>{},rebuildModels=()=>{},selectionChanged=()=>{},",
+            "entVisible=ei=>!hidEnt.has(ei)&&!MOD_HID.has(ei),modChanged=()=>modHideSync(),$=()=>({textContent:'bad text'}),",
+            "modTrim=()=>{MOD.trim=false;},modEditClose=()=>{if(!MOD.bad)MOD.edit=-1;};",
+        ] + [fn(n) for n in names] + [
+            # for each entity: s seen, h hidden; R its row is red
+            "const st=()=>[1,2,3].map(ei=>entSeen(ei)?'s':'h').join('')+' '+MOD.ents.map((m,i)=>(modHid(m)?'R':'-')+(modDrawn(i)?'s':'h')).join(' ')+' '+hidCount(),out={};",
+            "modHideSync();out.start=st();",
+            "SEL.add('e1');MOD.sel=0;hideSelection();out.hide=st();out.left=[SEL.size,MOD.sel];",
+            "undoHide();out.undo=st();redoHide();out.redo=st();",
+            "modToggleHide(0);out.square=st();undoHide();out.squareUndo=st();",
+            "toggleHideEnts([1],'x');out.find=st();toggleHideEnts([1],'x');out.findHide=st();unhideAll();out.all=st();undoHide();out.allUndo=st();unhideAll();",
+            # hidden by its square in Modify, shown by Find's
+            "modToggleHide(1);out.modSquare=st();toggleHideEnts([2],'x');out.findShows=st();",
+            # rows picked in Modify only (the map's selection doesn't have them), a new one, a brush and a plain entity
+            "SEL.clear();SEL.add('p7');SEL.add('e3');MOD.sel=0;MOD.multi=new Set([MOD.ents[1],MOD.ents[2],MOD.ents[3]]);hideSelection();",
+            "out.many=st();undoHide();out.manyUndo=st();",
+            # being trimmed, edited, edited with text that can't be read, moved
+            "MOD.trim=true;MOD.sel=0;hideSelection();out.trim=[MOD.trim,st()];unhideAll();",
+            "MOD.trim=true;MOD.sel=0;toggleHideEnts([1],'x');out.trimFind=[MOD.trim,st()];unhideAll();",
+            "MOD.sel=0;MOD.edit=0;hideSelection();out.edit=[MOD.edit,st()];unhideAll();",
+            "MOD.sel=0;MOD.edit=0;MOD.bad=true;hideSelection();out.bad=[said,st()];MOD.edit=-1;",
+            "MOD.sel=0;MOD.placing={move:0};hideSelection();out.move=[said.slice(0,22),st()];",
+            "process.stdout.write(JSON.stringify(out));"])
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "hide.js")
+            with open(path, "w", encoding="utf-8") as f: f.write(js)
+            r = subprocess.run([node, path], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+        o = json.loads(r.stdout)
+        shown, one, two = "sss -s -s -s -s 0", "hss Rh -s -s -s 1", "shs -s Rh -s -s 1"
+        for k in ("start", "undo", "square", "find", "all", "findShows", "manyUndo"): self.assertEqual(o[k], shown, k)
+        for k in ("hide", "redo", "squareUndo", "findHide", "allUndo"): self.assertEqual(o[k], one, k)
+        self.assertEqual(o["left"], [0, -1])
+        self.assertEqual(o["modSquare"], two)
+        self.assertEqual(o["many"], "hhh Rh Rh Rh Rh 6")
+        self.assertEqual(o["trim"], [False, one]); self.assertEqual(o["trimFind"], [False, one]); self.assertEqual(o["edit"], [-1, one])
+        self.assertEqual(o["bad"], ["Not hidden: bad text (Edit parameters)", shown])
+        self.assertEqual(o["move"], ["Finish moving it first", shown])
+
+
+class edit_EyedropperContent(unittest.TestCase):
+    """The eyedropper takes a brush face's contents and surface flags numbers with its texture.
+    The whole brush gets them as they were taken; one face gets only the flags that are its own."""
+
+    def test_page_parts(self):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("tile=edTileAt(h);surf=edSurfAt(h);", "t=edTileAt(h);s=edSurfAt(h);",   # the button, Alt+click
+                     "ED.hold={tx:tx,tile:tile||null,surf:surf||null};",
+                     "ED.hold={tx:tx,tile:tile||null};",                    # Browse and tool textures: none held
+                     "edTexApplyAll(tx,null,edSurfHeld(tx));", "if(sf)edSurfLay(f,sf,true);",
+                     "if(sf)edSurfLay(f,sf,false);", 'id="edHoldSf"'):
+            self.assertIn(frag, ed)
+
+    def test_what_a_brush_gets(self):
+        import shutil, subprocess, re
+        import mohaa_map_page as P
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read().replace("\r\n", "\n")
+        page = open(P.__file__, encoding="utf-8").read().replace("\r\n", "\n")
+        def fn(src, name):
+            i = src.index("function " + name + "("); j = src.index("{", i); d = 0
+            for k in range(j, len(src)):
+                d += {"{": 1, "}": -1}.get(src[k], 0)
+                if d == 0: return src[i:k + 1]
+        def const(src, name):
+            return re.search(r"^const " + name + r"=.*?;[^\n]*$", src, re.S | re.M).group(0)
+        js = "\n".join([
+            const(page, "SF_NAMES"), const(ed, "SF_MATERIAL"), const(ed, "SF_NOMARKS"), const(ed, "CONT_DETAIL"),
+            const(ed, "SURF_TICKS"), const(page, "SF_MATERIALS"),
+            "const CLEARS_SOLID=new Set(['nonsolid','trans']),texWaiting=()=>false,isWorldlike=()=>false;",
+            # the shaders as the paks have them: surfaceparms, contents and surface flags
+            "const T={'common/weapon':{p:['nodamage','nodraw','noimpact','nonsolid','weaponclip'],cf:0x40000,sf:0x891},"
+            "'common/metalclip':{p:['metal','nodraw','nomarks','trans'],cf:0x20000000,sf:0x80a0},"
+            "'wall':{p:[],cf:0,sf:0},'crate':{p:['wood'],cf:0,sf:0x4000}},texFor=t=>T[t];",
+            fn(page, "texContents"), fn(page, "brushCompiled"),
+            fn(ed, "edRetex"), fn(ed, "edSurfLay"), fn(ed, "edBlocksVis"),
+            "const D=' +surfaceparm detail'.trim(),mk=(tex,cont,flags,extra)=>[0,1,2,3,4,5].map(()=>({tex,cont,flags,extra:extra||''}));",
+            "const lay=(fs,tx,s,ks)=>{for(const k of ks||[0,1,2,3,4,5]){edRetex(fs[k],tx);if(s)edSurfLay(fs[k],s,!ks);}"
+            "return[[...new Set(fs.map(f=>[f.tex,f.cont,f.flags,f.extra].join(' ').trim()))],edBlocksVis(0,fs),edBlocksVis(3,fs)];};",
+            "const W={cont:671350784,flags:34993},C={cont:134217729,flags:16416},S={cont:1,flags:65536};",
+            "process.stdout.write(JSON.stringify({clip:lay(mk('common/metalclip',671416321,32928,D),'common/weapon',W),"
+            "again:lay(mk('common/weapon',134217728,32800,D),'common/weapon',W),"
+            "plain:lay(mk('common/metalclip',671416321,32928,D),'common/weapon',null),"
+            "wall:lay(mk('wall',1,65536),'crate',C),face0:lay(mk('wall',1,65536),'crate',C,[0]),"
+            "solid:lay(mk('crate',134217729,16384,D),'wall',S)}));"])
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "drop.js")
+            with open(path, "w", encoding="utf-8") as f: f.write(js)
+            r = subprocess.run([node, path], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        out = json.loads(r.stdout)
+        same = "common/weapon 671350784 34993 +surfaceparm detail"
+        self.assertEqual(out["clip"][0], [same])                       # a metalclip made the brush taken from
+        self.assertEqual(out["again"][0], [same])                      # and one that had the texture already
+        self.assertEqual(out["plain"][0], ["common/weapon 134217728 32800 +surfaceparm detail"])  # chosen, not taken
+        self.assertEqual(out["wall"], [["crate 134217729 16416"], False, False])      # a wall made detail
+        self.assertEqual(out["face0"][1:], [True, False])              # one face doesn't: the wall still seals
+        self.assertEqual(sorted(out["face0"][0]), ["crate 0 32", "wall 1 65536"])      # (the crate's own wood)
+        self.assertEqual(out["solid"][0:2], [["wall 1 65536"], True])  # solid again, the word "detail" gone too
+
+
 class edit_StaticPropsInModify(unittest.TestCase):
     """A .bsp's static props get a Modify row with Edit map on or off (brush entities only with
     it on); Edit parameters is on an entity's info card too; Modify's Alt keys say why they
@@ -3464,8 +3591,9 @@ class edit_PropCollision(unittest.TestCase):
     def test_a_stock_weapon_clip_with_its_own_flags_stands_in(self):
         # common/weapon (stops bullets only) with the face numbers a retexture in Edit map leaves
         # on a decompiled metalclip (detail; metal + nomarks carried over), and with those
-        # Surface content's "detail translucent" gives: kept as it is, numbers and all
-        for nums in ("134217728 32800 0", "671088640 32800 0"):
+        # Surface content's "detail translucent" gives, and those the eyedropper takes from such a
+        # brush of a decompiled .bsp: kept as it is, numbers and all
+        for nums in ("134217728 32800 0", "671088640 32800 0", "671350784 34993 0"):
             mine = edit__box_faces((92, -8, 0), (108, 8, 16.2), "common/weapon").replace(" 1 1 0 0 0", " 1 1 " + nums)
             copy = edit__box_faces((92, -8, 0), (108, 8, 16), "common/woodclip")
             out = self._prepare(self._map([mine, copy]))
@@ -4491,6 +4619,9 @@ class edit_Compile(unittest.TestCase):
         self.assertEqual(tc("common/caulk 0 0 270 512 1 1 0 0 0"), [(0, 0), (-1, 0), (0, -1), (-1, -1)])
         self.assertEqual(tc("common/caulk 0 0 90 512 1 1 0 0 0"), [(0, 0), (1, 0), (0, 1), (1, 1)])
         self.assertEqual(tc("common/caulk 0 256 0 512 1 1 0 0 0"), [(0, .5), (0, -.5), (1, .5), (1, -.5)])
+        # the scale is the picture's, not the shift's: EA's Q3map.exe gives these numbers
+        for got, want in zip(tc("common/caulk 40 25 0 256 0.75 0.5 0 0 0"), [(0, 0), (0, -4), (8 / 3, 0), (8 / 3, -4)]):
+            self.assertAlmostEqual(got[0], want[0] + 40 / 256, places=5); self.assertAlmostEqual(got[1], want[1] + 25 / 256, places=5)
 
     def test_fence(self):
         """A gate (a fence face, nodraw round it): its brush is a fence to the game, its
@@ -5027,6 +5158,169 @@ class edit_CompileFlow(unittest.TestCase):
                 self.MCO.parse_key_lines(bad)
 
 
+class edit_TexturesStay(unittest.TestCase):
+    """A brush face's texture is where the .map shows it after a compile, after a decompile, and
+    after the editor has written the brush again. The numbers are far from the world's middle,
+    where a degree or a thousandth of a scale cut off moves a texture by whole pictures."""
+
+    @staticmethod
+    def crate(c, h, yaw, lay, places=3):
+        """A box turned by yaw about c, its corners written to that many places."""
+        import math
+        a = math.radians(yaw); X = (math.cos(a), math.sin(a)); Y = (-X[1], X[0]); out = []
+        def at(p):
+            u, v = p[0] * h[0], p[1] * h[1]
+            return [round(x, places) for x in (c[0] + u * X[0] + v * Y[0], c[1] + u * X[1] + v * Y[1], c[2] + p[2] * h[2])]
+        for ln in edit__box_faces((-1, -1, -1), (1, 1, 1), "T").splitlines():
+            v = [int(x) for x in re.findall(r"-?\d+", ln)[:9]]
+            out.append(" ".join("( %s %s %s )" % tuple(at(v[k:k + 3])) for k in (0, 3, 6)) + " test/crate %s 134217728 0 0" % lay)
+        return "{\n" + "\n".join(out) + "\n}\n"
+
+    def room(self):
+        lo, hi = (3000, -3400, 400), (3800, -2600, 700); walls = []
+        for ax in range(3):
+            for s in (0, 1):
+                a, b = [x - 16 for x in lo], [x + 16 for x in hi]
+                if s: a[ax] = hi[ax]
+                else: b[ax] = lo[ax]
+                walls.append("{\n" + edit__box_faces(a, b, "test/wall") + "\n}\n")
+        crates = [self.crate((3415.27, -2796.73, 460), (32, 18, 18), 60, "60.311 126 179.986 0.216518 -0.1875"),
+                  self.crate((3200, -2900, 460), (32, 18, 18), 0, "10.75 -20.6 30.6 0.25 0.0078125"),
+                  self.crate((3300, -3200, 460), (32, 18, 18), 30, "10.5 20 359.014 0.353553 0.25")]
+        # sides at exactly 45 degrees, where the last decimal says which wall the texture is laid along
+        crates += [self.crate((3500.3 + 0.137 * k, -3300.7 + 90.013 * k, 460), (20 + k, 18, 18), 45, "16 32 0 0.25 0.25", 3 + k % 4)
+                   for k in range(7)]
+        return ('{\n"classname" "worldspawn"\n' + "".join(walls + crates) + '}\n{\n"classname" "info_player_start"\n'
+                '"origin" "3100 -3300 450"\n}\n{\n"classname" "light"\n"origin" "3100 -3300 600"\n"light" "300"\n}\n')
+
+    def moved(self, text, b, size=512):
+        """How many drawn crate polygons the .bsp has, and how far, in texels, the worst lies from
+        where the .map's numbers put it (whole pictures don't count: they look the same)."""
+        faces = []
+        for ln in text.splitlines():
+            m = re.match(r"\s*\(\s*(\S+) (\S+) (\S+)\s*\) \(\s*(\S+) (\S+) (\S+)\s*\) \(\s*(\S+) (\S+) (\S+)\s*\) test/crate (\S+) (\S+) (\S+) (\S+) (\S+) ", ln)
+            if m:
+                v = [float(x) for x in m.groups()]; n, d = MB.plane_from_points(v[0:3], v[3:6], v[6:9])
+                faces.append((n, d, MB.quake_texture_vecs(n, (v[9], v[10]), v[11], (v[12], v[13]))))
+        seen, worst = 0, 0.0
+        for sf in b.surfaces:
+            if b.shader_name(sf["shader"]) != "textures/test/crate": continue
+            pts = [b.vert(sf["firstVert"] + k) for k in range(sf["numVerts"])]; best = None
+            for n, d, vec in faces:
+                if max(abs(sum(p[i] * n[i] for i in range(3)) - d) for p, _ in pts) > 0.2: continue
+                off = [(sum(p[i] * vec[a][i] for i in range(3)) + vec[a][3] - st[a] * size) / size for p, st in pts for a in (0, 1)]
+                e = max(abs(x - round(x)) for x in off) * size
+                best = e if best is None else min(best, e)
+            self.assertIsNotNone(best); seen += 1; worst = max(worst, best)
+        return seen, worst
+
+    def test_compile_and_decompile(self):
+        """.map to .bsp to .map to .bsp: every crate face stays within half a texel at each step."""
+        import mohaa_compile as MCO
+        if not MCO.ommap_path(): self.skipTest("no ommap build for " + MCO.platform_dir())
+        jpg = b"\xff\xd8\xff\xe0\x00\x04\x00\x00\xff\xc0\x00\x11\x08\x02\x00\x02\x00\x03" + b"\x00" * 9 + b"\xff\xd9"
+        extra = {"textures/test/crate.jpg": jpg, "textures/test/wall.jpg": jpg}
+        text = self.room()
+        for step in ("compiled", "compiled again"):
+            with tempfile.TemporaryDirectory() as d:
+                _src, res, _w = edit_Compile._compile(types.SimpleNamespace(_Vfs=edit_Compile._Vfs, MCO=MCO), d, text, "stay", extra)
+                self.assertTrue(res["ok"], res.get("why"))
+                with open(res["bsp"], "rb") as f: b = MB.Bsp(f.read())
+            seen, worst = self.moved(text, b)
+            self.assertGreaterEqual(seen, 50, step); self.assertLess(worst, 0.5, step)
+            text = MB.decompile(b, tex_size=lambda _name: (512, 512))[0]
+            seen, worst = self.moved(text, b)
+            self.assertGreaterEqual(seen, 50, step); self.assertLess(worst, 0.5, step + ", then decompiled")
+
+    def test_fit_keeps_the_numbers(self):
+        """The decompiler gives back the numbers a face was made with, every decimal they need."""
+        n = MB.plane_from_points((4000, 100, 0), (4000, 0, 0), (4000, 0, 64))[0]
+        pts = [(4000, y, z) for y in (3000, 3096) for z in (0, 64)]
+        for sh, rot, sc in (((229.27, 72), 180, (0.0078125, -0.25)), ((60.311, 126), 179.986, (0.216518, -0.1875)),
+                            ((0, 94), 90, (0.5, -0.5)), ((3.5, 0), 0, (1.0004, 1))):
+            v = MB.quake_texture_vecs(n, sh, rot, sc)
+            st = [[(sum(p[i] * v[a][i] for i in range(3)) + v[a][3]) / 256 for a in (0, 1)] for p in pts]
+            gsh, grot, gsc = MB.fit_texdef(n, pts, st, 256, 256); g = MB.quake_texture_vecs(n, gsh, grot, gsc)
+            off = [(sum(p[i] * g[a][i] for i in range(3)) + g[a][3]) / 256 - s[a] for p, s in zip(pts, st) for a in (0, 1)]
+            # (a shift is as short as the .bsp's 32-bit numbers allow, at most 0.05 off)
+            self.assertLess(max(abs(x - round(x)) for x in off) * 256, 0.06, (sh, rot, sc))
+            for got, want in zip((grot,) + gsc, (rot,) + sc): self.assertAlmostEqual(got, want, delta=abs(want) * 1e-4 + 1e-3)
+
+    def run_js(self, names, js, page=True):
+        import shutil, subprocess
+        import mohaa_map_page as P
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        src = open(P.__file__, encoding="utf-8").read()
+        core = src[src.index("/*CORE-BEGIN*/"):src.index("/*CORE-END*/")] if page else ""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "stay.js")
+            with open(path, "w", encoding="utf-8") as f: f.write(core + "\n" + edit_EditorSums.pieces(names) + "\n" + js)
+            r = subprocess.run([node, path], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr[-1200:])
+        return json.loads(r.stdout)
+
+    def test_editor_writes_moves_and_pushes(self):
+        """Sides at 45 degrees with 6 decimals, as a decompiled map has them: written again to 3
+        places, moved with the texture kept in the Editor and in Modify, and pushed out."""
+        text = '{\n"classname" "worldspawn"\n' + "".join(
+            self.crate((3500.3 + 7.1371 * k, -3300.7 + 9.0137 * k, 460), (20 + k % 9, 18, 18), 45, "16.25 32 11.5 0.0078125 0.25", 6)
+            for k in range(60)) + "}\n"
+        out = self.run_js(("fmt", "vadd", "vscale", "edRoundPts", "edPtsText", "edTexAxis", "edSameAxis", "edKeepAxis", "edFaceWritten",
+                           "edN6", "edN9", "FACE_RE", "brMoveFace", "edFaces", "edFaceLine", "edLockFace", "edTexST", "edFit3", "edTurnLock",
+                           "edShiftFace", "edMoveFaces"), """
+const MAP=readMap(%s),read=l=>edFaces(readMap('{\\n"classname" "worldspawn"\\n{\\n'+l+'\\n}\\n}\\n').ents[0].prims[0])[0],d=[8.5,16,-3];
+const n={faces:0,again:0,lock:0,modify:0,push:0,cut:0};
+// the texels two faces show at b's points (o: how far b was moved from a, its texture with it)
+const far=(a,b,o)=>{const A=planeOf(a),B=planeOf(b);let e=0;
+  for(let i=0;i<9;i+=3){const q=b.p.slice(i,i+3),x=edTexST(a,A,[q[0]-o[0],q[1]-o[1],q[2]-o[2]]),y=edTexST(b,B,q);
+    e=Math.max(e,Math.abs(x[0]-y[0]),Math.abs(x[1]-y[1]));}return e;};
+for(const pr of MAP.ents[0].prims)edFaces(pr).forEach((f,k)=>{
+  const cp=()=>edFaces(pr)[k],line=edFaceLine(f);n.faces++;
+  // (0.3: a point rounded to 3 places is up to 0.0005 off its old plane, 0.07 texels at this scale)
+  if(far(f,read(line),[0,0,0])>0.3)n.again++;
+  if(far(f,read(edFaceLine(edMoveFaces([cp()],d,true)[0])),d)>0.3)n.lock++;
+  const raw=[0,3,6].map(i=>'( '+f.p.slice(i,i+3).join(' ')+' )').join(' ')+' test/crate '+[...f.sh,f.rot,...f.sc].join(' ')+' 0 0 0';
+  if(far(f,read(brMoveFace(raw,d)),d)>0.3)n.modify++;
+  if(far(f,read(edFaceLine(edShiftFace(cp(),vscale(planeOf(f),8)))),[0,0,0])>0.3)n.push++;
+  if(!/ 0\\.0078125 0\\.25 /.test(line))n.cut++;});
+process.stdout.write(JSON.stringify(n));""" % json.dumps(text))
+        self.assertEqual(out, {"faces": 360, "again": 0, "lock": 0, "modify": 0, "push": 0, "cut": 0})
+
+    def test_corner_pulled(self):
+        """One corner of a turned box pulled up: the sides that stay flat keep their textures,
+        though their three points are other corners now."""
+        text = '{\n"classname" "worldspawn"\n' + "".join(
+            self.crate((3500.3 + 7.1371 * k, -3300.7 + 9.0137 * k, 460), (20 + k % 9, 18, 18), 45, "16.25 32 11.5 0.25 0.25", 3 + k % 4)
+            for k in range(60)) + "}\n"
+        out = self.run_js(("WMAX", "fmt", "vadd", "vscale", "edRoundPts", "edPtsText", "edTexAxis", "edSameAxis", "edKeepAxis", "edFaceWritten",
+                           "edN6", "edN9", "edFaces", "edFaceLine", "edTexST", "edFit3", "edTurnLock", "edCheck", "edCloses", "hull3", "vlen3",
+                           "brushGeom", "facesFromCorners"), """
+const MAP=readMap(%s),read=l=>edFaces(readMap('{\\n"classname" "worldspawn"\\n{\\n'+l+'\\n}\\n}\\n').ents[0].prims[0])[0],n={same:0,moved:0};
+for(const pr of MAP.ents[0].prims){const old=edFaces(pr),pl=old.map(planeOf),g=brushGeom(old),i=g.V.findIndex(v=>v[2]>460);
+  g.V[i]=[g.V[i][0],g.V[i][1],g.V[i][2]+8];
+  for(const f of facesFromCorners(g.V,old)){const w=read(edFaceLine(f)),q=planeOf(w),k=pl.findIndex(p=>vdot(p,q)>0.999999&&Math.abs(p[3]-q[3])<0.02);if(k<0)continue;
+    n.same++;for(let c=0;c<9;c+=3){const p=w.p.slice(c,c+3),a=edTexST(old[k],pl[k],p),b=edTexST(w,q,p);
+      if(Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])>0.2){n.moved++;break;}}}}
+process.stdout.write(JSON.stringify([n.same,n.moved]));""" % json.dumps(text))
+        self.assertGreater(out[0], 200); self.assertEqual(out[1], 0)
+
+    def test_terrain_of_a_tall_picture(self):
+        """A terrain line has one size for both ways, whatever its picture's shape, as compiled."""
+        out = self.run_js((), "process.stdout.write(JSON.stringify([[64,64],[64,128]].map(([w,h])=>"
+                          "terrPatchTC({sh:[40,25],rot:0,sc:[0.75,0.5],tw:256},{w:w,h:h},0,0)).map(T=>[T.s,T.t].map(a=>a.map(v=>+v.toFixed(5))))));")
+        want = [[.15625, 2.82292, .15625, 2.82292], [.09766, .09766, -3.90234, -3.90234]]
+        self.assertEqual(out, [want, want])
+
+    def test_number_boxes(self):
+        """A box left as it is shown stands for its whole number; one typed in, for what was typed."""
+        out = self.run_js(("fmt", "WMAX", "num", "edNumField", "edNumPut", "edNumOf"), """
+const box={dataset:{}},$=()=>box,edField=(id,v)=>'<input id="'+id+'" value="'+v+'">',out=[edNumField('a',0.216518,48)];
+edNumPut(box,0.216518);out.push(box.value,edNumOf('a',-9,9));box.value='0.25';out.push(edNumOf('a',-9,9));
+box.dataset={};box.value='0.217';out.push(edNumOf('a',-9,9));process.stdout.write(JSON.stringify(out));""", page=False)
+        self.assertEqual(out, ['<input data-full="0.216518" data-as="0.217" id="a" value="0.217">', "0.217", 0.216518, 0.25, 0.217])
+
+
 class edit_AsEaBuildsIt(unittest.TestCase):
     """What the compile does to the map first, as EA's Q3map does: worldspawn's map_time set
     to the compile's time, and each static prop given its model's collision brushes, turned,
@@ -5365,7 +5659,7 @@ class edit_PickerLists(unittest.TestCase):
         self.assertFalse(got["defs"]["static_chair"]["br"])
 
 
-edit_CASES = (edit_StarterMap, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_SaveBoxFolders, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
+edit_CASES = (edit_StarterMap, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_EyedropperContent, edit_HideChanged, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_SaveBoxFolders, edit_TexturesStay, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
 
 
 # ============================================================================

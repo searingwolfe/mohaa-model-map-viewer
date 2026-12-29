@@ -2486,8 +2486,9 @@ function bpAxes(n){
 // (0,0) (1,0) (0,1) (1,1). base is what the game takes off them, floor() of the lowest s and
 // of the lowest t (R_PreTessellateTerrain), so every patch starts inside the first repeat;
 // on a clampmap shader whatever then lies past 1 is drawn as long bars.
+// (the compilers, EA's too, divide both ways by the line's one size, whatever the picture's shape)
 function terrPatchTC(c,te,pi,pj){
-  const vs=texVecs([0,0,1],c.sh,c.rot,c.sc), tw=c.tw||te.w||64, th=c.tw?c.tw*((te.h||64)/(te.w||64)):(te.h||64);
+  const vs=texVecs([0,0,1],c.sh,c.rot,c.sc), tw=c.tw||te.w||64, th=tw;
   // the compiler's floats, a right angle's rounding noise taken out as it does
   const f=v=>{const r=Math.round(v);return Math.fround(Math.abs(v-r)<1e-9?r:v);};
   const s=[],t=[];
@@ -2736,7 +2737,7 @@ function buildScene(map,texFor,progress){
             if(id===undefined){id=P.length/3;vmap.set(vk,id);
               const x=ox+i*64,y=oy+j*64,z=cuts?Math.min(oz+Td.heights[key],cuts[by*nbx+bx]):oz+Td.heights[key];
               P.push(x,y,z);grow(x,y,z);K.push(fi+1);
-              const vs=texVecs([0,0,1],c.sh,c.rot,c.sc), tw=c.tw||te.w||64, th=c.tw?c.tw*((te.h||64)/(te.w||64)):(te.h||64);
+              const vs=texVecs([0,0,1],c.sh,c.rot,c.sc), tw=c.tw||te.w||64, th=tw;
               const rx=x-ox, ry=y-oy;
               const back=te.cm?T.base:[0,0];
               U.push((rx*vs[0]+ry*vs[1]+vs[3])/tw-back[0],(rx*vs[4]+ry*vs[5]+vs[7])/th-back[1]);}
@@ -3173,7 +3174,7 @@ $('bgReset').onclick=()=>{applyBackdrop(null,true);gridColour(null);};
 // round a point (Modify's moving or selected entity, else ahead of the camera), fading out
 // over a dozen cells or so so the map stays in sight, with its coordinates written along
 // the three lines through that point. On, Modify's Add and Move snap to its corners.
-const GRID={on:false,i:3,mode:'xy',col:null,key:'',n:0,buf:null,vao:null,prog:null,c:null,N:0,fk:'',fp:null,vis:new Map(),vk:'',pk:'',pd:null,pt:0};
+const GRID={on:false,i:3,mode:'xy',col:null,key:'',n:0,L:null,buf:null,vao:null,prog:null,c:null,N:0,fk:'',fp:null,vis:new Map(),vk:'',pk:'',pd:null,pt:0};
 function gridSize(){return 1<<GRID.i;}
 function gridDefCol(){return '#6fd6e8';}   // a cyan the map's own colours rarely are
 function gridSave(){slidersPost();LS.set('mohaaMapViewerGrid',JSON.stringify({on:GRID.on,i:GRID.i,col:GRID.col,mode:GRID.mode}));}
@@ -3235,8 +3236,9 @@ function gridSees(p){
   try{const t=pgTrace(cam.pos,p,[0,0,0],[0,0,0],false);v=!(t&&(t.startsolid||t.f<0.995));}catch(_e){v=true;}
   GRID.vis.set(k,v);return v;
 }
-// cells each way: a single plane has room for more than the whole lattice
-function gridCells(){return gridNormal()>=0?Math.max(8,Math.min(24,Math.round(384/gridSize()))):Math.max(6,Math.min(12,Math.round(192/gridSize())));}
+// cells each way: a single plane has room for more than the whole lattice. The lines fade out
+// towards the rim, so at size 1 it takes 48 to be seen well past the 32-unit box of an AI node
+function gridCells(){const m=gridNormal()>=0?2:1;return Math.max(m>1?16:12,Math.min(24*m,Math.round(384*m/gridSize())));}
 function drawGrid(vp){
   if(!GRID.on||!gl)return;
   const g=gridSize(),N=gridCells(),f=gridFocus(),c=[gridSnap(f[0]),gridSnap(f[1]),gridSnap(f[2])],nm=gridNormal();
@@ -3251,20 +3253,26 @@ function drawGrid(vp){
   if(!GRID.prog){GRID.prog=compile(VS_GVL,FS_LINE);GRID.buf=gl.createBuffer();GRID.vao=gvLineVAO(GRID.buf,true);gl.bindVertexArray(null);}
   if(key!==GRID.key){
     GRID.key=key;GRID.c=c;GRID.N=N;
-    const col=hexRGB(GRID.col||gridDefCol()),R=N*g,step=Math.max(1,Math.round(N/4)),maj=Math.max(64,g*8);
-    const L=[];
-    const al=(p,base)=>{const d=Math.hypot(p[0]-c[0],p[1]-c[1],p[2]-c[2])/R;return d>=1?0:base*Math.pow(1-d,1.5);};
+    const col=hexRGB(GRID.col||gridDefCol()),step=Math.max(1,Math.round(N/4)),maj=Math.max(64,g*8);
+    // 20 numbers a piece of line (both ends: place, the other end's place, colour), written
+    // into one array that is kept: the whole lattice is remade at each step of a moving camera
+    const most=(nm>=0?2*(2*N+1):3*(2*N+1)*(2*N+1))*(Math.ceil(2*N/step)+1)*20;
+    if(!GRID.L||GRID.L.length<most)GRID.L=new Float32Array(most);
+    const L=GRID.L,p=[0,0,0],q=[0,0,0];let n=0;
+    const al=(r2,k,base)=>{const d=Math.sqrt(r2+k*k)/N;return d>=1?0:base*Math.pow(1-d,1.5);};
     for(let ax=0;ax<3;ax++){const a1=(ax+1)%3,a2=(ax+2)%3;if(ax===nm)continue;    // a plane: none across it
       for(let i=-N;i<=N;i++)for(let j=-N;j<=N;j++){
         if(nm>=0&&((a1===nm&&i)||(a2===nm&&j)))continue;                                 // and only in it
-        const v1=c[a1]+i*g,v2=c[a2]+j*g;if(Math.hypot(i,j)>N)continue;
+        const v1=c[a1]+i*g,v2=c[a2]+j*g,r2=i*i+j*j;if(r2>N*N)continue;
         const base=(v1===0&&v2===0)?0.85:(v1%maj===0&&v2%maj===0)?0.55:(v1%maj===0||v2%maj===0)?0.45:0.36;
-        for(let k=-N;k<N;k+=step){const p=[0,0,0],q=[0,0,0];p[a1]=q[a1]=v1;p[a2]=q[a2]=v2;
-          p[ax]=c[ax]+k*g;q[ax]=c[ax]+Math.min(N,k+step)*g;
-          const ap=al(p,base),aq=al(q,base);if(ap<=0.004&&aq<=0.004)continue;
-          L.push(p[0],p[1],p[2],q[0],q[1],q[2],col[0],col[1],col[2],ap,q[0],q[1],q[2],p[0],p[1],p[2],col[0],col[1],col[2],aq);}}}
-    GRID.n=L.length/10;
-    gl.bindBuffer(gl.ARRAY_BUFFER,GRID.buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(L),gl.STATIC_DRAW);}
+        p[a1]=q[a1]=v1;p[a2]=q[a2]=v2;
+        let ap=al(r2,-N,base);
+        for(let k=-N;k<N;k+=step){const k2=Math.min(N,k+step),aq=al(r2,k2,base),a0=ap;ap=aq;if(a0<=0.004&&aq<=0.004)continue;
+          p[ax]=c[ax]+k*g;q[ax]=c[ax]+k2*g;
+          for(let h=0;h<2;h++){const u=h?q:p,w=h?p:q;L[n++]=u[0];L[n++]=u[1];L[n++]=u[2];L[n++]=w[0];L[n++]=w[1];L[n++]=w[2];
+            L[n++]=col[0];L[n++]=col[1];L[n++]=col[2];L[n++]=h?aq:a0;}}}}
+    GRID.n=n/10;
+    gl.bindBuffer(gl.ARRAY_BUFFER,GRID.buf);gl.bufferData(gl.ARRAY_BUFFER,L.subarray(0,n),gl.DYNAMIC_DRAW);}
   if(!GRID.n)return;
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(false);gl.disable(gl.CULL_FACE);
   gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
@@ -3719,7 +3727,7 @@ function drawPathIssues2D(){
 // the coordinates along the three lines through the grid's centre
 function drawGrid2D(){
   if(!GRID.on||!GRID.c)return;
-  const g=gridSize(),N=GRID.N,c=GRID.c,step=Math.max(1,Math.round(N/4)),R=N*g;
+  const g=gridSize(),N=GRID.N,c=GRID.c,step=Math.max(1,Math.round(N/8)),R=N*g;
   ctx.font='10px ui-monospace,Menlo,Consolas,monospace';ctx.textBaseline='middle';ctx.fillStyle=GRID.col||gridDefCol();
   const vk=GRID.key+'|'+cam.pos.map(v=>Math.round(v)).join(',');if(GRID.vk!==vk){GRID.vk=vk;GRID.vis.clear();}
   const nm=['x','y','z'];
@@ -4556,7 +4564,8 @@ function rebuildWorld(){
   if(!faceVis||faceVis.length!==SC.nf)faceVis=new Uint8Array(SC.nf);
   for(let f=0;f<SC.nf;f++)faceVis[f]=faceShown(f)?1:0;
   ENTVIS=new Uint8Array(MAP.ents.length);for(let f=0;f<SC.nf;f++)if(faceVis[f])ENTVIS[SC.faceEnt[f]]=1;
-  renderList();                         // the lists colour what is hidden
+  renderList();                         // the lists colour what is hidden, Modify's too
+  const ml=$('modList');if(ml&&MOD)modListDraw(ml);
   const tri=new Uint32Array(Math.max(3,SC.tri.length));let n=0;
   drawOps=[];drawTrans=[];
   // Every shown face goes into the pick pass. With the game's lighting on, the faces the
@@ -11223,26 +11232,55 @@ function redoHide(){
   const step=HIDE_REDO.pop();if(!step){flash('Nothing to redo');return;}
   _hideRedoing=true;
   try{
-    if(step.mod){const m=step.mod;if(!MOD.ents.includes(m)){redoHide();return;}
-      m.hid=!step.was;HIDE_UNDO.push(step);modChanged(false);flash('Redo: '+modName(m)+(m.hid?' hidden':' shown')+' again');return;}
-    if(step.all||step.show){for(const i of step.e)hidEnt.delete(i);for(const i of step.p)hidPrim.delete(i);}
-    else{for(const i of step.e)hidEnt.add(i);for(const i of step.p)hidPrim.add(i);}
-    HIDE_UNDO.push(step);rebuildWorld();updateSelPanel();
-    const n=step.e.length+step.p.length;
+    const on=!(step.all||step.show),n=hideStep(step,on);
+    if(!n){redoHide();return;}
+    HIDE_UNDO.push(step);
     flash((step.all?'Redo Show all: '+n+' shown again':step.show?'Redo Show: '+n+' shown again':'Redo Hide: '+n+' hidden again')+(HIDE_REDO.length?' (Ctrl+Y again for the next)':''));}
   finally{_hideRedoing=false;}}
+// A step's entities e, brushes p and Modify rows m (their ids: an Undo of a change makes the rows
+// anew) hidden, or shown. How many there were.
+function hideStep(step,on){
+  const M=MOD.ents.filter(m=>(step.m||[]).includes(m.id));
+  for(const i of step.e)on?hidEnt.add(i):hidEnt.delete(i);
+  for(const i of step.p)on?hidPrim.add(i):hidPrim.delete(i);
+  for(const m of M)m.hid=on;
+  if(M.length)modChanged(false);
+  rebuildWorld();updateSelPanel();return step.e.length+step.p.length+M.filter(m=>!step.e.includes(m.ei)).length;}
+// Shows these entities and brushes again, whether Hide or a square in Modify hid them, as one
+// step. How many came back.
+function showAgain(E,P){
+  const L=new Set(E),step={show:true,e:E.filter(i=>hidEnt.has(i)),p:P.filter(i=>hidPrim.has(i)),m:hidRows().filter(m=>L.has(m.ei)).map(m=>m.id)};
+  const n=hideStep(step,false);if(!n)return 0;
+  HIDE_UNDO.push(step);if(HIDE_UNDO.length>500)HIDE_UNDO.shift();selectionChanged();return n;}
+// What is being changed in Modify is always drawn, so before one of those (it) is hidden, Trim
+// origin stops and Edit parameters closes, what was typed kept. False when it can't be hidden yet.
+function hideReady(it){
+  if(!MOD.ents.some((m,i)=>modBusy(i)&&it(m,i)))return true;
+  if(MOD.placing&&MOD.placing.move!=null){flash('Finish moving it first (a click puts it down, Esc leaves it where it was)');return false;}
+  if(MOD.edit>=0){modEditClose(true);if(MOD.edit>=0){flashWarn('Not hidden: '+$('modErr').textContent+' (Edit parameters)');return false;}}
+  if(MOD.trim)modTrim(false);
+  return true;}
+// how many things are hidden, by Hide or by a square in Modify
+function hidRows(){return(MOD&&MOD.ents||[]).filter(m=>m.hid&&!m.del);}
+function hidCount(){return hidEnt.size+hidPrim.size+hidRows().filter(m=>!hidEnt.has(m.ei)).length;}
+// Hides what is selected, in the view and in Modify's list (Shift+click on its rows)
 function hideSelection(){
-  if(!SEL.size)return;
-  const step={e:[],p:[]};
+  if(!hideReady((m,i)=>modIsSel(i)||SEL.has('e'+m.ei)))return;
+  const R=modSelEnts(false);for(const m of R)if(modIsMap(m)&&!m.del)SEL.add('e'+m.ei);
+  const nw=R.filter(m=>!modIsMap(m)&&!m.hid),step={e:[],p:[],m:nw.map(m=>m.id)};
   for(const k of SEL){const n=+k.slice(1);
     if(k[0]==='e'){if(!hidEnt.has(n)){hidEnt.add(n);step.e.push(n);}}else if(!hidPrim.has(n)){hidPrim.add(n);step.p.push(n);}}
-  if(step.e.length||step.p.length){HIDE_UNDO.push(step);if(HIDE_UNDO.length>500)HIDE_UNDO.shift();}
-  const n=SEL.size;SEL.clear();rebuildWorld();updateSelPanel();flash(n+' hidden - Ctrl+Z undoes, Shift+H shows everything');
+  if(step.e.length||step.p.length||nw.length){HIDE_UNDO.push(step);if(HIDE_UNDO.length>500)HIDE_UNDO.shift();}
+  const n=SEL.size+nw.length;if(!n)return;
+  for(const m of nw)m.hid=true;
+  SEL.clear();MOD.sel=-1;MOD.multi.clear();
+  if(nw.length)modChanged(false);
+  rebuildWorld();selectionChanged();flash(n+' hidden - Ctrl+Z undoes, Shift+H shows everything');
 }
 function unhideAll(){
-  const mh=(MOD&&MOD.ents||[]).filter(m=>m.hid&&!m.del);
-  if(hidEnt.size||hidPrim.size)HIDE_UNDO.push({all:true,e:[...hidEnt],p:[...hidPrim]});
-  for(const m of mh){HIDE_UNDO.push({mod:m,was:true,e:[],p:[]});m.hid=false;}
+  const mh=hidRows();
+  if(hidCount())HIDE_UNDO.push({all:true,e:[...hidEnt],p:[...hidPrim],m:mh.map(m=>m.id)});
+  for(const m of mh)m.hid=false;
   if(mh.length)modChanged(false);
   hidEnt.clear();hidPrim.clear();rebuildWorld();updateSelPanel();}
 function undoHide(){
@@ -11250,17 +11288,11 @@ function undoHide(){
   if(!step){flash(MOD&&MOD.undo.length?'No Hide or Show to undo here; Undo (Alt+Z) still has '+MOD.undo.length+' change'+(MOD.undo.length===1?'':'s')+' to undo'
     :'Nothing to undo: Ctrl+Z undoes a Hide or Show all, or a change (as Alt+Z)');return;}
   HIDE_REDO.push(step);REDO_KINDS.push('h');
-  if(step.mod){const m=step.mod;
-    if(MOD.ents.includes(m)){m.hid=step.was;modChanged(false);flash('Undo: '+modName(m)+(m.hid?' hidden':' shown')+' again'+(HIDE_UNDO.length?' (Ctrl+Z again for the step before)':''));}
-    else undoHide();                          // removed since: the step before
-    return;}
-  const n=step.e.length+step.p.length;
-  // a Show all, or a Shift+click on a list square that showed hidden entities again
-  if(step.all||step.show){for(const i of step.e)hidEnt.add(i);for(const i of step.p)hidPrim.add(i);}
-  else{for(const i of step.e)hidEnt.delete(i);for(const i of step.p)hidPrim.delete(i);}
-  rebuildWorld();updateSelPanel();
+  // a Show all, or a Shift+click on a list square that showed hidden entities again, hides them again
+  const n=hideStep(step,!!(step.all||step.show));
+  if(!n){undoHide();return;}                  // an added entity, removed since: the step before
   // shown again, but a Show button (or a look) hides its kind: say which, or it seems lost
-  let still='';if(!step.all&&!step.show){const L=step.e.filter(ei=>MAP.ents[ei]&&!entVisible(ei));if(L.length){const fb=filterNamesOf(L),pl=/buttons$/.test(fb);still=' - but ('+whoEnts(L)+') '+fb+(pl?' hide ':' hides ')+(L.length===1?'its':'their')+' kind (click '+(pl?'them':'it')+' to show '+(L.length===1?'it':'them')+')';}}
+  let still='';if(!step.all&&!step.show){const L=step.e.filter(ei=>MAP.ents[ei]&&!entSeen(ei));if(L.length){const fb=filterNamesOf(L),pl=/buttons$/.test(fb);still=' - but ('+whoEnts(L)+') '+fb+(pl?' hide ':' hides ')+(L.length===1?'its':'their')+' kind (click '+(pl?'them':'it')+' to show '+(L.length===1?'it':'them')+')';}}
   flash((step.all?'Undo Show all: '+n+' hidden again':step.show?'Undo Show: '+n+' hidden again':'Undo Hide: '+n+' shown again')+still+(!still&&HIDE_UNDO.length?' (Ctrl+Z again for the step before)':''));
 }
 
@@ -11618,7 +11650,7 @@ window.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code==='Backquote'){toggleCvarMenu();e.preventDefault();return;}   // as the game's console key
   switch(kl){
-    case 'h':case '?':if(e.shiftKey&&kl==='h'){const had=hidEnt.size+hidPrim.size+(MOD&&MOD.ents||[]).filter(m=>m.hid&&!m.del).length;unhideAll();
+    case 'h':case '?':if(e.shiftKey&&kl==='h'){const had=hidCount();unhideAll();
       flash((had?'Everything is shown again (Ctrl+Z hides it again)':'Nothing is hidden')+modDelNote());}else toggleHelp();break;
     case 'n':showInfo('sel');break;
     case 'g':if(e.shiftKey){editorLook();flash('Editor look');}else{gameLook();flash('In-game look');}break;
@@ -11645,11 +11677,9 @@ window.addEventListener('keydown',e=>{
     case 'pagedown':changeFloor(false);e.preventDefault();break;
     case '[':setClipDist(clipDist-256);if(!clipOn)toggleClip();break;
     case ']':setClipDist(clipDist+256);if(!clipOn)toggleClip();break;
-    // Backspace hides, Delete removes an entity added in Modify (selected in the view or its
-    // list), as its Hide square and Delete button do; Backspace also hides the map's selection
-    case 'backspace':{const m=MOD.ents[MOD.sel];
-      if(m&&!modIsMap(m)&&!m.hid){const i=MOD.sel;modToggleHide(i);if(MOD.ents[i]&&MOD.ents[i].hid)modDeselect();}
-      if(SEL.size)hideSelection();e.preventDefault();break;}
+    // Backspace hides what is selected, Delete removes an entity added in Modify (selected in
+    // the view or its list), as its Delete button does
+    case 'backspace':hideSelection();e.preventDefault();break;
     case 'delete':{const Ln=modSelEnts(false).filter(x=>!x.del);
       if(Ln.length){const nm=Ln.length===1?modName(Ln[0]):Ln.length+' entities';modRemoveSel();MOD.sel=-1;MOD.multi.clear();modRender();requestDraw();
         flash('Deleted: '+nm+' (not saved yet; Undo, Alt+Z, puts it back)');}
@@ -11825,7 +11855,7 @@ function buildPanel(){
     if(v.length>=3){turnTo(v[0],v[1],v[2]);$('angIn').blur();}else flash('Type three numbers: pitch yaw roll');});
   $('bCopyAng').onclick=()=>{const t=fvec(camAngles());copyText(t,'Camera\'s angles '+t+' copied to the clipboard');};
   $('bInfo').onclick=()=>showInfo('sel');$('bFocus').onclick=focusSelection;$('bHide').onclick=hideSelection;
-  $('bClear').onclick=()=>{SEL.clear();selectionChanged();};$('bUnhide').onclick=()=>{const had=hidEnt.size+hidPrim.size+(MOD&&MOD.ents||[]).filter(m=>m.hid&&!m.del).length;unhideAll();flash((had?'Everything is shown again (Ctrl+Z hides it again)':'Nothing is hidden')+modDelNote());};$('bUndoHide').onclick=undoHide;
+  $('bClear').onclick=()=>{SEL.clear();selectionChanged();};$('bUnhide').onclick=()=>{const had=hidCount();unhideAll();flash((had?'Everything is shown again (Ctrl+Z hides it again)':'Nothing is hidden')+modDelNote());};$('bUndoHide').onclick=undoHide;
   $('bSame').onclick=()=>{if(lastHit)selectSameKind(lastHit,false);};
   $('bSameSf').onclick=()=>selectSameSpawnflags(selFocusEnt());
   $('bSameErr').onclick=selectSameError;
@@ -11964,8 +11994,8 @@ function loadOpts(){try{const o=JSON.parse(LS.get('mohaaMapViewerOpts')||'null')
 function updateSelPanel(){
   simPanel();
   const n=SEL.size;$('selBtns').style.display=n?'':'none';
-  const hid=hidEnt.size+hidPrim.size;$('hidLine').style.display=(hid||HIDE_UNDO.length)?'':'none';
-  $('hidCount').textContent=hid+' hidden';$('bUndoHide').disabled=!HIDE_UNDO.length;$('bUnhide').disabled=!hid&&!(MOD&&MOD.ents&&MOD.ents.some(m=>m.del||m.hid));
+  const hid=hidCount();$('hidLine').style.display=(hid||HIDE_UNDO.length)?'':'none';
+  $('hidCount').textContent=hid+' hidden';$('bUndoHide').disabled=!HIDE_UNDO.length;$('bUnhide').disabled=!hid&&!(MOD&&MOD.ents&&MOD.ents.some(m=>m.del));
   const el=$('selSum');
   if(!n){el.textContent='Click anything in the map to select it.';el.className='co';return;}
   el.className='';
@@ -12124,13 +12154,13 @@ function texUse(ti){
     for(const ei of R.inst){at('e'+ei).ei=ei;mi.push([ei,n]);}}
   u={keys:keys,mi:mi};TEXUSE.set(ti,u);return u;}
 // One of a texture's users is shown: its model, or one of its faces that has the texture.
-function useShown(o){if(o.ei>=0&&entShown(o.ei))return true;for(const f of o.f)if(!faceVis||faceVis[f])return true;return false;}
+function useShown(o){if(o.ei>=0&&(entShown(o.ei)||modSeen(o.ei)))return true;for(const f of o.f)if(!faceVis||faceVis[f])return true;return false;}
 // A texture row: its uses (faces and model surfaces), how many of them are hidden (Hide or a
 // Show button), and whether everything shown that uses it is selected.
 function texState(ti){
   const u=texUse(ti);let n=0,nh=0,any=false,sel=true;
   for(const f of matFaces[ti]||[]){n++;if(faceVis&&!faceVis[f])nh++;}
-  for(const[ei,k]of u.mi){n+=k;if(!entShown(ei))nh+=k;}
+  for(const[ei,k]of u.mi){n+=k;if(!entShown(ei)&&!modSeen(ei))nh+=k;}
   for(const[key,o]of u.keys){if(!useShown(o))continue;any=true;if(!SEL.has(key)){sel=false;break;}}
   return {n:n,nh:nh,sel:any&&sel};}
 const openCls=new Set();
@@ -12145,7 +12175,7 @@ function renderList(){
   const box=$('listBox');const head=[],rows=[];
   // hidden (by Hide or a Show button) in red; a class with only some of its entities
   // hidden in yellow
-  const shown=ei=>ei===0||entVisible(ei);
+  const shown=ei=>ei===0||entSeen(ei);
   // the targetname first, then the class; the tooltip has all of it (the row cuts it short)
   // a map entity Modify has changed (not saved yet): an "edited" tag, or "deleted"
   const rowsNow=new Map();for(const m of MOD.ents)if(m.ei!=null)rowsNow.set(m.ei,m);
@@ -12299,19 +12329,18 @@ function toggleHideEnts(list,label){
   list=list.filter(ei=>ei>0);if(!list.length)return;
   {const dl=new Set((MOD&&MOD.ents||[]).filter(m=>m.del&&m.ei!=null).map(m=>m.ei));
    if(dl.size&&list.every(ei=>dl.has(ei))){flash(label+' is deleted (DEL in Modify), not hidden: click its DEL tag in Modify to restore it, or Undo (Ctrl+Z / Alt+Z)');return;}}
-  const vis=list.filter(ei=>entVisible(ei));
+  const vis=list.filter(ei=>entSeen(ei));
   if(vis.length){
+    if(!hideReady(m=>vis.includes(m.ei)))return;
     const step={e:[],p:[]};
     for(const ei of vis)if(!hidEnt.has(ei)){hidEnt.add(ei);step.e.push(ei);SEL.delete('e'+ei);}
     if(step.e.length){HIDE_UNDO.push(step);if(HIDE_UNDO.length>500)HIDE_UNDO.shift();}
     rebuildWorld();selectionChanged();
     flash(label+': '+step.e.length+' hidden - Shift+click the square again to show '+(step.e.length===1?'it':'them')+', Ctrl+Z undoes');
     return;}
-  const back=list.filter(ei=>hidEnt.has(ei));
-  if(back.length){for(const ei of back)hidEnt.delete(ei);HIDE_UNDO.push({show:true,e:back,p:[]});if(HIDE_UNDO.length>500)HIDE_UNDO.shift();
-    rebuildWorld();selectionChanged();}
-  const still=list.filter(ei=>!entVisible(ei)), btn=filterNamesOf(still);
-  flash(back.length?label+': '+back.length+' shown again'+(still.length?', '+still.length+' ('+whoEnts(still)+') still hidden by '+btn:'')
+  const back=showAgain(list,[]);
+  const still=list.filter(ei=>!entSeen(ei)), btn=filterNamesOf(still);
+  flash(back?label+': '+back+' shown again'+(still.length?', '+still.length+' ('+whoEnts(still)+') still hidden by '+btn:'')
     :label+' ('+whoEnts(list)+'): hidden by '+btn+', not by Hide');
 }
 // The Show buttons that hide these entities: by their kind, or (a brush entity) by its faces.
@@ -12348,6 +12377,7 @@ function toggleHideTex(ti){
   const u=texUse(ti),nm=TEX[ti]?TEX[ti].n.replace(/^textures\//,''):'?';
   const vis=[...u.keys].filter(([,o])=>useShown(o)).map(([k])=>k);
   if(vis.length){
+    if(!hideReady(m=>vis.includes('e'+m.ei)))return;
     const step={e:[],p:[]};
     for(const k of vis){const i=+k.slice(1);
       if(k[0]==='e'){if(!hidEnt.has(i)){hidEnt.add(i);step.e.push(i);}}else if(!hidPrim.has(i)){hidPrim.add(i);step.p.push(i);}
@@ -12357,11 +12387,7 @@ function toggleHideTex(ti){
     const n=step.e.length+step.p.length;
     flash(nm+': '+n+' hidden - Shift+click the square again to show '+(n===1?'it':'them')+', Ctrl+Z undoes');
     return;}
-  const back={e:[],p:[]};
-  for(const k of u.keys.keys()){const i=+k.slice(1);
-    if(k[0]==='e'){if(hidEnt.has(i)){hidEnt.delete(i);back.e.push(i);}}else if(hidPrim.has(i)){hidPrim.delete(i);back.p.push(i);}}
-  const nb=back.e.length+back.p.length;
-  if(nb){HIDE_UNDO.push({show:true,e:back.e,p:back.p});if(HIDE_UNDO.length>500)HIDE_UNDO.shift();rebuildWorld();selectionChanged();}
+  const of=c=>[...u.keys.keys()].filter(k=>k[0]===c).map(k=>+k.slice(1)),nb=showAgain(of('e'),of('p'));
   const still=[...u.keys.values()].filter(o=>!useShown(o)).length;
   flash(nb?nm+': '+nb+' shown again'+(still?', '+still+' still hidden by '+texFilterNames(ti):'')
     :nm+': hidden by '+texFilterNames(ti)+', not by Hide');
@@ -13328,8 +13354,11 @@ function modEdited(m){
   const a=m.kv,b=m.orig;if(!b||a.length!==b.length)return true;
   for(let i=0;i<a.length;i++){if(a[i][0]!==b[i][0]||a[i][1]!==b[i][1])return true;}
   return false;}
+// A row's entity is hidden: by its square, or, one of the map's own, by Hide (Backspace) or a
+// square in Find's lists
+function modHid(m){return !!m.hid||(modIsMap(m)&&hidEnt.has(m.ei));}
 // drawn by Modify (and the map's own marker hidden): new ones, changed ones, and any being edited
-function modDrawn(i){const m=MOD.ents[i];return !!m&&!m.hid&&!m.del&&!modCopyHeld(m)&&(!modIsMap(m)||modEdited(m)||modBusy(i))&&!(modNewHid(m)&&!modBusy(i));}
+function modDrawn(i){const m=MOD.ents[i];return !!m&&!m.hid&&!m.del&&!(modHid(m)&&!modBusy(i))&&!modCopyHeld(m)&&(!modIsMap(m)||modEdited(m)||modBusy(i))&&!(modNewHid(m)&&!modBusy(i));}
 // a Copy not put down yet: its rows start on top of the originals, so they are only drawn under
 // the cursor (modGhostEnts) until a click puts them down. Drawn where they start, a Yaw or an
 // angle change on the copy would look like the original turning.
@@ -13340,9 +13369,12 @@ function modCopyHeld(m){const P=MOD.placing;
 function modNewHid(m){return !!(hiddenMask&C_NEWENT)&&!!m&&(!modIsMap(m)||modEdited(m));}
 // the map's entities Modify draws instead (entShown leaves their markers out)
 let MOD_HID=new Set();
+// one of the map's entities as Modify has changed it, in sight; in sight either way
+function modSeen(ei){return MOD_HID.has(ei)&&modDrawn(MOD.ents.findIndex(m=>m.ei===ei));}
+function entSeen(ei){return entVisible(ei)||modSeen(ei);}
 function modHideSync(){
-  // (a hidden row hides the map's own marker too)
-  const s=new Set();MOD.ents.forEach((m,i)=>{if(modIsMap(m)&&(modDrawn(i)||m.hid||m.del||modNewHid(m)))s.add(m.ei);});
+  // (a hidden row hides the map's own marker too; a changed one hidden by Hide stays Modify's to draw)
+  const s=new Set();MOD.ents.forEach((m,i)=>{if(modIsMap(m)&&(modDrawn(i)||m.hid||m.del||modNewHid(m)||(hidEnt.has(m.ei)&&modEdited(m)&&!(ENTS[m.ei]||{}).hasGeo)))s.add(m.ei);});
   const same=s.size===MOD_HID.size&&[...s].every(x=>MOD_HID.has(x));
   if(same)return;MOD_HID=s;
   if(gl){rebuildMarkers();rebuildModels();lineDirty=true;}
@@ -14352,9 +14384,12 @@ function modRestoreRow(i){const m=MOD.ents[i];if(!m||!m.del)return;
   modChanged(true);flash(modName(m)+' is back (restored as the map has it; Undo, Alt+Z, deletes it again)');}
 function modToggleHide(i){const m=MOD.ents[i];if(!m)return;
   if(m.del){flash(modName(m)+' is deleted (DEL), not hidden: click its DEL tag to restore it, or Undo (Ctrl+Z / Alt+Z)');return;}
-  if(!m.hid&&(MOD.edit===i||(MOD.trim&&MOD.sel===i)||(MOD.placing&&MOD.placing.move===i))){flash('Finish editing it first');return;}
-  HIDE_UNDO.push({mod:m,was:!!m.hid,e:[],p:[]});if(HIDE_UNDO.length>500)HIDE_UNDO.shift();     // Ctrl+Z puts it back
-  m.hid=!m.hid;modChanged(false);flash((m.hid?'Hidden: ':'Shown again: ')+modName(m)+(m.hid?' (Shift+click its square to show it)':''));}
+  const was=modHid(m);
+  if(!was&&(MOD.edit===i||(MOD.trim&&MOD.sel===i)||(MOD.placing&&MOD.placing.move===i))){flash('Finish editing it first');return;}
+  // (shown again whichever way it was hidden; Ctrl+Z puts it back)
+  const step={show:was,e:was&&modIsMap(m)&&hidEnt.has(m.ei)?[m.ei]:[],p:[],m:was&&!m.hid?[]:[m.id]};
+  HIDE_UNDO.push(step);if(HIDE_UNDO.length>500)HIDE_UNDO.shift();
+  hideStep(step,!was);flash((m.hid?'Hidden: ':'Shown again: ')+modName(m)+(m.hid?' (Shift+click its square to show it)':''));}
 // a row picked: an entry for a map entity selects that entity in the map as well
 function modSelect(i){MOD.sel=i;MOD.multi.clear();const m=MOD.ents[i];
   if(m&&modIsMap(m)&&!(SEL.size===1&&SEL.has('e'+m.ei))){SEL.clear();SEL.add('e'+m.ei);lastHit={ent:m.ei,face:-1,prim:-1,point:null};selectionChanged();}
@@ -14791,7 +14826,7 @@ function modListSetup(L){
     _modListRaf=requestAnimationFrame(()=>{_modListRaf=0;const l=$('modList');if(l&&MOD)modListDraw(l);});});
   L.addEventListener('mouseover',e=>{const r=e.target.closest('[data-mi]');if(!r||r.title)return;
     const i=+r.dataset.mi,m=MOD.ents[i];if(!m)return;
-    r.title=modText(m)+'\n\nShift+click the name: '+(modIsSel(i)?'take it out of the selection':'add it to the selection')+' · Shift+click the square: '+(m.hid?'show':'hide')+' it';});
+    r.title=modText(m)+'\n\nShift+click the name: '+(modIsSel(i)?'take it out of the selection':'add it to the selection')+' · Shift+click the square: '+(modHid(m)?'show':'hide')+' it';});
 }
 // ---- Align: lines out of an entity's origin, to line other things up with -------------------
 // Straight: along X, Y and Z; Diagonal: at 45 degrees, flat (XY) and upright (XZ, YZ); By
@@ -14835,7 +14870,7 @@ const ALIGN_DIRS={straight:[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],
 // with the selection (X-ray)
 function alignLines(H,L){
   if(!ALIGN.size)return;
-  MOD.ents.forEach((m,i)=>{const a=alignOf(m);if(a==='off'||m.del||m.hid||!alignOk(m))return;
+  MOD.ents.forEach((m,i)=>{const a=alignOf(m);if(a==='off'||m.del||modHid(m)||!alignOk(m))return;
     const o=modOrigin(m),hot=modIsSel(i),A=hot?H:L,al=hot?1:0.7,R=ALIGN_LEN;
     let dirs=ALIGN_DIRS[a];
     if(a==='angle'){const ax=anglesAxis(entAngles(modKvl(m)));dirs=[ax[0],ax[0].map(v=>-v),ax[1],ax[1].map(v=>-v),ax[2],ax[2].map(v=>-v)];}
@@ -14847,7 +14882,7 @@ function modRowHtml(m,i){
   const o=modOrigin(m),c=modColour(m),rgb='rgb('+c.map(v=>Math.round(v*255)).join(',')+')',map=modIsMap(m),ch=map&&modEdited(m);
   const tag=map&&m.del?'<span class="mtag ch mdel" style="color:var(--err);cursor:pointer" title="one of the map\'s own entities, deleted here: left out of the saved map (not saved yet). Click: restore it">#'+m.ei+' DEL</span>':map?'<span class="mtag'+(ch?' ch':'')+'" title="'+(ch?'one of the map\'s own entities, changed here (not saved yet)':'one of the map\'s own entities, as the map has it')+'">#'+m.ei+(ch?' changed':' map')+'</span>':'<span class="mtag nw" title="added here, not saved yet">new</span>';
   const al=alignOf(m),atag=al==='off'?'':'<span class="mtag al" title="'+esc(ALIGN_NAMES[al])+' Align lines from its origin (the Align button, by trim step, turns them off)">'+ALIGN_TAGS[al]+'</span>';
-  return '<div class="li'+(modIsSel(i)?' sel':'')+(m.hid||m.del?' hid':'')+'" data-mi="'+i+'"><span class="sw" style="'+(map?'border:2px solid '+rgb+';background:transparent':'background:'+rgb)+'"></span><span class="nm">'+esc(modName(m))+'</span>'+tag+atag+'<span class="ct">( '+o.map(v=>+v.toFixed(1)).join(' ')+' )'+(modBusy(i)?' · editing':'')+'</span></div>';
+  return '<div class="li'+(modIsSel(i)?' sel':'')+(modHid(m)||m.del?' hid':'')+'" data-mi="'+i+'"><span class="sw" style="'+(map?'border:2px solid '+rgb+';background:transparent':'background:'+rgb)+'"></span><span class="nm">'+esc(modName(m))+'</span>'+tag+atag+'<span class="ct">( '+o.map(v=>+v.toFixed(1)).join(' ')+' )'+(modBusy(i)?' · editing':'')+'</span></div>';
 }
 // Help text as HTML for a box with white-space: pre-line. A bullet line "• keys: what they do"
 // shows its bullet and keys (up to the first ": ") in the accent colour and the rest grey; any
@@ -18407,7 +18442,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 260
+MAPV_MAP_VIEWER_REV = 264
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 14
@@ -19392,7 +19427,7 @@ MAPV_MAP_VIEWER_KEYS = {
             _mapv_kx("N", "more info on the selection", ("N", "info")),
             _mapv_kx("Ctrl+C", "over the 3D view: copy the point under the cursor as ( x y z ) (not the camera's place)",
                 ("Ctrl+C", "copy point", "copy the point under the cursor as ( x y z )")),
-            _mapv_kx("Backspace", "hide the selection (an entity added in Modify too)", ("Backspace", "hide")),
+            _mapv_kx("Backspace", "hide the selection (entities changed or added in Modify too)", ("Backspace", "hide")),
             _mapv_kx("Delete", "Modify's Delete on its selected rows: remove an added entity, or flag one of the map's DEL (left out of the saved copy)", ("Del", "remove")),
             _mapv_kx("Alt+Delete", "Edit map: delete the selected brushes, patches and terrain blocks only (the Editor's Delete; Modify's rows are left alone)",
                 ("Alt+Del", "delete brushes")),
@@ -25408,7 +25443,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 260
+MAP_VIEWER_REV_REQUIRED = 264
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

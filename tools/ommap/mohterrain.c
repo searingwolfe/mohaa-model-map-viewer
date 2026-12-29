@@ -659,8 +659,10 @@ void EmitTerrain( void ) {
 						ry = ( pj + j ) * 512.0f;
 						u = rx * cs - ry * sn;
 						w = rx * sn + ry * cs;
-						p->texCoord[i][j][0] = (float)( ( u + c->shift[0] ) / ( c->width * c->scale[0] ) );
-						p->texCoord[i][j][1] = (float)( ( c->shift[1] - w ) / ( c->width * c->scale[1] ) );
+						// (the scale is the picture's, not the shift's, as on a brush face:
+						// mohdm7's scaled and shifted patches match the game's .bsp only so)
+						p->texCoord[i][j][0] = (float)( ( u / c->scale[0] + c->shift[0] ) / c->width );
+						p->texCoord[i][j][1] = (float)( ( c->shift[1] - w / c->scale[1] ) / c->width );
 					}
 				}
 

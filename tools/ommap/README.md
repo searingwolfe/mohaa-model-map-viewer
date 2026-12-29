@@ -98,7 +98,7 @@ game's headers. These are the changes made here:
   splits (0x4000, set on a node whose children both have it and on every node under one
   that has it); `important` doubles a smallest triangle's variance and `trivial` halves it,
   as EA's compiler reads them. Texture coordinates go as a floor brush face's (s = x,
-  t = -y, turned by the rotation, then shifted, over the line's width times its scale), from
+  t = -y, turned by the rotation, divided by the scale, then shifted, over the line's width), from
   the block's origin, a right angle turned exactly (the game floors a patch's lowest
   coordinate, so -1e-8 would move a clamped texture off its edge). A node's variance is how far its triangle's apex sits from the mean of its long
   edge's ends, the largest in its subtree, as EA's compiler measures it.
@@ -244,6 +244,13 @@ game's headers. These are the changes made here:
   them where the editor shows them; so does ommap now (`AdjustBrushesForOrigin` adds the
   origin into each side's shift and texture matrix). On m3l1b, brush entity vertices with
   the game's own texture position: 2% before, 91% now (the world's: 87%).
+- **Texture shift and rotate with their decimals** (`ParseRawBrush`): they were read as whole
+  numbers, which moved every texture MOHRadiant's or the Map Editor's texture lock had laid, by
+  whole pictures far from the world's middle. EA's compiler reads the decimals.
+- **The wall a 45 degree side's texture is laid along** (`TextureAxisPlane`): chosen from the
+  side's own three points in double, as the Map Viewer chooses it. The side's plane has shorter
+  numbers and can be another brush's that lies within a hair of it, so it could name the other
+  of the two walls that are equally near. (EA's compiler has the same slip on some such sides.)
 - **Windows thread count**: a machine with more than 32 CPUs ran on one thread (q3map's
   limit); it now runs on as many as `MAX_THREADS` (64).
 

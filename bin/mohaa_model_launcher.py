@@ -3615,25 +3615,39 @@ def _bsp_lstsq3(rows, vals):
     return col(0) / det, col(1) / det, col(2) / det
 
 
-def _bsp_neat(v, places=4):
-    """A number rounded for a .map file, snapping near-integers."""
-    r = round(v)
-    if abs(v - r) < 10 ** -places:
-        return int(r)
-    return round(v, places)
+def _bsp_shortest(v, ok, places=9):
+    """v with the fewest decimals ok(number) accepts, or with that many places."""
+    for d in range(places):
+        r = round(v, d) + 0.0
+        if ok(r):
+            return int(r) if d == 0 else r
+    return round(v, places) + 0.0
 
 
 def bsp_fit_texdef(normal, pts, sts, tex_w, tex_h):
     """Recover an old-style texdef (shift, rotate, scale) from points on a face and
     their normalized texture coordinates. Inverts quake_texture_vecs: the texture
     vectors only use the two world axes TextureAxisFromPlane picks, so a 2D affine
-    fit in those axes gives them directly. Returns None if the points don't fit."""
+    fit in those axes gives them directly. Returns None if the points don't fit.
+
+    The texture is turned and scaled about the world's origin, so on a face far from it a
+    scale one millionth off moves the picture by many texels. So each number gets as many
+    decimals as the face's own points need to stay where they are, and the shift is worked
+    out last, from the rotate and scale as they are written."""
     xv, yv = bsp_texture_axis(normal)
     sv = 0 if xv[0] else (1 if xv[1] else 2)
     tv = 0 if yv[0] else (1 if yv[1] else 2)
-    rows = [(p[sv], p[tv]) for p in pts]
-    fs = _bsp_lstsq3(rows, [st[0] * tex_w for st in sts])
-    ft = _bsp_lstsq3(rows, [st[1] * tex_h for st in sts])
+    m = len(pts)
+    if not m or not tex_w or not tex_h:
+        return None
+    # measured from the points' middle, where nothing is lost to the size of the coordinates
+    mu = sum(p[sv] for p in pts) / m
+    mv = sum(p[tv] for p in pts) / m
+    rows = [(p[sv] - mu, p[tv] - mv) for p in pts]
+    s_px = [st[0] * tex_w for st in sts]
+    t_px = [st[1] * tex_h for st in sts]
+    fs = _bsp_lstsq3(rows, s_px)
+    ft = _bsp_lstsq3(rows, t_px)
     if fs is None or ft is None:
         return None
     if not all(math.isfinite(v) for v in fs + ft):
@@ -3646,25 +3660,41 @@ def bsp_fit_texdef(normal, pts, sts, tex_w, tex_h):
     # xv is always +1 on its axis and yv always -1 on its axis (BASE_AXIS), so
     # a = (cos, sin) / scale_x and b = (sin, -cos) / scale_y.
     ang = math.atan2(a2, a1)
-    sx = 1.0 / r
-    s, c = math.sin(ang), math.cos(ang)
-    q = b1 * s - b2 * c
+    q = b1 * math.sin(ang) - b2 * math.cos(ang)
     if abs(q) < 1e-9:
         return None
-    sy = 1.0 / q
-    # Values are kept as fitted, float noise included: the level designer's own texdefs
-    # carry the same noise (MOHRadiant's texture lock), and rounding them would let the
-    # texture drift on large faces.
-    rot = math.degrees(ang) % 360.0
-    if abs(rot - 360.0) < 1e-4:
-        rot = 0.0
-    sh0 = a0 % tex_w if tex_w else a0
-    sh1 = b0 % tex_h if tex_h else b0
-    if tex_w and abs(sh0 - tex_w) < 1e-3:
-        sh0 = 0.0
-    if tex_h and abs(sh1 - tex_h) < 1e-3:
-        sh1 = 0.0
-    return (_bsp_neat(sh0, 3), _bsp_neat(sh1, 3)), _bsp_neat(rot, 3), (_bsp_neat(sx, 6), _bsp_neat(sy, 6))
+
+    def off_s(rad, k):
+        """How far, in texels, a turn and 1 / scale leave the points along the picture's width."""
+        c, n = math.cos(rad) * k, math.sin(rad) * k
+        return max(abs(u * c + v * n + a0 - z) for (u, v), z in zip(rows, s_px))
+
+    def off_t(rad, k):
+        """The same up its height."""
+        c, n = math.cos(rad) * k, math.sin(rad) * k
+        return max(abs(u * n - v * c + b0 - z) for (u, v), z in zip(rows, t_px))
+
+    # What the points can't tell apart: the .bsp's 32-bit numbers, and corners the compiler
+    # moved onto its small grid (they show as what even the exact fit leaves).
+    far = max(max(abs(p[sv]), abs(p[tv])) for p in pts) * 2.0 ** -23
+    lim_s = 1.25 * off_s(ang, r) + max(map(abs, s_px)) * 2.0 ** -22 + far * r + 0.0005
+    lim_t = 1.25 * off_t(ang, q) + max(map(abs, t_px)) * 2.0 ** -22 + far * abs(q) + 0.0005
+
+    rot = _bsp_shortest(math.degrees(ang), lambda x: off_s(math.radians(x), r) <= lim_s
+                        and off_t(math.radians(x), q) <= lim_t)
+    rad = math.radians(rot)
+    sx = _bsp_shortest(1.0 / r, lambda x: x and off_s(rad, 1.0 / x) <= lim_s)
+    sy = _bsp_shortest(1.0 / q, lambda x: x and off_t(rad, 1.0 / x) <= lim_t)
+    if not sx or not sy:
+        return None
+    rot %= 360
+    vs, vt = bsp_quake_texture_vecs(normal, (0.0, 0.0), rot, (sx, sy))
+    shift = []
+    for mid, vec, size, lim in ((a0, vs, tex_w, lim_s), (b0, vt, tex_h, lim_t)):
+        sh = (mid - (vec[sv] * mu + vec[tv] * mv)) % size
+        sh = _bsp_shortest(sh, lambda x: abs(x - sh) <= min(lim, 0.05), 4)
+        shift.append(0 if sh == size else sh)
+    return tuple(shift), rot, (sx, sy)
 
 
 # ==============================================================================
@@ -3863,6 +3893,14 @@ def _bsp_fmt(v):
     return s if s not in ("-0", "") else "0"
 
 
+def _bsp_texnum(v):
+    """A texture's shift, rotate or scale for the .map file, with every decimal it was given."""
+    s = "%.9f" % v if math.isfinite(v) else "0"
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return s if s != "-0" else "0"
+
+
 def _bsp_map_safe(s):
     """A key or value as one .map line can hold it: quotes as ', line breaks as spaces,
     no braces."""
@@ -3884,6 +3922,7 @@ class _bsp_PlanarIndex:
         self.cells = {}          # (shader, cell x, y, z) -> surfaces whose middle is there
         self.names = set()
         self.surfs = []          # (surface number, normal, centre, shader) for _assign_owners
+        self.used = set()        # surfaces a face has already taken its texture from
         self._global = {}
         for si in range(first, first + count):
             s = bsp.surfaces[si]
@@ -3955,6 +3994,16 @@ class _bsp_PlanarIndex:
         return [rec for k in keys for rec in self.cells.get(k, ())
                 if _bsp_dot(rec[0], n) > 0.999 and abs(_bsp_dot(rec[2], n) - d) < 0.5
                 and _bsp_point_in_winding(rec[2], w, n)]
+
+    def own(self, recs, w, n):
+        """Of the surfaces inside the face w, the one to read its texture from. Where the
+        boards of two brushes lie in one plane and overlap, their polygons are all inside:
+        the face's own doesn't reach past it, and isn't another face's already."""
+        if len(recs) > 1:
+            recs = sorted(recs, key=lambda r: (not all(_bsp_point_in_winding(p, w, n) for p in r[3]),
+                                               r[5] in self.used, -bsp_winding_area(r[3])))
+        self.used.add(recs[0][5])
+        return recs[0]
 
     def candidates(self, name, n, d, key=None):
         """Every surface on the face's plane, wherever it lies (cached per key)."""
@@ -4279,6 +4328,13 @@ def _bsp_brush_lines(bsp, b, origin, pidx, tsize, stats, written=None):
         sname = shader[9:] if shader.lower().startswith("textures/") else shader
         rec = bsp.shaders[sh] if 0 <= sh < len(bsp.shaders) else {"contents": 0, "surface": 0}
         tw, th = tsize(shader)
+        # three corners of the face, in the order q3map reads back as this plane
+        corners = [[_bsp_fmt(c) for c in p] for p in (_bsp_three_points(w) or (w[0], w[1], w[2]))]
+        # The compiler and the page choose the wall or floor a texture is laid along from
+        # the three points, so the fit does too, as they are written: on a face at 45
+        # degrees the .bsp's own plane can name the other of the two.
+        as_read = bsp_plane_from_points(*[[float(c) for c in p] for p in corners])
+        tn = as_read[0] if as_read else n
         texdef = None
         # The draw surfaces of a brush model are stored around the entity's origin, so
         # the face is matched there. Their texture coordinates were worked out in world
@@ -4289,7 +4345,7 @@ def _bsp_brush_lines(bsp, b, origin, pidx, tsize, stats, written=None):
         # The polygons drawn inside this face give its alignment; a face the game never
         # draws (hidden against another brush) borrows it from any polygon on its plane.
         inside = pidx.inside(shader.lower(), n, d_loc, w_loc)
-        pick = inside[0] if inside else None
+        pick = pidx.own(inside, w_loc, n) if inside else None
         if pick is None:
             cands = pidx.candidates(shader.lower(), n, d_loc, (sh, pn))
             if cands:
@@ -4302,31 +4358,29 @@ def _bsp_brush_lines(bsp, b, origin, pidx, tsize, stats, written=None):
             texdef = ((0, 0), 0, (1, 1))
         elif pick is not None:
             pts = [(p[0] + origin[0], p[1] + origin[1], p[2] + origin[2]) for p in pick[3]]
-            texdef = bsp_fit_texdef(n, pts, pick[4], tw, th)
+            texdef = bsp_fit_texdef(tn, pts, pick[4], tw, th)
         if texdef is None and not sky and eq and 0 <= eq < len(bsp.sideeqs):
             # Fence-mask faces also carry an exact texture equation. The collision code
             # evaluates it in the model's own space, so it is applied to the local
             # corners and the result fitted against the world ones.
             se = bsp.sideeqs[eq]
             sts = [(_bsp_dot(p, se[0:3]) + se[3], _bsp_dot(p, se[4:7]) + se[7]) for p in w_loc[:6]]
-            texdef = bsp_fit_texdef(n, w[:6], sts, tw, th)
+            texdef = bsp_fit_texdef(tn, w[:6], sts, tw, th)
         if texdef is None:
             shift, rot, scale = (0, 0), 0, (0.5, 0.5)
         else:
             shift, rot, scale = texdef
             if not sky:
                 stats["aligned"] += 1
-        # three corners of the face, in the order q3map reads back as this plane
-        p0, p1, p2 = _bsp_three_points(w) or (w[0], w[1], w[2])
         cont = rec["contents"]
         if detail:
             cont |= BSP_CONTENTS_DETAIL
         if nfaces == 0:
             first_cont = cont
         line = "( %s ) ( %s ) ( %s ) %s %s %s %s %s %s %d %d 0" % (
-            " ".join(_bsp_fmt(c) for c in p0), " ".join(_bsp_fmt(c) for c in p1), " ".join(_bsp_fmt(c) for c in p2),
-            sname, _bsp_fmt(shift[0]), _bsp_fmt(shift[1]), _bsp_fmt(rot), _bsp_fmt(scale[0]), _bsp_fmt(scale[1]),
-            cont, rec["surface"])
+            " ".join(corners[0]), " ".join(corners[1]), " ".join(corners[2]),
+            sname, _bsp_texnum(shift[0]), _bsp_texnum(shift[1]), _bsp_texnum(rot), _bsp_texnum(scale[0]),
+            _bsp_texnum(scale[1]), cont, rec["surface"])
         if detail:
             line += " +surfaceparm detail"
         lines.append(line)
@@ -4391,17 +4445,19 @@ def _bsp_terrain_lines(bsp, tp, tsize):
     x0 = tp["x"] * 64.0
     y0 = tp["y"] * 64.0
     z0 = float(tp["base"])
-    tw, th = tsize(shader)
+    tw = tsize(shader)[0]
     tc = tp["texCoord"]
     # Terrain texture coordinates run from the terrainDef's own origin, not the
-    # world origin, so the fit uses corner positions relative to the patch.
+    # world origin, so the fit uses corner positions relative to the patch. The compilers divide
+    # both of them by the line's one size, the image's width here, also when it isn't square.
     corners = [(0.0, 0.0, 0.0), (0.0, 512.0, 0.0), (512.0, 0.0, 0.0), (512.0, 512.0, 0.0)]
     sts = [tc[0][0], tc[0][1], tc[1][0], tc[1][1]]
-    texdef = bsp_fit_texdef((0.0, 0.0, 1.0), corners, sts, tw, th)
+    texdef = bsp_fit_texdef((0.0, 0.0, 1.0), corners, sts, tw, tw)
     if texdef is None:
         texdef = ((0, 0), 0, (1, 1))
     (sh0, sh1), rot, (sx, sy) = texdef
-    td = "( %s %s %s %s %d %s %s 0 0 0 )" % (sname, _bsp_fmt(sh0), _bsp_fmt(sh1), _bsp_fmt(rot), tw, _bsp_fmt(sx), _bsp_fmt(sy))
+    td = "( %s %s %s %s %d %s %s 0 0 0 )" % (sname, _bsp_texnum(sh0), _bsp_texnum(sh1), _bsp_texnum(rot), tw,
+                                                _bsp_texnum(sx), _bsp_texnum(sy))
     holes = bsp_terrain_holes(tp)
     words = bsp_terrain_lod_words(tp)
     invis = bsp_terrain_invisible(tp)
@@ -17603,7 +17659,7 @@ _runtime_ready=False
 #  in docs/version.txt there. On each release, bump VERSION here and in docs/version.txt,
 #  then tag the release commit v<version>. The number is 1.0.N, and N goes up by one
 #  with every delivered change.
-VERSION="1.0.377"
+VERSION="1.0.381"
 VERSION_LABEL="version "+VERSION
 # GitHub coordinates for the update check. The check compares every program file here
 # with the same file on GitHub's main branch, by its Git fingerprint (the blob SHA-1 the

@@ -85,7 +85,14 @@ run at once.
   face is matched to the draw surface the game renders on that plane, and the
   shift / rotation / scale are fitted to that surface's texture coordinates
   (`QuakeTextureVecs` in reverse). Texture coordinates are computed in world space, also
-  for brush entities. The texture size used is the one the map compiler used: the
+  for brush entities. The wall or floor a texture is laid along is chosen from the face's
+  three points as they are written, since the compiler and the page choose it from those
+  (on a side at 45 degrees the `.bsp`'s plane can name the other one). Rotate and scale get
+  the fewest decimals that keep the surface's own corners in place, within what the `.bsp`'s
+  32-bit numbers and its snapped corners can tell, and the shift is worked out last from the
+  numbers as written (`bsp_fit_texdef`, 1.0.380). Where polygons of several brushes lie in
+  one face's plane, the face takes the one that doesn't reach past it and isn't another
+  face's already (`_bsp_PlanarIndex.own`). The texture size used is the one the map compiler used: the
   shader's light image, else its `qer_editorimage`, else the image named after the
   shader, else 64x64. Faces the game never draws (caulk, hidden sides) keep a default
   alignment; side equations (lump 10) fill in where no surface matches. Sky faces get
@@ -302,12 +309,15 @@ run at once.
   finds the nearest sky brush there.
 - **Hide** (Backspace or the Hide button) and **Show all** (Shift+H) go on a stack that
   `Ctrl+Z` (or the Undo button beside Show all) unwinds one step at a time: a Hide shows
-  those things again, a Show all hides again what it showed. Backspace hides an entity
-  added in Modify too (selected in the view or its list), as its square does, and
-  Ctrl+Z shows it again; **Delete** does what Modify's Delete button does to Modify's
-  selected rows: removes a new entity, or flags one of the map's own point entities DEL
-  (left out of the saved copy; Modify, below). Nothing is ever taken out of the map file
-  itself.
+  those things again, a Show all hides again what it showed. Backspace hides Modify's
+  entities too, changed or added (selected in the view or its list), and their names turn
+  red there, as with their squares (`modHid`). Whichever way one was hidden (Backspace,
+  its square in Modify, a square in Find), any of the others shows it again. Backspace
+  and Find's squares let go of one being trimmed or edited first (`hideReady`), as what is
+  being changed is always drawn; its square in Modify asks to finish that first.
+  **Delete** does what Modify's Delete button does to Modify's selected rows: removes a new
+  entity, or flags one of the map's own point entities DEL (left out of the saved copy;
+  Modify, below). Nothing is ever taken out of the map file itself.
 - **The search box** (Find, `Ctrl+F`) matches entities and textures (`runFind`,
   `findTerms`). Its terms all have to match, and a term with `-` in front leaves out what
   it matches instead.
@@ -1225,7 +1235,7 @@ each change.
   lattice), then a slider of the sizes (1, 2, 4 ... 512; { and } step it); beside the
   backdrop, its colour (cyan by default; Default resets both). A single plane is laid on
   the grid line nearest the point on the camera's side of it (so on a floor it is just
-  above it), 8 to 24 cells each way; the lattice 6 to 12. It fades with the distance from
+  above it), 16 to 48 cells each way (`gridCells`; half that before 1.0.381); the lattice 12 to 24. It fades with the distance from
   its centre and is drawn only in front of the map's surfaces, so nothing shows through
   floors and walls. Lines on multiples of 64 (or 8 grid sizes) are brighter, those through
   ( 0 0 0 ) brightest; the centre's coordinates and every few lines' values along the

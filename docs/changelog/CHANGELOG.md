@@ -5992,3 +5992,68 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - Tags that would lie over one another go one above the other.
 - The harness's file size check measures each file as Git stores it, so it no longer fails on a
   Windows checkout or zip, whose line endings are longer.
+
+## 1.0.378 (December 2026)
+
+- Version 1.0.378. Map Editor: the **eyedropper** (and Alt+click) takes a brush face's **surface
+  content** and **surface flags** with its texture and tiling, and **Ctrl+click** lays them on the
+  whole brush. One helmet's `common/weapon` clip (weaponclip detail translucent, metal, no marks)
+  taken and laid on another helmet's `metalclip` gives the very same brush. Before, only *detail*,
+  *metal* and *no marks* were left on it.
+  - The panel names what is held, with a box, *its surface content too*, to lay the texture and
+    tiling only.
+  - It works on a brush that has the texture already, so one pasted before this can be put right
+    with another Ctrl+click.
+  - **Apply** does the same for every whole brush selected: select them, take the texture, Apply.
+  - A click on one face lays only the flags that belong to a face (no marks, slick, no fall
+    damage). Detail, what the brush stops and its material are the whole brush's.
+  - Laid on a wall that blocks vis, a detail brush's content makes the wall detail; the message
+    says so, since an outer wall would leak.
+
+## 1.0.379 (December 2026)
+
+- Version 1.0.379. **Backspace** (and the Hide button) hides an entity that was changed in
+  Modify. It said *1 hidden*, but only the map's own copy was: the changed one stayed in sight,
+  its name still green in Modify. Now it goes, with its label and box, and its name turns red.
+  - Undo, Redo, Show all and `Shift+H` work on it, and so does Shift+click on its square, in
+    Modify or in Find, whichever way it was hidden.
+  - Several rows picked in Modify with Shift+click hide together, new entities too, and one
+    `Ctrl+Z` brings them all back. Only the first new one was hidden before.
+  - With Trim origin or Edit parameters on it, that ends first and what was typed is kept. One
+    that is following the mouse has to be put down first.
+  - Find's squares and counts show a changed entity as shown or hidden the way it is in the view.
+    They always had it red, as if hidden.
+
+## 1.0.380 (December 2026)
+
+- Version 1.0.380. **Textures stay where the .map shows them.** A few brush faces, scattered over
+  a map, came out of a compile slid or turned, and some moved again when the `.bsp` was decompiled
+  or their brush was edited. On m3l1b 1,026 of 7,562 drawn faces were off by half a texel or more,
+  54 of them by 2 to 640 texels; compiled again, 8 are, by 2.2 at most, on small turned crate
+  boards. **Compile a map again** to get this; its `.map` needs no changes.
+  - The compiler read a face's shift and rotate as whole numbers, so a rotate of 179.986 became
+    179. A texture is turned about the middle of the world, so far from it that moves it by whole
+    pictures. It reads the decimals now, as EA's compiler does.
+  - On a side at exactly 45 degrees two walls are equally near, and a texture is laid along one of
+    them. The compiler, the view, the decompiler and the editor could each choose the other. They
+    all choose from the face's own three points now, in the same way.
+  - The decompiler rounded a scale such as 0.0078125 to 0.007813 and left the shift as it was. It
+    writes as many decimals as the face needs, works the shift out last, and where two brushes'
+    boards overlap in one plane reads each face's own polygon. m3l1b decompiled, compiled and
+    decompiled again no longer drifts.
+  - The editor rounded a brush's points to 3 places whenever it wrote it, which turned the texture
+    on 751 of m3l1b's 35,675 faces if their brush was changed in any way. It keeps the decimals
+    such a side needs. Move, Copy, Resize, Push out, a dragged corner or edge and Match, in the
+    Editor and in Modify, keep it too.
+  - The scale, rotate and shift boxes show 3 places but keep the rest: **Set** after changing one
+    of them no longer cuts the others short.
+  - A terrain patch with a scale other than 1 and a shift compiles as the view draws it, so the
+    note about it is gone. One whose picture isn't square is drawn as it compiles: the view had
+    stretched it by the picture's shape, which the compilers (EA's too) don't.
+
+## 1.0.381 (December 2026)
+
+- Version 1.0.381. **Grid** reaches twice as far at every size and in every mode, fading out over
+  the longer way. At size 1 it had 24 units each way and had all but faded at the sides of a
+  selected AI node's box; it has 48 now. The coordinates along it keep their spacing, so there
+  are twice as many.
