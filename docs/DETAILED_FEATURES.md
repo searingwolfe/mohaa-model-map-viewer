@@ -973,14 +973,17 @@ way here.
     * The half that stays is tinted red like the selection, the cutting face is cyan and the
       half cut away a faint outline; **Tab** moves the red to the other half.
     * **Enter** cuts, **Shift+Enter** splits it into two brushes. Cuts make any shape: bevels,
-      wedges, stairs, roofs. Ctrl+click picks another brush.
+      wedges, stairs, roofs. Ctrl+click picks another brush, Esc takes the points away to start
+      over. Before the first point, Shift+click adds a brush to the selection or takes it out.
     * **Alt+click** makes the whole cut in one click, through the point clicked and right through
       the brush, without finding points on its faces. The cut is shown while Alt is held, before
       the click; then Enter, Shift+Enter and Tab work as for any cut. With no brush selected, the
-      brush clicked is selected and cut.
+      brush clicked is selected and cut. The help under the tools lists each of these keys.
       - **Alt+click**: on the world's own x, y or z plane that looks most upright on the screen: a
         clean vertical slice as you look at it.
-      - **Alt+Shift+click**: the same, the plane that looks flattest: a level slice.
+      - **Alt+Shift+click**: the same, the plane that looks flattest: a horizontal slice as you
+        look at it. That is a level cut, or, looking steeply down, one straight down that runs
+        from left to right on the screen.
       - **Ctrl+Alt+click**: exactly along your line of sight, upright on the screen
         (**Ctrl+Alt+Shift**: flat on the screen).
     * Brushes with many faces meeting at very shallow creases (the Make material clips brushes, for

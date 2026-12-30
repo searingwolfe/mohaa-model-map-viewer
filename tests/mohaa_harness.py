@@ -2684,6 +2684,32 @@ const all=[];for(const pr of MAP.ents[0].prims){const was=edFaces(pr),now=edMirr
 process.stdout.write(JSON.stringify(all));""")
         self.assertEqual(out, [[True, True, True]] * 2)
 
+    def test_clip_help_lists_its_keys(self):
+        # at every step of a cut each held key has a help line of its own, starting with the key
+        # (that part is shown in the accent colour), and the slices stand as the lines say
+        text = '{\n"classname" "worldspawn"\n{\n' + edit__box_faces((0, 0, 0), (64, 64, 64), self.WALL) + '\n}\n}\n'
+        out = self.run_js(("vadd", "vscale", "ED_CLIP_PICK_TIP", "ED_CLIP_ALT_TIPS", "ED_CLIP_ADD_TIP", "ED_CLIP_ESC_TIP", "ED_CLIP_IX_TIP",
+                           "edHelp", "edClipAltPts"), text, """
+const ED={tool:'clip',clip:null,clipMode:'face'},snapG=()=>8;let brush=null;const edPrim=()=>brush;
+const at=(n,alt)=>{ED.clip={pts:Array(n).fill([0,0,0]),alt:!!alt};return edHelp().split('\\n').slice(1).map(l=>l.slice(2));};
+const help=[at(0)];brush={};for(const a of[[0],[1],[2],[3],[3,true]])help.push(at(...a));
+// the camera looking along +y, level and then steeply down: which way each slice faces
+const cam={pos:[0,-100,0]};let ax;const camAxes=()=>ax;
+const way=(m)=>{const c=edClipAltPts([0,0,0],m,null).pts;return vnorm(vcross(vsub(c[1],c[0]),vsub(c[2],c[0]))).map(v=>Math.abs(Math.round(v)));};
+const cuts=[];for(const p of[5,75]){const c=Math.cos(p*Math.PI/180),s=Math.sin(p*Math.PI/180);ax={r:[1,0,0],u:[0,s,c],f:[0,c,-s]};
+  cuts.push([way({}),way({shift:true})]);}
+process.stdout.write(JSON.stringify([help,cuts]));""")
+        steps, cuts = out
+        slices = ["Alt+click: vertical", "Alt+Shift+click: horizontal", "Ctrl+Alt+click: vertical", "Ctrl+Alt+Shift+click: horizontal", "Hold the keys: "]
+        make = ["Enter: ", "Shift+Enter: ", "Tab: "]
+        also = (["Shift+click: "], ["Ctrl+click: ", "Shift+click: "], ["Ctrl+click: ", "Esc: "]) + (make + ["Ctrl+click: ", "Esc: "],) * 3
+        for lines, more in zip(steps, also):
+            for key in slices + more:
+                self.assertEqual(sum(ln.startswith(key) for ln in lines), 1, (key, lines))
+            # a Shift+click puts a point down once there is one
+            self.assertEqual(any(ln.startswith("Shift+click: ") for ln in lines), "Shift+click: " in more)
+        self.assertEqual(cuts, [[[1, 0, 0], [0, 0, 1]], [[1, 0, 0], [0, 1, 0]]])
+
     RS = ("vadd", "vscale", "vlen3", "RS_PX", "RS_TILT", "edPrOfPi", "edFaces", "rsStep", "rsRound", "rsReach", "rsFaces", "rsBox", "rsMeet",
           "rsPick", "rsFlushFaces", "rsNear")
 

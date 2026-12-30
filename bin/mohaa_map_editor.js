@@ -3263,7 +3263,7 @@ const EDTOOLS=[['select','Select','↖','Click to select; the view and Modify wo
   ['draw','Draw brush','▭','Drag on a floor, wall or ceiling to draw the brush\'s outline on it; let go, move the mouse to set its height, click to make it (Esc cancels).'],
   ['resize','Resize','⇕','Drag a face of a brush to pull it out or push it in; drag a corner or an edge (the white crosses) to reshape it; drag a patch\'s control point. Shift+drag: along the edge; Ctrl+drag: across it, either way square to it (the way the mouse goes first picks); Ctrl+Shift+drag: the whole face grows or shrinks, every edge together; Ctrl+drag a face: it and the opposite face together; Alt+drag on an edge: add a corner in its middle and drag it; Alt+Shift+drag: up and down. With Grid off it stops exactly flush with the brush beside it (outlined green), and moves by less than a unit when you are close.'],
   ['move','Move','✥','Drag a brush, patch or terrain block to slide it across at its height (a brush in a selection of more: all of them); Shift+click: add to the selection. Held while dragging: Shift up and down; Ctrl along the face\'s normal; Ctrl+Shift along one axis; Ctrl+Alt stacked over where it started.'],
-  ['clip','Clip','✂','Click the brush to cut, then two points: the cut runs through them straight through the brush from the face clicked (or, set below, along the line as you see it). A third point tilts it: the cut then passes through all three. With Grid on, the points snap to the grid on the face clicked. The part that stays is tinted red, the cut face cyan, the part cut away a faint outline. Enter cuts, Shift+Enter splits it in two, Tab swaps the side kept. Ctrl+click picks another brush.'],
+  ['clip','Clip','✂','Click the brush to cut, then two points: the cut runs through them straight through the brush from the face clicked (or, set below, along the line as you see it). A third point tilts it: the cut then passes through all three. With Grid on, the points snap to the grid on the face clicked. The part that stays is tinted red, the cut face cyan, the part cut away a faint outline. Enter cuts, Shift+Enter splits it in two, Tab swaps the side kept. Alt+click cuts right through in one click, a vertical slice as you see it (Alt+Shift: horizontal; with Ctrl as well: exactly along your line of sight). Ctrl+click picks another brush.'],
   ['texture','Texture','▦','Click a face to select it (Ctrl+click: the whole brush), to fit, turn, mirror, shift or scale its texture. Take a texture with the eyedropper or Alt+click (or choose one with Browse or tool textures) and each click lays it, until Let go or Esc. Shift+click adds a face to the selection or takes it out, Ctrl+Shift+click a whole brush; neither lays the texture.'],
   ['terrain','Terrain','▲','Click or drag on terrain: cut or fill single triangles, raise or lower ground, flatten or smooth it.']];
 // The selection is only what Modify changes (point entities, path nodes, a .bsp's static
@@ -3382,9 +3382,16 @@ function edTrimHelp(){
   return L.join('\n');}
 // the help under the tool buttons (keys in the accent colour), after the selection or a copy changes
 function edHelpSync(){const th=$('edToolHelp');if(th)th.innerHTML=helpLinesHtml(edHelp());}
-// Clip's help lines for its held-key cuts and the Cut intersects button, shown whichever point
-// the cut is at
-const ED_CLIP_ALT_TIP='Alt+click: a cut right through the brush there in one click (upright as you see it; Alt+Shift: level; Ctrl+Alt: along your line of sight), shown while Alt is held';
+// Clip's help lines for its held-key cuts (a line for each, so every key shows in the accent
+// colour) and the Cut intersects button, shown whichever point the cut is at. Vertical and
+// horizontal are as seen on the screen: looking steeply down, Alt+Shift cuts straight down too,
+// from left to right
+const ED_CLIP_PICK_TIP='Ctrl+click: select a different brush';
+const ED_CLIP_ALT_TIPS=['Alt+click: vertical slice as you see it, right through the brush in one click',
+  'Alt+Shift+click: horizontal, as you see it','Ctrl+Alt+click: vertical slice exactly along your line of sight',
+  'Ctrl+Alt+Shift+click: horizontal slice exactly along your line of sight','Hold the keys: the cut shows before you click'];
+const ED_CLIP_ADD_TIP='Shift+click: add to the selection or take out';      // before the first point only: after it, a point goes down
+const ED_CLIP_ESC_TIP='Esc: start over';
 const ED_CLIP_IX_TIP='Cut intersects: with 2 or more brushes selected (Select tool, Shift+click), the one selected first cuts away where the others overlap it';
 function edHelp(){
   const t=ED.tool,g=snapG();
@@ -3411,12 +3418,12 @@ function edHelp(){
     'Click: select that face, then fit, turn, mirror, shift or scale its texture below.\n'+B('Ctrl+click: the whole brush','Shift+click: add a face or take one out','On terrain a click picks one 512 patch','To lay a texture, take one with the eyedropper or Alt+click (or Browse / tool textures)');
   if(t==='move')return'Drag a brush, patch or terrain block across at its height.\n'+B.apply(null,[(GRID.on?'Grid '+g:'Whole units (Grid + snaps to the grid)')+' (terrain moves in 64s, across only)','Press on one that is in a selection of more and they all move'].concat(moveKeyLines(true),['Keys can change during a drag; each goes on from where it is','Shift+click (no drag): add to the selection or take out']));
   if(t==='clip'){const n=ED.clip?ED.clip.pts.length:0;
-    if(!edPrim())return'Click the brush to cut (it is selected), then click two points for the cut.\n'+B(ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP);
-    return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+'.\n'+B('Ctrl+click: select a different brush',ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP):
-      n===1?'Click the second point: the cut runs through both points, '+(ED.clipMode==='eye'?'along the line as you see it (from an angle it slants through the brush).':'straight through the brush from the face the first point is on.')+'\n'+B('Ctrl+click: select a different brush',ED_CLIP_ALT_TIP,ED_CLIP_IX_TIP):
-      n===2?'Make the cut (the red part stays, the cyan face is the cut).\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','Or click a third point: the cut then passes through all three (one on another face tilts it)','Ctrl+click: select a different brush',ED_CLIP_ALT_TIP):
-      ED.clip&&ED.clip.alt?'One-click cut (Alt) through the point clicked, right through the brush.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: the other side','Alt+click again: another cut; a click starts over with points'):
-      'Three points: the cut passes through all of them.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: the other side','A fourth click starts over','Ctrl+click: select a different brush',ED_CLIP_ALT_TIP);}
+    if(!edPrim())return'Click the brush to cut (it is selected), then click two points for the cut.\n'+B(...ED_CLIP_ALT_TIPS,ED_CLIP_ADD_TIP,ED_CLIP_IX_TIP);
+    return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+'.\n'+B(...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP,ED_CLIP_ADD_TIP,ED_CLIP_IX_TIP):
+      n===1?'Click the second point: the cut runs through both points, '+(ED.clipMode==='eye'?'along the line as you see it (from an angle it slants through the brush).':'straight through the brush from the face the first point is on.')+'\n'+B(...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP,ED_CLIP_ESC_TIP,ED_CLIP_IX_TIP):
+      n===2?'Make the cut (the red part stays, the cyan face is the cut).\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','Or click a third point: the cut then passes through all three (one on another face tilts it)',ED_CLIP_ESC_TIP,...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP):
+      ED.clip&&ED.clip.alt?'One-click cut (Alt) through the point clicked, right through the brush.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','A click starts over with points',ED_CLIP_ESC_TIP,...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP):
+      'Three points: the cut passes through all of them.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','A fourth click starts over with a new first point',ED_CLIP_ESC_TIP,...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP);}
   if(t==='terrain'){const m=ED.terr;
     if(m==='paint')return'Click a terrain cell (512 x 512) to give it the Texture box\'s texture.\n'+B('Alt+click: take the texture under the mouse','Hold Ctrl: see every triangle of the cell, cut-away ones too','Ctrl+click: texture the whole cell and fill its holes');
     if(m==='fill')return'Click a terrain cell to fill all its holes at once (the green outlines show them), or drag across many: each cell whose middle is in the area.\n'+B('With "reshape", the filled ground is worked out to meet the ground round it, all the cells together','The Fill holes button does every selected block at once','Fill gaps adds new cells where there is no terrain');

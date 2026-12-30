@@ -6081,3 +6081,17 @@ look of the walk and the doors should be confirmed by eye in the launcher.
     differ, and for `common/` tool textures. Its tooltip says why.
   - It counts as one of the texture buttons, so its clicks and theirs together are one Undo.
     Pressing it again changes nothing.
+
+## 1.0.383 (December 2026)
+
+- Version 1.0.383. The help under the Map Editor's **✂ Clip** tool lists every key it takes, each on
+  a line of its own. The one-click cuts with **Alt+Shift** and **Ctrl+Alt** were hidden in the
+  grey text of the Alt+click line, and a few keys weren't there at all. The keys themselves work
+  as before:
+  - **Alt+click**: a vertical slice as you see it. **Alt+Shift+click**: a horizontal one.
+  - **Ctrl+Alt+click** and **Ctrl+Alt+Shift+click**: the same two, exactly along your line of
+    sight.
+  - Holding the keys shows the cut before you click.
+  - **Ctrl+click** picks a different brush, **Shift+click** (before the first point) adds one to the
+    selection or takes it out, and **Esc** starts over.
+  - The lines stay while a cut is being placed. After a one-click cut they had been left out.
