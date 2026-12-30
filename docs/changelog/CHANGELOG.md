@@ -6057,3 +6057,27 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   the longer way. At size 1 it had 24 units each way and had all but faded at the sides of a
   selected AI node's box; it has 48 now. The coordinates along it keep their spacing, so there
   are twice as many.
+
+## 1.0.382 (December 2026)
+
+- Version 1.0.382. The Texture tool has a **Seamless** button after **×2** and **÷2**. Select two
+  or more faces with the same texture that touch, press it, and the texture runs on from one to
+  the next as if it were one sheet folded round the corners. No more shifting every wall of a room
+  by hand.
+  - The face you select first keeps its texture. The others follow it, one after another, and take
+    over its scale, turn and mirroring.
+  - It handles inside and outside corners, walls at an angle, floors and ramps, a pillar against a
+    wall, and a wall that runs on behind the next one. Edges buried in other brushes, which nobody
+    can see, don't count.
+  - All the way round a closed room the picture seldom comes out even. The widths are stretched to
+    close it when 15% or less is enough; otherwise one corner keeps a step, and the note at the
+    bottom says so. Selecting another face first moves the step elsewhere. It is never put between
+    the pieces of one flat wall, over a doorway for example.
+  - The front of a pillar doesn't touch the wall behind it, so select its narrow side face as well.
+    Faces that aren't selected stay as they are.
+  - Slanted faces going round a bend, such as the top of a bunker, keep their boards level. The
+    boards meet at every height, and the grain between them shifts a little.
+  - The button is greyed out when fewer than two of the faces selected touch, when their textures
+    differ, and for `common/` tool textures. Its tooltip says why.
+  - It counts as one of the texture buttons, so its clicks and theirs together are one Undo.
+    Pressing it again changes nothing.

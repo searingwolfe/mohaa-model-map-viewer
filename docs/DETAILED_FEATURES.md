@@ -1006,6 +1006,21 @@ way here.
   * **▦ Texture**: a click selects the face it lands on (Ctrl+click: the whole brush), for
     **Fit** (once across the face), turn ⟲ ⟳, mirror, shift, scale up or down, or **Natural**
     (reset). Quick clicks show at once and are made as one change, one Undo step, when you stop.
+    * **Seamless** (after **×2** and **÷2**) runs one texture on over the selected faces that touch,
+      as if it were one sheet folded round the corners.
+      - Click the face that already looks right, Shift+click the ones that should follow it, and
+        press the button. The first face stays as it is; the others take over its scale, turn and
+        mirroring.
+      - It needs two or more faces with the same texture that touch along an edge, and is greyed
+        out otherwise and for `common/` tool textures.
+      - The front of a pillar or a thicker piece of wall doesn't touch the wall behind it. Select
+        its narrow side face too, and the texture goes round by way of that.
+      - All the way round a closed room the widths are stretched by up to 15% so the last corner
+        meets too. When that isn't enough, one corner keeps a step, and the note at the bottom
+        says so; select another face first to move it elsewhere. Door and window reveals a few units
+        deep often keep one. Pieces of one flat wall always meet.
+      - Slanted faces round a bend keep their boards level and meeting. The grain between the
+        boards shifts a little there. Select the faces below them too if those should follow.
     * **mirror ↔ ↕** (after **Same faces**, on its row) mirror the texture left-right or
       up-down about the middle of the face, so it shows the same part of the picture the other
       way round. Use them on writing that reads backwards, such as one side of a crate.

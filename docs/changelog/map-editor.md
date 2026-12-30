@@ -101,7 +101,7 @@ on release as one text change (one Undo step).
 | ⇕ Resize | a face along its normal; a corner or edge anywhere (convex hull of the corners, textures from the nearest-facing old face), with Shift along the edge, Ctrl across it, Ctrl+Shift the whole face's edges together; Ctrl on a face pulls it with the opposite one; a patch control point | `edResizeDown`, `edGrabAt`, `edGrabDown`, `edAlongDir`, `edScaleTarget`, `edScaleFaceDown`, `pointDrag`, `hull3`, `facesFromCorners`, `edCornerMarks` |
 | ✥ Move | a brush, patch or terrain block; Shift up and down; Alt a copy | `edMoveDown` |
 | ✂ Clip | two points and the eye make the plane (a third tilts it); Enter, Shift+Enter split, Tab flips | `edClipDown`, `edClipFace`, `edClipDo` |
-| ▦ Texture | click selects a face (and lays a held texture), Ctrl the whole brush, Shift adds or takes out a face (Ctrl+Shift a brush), Alt picks; Fit / turn / mirror / shift / scale / Natural | `edPaintDown`, `edTexToggle`, `edFaceTex`, `edMultiFaces`, `TEXPRESETS` |
+| ▦ Texture | click selects a face (and lays a held texture), Ctrl the whole brush, Shift adds or takes out a face (Ctrl+Shift a brush), Alt picks; Fit / turn / mirror / shift / scale / Seamless / Natural | `edPaintDown`, `edTexToggle`, `edFaceTex`, `edSeamPlan`, `edMultiFaces`, `TEXPRESETS` |
 | ▲ Terrain | triangles cut / filled, raise, flatten, smooth, paint a patch's texture (and fill its holes), draw a new block, fill empty cells | `edTerrHit`, `edTerrDown`, `edPaintDown(..., true)`, `edTerrNewDown`, `edTerrNewText`, `terrFillCell`, `edTerrFillHolesSel`, `edTerrFillDown`, `edTerrFillGaps`, `edTerrAddCells` |
 
 Shift+click (no drag) adds to the selection or takes out with Resize, Clip (before its
@@ -591,6 +591,31 @@ Not yet the same (details in `tools/ommap/README.md`):
     group stays lined up. A face's own axes would differ: a box's side and top.
   - `edSlideShift` keeps a shift the move doesn't change exactly (no rounding to 0.1).
   - `edPanel` clears the lock whenever Slide isn't on.
+- **Seamless** (`bTxSeam`, op `seam` of the texture buttons' tally, so it shares their preview, 600 ms
+  wait and single Undo). `edSeamRun` changes the tally's faces through `edSeamPlan`:
+  - `edSeamFaces` lists the faces (no `common/` texture, no brushDef) with the one selected first in
+    front (`edFacesOrder`, the selection's own order).
+  - `edSeamEdges` / `edSeamTouch` find where two of them meet: an edge of either lying anywhere on the
+    other, within 0.1 unit and at least 1 long, or two faces running through each other. Opposite
+    faces in one plane don't count.
+  - `edSeamSeen` gives the part of an edge no solid brush covers. Edges out of sight are used only to
+    reach a face that has no other, and aren't counted in the note.
+  - From the first face each next one is laid across the best edge (`c.rank`): pieces of one flat wall
+    first, as a step shows most there and they always fit each other; then edges the boards cross
+    level and whole; then slanting ones; by way of the floor last (it would stand boards on end).
+    Among alike ones the longest in sight, square inside corners after the rest.
+  - A slanted corner piece laid from the face above or below takes its boards' heights from the face
+    beside it (`step.side`), or they would miss each other there.
+  - `edSeamFold` maps a face's points onto its neighbour's plane, folded flat about the edge. Where
+    the edge isn't level and the picture's lines are, on faces that lean, it maps by height instead.
+  - `edSeamLay` turns that into shift, rotate and scale along the face's own world axis. A `.map` face
+    can't lean a picture, so where one would have to, the levels are kept (`lead`), or else the turn
+    is searched for with the edge held.
+  - An edge nobody was laid across closes a ring. When the picture is off along one side only, that
+    side is stretched along the way round, by 15% at most (`SEAM_STRETCH`). The pieces of a flat wall
+    are stretched alike, and a stretch that would open an edge that meets isn't made.
+  - Numbers that already show the same are kept, so a second press changes nothing.
+  - `edSeamWhy` greys the button out, kept until the selection or the map changes.
 - `edFaceOp` `fh` / `fv` (**mirror ↔ / ↕**, ids `bTxFh` / `bTxFv`):
   - the scale's sign changes, and the shift moves by `(lo+hi)/scale`, where lo and hi are the face
     winding's range along that texture axis at scale 1 (from `edCheck`), so the middle keeps its texel;

@@ -2271,6 +2271,8 @@ function edFacesPicked(){
   const S=edFaceSet();if(S)return[...S].sort((a,b)=>a-b);
   if(ED.tool==='texture'&&ED.faceOnly&&pr.d.faces[ED.face])return[ED.face];
   return pr.d.faces.map((_f,i)=>i);}
+// the same in the order they were selected (Seamless begins from the first)
+function edFacesOrder(){const S=edFaceSet();return S?[...S]:edFacesPicked();}
 function edFaceNames(ks){return(ks.length===1?'face ':'faces ')+ks.join(', ');}
 const _selectCardFace=selectCardFace;
 selectCardFace=function(pi,side,add){
@@ -2281,7 +2283,7 @@ selectCardFace=function(pi,side,add){
   if(add&&!here&&SEL.size){SEL.add(key);selectionChanged();
     flash('Faces are picked on one brush at a time: that brush is added to the selection whole');return;}
   let set=new Set();
-  if(add&&here&&ED.tool==='texture'&&(ED.faceOnly||ED.txBrush))set=new Set(edFacesPicked());
+  if(add&&here&&ED.tool==='texture'&&(ED.faceOnly||ED.txBrush))set=new Set(edFacesOrder());
   if(add&&set.has(side)){if(set.size>1)set.delete(side);}else set.add(side);
   const act=set.has(side)?side:[...set].pop();
   if(ED.tool!=='texture')edSetTool('texture');
@@ -3300,7 +3302,7 @@ function edToolHtml(){
   if(edTerrSelPis().length)h+=edRow('terrain block'+(edTerrSelPis().length>1?'s':'')+' '+edBtn('bEdTJoin','Join edges','Make the selected blocks meet their neighbours with no gaps or steps, keeping their shape. With a brush selected too (Shift+click), the terrain edge along it is bent to meet its top edge. Ground too tall for a .bsp (over 510 in one block) is lowered, on the neighbours too')+
       edBtn('bEdTFit','Fit to neighbours','The same as Join edges, then the whole inside is smoothed out again between the edges (this replaces the inside\'s shape)'));
   if(ED.tool==='texture')h+=edRow('face '+edBtn('bTxFit','Fit','Stretch the texture once across the face')+edBtn('bTxRl','⟲','Turn it 90 degrees')+edBtn('bTxRr','⟳','Turn it -90 degrees')+
-    edBtn('bTxUp','×2','Twice as big')+edBtn('bTxDn','÷2','Half as big'))+
+    edBtn('bTxUp','×2','Twice as big')+edBtn('bTxDn','÷2','Half as big')+edSeamBtn())+
     edRow('shift '+edBtn('bTxSl','←')+edBtn('bTxSr','→')+edBtn('bTxSu','↑')+edBtn('bTxSd','↓')+edAdjBtns());
   if(ED.tool==='texture'&&edTerr()){const one=edTerrPicked();
     h+=edRow('<span class="co">'+(one?'face and shift: terrain patch '+one.join(' ')+', outlined yellow':'face and shift: every patch of this block (click a patch to work on it alone)')+'</span>'+
@@ -7429,7 +7431,7 @@ function edPaintDown(x,y,e,terr){
 function edTexToggle(q,whole){
   const prOf=pi=>{const r=SC.prims[pi];return r&&MAP.ents[r.ent].prims[r.bn];};
   const every=pi=>new Set(prOf(pi).d.faces.map((_f,k)=>k));
-  const M=edMulti(),one=!M&&SEL.size===1&&ED.faceOnly&&edPrim()?edFacesPicked():null;
+  const M=edMulti(),one=!M&&SEL.size===1&&ED.faceOnly&&edPrim()?edFacesOrder():null;
   // what is selected now, as brush -> sides, and the patches and terrain blocks
   const picks=new Map(),others=new Set();
   for(const pi of edJoinPrims()){const key='p'+pi,pr=prOf(pi);if(!pr)continue;
@@ -7498,21 +7500,281 @@ function edFaceOp(op,fs,k){
   else if(op==='up2')f.sc=f.sc.map(v=>v*2);else if(op==='dn2')f.sc=f.sc.map(v=>v/2);
   else if(op==='sl')f.sh[0]-=8;else if(op==='sr')f.sh[0]+=8;else if(op==='su')f.sh[1]-=8;else if(op==='sd')f.sh[1]+=8;
   else if(op==='nat'){f.sh=[0,0];f.rot=0;f.sc=[0.5,0.5];}}
+// ---- Seamless: one texture running on over faces that touch --------------------------------
+// The face selected first keeps its texture. From it the others are laid one after another, each as
+// if it were folded flat into its neighbour's plane about the edge where they meet, so the picture
+// crosses that edge without a step whatever the angle, and the face takes over its neighbour's
+// scale, turn and mirroring. Faces going all the way round a room or a pillar come back to where
+// they began at some other place of the picture, so there the widths are stretched a little when
+// that is enough to close the ring. A face here is {pl: its plane, P: its corners, f: its .map
+// numbers, tex, size: the picture's width and height where whole repeats of it look the same}.
+const SEAM_TOL=0.1;        // units two faces may be apart and still touch
+const SEAM_MIN=1;          // units they have to touch along (a shared corner isn't an edge)
+const SEAM_STRETCH=0.15;   // the most a face is stretched to close a ring
+const SEAM_OFF=0.6;        // texels two pictures may be apart on an edge and still meet
+const seamAt=(p,d,t)=>[p[0]+d[0]*t,p[1]+d[1]*t,p[2]+d[2]*t];
+const seamMid=c=>seamAt(c.p,vsub(c.q,c.p),0.5);
+// the stretch of the line a to b that lies on face F: [from, to] as parts of it, or null
+function edSeamOn(a,b,F){
+  const d=vsub(b,a),n=F.pl;let t0=0,t1=1;
+  const cut=(m,e)=>{const v=e+SEAM_TOL-vdot(m,a),s=vdot(m,d);
+    if(Math.abs(s)<1e-9){if(v<0)t1=-1;}else if(s>0)t1=Math.min(t1,v/s);else t0=Math.max(t0,v/s);};
+  cut(n,n[3]);cut([-n[0],-n[1],-n[2]],-n[3]);
+  if(!F.rim){const c=[0,1,2].map(k=>F.P.reduce((s,p)=>s+p[k],0)/F.P.length);
+    F.rim=F.P.map((p,i)=>{const m=vnorm(vcross(vsub(F.P[(i+1)%F.P.length],p),n));if(!m)return null;
+      const o=vdot(m,p);return vdot(m,c)>o?[-m[0],-m[1],-m[2],-o]:[m[0],m[1],m[2],o];}).filter(Boolean);}
+  for(const r of F.rim)cut(r,r[3]);
+  return t1>t0?[t0,t1]:null;}
+// The edge where two faces meet: {p, q: its ends, len, turn: above 0 for an inside corner, below 0
+// for an outside one}, or null. An edge of either lying anywhere on the other counts, its middle
+// too, so a pillar meets the wall behind it and a wall may run on past the corner. So do two faces
+// that run through each other.
+function edSeamTouch(A,B){
+  if(vdot(A.pl,B.pl)<-0.999)return null;
+  let best=null;
+  const take=(a,b,t,own,on)=>{const d=vsub(b,a),len=(t[1]-t[0])*Math.hypot(d[0],d[1],d[2]);
+    if(len>=SEAM_MIN&&(!best||len>best.len+1e-6))best={p:seamAt(a,d,t[0]),q:seamAt(a,d,t[1]),len:len,own:own,on:on};};
+  for(const[X,Y]of[[A,B],[B,A]])X.P.forEach((a,i)=>{const b=X.P[(i+1)%X.P.length],t=edSeamOn(a,b,Y);if(t)take(a,b,t,X,Y);});
+  if(!best){
+    const c=vcross(A.pl,B.pl),l=vdot(c,c);if(l<1e-6)return null;
+    const o=vscale(vadd(vscale(vcross(B.pl,c),A.pl[3]),vscale(vcross(c,A.pl),B.pl[3])),1/l),d=vnorm(c);
+    const m=vdot(vsub(A.P[0],o),d),a=seamAt(o,d,m-8192),b=seamAt(o,d,m+8192),s=edSeamOn(a,b,A),t=edSeamOn(a,b,B);
+    if(s&&t&&Math.min(s[1],t[1])>Math.max(s[0],t[0]))take(a,b,[Math.max(s[0],t[0]),Math.min(s[1],t[1])],A,B);
+    if(!best)return null;}
+  best.turn=0;for(const p of best.own.P){const h=vdot(vsub(p,best.p),best.on.pl);if(Math.abs(h)>Math.abs(best.turn))best.turn=h;}
+  if(Math.abs(best.turn)<SEAM_TOL*2)best.turn=0;
+  return best;}
+// Where a point of face B comes to lie on A's plane ({at}), folded flat about their edge c.
+// Slanted faces whose boards run level (the top of a bunker wall that goes round a bend) can't be
+// folded so: the boards would leave the second face at an angle. There a point goes to the place at
+// its own height instead, so the boards stay level and meet at every height (lead: the side of the
+// picture, 0 its width or 1 its height, that runs up the wall and has to be right).
+function edSeamFold(A,B,c,fa){
+  const m=seamMid(c),e=vnorm(vsub(c.q,c.p)),lev=n=>vnorm([-n[1],n[0],0]);
+  if(Math.abs(e[2])>0.05&&Math.abs(A.pl[2])<0.999&&Math.abs(B.pl[2])<0.999&&Math.abs(A.pl[2])+Math.abs(B.pl[2])>1e-3){
+    const ua=lev(A.pl),ub=lev(B.pl),va=vcross(A.pl,ua),vb=vcross(B.pl,ub),k=va[2]/vb[2];
+    const o=edTexST(fa,A.pl,m),su=edTexST(fa,A.pl,vadd(m,ua)),sv=edTexST(fa,A.pl,vadd(m,va));
+    const lead=[1,0].find(a=>Math.abs(su[a]-o[a])<0.05*Math.abs(sv[a]-o[a]));
+    if(lead!=null&&vdot(ua,ub)>-0.3&&k>0.625&&k<1.6)
+      return{lead:lead,at:p=>{const r=vsub(p,m);return vadd(vadd(m,vscale(ua,vdot(r,ub))),vscale(va,r[2]/va[2]));}};}
+  const along=n=>vnorm(vsub(e,vscale(n,vdot(e,n)))),ea=along(A.pl),eb=along(B.pl),oa=vcross(A.pl,ea),ob=vcross(B.pl,eb);
+  return{at:p=>{const r=vsub(p,m);return vadd(vadd(m,vscale(ea,vdot(r,eb))),vscale(oa,vdot(r,ob)));}};}
+// Face B's numbers so that each point p of it shows st(p) of the picture. A .map face holds a shift,
+// a turn and two scales, which can't lean a picture. Where that would be needed, the side of it named
+// by lead is kept right and the other as wide as it should be along the level; with no lead (a turned
+// texture on an angled wall) the turn is searched for that is least off with the edge c still met.
+function edSeamLay(B,c,st,lead){
+  const pl=B.pl,bi=edTexAxis(pl),xv=BASE_AXIS.slice(bi*9+3,bi*9+6),yv=BASE_AXIS.slice(bi*9+6,bi*9+9);
+  const sv=xv[0]?0:(xv[1]?1:2),tv=yv[0]?0:(yv[1]?1:2),xs=xv[sv],yt=yv[tv];
+  const m=seamMid(c),e=vnorm(vsub(c.q,c.p)),e1=vnorm(vsub(e,vscale(pl,vdot(e,pl)))),e2=vcross(pl,e1),R=64;
+  const z0=st(m),z1=st(seamAt(m,e1,R)),z2=st(seamAt(m,e2,R)),det=e1[sv]*e2[tv]-e1[tv]*e2[sv];
+  const row=[0,1].map(a=>{const x=(z1[a]-z0[a])/R,y=(z2[a]-z0[a])/R;return[(x*e2[tv]-y*e1[tv])/det,(y*e1[sv]-x*e2[sv])/det];});
+  const dirs=t=>{const co=Math.cos(t),si=Math.sin(t);return[[xs*co,xs*si],[-yt*si,yt*co]];};
+  const snap=(x,q)=>{const r=Math.round(x);return Math.abs(x-r)<q?r:x;};
+  const h0=Math.hypot(row[0][0],row[0][1]),h1=Math.hypot(row[1][0],row[1][1]);if(!(h0>1e-9)||!(h1>1e-9))return null;
+  let th,k,mid=z0;
+  if(Math.abs(row[0][0]*row[1][0]+row[0][1]*row[1][1])<1e-6*h0*h1){
+    th=Math.atan2(row[0][1],row[0][0]);const d=dirs(th);k=[0,1].map(a=>row[a][0]*d[a][0]+row[a][1]*d[a][1]);}
+  else if(lead!=null){
+    th=lead?Math.atan2(-row[1][0],row[1][1]):Math.atan2(row[0][1],row[0][0]);const d=dirs(th),o=1-lead,u=vnorm([-pl[1],pl[0],0]);
+    k=[0,0];k[lead]=row[lead][0]*d[lead][0]+row[lead][1]*d[lead][1];
+    k[o]=(row[o][0]*u[sv]+row[o][1]*u[tv])/(d[o][0]*u[sv]+d[o][1]*u[tv]);if(!isFinite(k[o])||Math.abs(k[o])<1e-6)return null;}
+  else{
+    // the edge's ends count for far more than the face's corners
+    const S=[[c.p,1e6],[c.q,1e6]].concat(B.P.map(p=>[p,1])).map(([p,w])=>({u:p[sv]-m[sv],v:p[tv]-m[tv],z:st(p),w:w}));
+    const at=t=>{const d=dirs(t),r={e:0,k:[],mid:[]};
+      for(const a of[0,1]){let W=0,H=0,Z=0,HH=0,HZ=0;
+        for(const s of S){const h=s.u*d[a][0]+s.v*d[a][1],z=s.z[a];W+=s.w;H+=s.w*h;Z+=s.w*z;HH+=s.w*h*h;HZ+=s.w*h*z;}
+        const q=W*HH-H*H,g=q>1e-9*W*W?(W*HZ-H*Z)/q:0,o=(Z-g*H)/W;
+        r.k.push(g);r.mid.push(o);if(Math.abs(g)<1e-6)r.e=Infinity;
+        for(const s of S){const h=s.u*d[a][0]+s.v*d[a][1],x=g*h+o-s.z[a];r.e+=s.w*x*x;}}
+      return r;};
+    const D=Math.PI/180;let b=0,be=Infinity;
+    for(let t=0;t<180;t++){const r=at(t*D);if(r.e<be){be=r.e;b=t;}}
+    for(let w=1;w>1e-7;w/=3)for(const t of[b-w,b-w/3,b+w/3,b+w]){const r=at(t*D);if(r.e<be){be=r.e;b=t;}}
+    if(!isFinite(be))return null;
+    th=snap(b,1e-4)*D;const r=at(th);k=r.k;mid=r.mid;}
+  // the turn between -90 and 90, a scale below 0 where the picture is mirrored (a hair off a whole
+  // degree comes from the brushes' rounded corners: 0.002 is a third of a texel over 10,000)
+  let rot=snap(th*180/Math.PI,2e-3);while(rot>90){rot-=180;k=k.map(v=>-v);}while(rot<=-90){rot+=180;k=k.map(v=>-v);}
+  if(rot<0)rot+=360;rot=+rot.toFixed(6);
+  const sc=k.map(v=>+(1/v).toFixed(9)),V=texVecs(pl,[0,0],rot,sc);
+  // (whole repeats of the picture off the shift)
+  const sh=[0,1].map(a=>{let v=mid[a]-(V[a*4]*m[0]+V[a*4+1]*m[1]+V[a*4+2]*m[2]);const w=B.size[a];
+    if(w>0){v-=w*Math.floor(v/w);if(w-v<1e-4||v<1e-4)v=0;}return +v.toFixed(6);});
+  return{sh:sh,rot:rot,sc:sc};}
+// how far apart in texels the pictures of A and B are on their edge c, for the picture's width and
+// height: {end: at the worst of its points, mid: at its middle (signed)}. Whole repeats don't count.
+function edSeamGap(A,fa,B,fb,c){
+  const d=[c.p,seamMid(c),c.q].map(p=>{const x=edTexST(fa,A.pl,p),y=edTexST(fb,B.pl,p);return[x[0]-y[0],x[1]-y[1]];});
+  return[0,1].map(a=>{const w=A.size[a],o=w>0?w*Math.round(d[1][a]/w):0;return{end:Math.max(...d.map(v=>Math.abs(v[a]-o))),mid:d[1][a]-o};});}
+// k equations in k unknowns (Gauss), or null
+function edSeamSolve(M,y){
+  const n=y.length,A=M.map((r,i)=>r.concat(y[i]));
+  for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;
+    if(Math.abs(A[p][i])<1e-6)return null;[A[i],A[p]]=[A[p],A[i]];
+    for(let r=0;r<n;r++)if(r!==i){const g=A[r][i]/A[i][i];for(let c=i;c<=n;c++)A[r][c]-=g*A[i][c];}}
+  return A.map((r,i)=>r[n]/r[i]);}
+// The edges faces F share with each other (only faces with the same texture). first: stop at one.
+function edSeamEdges(F,first){
+  const C=[],B=F.map((X,i)=>{const lo=[0,1,2].map(k=>Math.min(...X.P.map(p=>p[k]))-SEAM_TOL),hi=[0,1,2].map(k=>Math.max(...X.P.map(p=>p[k]))+SEAM_TOL);return{i:i,lo:lo,hi:hi};});
+  const S=B.slice().sort((a,b)=>a.lo[0]-b.lo[0]);
+  for(let x=0;x<S.length;x++)for(let y=x+1;y<S.length&&S[y].lo[0]<=S[x].hi[0];y++){
+    const a=S[x],b=S[y];if(F[a.i].tex!==F[b.i].tex||a.lo[1]>b.hi[1]||b.lo[1]>a.hi[1]||a.lo[2]>b.hi[2]||b.lo[2]>a.hi[2])continue;
+    const i=Math.min(a.i,b.i),j=Math.max(a.i,b.i),c=edSeamTouch(F[i],F[j]);
+    if(c){C.push(Object.assign(c,{i:i,j:j}));if(first)return C;}}
+  return C;}
+// The whole selection F, in the order it was selected. seen(c, way): how much of an edge can be seen
+// (0 to 1; way points into the open), as a wall that runs on behind another meets faces there that
+// nobody sees. Returns the numbers for every face (out), and how it came out.
+function edSeamPlan(F,seen){
+  const C=edSeamEdges(F),at=F.map(()=>[]),L=[],floor=X=>Math.abs(X.pl[2])>0.85;
+  for(const c of C){const A=F[c.i].pl,B=F[c.j].pl,rise=Math.abs(c.q[2]-c.p[2])/c.len,upright=Math.max(Math.abs(A[2]),Math.abs(B[2]))<0.05;
+    c.see=seen?seen(c,vnorm(vadd(A.slice(0,3),B.slice(0,3)))):1;
+    // The best edges first, as those left over may keep a step. Pieces of one flat wall, where a step
+    // shows most and which always fit each other. Then edges a wall's boards cross level and whole,
+    // then slanting ones, and the way over a floor or ceiling last, as it would stand the next wall's
+    // boards on end. Among alike ones the longest in sight, with a square inside corner after the
+    // rest, as a step shows least there. Edges nobody can see come after everything else.
+    c.flat=c.turn===0;
+    const kind=c.kind=c.flat?1e9:floor(F[c.i])!==floor(F[c.j])?1:floor(F[c.i])||upright||rise<0.05?1e6:1e3;
+    c.rank=c.len*(c.see||1e-15)*(c.turn>0?1:1.25)*(1+Math.max(0,vdot(A,B)))*kind;at[c.i].push(c);at[c.j].push(c);}
+  // the order the faces are laid in: each from a neighbour laid before it
+  const step=new Array(F.length).fill(null),deep=[],used=new Set();let groups=0;
+  F.forEach((_f,r)=>{if(step[r]||!at[r].length)return;
+    groups++;step[r]={from:-1};deep[r]=0;const edge=at[r].slice();
+    for(;;){let b=null,bi=-1;
+      for(let x=edge.length-1;x>=0;x--){const c=edge[x];if(step[c.i]&&step[c.j]){edge.splice(x,1);if(bi>x)bi--;continue;}
+        const d=deep[step[c.i]?c.i:c.j];
+        if(!b||c.rank>b.c.rank*1.02||(c.rank>b.c.rank*0.98&&(d<b.d||(d===b.d&&C.indexOf(c)<C.indexOf(b.c))))){b={c:c,d:d};bi=x;}}
+      if(!b)break;
+      const from=step[b.c.i]?b.c.i:b.c.j,to=from===b.c.i?b.c.j:b.c.i;
+      step[to]={from:from,c:b.c};deep[to]=b.d+1;used.add(b.c);L.push(to);edge.push(...at[to]);}});
+  // A slanted corner piece laid from the face above or below it leans more than the faces beside it,
+  // so its boards would miss theirs. It takes the heights of its boards from the one beside it.
+  const turnOf=new Map(L.map((i,n)=>[i,n]));
+  for(const i of L)if(step[i].c.kind===1e6&&Math.abs(F[i].pl[2])>0.05)
+    for(const c of at[i]){const k=c.i===i?c.j:c.i,b=step[i].side;
+      if(c.kind===1e3&&c.see>0&&(step[k].from<0||turnOf.get(k)<turnOf.get(i))&&(!b||c.rank>b.c.rank))step[i].side={from:k,c:c};}
+  // lay them all. grow: how much more of the picture's side a than it should a face shows, for the
+  // first face of each set stretched alike (one that isn't in it goes on as its neighbour does)
+  let set=null;const extra=(grow,i)=>{while(i>=0&&!grow.has(set[i]))i=step[i].from;return i<0?0:grow.get(set[i]);};
+  const lay=(grow,a)=>{const out=F.map(X=>X.f);
+    for(const i of L){const s=step[i],A=F[s.from],B=F[i],fa=out[s.from],to=edSeamFold(A,B,s.c,fa),m0=edTexST(fa,A.pl,seamMid(s.c));
+      const g=grow?(1+extra(grow,i))/(1+extra(grow,s.from)):1;
+      let up=null;
+      if(s.side){const k=s.side.from,N=F[k],by=edSeamFold(N,B,s.side.c,out[k]),l=by.lead;
+        const run=l==null?1:Math.abs(edTexST(fa,A.pl,s.c.p)[l]-edTexST(fa,A.pl,s.c.q)[l]);
+        if(run<SEAM_OFF){const h=p=>edTexST(out[k],N.pl,by.at(p))[l],h0=h(seamMid(s.c));up=(z,p)=>{z[l]=m0[l]+h(p)-h0;};}}
+      const st=p=>{const z=edTexST(fa,A.pl,to.at(p));if(up)up(z,p);if(g!==1)z[a]=m0[a]+(z[a]-m0[a])*g;return z;};
+      const n=edSeamLay(B,s.c,st,to.lead);out[i]=n?Object.assign({},B.f,n):B.f;}
+    return out;};
+  let out=lay(null);
+  const apart=(o,c)=>edSeamGap(F[c.i],o[c.i],F[c.j],o[c.j],c),shut=(g,a)=>g[a].end<SEAM_OFF;
+  // The rings: edges nobody was laid across that are off along one side (a) of the picture only. Going
+  // round, every wall is stretched a little to take that up. The edges that meet already go into the
+  // sums first, so that they still do.
+  const rows=[],rest=C.filter(c=>!used.has(c)&&c.see>0).map(c=>({c:c,g:apart(out,c)}));
+  const fits=x=>shut(x.g,0)&&shut(x.g,1)?1:0;rest.sort((x,y)=>fits(y)-fits(x)||y.c.rank-x.c.rank);
+  // (the side of the picture that more of them are off on, by their length)
+  const off=[0,1].map(b=>rest.reduce((n,{c,g})=>n+(!shut(g,b)&&shut(g,1-b)?c.len:0),0)),a=off[1]>off[0]?1:0;let stretch=0;
+  if(off[a]){
+    // stretched alike: the pieces of one flat wall, and faces whose picture runs along their edge
+    const run=(o,i,p,q)=>edTexST(o[i],F[i].pl,p)[a]-edTexST(o[i],F[i].pl,q)[a];
+    set=F.map((_f,i)=>i);
+    for(const i of L){const{from:k,c:e}=step[i];if(e.flat||(Math.abs(run(out,i,e.p,e.q))*SEAM_STRETCH>SEAM_OFF&&shut(apart(out,e),a)))set[i]=set[k];}
+    const plain=out;
+    for(const{c,g}of rest){
+      if(rows.length>=48)break;
+      if(!shut(g,1-a)||!(F[c.i].size[a]>0))continue;
+      // the way round: how far along the picture each set of faces between here and the first one goes
+      const r=new Map(),walk=(i,sg)=>{let p=seamMid(c);
+        while(step[i].c){const q=seamMid(step[i].c),u=set[i];if(step[u].c)r.set(u,(r.get(u)||0)+sg*run(plain,i,p,q));p=q;i=step[i].from;}};
+      walk(c.i,1);walk(c.j,-1);
+      const T=rows.concat({r:r,y:-g[a].mid}),w=new Map();
+      for(const t of T)for(const[i,d]of t.r)w.set(i,(w.get(i)||0)+Math.abs(d));
+      const M=T.map(s=>T.map(t=>{let v=0;for(const[i,d]of s.r)if(t.r.has(i)&&w.get(i)>1e-6)v+=d*t.r.get(i)/w.get(i);return v;}));
+      const y=edSeamSolve(M,T.map(t=>t.y));if(!y)continue;
+      const G=new Map();let most=0;
+      for(const[i,wi]of w)if(wi>1e-6){const x=T.reduce((s,t,n)=>s+y[n]*(t.r.get(i)||0)/wi,0);G.set(i,x);most=Math.max(most,Math.abs(x));}
+      if(most>SEAM_STRETCH)continue;
+      // not at the price of an edge that meets now
+      if(most>1e-6){const o=lay(G,a);if(C.some(e=>e.see>0&&[0,1].some(b=>shut(apart(out,e),b)&&!shut(apart(o,e),b))))continue;out=o;}
+      rows.push(T[T.length-1]);stretch=most;}}
+  // numbers that already show the same stay as they are
+  let moved=0;
+  out=out.map((f,i)=>{const X=F[i];if(f===X.f)return f;
+    const d=X.P.map(p=>{const x=edTexST(f,X.pl,p),y=edTexST(X.f,X.pl,p);return[x[0]-y[0],x[1]-y[1]];});
+    const same=[0,1].every(a=>{const w=X.size[a],o=w>0?w*Math.round(d[0][a]/w):0;return d.every(v=>Math.abs(v[a]-o)<0.02);});
+    if(same)return X.f;moved++;return f;});
+  const R={out:out,moved:moved,groups:groups,alone:at.filter(x=>!x.length).length,stretch:stretch,meet:0,lines:0,open:0,edges:C,step:step};
+  const inSight=C.some(c=>c.see>0);
+  for(const c of C){if(inSight&&!(c.see>0))continue;const g=apart(out,c),s=shut(g,0),t=shut(g,1);
+    c.gap=g;if(s&&t)R.meet++;else if((s&&Math.abs(g[1].mid)<SEAM_OFF)||(t&&Math.abs(g[0].mid)<SEAM_OFF))R.lines++;else R.open++;}
+  return R;}
+// The faces of a tally's items ({pi, fs, ks}) that Seamless works on: those with a texture of their
+// own, not a common/ tool one. first: the face to begin from ({pi, k}), when it isn't the first listed.
+function edSeamFaces(items,first){
+  const F=[];
+  for(const it of items){const pls=it.fs.map(planeOf);if(pls.some(x=>!x))continue;const ws=brushWindings(pls);
+    for(const k of it.ks){const f=it.fs[k],w=ws[k],tex=edTexName(f.tex).toLowerCase();if(!w||f.tm||/^common\//.test(tex))continue;
+      // whole repeats look the same only where the picture's size is known, and not on a clampmap's clamped side
+      const te=TEXI.get('textures/'+tex),ok=te&&!te.standin&&!(te.f&TF_MISSING),cm=ok?te.cm|0:0;
+      F.push({pi:it.pi,k:k,fs:it.fs,f:f,pl:pls[k],P:Array.from({length:w.length/3},(_,i)=>w.slice(i*3,i*3+3)),tex:tex,size:ok?[cm&1?0:te.w||64,cm&2?0:te.h||64]:[0,0]});}}
+  const i=first?F.findIndex(X=>X.pi===first.pi&&X.k===first.k):-1;if(i>0)F.unshift(F.splice(i,1)[0]);
+  return F;}
+// how much of an edge can be seen: points along it, a little out into the open, that no brush of the
+// world (or of the entities ents) covers. A clip, trigger or hint brush hides nothing.
+function edSeamSeen(ents){
+  const kept=new Map(),through=f=>{const te=texFor(f.tex);return te.g!=='caulk'&&(!!EDITOR_SEE_THROUGH[te.g]||!!(te.f&TF_NODRAW));};
+  const solid=pi=>{let v=kept.get(pi);if(v===undefined){const r=SC.prims[pi],L=MAP.ents[r.ent].prims[r.bn].d.faces;v=L.every(through)?null:L.map(planeOf).filter(Boolean);kept.set(pi,v);}return v;};
+  return(c,way)=>{
+    if(!way)return 1;
+    const N=9,pts=Array.from({length:N},(_x,i)=>seamAt(seamAt(c.p,vsub(c.q,c.p),(i+0.5)/N),way,0.25)),hid=pts.map(()=>false);
+    const lo=[0,1,2].map(k=>Math.min(pts[0][k],pts[N-1][k])),hi=[0,1,2].map(k=>Math.max(pts[0][k],pts[N-1][k]));
+    SC.prims.forEach((r,pi)=>{
+      if(r.kind!==0||(r.ent>0&&!isWorldlike(r.ent)&&!ents.has(r.ent))||[0,1,2].some(k=>r.mins[k]>hi[k]||r.maxs[k]<lo[k]))return;
+      const L=solid(pi);if(L)pts.forEach((p,i)=>{if(!hid[i]&&L.every(q=>vdot(q,p)<q[3]-0.01))hid[i]=true;});});
+    return hid.filter(x=>!x).length/N;};}
+// Seamless on a tally's faces (fs: the working copies it changes). Returns how it came out, in words.
+function edSeamRun(q,next){
+  const F=edSeamFaces(q.items.map((it,i)=>({pi:it.pi,fs:next[i],ks:it.ks})),q.first);
+  const R=edSeamPlan(F,edSeamSeen(new Set(F.map(X=>SC.prims[X.pi].ent))));
+  if(!R.groups)throw new Error('Seamless: '+ED_SEAM_OFF);
+  const n=R.meet+R.lines+R.open,a=F[R.step.findIndex(s=>s&&s.from<0)],each=(R.open?(n-R.open)+' of '+n+' edges meet':n===1?'the edge meets':n===2?'both edges meet':'all '+n+' edges meet')+
+    (R.lines?' ('+(R.lines===n?'':R.lines+' of them ')+'slanted: the texture\'s lines meet at every height, what is between them shifts a little)':'');
+  if(!R.moved)throw new Error('Seamless: already laid that way, '+each+(R.open?' (selecting another face first moves the step elsewhere)':''));
+  R.out.forEach((f,i)=>{const g=F[i].fs[F[i].k];g.sh=f.sh.slice();g.rot=f.rot;g.sc=f.sc.slice();});
+  return(R.groups>1?R.groups+' groups of faces, each from the one':'from face '+a.k+' of brush '+SC.prims[a.pi].bn+',')+' selected first: '+each+
+    (R.stretch>5e-4?', the widths stretched up to '+(R.stretch*100).toFixed(1)+'% so it comes out even all the way round':'')+
+    (R.open?'; where one doesn\'t, the picture comes round to another place (selecting another face first moves that step elsewhere)':'')+
+    (R.alone?'; '+R.alone+(R.alone===1?' face touches':' faces touch')+' no other one selected and '+(R.alone===1?'stays as it was':'stay as they were'):'');}
+const ED_SEAM_OFF='select two or more faces with the same texture (not a common/ tool one) that touch along an edge (Shift+click adds a face). The front of a pillar or of a thicker piece of wall doesn\'t touch the wall behind it: select its narrow side face too';
+const ED_SEAM_TIP='Lay the texture over the selected faces as one, so it runs on across the edges where they touch. The face selected first keeps its texture as it is; the others follow it, taking over its scale, turn and mirroring.\n\nInside and outside corners, angled walls, a pillar against a wall (with its narrow sides selected too) and a wall that runs on behind another all work. Faces that aren\'t selected stay as they are. Round a closed room or pillar the widths are stretched by up to 15% so the last corner meets too; where that isn\'t enough, one corner is left with a step. One Undo.';
+function edSeamBtn(){const why=edSeamWhy();return'<button class="sm" id="bTxSeam"'+(why?' disabled':'')+' title="'+esc((why?why+'\n\n':'')+ED_SEAM_TIP)+'">Seamless</button>';}
+// why the Seamless button is greyed out ('' when it isn't), worked out again when the selection or the map changes
+let _seamWhy=null;
+function edSeamWhy(){
+  const sig=edTxSig();
+  if(!_seamWhy||_seamWhy.map!==MAP||_seamWhy.sig!==sig){
+    let on=false;try{const q=edTxBegin(),F=q.T?[]:edSeamFaces(q.items,null);on=F.length>1&&edSeamEdges(F,true).length>0;}catch(_e){}
+    _seamWhy={map:MAP,sig:sig,why:on?'':'Greyed out: '+ED_SEAM_OFF};}
+  return _seamWhy.why;}
 // every face of the one brush selected, after a Ctrl+click took it whole
 function edWholeBrush(){return ED.tool==='texture'&&ED.txBrush&&!ED.faceOnly;}
 // ---- the texture buttons' clicks, added up --------------------------------------------------
-// Fit, turn, mirror, x2, /2 and shift: each click shows on the faces at once, but the map's text is
+// Fit, turn, mirror, x2, /2, Seamless and shift: each click shows on the faces at once, but the map's text is
 // changed (and the view rebuilt, which takes long enough on a big map to lag behind quick
 // clicking) once, when no click has followed for a moment: one edit, one Undo, as Trim's keys do.
 const ED_TX_QUIET=600;     // ms after the last click
-const ED_TX_BTNS={bTxFit:'fit',bTxRl:'rl',bTxRr:'rr',bTxFh:'fh',bTxFv:'fv',bTxUp:'up2',bTxDn:'dn2',bTxSl:'sl',bTxSr:'sr',bTxSu:'su',bTxSd:'sd',bTxNat:'nat'};
-const ED_TX_SAID={fit:'fitted',rl:'turned 90',rr:'turned -90',fh:'mirrored left-right',fv:'mirrored up-down',up2:'twice as big',dn2:'half as big',sl:'shift',sr:'shift',su:'shift',sd:'shift',nat:'natural'};
+const ED_TX_BTNS={bTxFit:'fit',bTxRl:'rl',bTxRr:'rr',bTxFh:'fh',bTxFv:'fv',bTxUp:'up2',bTxDn:'dn2',bTxSl:'sl',bTxSr:'sr',bTxSu:'su',bTxSd:'sd',bTxNat:'nat',bTxSeam:'seam'};
+const ED_TX_SAID={fit:'fitted',rl:'turned 90',rr:'turned -90',fh:'mirrored left-right',fv:'mirrored up-down',up2:'twice as big',dn2:'half as big',sl:'shift',sr:'shift',su:'shift',sd:'shift',nat:'natural',seam:'seamless'};
 let edTxQ=null,edTxTimer=0;
 const edTxSig=()=>{const M=edMulti(),t=edTerrPicked();
   return[ED.tool,ED.n,[...SEL].join(','),ED.face,ED.faceOnly,ED.txBrush,M?[...M].map(([k,s])=>k+':'+[...s].join('.')).join(','):edPrim()&&edFaceSet()?edFacesPicked().join('.'):'',t?t.join(' '):''].join('|');};
 // a fresh tally for what is selected now: working copies of the faces, or of the terrain block's texture lines
 function edTxBegin(){
-  const M=edMulti(),q={sig:edTxSig(),n:ED.n,map:MAP,count:0,ops:[],M:M,items:[],T:null,L:null,tp:null,one:null,entire:false,face:ED.face};
+  const M=edMulti(),q={sig:edTxSig(),n:ED.n,map:MAP,count:0,ops:[],M:M,items:[],T:null,L:null,tp:null,one:null,entire:false,face:ED.face,first:null,seam:''};
   if(M){for(const[key,set]of M){const pi=+key.slice(1),pr=edPrOfPi(pi),fs=edFaces(pr),ks=[...set].filter(k=>!fs[k].tm);if(ks.length)q.items.push({pi:pi,pr:pr,fs:fs,ks:ks});}
     if(!q.items.length)throw new Error('those faces use brush-primitive texturing: their matrix is kept as it is');return q;}
   if(edTerr()){const tp=edTerr(),T=edTerrData(tp),nx=(T.W-1)/8,ny=(T.H-1)/8,one=edTerrPicked();
@@ -7524,19 +7786,23 @@ function edTxBegin(){
   const fs=edFaces(pr);q.entire=edWholeBrush();if(!q.entire&&!fs[ED.face])throw new Error('pick a face: click it with the Texture tool');
   const ks=(q.entire?fs.map((_f,i)=>i):edFaceSet()?edFacesPicked():[ED.face]).filter(k=>!fs[k].tm);
   if(!ks.length)throw new Error('this face uses brush-primitive texturing: its matrix is kept as it is');
-  q.items.push({pi:SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn),pr:pr,fs:fs,ks:ks});return q;}
+  const pi=SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn);
+  q.items.push({pi:pi,pr:pr,fs:fs,ks:ks});q.first={pi:pi,k:q.entire?ED.face:edFacesOrder()[0]};return q;}
 // one click added; throws, leaving the tally as it was, when it can't be done
 function edTxAdd(q,op){
-  if(q.T){const cl=q.T.cl.map(c=>c&&c.slice());for(const[k,pi,pj]of q.L)edTerrTexOp(cl[k],op,pi,pj);q.T.cl=cl;}
+  if(q.T){if(op==='seam')throw new Error('Seamless works on brush faces');
+    const cl=q.T.cl.map(c=>c&&c.slice());for(const[k,pi,pj]of q.L)edTerrTexOp(cl[k],op,pi,pj);q.T.cl=cl;}
   else{const next=q.items.map(it=>it.fs.map(f=>Object.assign({},f,{sh:f.sh.slice(),sc:f.sc.slice()})));
-    q.items.forEach((it,i)=>{for(const k of it.ks)edFaceOp(op,next[i],k);});q.items.forEach((it,i)=>{it.fs=next[i];});}
+    if(op==='seam')q.seam=edSeamRun(q,next);
+    else q.items.forEach((it,i)=>{for(const k of it.ks)edFaceOp(op,next[i],k);});
+    q.items.forEach((it,i)=>{it.fs=next[i];});}
   q.count++;q.ops.push(op);}
 // what the clicks come to, in words: the numbers of a lone face or terrain patch, else what was pressed
 function edTxSay(q){
   const n=q.items.reduce((a,it)=>a+it.ks.length,0),c=q.T?q.L.length===1&&edTerrLine(q.T.cl[q.L[0][0]]):n===1&&q.items[0].fs[q.items[0].ks[0]];
   const who=q.T?(q.one?'Terrain patch '+q.one[0]+' '+q.one[1]:'Every patch of the terrain block'):q.M?n+(n===1?' face,':' faces,'):q.entire?'Every face':edFaceNames(q.items[0].ks).replace(/^f/,'F');
   const seen=new Map();for(const o of q.ops)seen.set(ED_TX_SAID[o],(seen.get(ED_TX_SAID[o])||0)+1);
-  return who+' texture: '+[...seen].map(([s,m])=>s+(m>1?' x'+m:'')).join(', ')+(c?' (now shift '+c.sh.map(fmt).join(' ')+', rotate '+fmt(c.rot)+', scale '+c.sc.map(fmt).join(' ')+')':'');}
+  return who+' texture: '+[...seen].map(([s,m])=>s===ED_TX_SAID.seam?s+' '+q.seam:s+(m>1?' x'+m:'')).join(', ')+(c?' (now shift '+c.sh.map(fmt).join(' ')+', rotate '+fmt(c.rot)+', scale '+c.sc.map(fmt).join(' ')+')':'');}
 function edTxPreview(q){
   if(q.T){edTerrPreview(SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn),q.T,new Set(q.L.map(l=>l[0])));}
   else for(const it of q.items)for(const k of it.ks)edTexPreview(it,k,it.fs[k]);

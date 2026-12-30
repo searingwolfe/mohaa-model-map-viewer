@@ -3188,6 +3188,27 @@ class edit_BrushDuplicates(unittest.TestCase):
         self.assertLess(ed.index("edBtn('bTxNat','Natural',"), ed.index("edBtn('bTxFh','↔',"))
         self.assertNotIn("op==='fh')f.sc[0]=-f.sc[0]", ed)
 
+    def test_seamless_page(self):
+        """Seamless sits on the face row after x2 and /2, greyed out until two touching faces with the
+        same texture are selected, and is one of the texture buttons whose clicks are added up into
+        one Undo. The face selected first is the one the others follow."""
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("edBtn('bTxDn','÷2','Half as big')+edSeamBtn())+",
+                     "function edSeamBtn(){const why=edSeamWhy();", "(why?' disabled':'')",
+                     "bTxSeam:'seam'};", "seam:'seamless'};",
+                     "    if(op==='seam')q.seam=edSeamRun(q,next);",
+                     "  if(q.T){if(op==='seam')throw new Error(",
+                     # a common/ tool texture is never laid on
+                     "if(!w||f.tm||/^common\\//.test(tex))continue;",
+                     # whole repeats only where the picture repeats
+                     "size:ok?[cm&1?0:te.w||64,cm&2?0:te.h||64]:[0,0]",
+                     # the order the faces were selected in is kept
+                     "function edFacesOrder(){const S=edFaceSet();return S?[...S]:edFacesPicked();}",
+                     "ED.faceOnly&&edPrim()?edFacesOrder():null;", "set=new Set(edFacesOrder());",
+                     "q.first={pi:pi,k:q.entire?ED.face:edFacesOrder()[0]};",
+                     "if(!_seamWhy||_seamWhy.map!==MAP||_seamWhy.sig!==sig){"):
+            self.assertIn(frag, ed)
+
     def test_brush_entity_back_to_world_page(self):
         """A brush entity's brushes go back into the world (Classname worldspawn, or Move into the
         world with all of them selected): copied where Modify shows them, the entity deleted as
@@ -5259,6 +5280,95 @@ class edit_TexturesStay(unittest.TestCase):
             r = subprocess.run([node, path], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr[-1200:])
         return json.loads(r.stdout)
+
+    SEAM = ("vadd", "vscale", "fmt", "edRoundPts", "edPtsText", "edTexAxis", "edSameAxis", "edKeepAxis", "edFaceWritten", "edN6", "edN9",
+            "edFaces", "edFaceLine", "edTexST", "edFit3", "edTurnLock", "edTexName", "SEAM_TOL", "SEAM_MIN", "SEAM_STRETCH", "SEAM_OFF",
+            "seamAt", "seamMid", "edSeamOn", "edSeamTouch", "edSeamFold", "edSeamLay", "edSeamGap", "edSeamSolve", "edSeamEdges",
+            "edSeamPlan", "edSeamFaces", "edSeamSeen")
+
+    def seamless(self, brushes, tries):
+        """Seamless on the brushes given ((corners seen from above, z from, z to, texture and numbers)).
+        tries: lists of (brush, the way the face looks), in the order they are selected. Each gives
+        [meet, slanted, open, stretch, changed, changed again, the worst gaps as the .map reads
+        them back, the first face unchanged, each face's numbers, the gaps between pieces of one
+        flat wall]."""
+        text = '{\n"classname" "worldspawn"\n'
+        for pts, z0, z1, tex in brushes:       # corners clockwise seen from above
+            L = ["( %s %s %d ) ( %s %s %d ) ( %s %s %d )" % (*a, z0, *b, z0, *b, z1) for a, b in zip(pts, pts[1:] + pts[:1])]
+            L += ["( 0 0 %d ) ( 0 64 %d ) ( 64 0 %d )" % (z1, z1, z1), "( 64 0 %d ) ( 0 64 %d ) ( 0 0 %d )" % (z0, z0, z0)]
+            text += "{\n" + "".join("%s %s 0 0 0\n" % (p, tex) for p in L) + "}\n"
+        return self.run_js(self.SEAM, """
+const MAP=readMap(%s),TEXI=new Map([['textures/t/wall',{w:256,h:256,f:0}]]),EDITOR_SEE_THROUGH={clip:1};
+const texFor=n=>({g:/clip/.test(n)?'clip':'',f:0,i:0,w:256,h:256,p:[]}),isWorldlike=()=>true,SC=buildScene(MAP,texFor,null);
+const P=MAP.ents[0].prims,find=(b,n)=>{const l=vnorm(n),k=edFaces(P[b]).findIndex(f=>vdot(planeOf(f),l)>0.999);if(k<0)throw new Error('no face '+b+' '+n);return k;};
+const back=f=>edFaces(readMap('{\\n"classname" "worldspawn"\\n{\\n'+edFaceLine(f)+'\\n}\\n}\\n').ents[0].prims[0])[0],out=[];
+for(const T of %s){
+  const items=T.map(([b,n])=>({pi:SC.prims.findIndex(r=>r.bn===b),fs:edFaces(P[b]),ks:[find(b,n)]})),F=edSeamFaces(items,null),seen=edSeamSeen(new Set([0]));
+  const R=edSeamPlan(F,seen),N=R.out.map(back),again=edSeamPlan(F.map((X,i)=>Object.assign({},X,{f:N[i]})),seen);
+  const gap=R.edges.filter(c=>c.see>0).map(c=>edSeamGap(F[c.i],N[c.i],F[c.j],N[c.j],c).map(g=>+g.end.toFixed(3)));
+  out.push([R.meet,R.lines,R.open,+(R.stretch*100).toFixed(2),R.moved,again.moved,gap,F.length>0&&R.out[0]===F[0].f,N.map(f=>[f.rot,...f.sc].map(v=>+v.toFixed(4))),
+    R.edges.filter(c=>c.turn===0).map(c=>Math.max(...edSeamGap(F[c.i],N[c.i],F[c.j],N[c.j],c).map(g=>+g.end.toFixed(3))))]);}
+process.stdout.write(JSON.stringify(out));""" % (json.dumps(text), json.dumps(tries)))
+
+    @staticmethod
+    def seam_box(x0, y0, x1, y1): return [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]
+
+    def test_seamless_walls(self):
+        """The picture crosses an inside corner, angled walls with walls running on behind them
+        (whose hidden edges don't count) and a pillar standing on a wall."""
+        W, B = "t/wall 17 31 0 0.75 0.75", self.seam_box
+        E, N, S, X = (1, 0, 0), (0, 1, 0), (0, -1, 0), (-1, 0, 0)
+        alcove = [(B(0, 296, 164, 312), 0, 160, W), ([(128, 296), (160, 296), (160, 264)], 0, 160, W), (B(160, 120, 168, 296), 0, 160, W),
+                  ([(128, 120), (160, 152), (160, 120)], 0, 160, W), (B(0, 112, 160, 120), 0, 160, W), (B(0, 112, 164, 312), -16, 0, W)]
+        got = self.seamless(alcove, [[[0, S], [1, (-1, -1, 0)], [2, X], [3, (-1, 1, 0)], [4, N]], [[2, X], [4, N], [0, S], [1, (-1, -1, 0)], [3, (-1, 1, 0)]],
+                                     [[0, S], [4, N]], [[0, S]]])
+        for r in got[:2]:
+            self.assertEqual(r[:6], [4, 0, 0, 0, 4, 0]); self.assertLess(max(max(g) for g in r[6]), 0.01); self.assertTrue(r[7])
+        self.assertEqual([r[:3] + r[4:5] for r in got[2:]], [[0, 0, 0, 0]] * 2)          # apart, or alone: nothing to lay
+        # a pillar 8 deep and 16 wide on a wall: three edges meet, the fourth is off by the way round it
+        pillar = [(B(0, 0, 16, 344), 0, 272, W), (B(-8, 200, 0, 216), 0, 336, "t/wall 3 28 0 0.75 0.75"), (B(-60, 0, -40, 344), 0, 272, "t/wall 0 0 0 0.5 0.5")]
+        r = self.seamless(pillar, [[[0, X], [1, S], [1, X], [1, N]]])[0]
+        self.assertEqual(r[:6], [3, 0, 1, 0, 3, 0])
+        self.assertEqual(sorted(g[0] for g in r[6]), [0, 0, 0, 21.333]); self.assertLess(max(g[1] for g in r[6]), 0.01)
+
+    def test_seamless_rings_and_slopes(self):
+        """A closed room's widths are stretched a little so its last corner meets too, a thin pillar's
+        aren't; slanted faces going round a bend keep their lines level and meet at every height;
+        and a wall gets its texture from the wall beside it, not by way of the floor."""
+        W, B = "t/wall 17 9 0 0.75 0.75", self.seam_box
+        E, N, S, X = (1, 0, 0), (0, 1, 0), (0, -1, 0), (-1, 0, 0)
+        room = [(B(-16, 0, 0, 500), 0, 128, W), (B(0, 500, 300, 516), 0, 128, W), (B(300, 0, 316, 500), 0, 128, W), (B(0, -16, 300, 0), 0, 128, W), (B(0, 0, 300, 500), -16, 0, W)]
+        walls = [[0, E], [1, S], [2, X], [3, N]]
+        got = self.seamless(room, [walls, walls + [[4, (0, 0, 1)]]])
+        # 1600 units round at 0.75 are 8.33 pictures: the 1100 after the first wall take up the rest to make 8
+        self.assertEqual(got[0][:6], [4, 0, 0, 5.82, 3, 0]); self.assertLess(max(max(g) for g in got[0][6]), 0.05)
+        for r in got: self.assertEqual([n[0] for n in r[8][:4]], [0, 0, 0, 0])
+        r = self.seamless([(B(0, 0, 32, 32), 0, 128, W)], [[[0, E], [0, N], [0, X], [0, S]]])[0]
+        self.assertEqual(r[:4], [3, 0, 1, 0])
+        # a small room with a doorway, 300 units round (too far off a whole number of pictures to
+        # stretch): the step that is left is in a corner, never between the pieces of the flat wall
+        door = [(B(0, -16, 30, 0), 0, 128, W), (B(60, -16, 90, 0), 0, 128, W), (B(30, -16, 60, 0), 96, 128, W),
+                (B(-16, 0, 0, 60), 0, 128, W), (B(0, 60, 90, 76), 0, 128, W), (B(90, 0, 106, 60), 0, 128, W)]
+        for first in range(6):
+            faces = [[0, N], [1, N], [2, N], [3, E], [4, S], [5, X]]
+            r = self.seamless(door, [[faces[first]] + faces[:first] + faces[first + 1:]])[0]
+            self.assertEqual([r[:3], r[5], r[9]], [[5, 0, 1], 0, [0, 0]], first)
+        # the sloping top of a bunker wall round a bend, from the first leg over the corner piece to the second
+        js = self.run_js(self.SEAM, """
+const mk=(P,sh,rot,sc)=>{const f={p:[...P[0],...P[1],...P[2]],tex:'t/wall',sh:sh,rot:rot,sc:sc,cont:0,flags:0,val:0,extra:'',tm:null};return{f:f,pl:planeOf(f),P:P,tex:'t/wall',size:[256,256]};};
+const F=[mk([[-544,-64,0],[-544,0,48],[0,0,48],[0,-64,0]],[384,68],180,[-2.125,-2.3125]),mk([[0,-64,0],[0,0,48],[64,0,0]],[0,0],45,[2,2]),mk([[0,0,48],[0,992,48],[64,992,0],[64,0,0]],[0,0],0,[0.5,0.5])];
+const R=edSeamPlan(F,null),z=F.map((X,i)=>X.P.map(p=>+(edTexST(R.out[i],X.pl,p)[1]-edTexST(F[0].f,F[0].pl,F[0].P[p[2]?1:0])[1]).toFixed(3)));
+process.stdout.write(JSON.stringify([F.map(X=>X.pl[2]>0),R.meet,R.lines,R.open,z.map(L=>L.every(v=>Math.abs(v/256-Math.round(v/256))<1e-4)),R.edges.map(c=>+c.gap[0].mid.toFixed(3)+0)]));""")
+        self.assertEqual(js, [[True] * 3, 0, 2, 0, [True] * 3, [0, 0]])
+        # with the steeper faces under them selected too: the long level bends meet, and the boards
+        # still do at every height round the corner, though the corner pieces lean more
+        js = self.run_js(self.SEAM, """
+const mk=(P,sh,rot,sc)=>{const f={p:[...P[0],...P[1],...P[2]],tex:'t/wall',sh:sh,rot:rot,sc:sc,cont:0,flags:0,val:0,extra:'',tm:null};return{f:f,pl:planeOf(f),P:P,tex:'t/wall',size:[512,512]};};
+const F=[mk([[-544,-64,0],[-544,0,48],[0,0,48],[0,-64,0]],[384,68],180,[-2.125,-2.3125]),mk([[0,-64,0],[0,0,48],[64,0,0]],[0,0],45,[2,2]),mk([[0,0,48],[0,992,48],[64,992,0],[64,0,0]],[0,0],0,[0.5,0.5]),
+  mk([[-544,-96,-80],[-544,-64,0],[0,-64,0],[0,-96,-80]],[1,2],0,[1,1]),mk([[0,-96,-80],[0,-64,0],[64,0,0],[96,0,-80]],[3,4],0,[1,1]),mk([[96,0,-80],[64,0,0],[64,992,0],[96,992,-80]],[5,6],0,[1,1])];
+const R=edSeamPlan(F,null),E=R.edges.map(c=>[c.len>500,Math.abs(c.q[2]-c.p[2])>1,...c.gap.map(g=>g.end<0.01)]);
+process.stdout.write(JSON.stringify([E.length,E.every(e=>e[3]),E.filter(e=>e[0]).map(e=>e[2]),E.filter(e=>!e[1]).every(e=>e[2]),R.out.map(f=>f.rot%90)]));""")
+        self.assertEqual(js, [7, True, [True, True], True, [0, 45, 0, 0, 0, 0]])
 
     def test_editor_writes_moves_and_pushes(self):
         """Sides at 45 degrees with 6 decimals, as a decompiled map has them: written again to 3
