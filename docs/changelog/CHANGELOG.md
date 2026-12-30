@@ -6113,3 +6113,11 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   - Water can be a `script_object` that the level script moves, for a room that floods.
 - Compile: a new `common/foliageclip` brush, which rustles leaves when shot, lost the
   setting that makes it work. It keeps it now, and the tool textures have it.
+
+## 1.0.385 (December 2026)
+
+- Version 1.0.385. A map that is **one small room** compiles. Vis stopped with *ommap's vis step
+  stopped with code 3221225620* when the whole map was a single vis area, as a room inside one
+  1024-unit block of the grid is. Fast vis and larger maps weren't affected.
+- The compiler is rebuilt for all six systems. Other maps come out the same, so none has to be
+  compiled again.

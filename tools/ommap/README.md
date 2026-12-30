@@ -38,6 +38,8 @@ game's headers. These are the changes made here:
   (`renderergl1/tr_shader.c`, with the game's flag values: fence, weaponclip,
   vehicleclip, castshadow and the surface types paper to carpet) plus q3map's
   compile-only ones, and `shootonly`, which only `common/foliageclip` has (EA's maps carry it).
+- **Vis takes a map without portals**: one small room is a single cluster, and the average
+  printed per portal divided by zero.
 - **A missing shader file** named in `shaderlist.txt` is a warning, not the end of the
   compile.
 - **MOHRadiant's `detail` entities** are taken into the world as detail brushes, as

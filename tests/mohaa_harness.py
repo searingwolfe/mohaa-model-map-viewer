@@ -4594,6 +4594,29 @@ class edit_Compile(unittest.TestCase):
             # only the shader scripts went into the compiler's folder, and none outside it
             self.assertEqual(sorted(os.listdir(os.path.join(work, "ommap_game", "main", "scripts"))), ["common.shader"])
 
+    def test_one_small_room(self):
+        """A room inside one of the compiler's 1024-unit blocks is a single cluster with no
+        portals. Full vis, passage vis and merged leafs finish, and it sees itself."""
+        import struct
+        wall = lambda lo, hi: "{\n" + edit__box_faces(lo, hi, "general_industrial/concrete_wall1") + "\n}\n"
+        text = ('{\n"classname" "worldspawn"\n' + wall((0, 0, -16), (512, 512, 0)) + wall((0, 0, 256), (512, 512, 272))
+                + wall((-16, 0, -16), (0, 512, 272)) + wall((512, 0, -16), (528, 512, 272))
+                + wall((0, -16, -16), (512, 0, 272)) + wall((0, 512, -16), (512, 528, 272))
+                + '}\n{\n"classname" "info_player_start"\n"origin" "64 64 40"\n}\n')
+        for opt in ([], ["-passageOnly"], ["-merge"]):
+            with tempfile.TemporaryDirectory() as d:
+                src = os.path.join(d, "room.map"); log = []
+                with open(src, "w", newline="\n") as f: f.write(text)
+                os.makedirs(os.path.join(d, "ws"))
+                res = self.MCO.compile_map(src, self._Vfs({}), os.path.join(d, "ws"), ("bsp", "vis"), log=log.append, options={"vis": opt})
+                self.assertTrue(res["ok"], (opt, res.get("why")))
+                self.assertIsNone(res["leak"])
+                self.assertTrue(any("0 numportals" in ln for ln in log), "the room has portals: the test shows nothing")
+                with open(res["bsp"], "rb") as f: data = f.read()
+                # the vis lump: one cluster, eight bytes a row, its own bit set
+                lumps = [struct.unpack_from("<ii", data, 12 + 8 * n) for n in range(28)]
+                self.assertIn(struct.pack("<iiQ", 1, 8, 1), [data[o:o + n] for o, n in lumps if n == 16], opt)
+
     def test_caulk_not_drawn(self):
         """The room's outer faces are caulk: their sides keep caulk's no-draw flag, but no
         drawn surface uses a shader record carrying it."""

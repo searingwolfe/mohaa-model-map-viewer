@@ -1469,7 +1469,8 @@ void PassageMemory(void)
 			totalportals++;
 		}
 	}
-	_printf("%7i average number of passages per leaf\n", totalportals / numportals);
+	// a map that is one small room is a single cluster, with no portals to average over
+	_printf("%7i average number of passages per leaf\n", numportals ? totalportals / numportals : 0);
 	_printf("%7i MB required passage memory\n", totalmem >> 10 >> 10);
 }
 
