@@ -485,7 +485,7 @@ Undo step. Each tool's cursor carries its button's picture, so you can tell whic
 | **▦ Texture** | Select faces, then fit, turn, mirror, shift or scale their texture, or lay a held one.<br>• **Seamless** runs one texture on across the selected faces that touch, round corners too.<br>• The **eyedropper** takes a surface's texture and tiling, and a brush's surface content and flags.<br>• **Same faces** and **Apply** retexture many brushes at once.<br>• `Shift+click` selects several faces, and `Ctrl` takes the whole brush. |
 | **Angles** | Turn the selection by typing, or with **⟳ Rotate** and **⊕ Axes**. |
 | **Classname** | Make brushes into a crate, door, trigger or other brush entity, and back into the world (`worldspawn`), and **Move into** another entity. |
-| **Surface content** | Whether brushes block vis. |
+| **Surface content** | Whether brushes block vis, or are **water** players wade in (also slime and lava). |
 | **Surface flags** | A brush's material (what bullets and footsteps sound like), and no marks, slick or no fall damage. |
 | **Class specs** | Every key a brush entity's class takes, including `func_ladder`, with what each value of keys like `debristype` and `spawnflags` does, and the point a crate or door turns about. |
 | **▲ Terrain** | Cut and fill triangles, raise, flatten, smooth, paint, draw new blocks, fill holes and fill gaps.<br>• **Join edges** and **Fit to neighbours** close steps between blocks. |

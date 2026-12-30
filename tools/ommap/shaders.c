@@ -75,6 +75,7 @@ infoParm_t	infoParms[] = {
 	{"fence",		1,	0,	CONTENTS_FENCE },
 	{"weaponclip",	1,	0,	CONTENTS_WEAPONCLIP },
 	{"vehicleclip",	1,	0,	CONTENTS_VEHICLECLIP },
+	{"shootonly",	1,	0,	CONTENTS_SHOOTONLY },	// foliageclip: only a shot's effects find it
 	{"nodrop",		1,	0,	CONTENTS_NODROP },		// don't drop items or leave bodies (death fog, lava, etc)
 	{"nonsolid",	1,	SURF_NONSOLID,	0 },		// clears the solid flag
 

@@ -521,6 +521,22 @@ Not yet the same (details in `tools/ommap/README.md`):
 - The compiler's `SetBrushContents` goes by the first side. When that is a `common/` texture
   that is see-through or non-solid (`edContLead`), a textured face (else caulk) is moved to
   the front. The brush record in the `.bsp` still ORs every side's contents, as EA's does.
+- **Water** (`edLiqFaces`): the game asks what is at a player's feet, waist and eyes
+  (`PM_SetWaterLevel`), so a brush is water by `CONTENTS_WATER` 0x20 and mustn't be solid. The
+  243 water brushes in EA's maps are `water detail translucent`: a water texture on top, nodraw on
+  the rest. The number is added to the textures' contents and can't take solid away, so
+  every face that stops anything gets `common/nodraw` and, when none is drawn, the one facing up a
+  water texture. Every face gets `0x28000000`; the liquid's own bit goes in only where no
+  texture gives it (all nodraw, slime 0x10, lava 0x8).
+  - The list goes by `brushCompiled` (`edContNow`), so water by its texture shows as water.
+  - `D.csh` holds the paks' water shaders too, so one new to the map isn't taken for a solid
+    stand-in. `edRetex` keeps slime and lava only under another water texture.
+  - Measured in the game (1.11), walking at 252: water 30 deep 202, 120 deep 84, slime 120 deep 23,
+    lava 120 deep 83; no damage in any and no tint (the tint only reaches the screen while the
+    player is being hurt). `cansee` between two entities is blocked by slime and lava, not by
+    water. A water `script_object` moved by script slows him to 84 while solid, not at all after
+    `notsolid`. Twenty seconds under water cost no health. A `trigger_push` of speed 100 moved a
+    player standing in water 30 deep 77 units in two seconds, 106 on dry ground.
 - The Texture box takes the selected surface's texture whenever the selection or that
   texture changes (`edTexFollow`), and otherwise keeps what was typed. `edSameFaces` picks
   faces by that texture; across several brushes they are held in `ED.multi` (selection key

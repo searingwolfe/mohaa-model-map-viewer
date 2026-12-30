@@ -37,7 +37,7 @@ game's headers. These are the changes made here:
 - **MoHAA's surfaceparms**: the table in `shaders.c` is the game renderer's
   (`renderergl1/tr_shader.c`, with the game's flag values: fence, weaponclip,
   vehicleclip, castshadow and the surface types paper to carpet) plus q3map's
-  compile-only ones.
+  compile-only ones, and `shootonly`, which only `common/foliageclip` has (EA's maps carry it).
 - **A missing shader file** named in `shaderlist.txt` is a warning, not the end of the
   compile.
 - **MOHRadiant's `detail` entities** are taken into the world as detail brushes, as

@@ -6095,3 +6095,21 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   - **Ctrl+click** picks a different brush, **Shift+click** (before the first point) adds one to the
     selection or takes it out, and **Esc** starts over.
   - The lines stay while a cut is being placed. After a one-click cut they had been left out.
+
+## 1.0.384 (December 2026)
+
+- Version 1.0.384. **Water** in the Map Editor: select a brush and choose **water** in **Surface
+  content**. After a Compile, players wade in it and are slowed, and shots splash.
+  - Make the brush fill the pool from its floor to the surface. Its solid faces become
+    `common/nodraw` and the top gets a water texture: the one in the Texture box, or
+    `misc_outside/canal_sludge`. It is one Undo, and any other water texture can go on the top
+    afterwards.
+  - A brush with a water texture and nodraw sides was water already, but the list said *detail
+    translucent*. It says water now, with the texture that makes it so.
+  - A water texture on a brush with caulk or wall sides made water nobody could get into. The list
+    shows that as *(solid water)*, and choosing water puts it right.
+  - **slime** and **lava** are in the list too. Slime all but stops a player, lava is like
+    water, and AI can't see through either. Neither hurts by itself.
+  - Water can be a `script_object` that the level script moves, for a room that floods.
+- Compile: a new `common/foliageclip` brush, which rustles leaves when shot, lost the
+  setting that makes it work. It keeps it now, and the tool textures have it.

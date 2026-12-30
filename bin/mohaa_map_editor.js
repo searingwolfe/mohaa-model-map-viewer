@@ -762,9 +762,11 @@ function edTexFollow(was){
 //    texture's to say; only detail and structural stay, the brush's own build choices. A
 //    decompiled map writes the old texture's compiled contents on every face (a helmet's
 //    metalclip: solid, playerclip, weaponclip), so common/weapon would still block players
-//    and actors.
+//    and actors. Slime or lava stays under another water texture: no texture of the game's is
+//    either, so the number is all that says it.
 const SF_MATERIAL=0xFFFE000;                          // paper (0x2000) to carpet (0x8000000)
 const SF_NOMARKS=0x20, CONT_BUILD=0x8000000|0x10000000;   // detail, structural
+const CONT_LIQ=0x20|0x10|0x8;                          // water, slime, lava
 function edRetex(f,tx){
   if(f.tex===tx)return;
   const words=t=>(texFor(t)||{}).p||[],was=words(f.tex),now=words(tx);
@@ -773,7 +775,7 @@ function edRetex(f,tx){
     if(was.includes(name)){drop|=bit;if(bit&(SF_MATERIAL|SF_NOMARKS))oldMat|=bit;}
     if((bit&SF_MATERIAL)&&now.includes(name)){drop|=SF_MATERIAL;newMat=true;}}
   const carry=was.includes('nodraw')&&now.includes('nodraw')&&!newMat?(oldMat|((f.flags|0)&(SF_MATERIAL|SF_NOMARKS))):0;
-  f.flags=((f.flags&~drop)|carry)|0;f.cont=((f.cont|0)&CONT_BUILD)|0;f.tex=tx;}
+  f.flags=((f.flags&~drop)|carry)|0;f.cont=((f.cont|0)&(CONT_BUILD|(texContents(texFor(tx)||{})&CONT_LIQ?CONT_LIQ:0)))|0;f.tex=tx;}
 function edTexPainting(){return ED.tool==='texture'||(ED.tool==='terrain'&&ED.terr==='paint');}
 // the most used texture of a list, a real one before a tool texture (caulk, clip ...)
 // a cut face's texture: the brush's own most used one (Clip shows no Texture box)
@@ -1367,18 +1369,27 @@ function edClsApply(cls){
     edDoMany(ops,'Classname '+cls+': '+(items.length===1?'the brush is':items.length+' brushes are')+' now entity '+ne+edClsHint(cl));
     SEL.clear();lastHit=null;if(MAP.ents[ne])for(const pi of primsOfEnt(ne))SEL.add(edKeyOfPrim(pi));selectionChanged();lineDirty=true;requestDraw();}
   else edPanel();}
-// ---- Surface content: whether the selected brushes block vis ------------------------------
+// ---- Surface content: whether the selected brushes block vis, or are water ------------------
 // A face's contents number in the .map is added to what its shader says, and the compiler
 // takes a whole brush's contents from its first face, so every face gets the same one. A
 // detail or see-through brush is walked into and shot like any other but blocks no vis.
 const CONT_DETAIL=0x8000000,CONT_TRANS=0x20000000,CONT_STRUCT=0x10000000;
 const CONTPICKS=[['structural','solid: blocks vis'],['detail','detail: blocks no vis'],
-  ['detailtrans','detail translucent'],['shader','as the texture says']];
+  ['detailtrans','detail translucent'],['water','water'],['slime','slime (barely walkable)'],['lava','lava (blocks AI sight)'],
+  ['shader','as the texture says']];
+// Water is a brush the game finds a player's feet, waist or eyes inside, so it can't be solid.
+// EA's has a water texture on top, common/nodraw on the other faces, and is detail
+// translucent; the water comes from the texture's own surfaceparm. No texture of the game's is
+// slime or lava: a number on the faces makes those out of water. In the game slime all but stops
+// a player, lava is like water, AI see through neither, and neither hurts or tints the view.
+const ED_LIQ={water:0x20,slime:0x10,lava:0x8},ED_LIQ_TEX='misc_outside/canal_sludge';
+const edLiqKind=c=>c&0x8?'lava':c&0x10?'slime':c&0x20?'water':'';
 function edContPrims(){
   return edJoinPrims().filter(pi=>{const r=SC.prims[pi],pr=MAP.ents[r.ent].prims[r.bn];return pr&&pr.kind===0&&pr.d&&pr.d.faces.length;});}
 function edContKind(c){
   c|=0;
   if(!c)return'shader';
+  if(c&CONT_LIQ)return edLiqKind(c);
   if(c&CONT_DETAIL)return c&CONT_TRANS?'detailtrans':'detail';
   return c&CONT_TRANS?'other':'structural';}
 // what in the texture itself stops a brush blocking vis, whatever its contents number says
@@ -1393,8 +1404,57 @@ function edContLead(faces){
   if(!faces.length||!tool(faces[0])||solid(faces[0]))return -1;
   const k=faces.findIndex(f=>!tool(f)&&solid(f));
   return k>0?k:faces.findIndex(f=>/^common\/caulk$/i.test(f.tex));}
+// what the list shows for a brush: a liquid by what the compiler makes of all its faces (the
+// texture says water, seldom a number), 'solidliq' when a solid face keeps everybody out of
+// it, else what the first face's number says
+function edContNow(faces){
+  const c=brushCompiled(faces).cont,q=edLiqKind(c);
+  if(q)return c&1?'solidliq':faces.some(f=>f.cont|0)?q:'shader';
+  return edContKind(faces[0].cont);}
+// a texture that stops nobody and nothing, so a face of a water brush can have it
+const edLiqSoft=f=>!(texContents(texFor(f.tex)||{})&~(CONT_BUILD|CONT_TRANS|CONT_LIQ));
+const edLiqShown=f=>!((((texFor(f.tex)||{}).sf|0)|(f.flags|0))&0x80);     // not nodraw
+// the water texture for a top face: the Texture box's when it is one, else the canal's
+function edLiqTex(){
+  const el=$('edTex'),t=edTexName((el&&el.value||'').trim()).toLowerCase(),k=texKey(t||'x');
+  const e=t?TEXI.get(k)||(D.csh||{})[k]:null;
+  return e&&texContents(e)&CONT_LIQ&&!((e.sf|0)&0x80)?t:ED_LIQ_TEX;}
+// A brush's faces made water (or slime, or lava). A number can't take away a texture's solid, so
+// every face whose texture stops anything becomes common/nodraw, and when that leaves no face
+// drawn, the one that looks up most takes the water texture. A brush of nothing but nodraw stays
+// unseen (water under a surface drawn some other way). The liquid goes in the number only
+// where no texture gives it, so plain water ends up with the same numbers as EA's.
+function edLiqFaces(fs,bit){
+  const hard=fs.filter(f=>!edLiqSoft(f)),say=[];
+  if(hard.length&&!fs.some(f=>edLiqSoft(f)&&edLiqShown(f))){
+    let up=fs[0],best=-2;for(const f of fs){const pl=planeOf(f);if(pl&&pl[2]>best){best=pl[2];up=f;}}
+    const tx=edLiqTex();edRetex(up,tx);up.flags=0;say.push(tx);}
+  for(const f of fs)if(!edLiqSoft(f)){edRetex(f,'common/nodraw');f.flags=0;if(!say.includes('common/nodraw'))say.push('common/nodraw');}
+  const has=fs.reduce((a,f)=>a|texContents(texFor(f.tex)||{}),0);
+  for(const f of fs){f.cont=(CONT_DETAIL|CONT_TRANS|(has&bit?0:bit))|0;f.flags&=~SF_MATERIAL;}   // water sounds like water
+  return say;}
+// the note under the list for the water, slime and lava among the selected brushes
+function edLiqWhy(P){
+  const kinds=new Set(),by=new Set(),hard=new Set();let low=1e9,bare=0;
+  for(const pi of P){const r=SC.prims[pi],fs=MAP.ents[r.ent].prims[r.bn].d.faces,c=brushCompiled(fs).cont,q=edLiqKind(c);
+    if(!q)continue;
+    if(c&1){for(const f of fs)if((texContents(texFor(f.tex)||{})|f.cont)&1)hard.add(f.tex);continue;}
+    kinds.add(q);low=Math.min(low,r.maxs[2]-r.mins[2]);
+    if(!fs.some(edLiqShown))bare++;
+    for(const f of fs)if(texContents(texFor(f.tex)||{})&CONT_LIQ)by.add(f.tex);}
+  let s='';
+  if(hard.size)s+='Water nobody can get into: '+[...hard].slice(0,3).join(', ')+(hard.size>3?' ...':'')+(hard.size===1?' is':' are')+' solid. Choose water here to make '+(hard.size===1?'it':'them')+' common/nodraw. ';
+  if(kinds.size){
+    s+='Players wade in it, slower the deeper it is, and shots splash. '+(by.size?'The texture '+[...by].slice(0,2).join(' or ')+' makes it water. ':'');
+    if(kinds.has('slime'))s+='Slime all but stops them. ';
+    if(kinds.has('lava'))s+='Lava slows them no more than water does. ';
+    if(kinds.has('slime')||kinds.has('lava'))s+='AI can\'t see through slime or lava, and neither hurts: add a trigger_hurt for that. ';
+    if(low<=16)s+='Only '+fmt(low)+' units deep: steps sound like a puddle up to 16. ';
+    if(bare)s+='Nothing of it is drawn: put a water texture on its top face. ';}
+  return s.trim();}
 function edContWhy(P){
   const words=new Set();let ents=0,lead=0;
+  P=P.filter(pi=>{const r=SC.prims[pi];return!edLiqKind(brushCompiled(MAP.ents[r.ent].prims[r.bn].d.faces).cont);});
   for(const pi of P){const r=SC.prims[pi],f=MAP.ents[r.ent].prims[r.bn].d.faces;
     if(edContLead(f)>0){lead++;}else for(const w of edContShader(f[0].tex))words.add(f[0].tex+' ('+w+')');
     if(r.ent>0&&!isWorldlike(r.ent))ents++;}
@@ -1406,29 +1466,43 @@ function edContWhy(P){
 function edContHtml(){
   if(typeof MAP==='undefined'||!MAP)return'';
   const P=edContPrims();if(!P.length)return'';
-  const K=new Set(P.map(pi=>{const r=SC.prims[pi];return edContKind(MAP.ents[r.ent].prims[r.bn].d.faces[0].cont);}));
+  const facesOf=pi=>{const r=SC.prims[pi];return MAP.ents[r.ent].prims[r.bn].d.faces;};
+  const K=new Set(P.map(pi=>edContNow(facesOf(pi))));
   let v=K.size===1?[...K][0]:'';
+  const hard=v==='solidliq';
   // a first face that undoes the number shows no choice as made, so that any pick applies
-  const stuck=P.some(pi=>{const r=SC.prims[pi];return edContLead(MAP.ents[r.ent].prims[r.bn].d.faces)>0;});
+  const stuck=!hard&&P.some(pi=>{const r=SC.prims[pi];return edContLead(MAP.ents[r.ent].prims[r.bn].d.faces)>0;});
   if(stuck)v='';
-  const opts=CONTPICKS.slice();
-  if(!CONTPICKS.some(o=>o[0]===v)){opts.unshift(['',stuck?'(first face see-through)':v?'translucent':'(several)']);v='';}
-  const why=edContWhy(P);
+  const opts=CONTPICKS.map(o=>o.slice());
+  // "as the texture says (water)", when that is what it says
+  if(v==='shader'){const q=new Set(P.map(pi=>edLiqKind(brushCompiled(facesOf(pi)).cont))),q0=[...q][0];
+    if(q.size===1&&q0)opts[opts.length-1][1]+=' ('+q0+')';}
+  if(!CONTPICKS.some(o=>o[0]===v)){opts.unshift(['',hard?'(solid water)':stuck?'(first face see-through)':v?'translucent':'(several)']);v='';}
+  const why=(edLiqWhy(P)+' '+edContWhy(P)).trim();
   return'<div class="row" style="gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px" title="'+
     'Whether the selected brushes ('+P.length+') block vis, which is what r_showtris culls by. Set on every face of each, whichever faces are picked. '+
     'Solid: a structural brush, as the main bunker\'s walls are. Detail and translucent brushes are just as solid to walk into and shoot, but hide nothing. '+
-    'Takes a Recompute vis or a Compile to show (Save as .bsp does not keep it). One Undo.">Surface content '+edSel('edCont',opts,v)+'</div>'+
+    'Takes a Recompute vis or a Compile to show (Save as .bsp does not keep it). One Undo.\n\n'+
+    'Water: make the brush fill the pool from its floor to the surface, then choose water. Faces with a solid texture become common/nodraw, and the top gets the water texture in the Texture box, else '+ED_LIQ_TEX+' (put any other water texture on it afterwards). '+
+    'In the game a player keeps 80% of his speed 30 units deep and a third of it 120 deep. '+
+    'Slime leaves him a tenth, lava is like water, and AI see through neither. Neither hurts by itself. '+
+    'Water that moves (a room that floods): Classname script_object, moved by the level script and left solid there, or it is no longer water.">Surface content '+edSel('edCont',opts,v)+'</div>'+
     (why?'<div class="co">'+esc(why)+'</div>':'');}
 function edContApply(kind){
   if(!CONTPICKS.some(o=>o[0]===kind))return;
   const P=edContPrims();if(!P.length)throw new Error('select a brush first');
-  const ops=[];let moved=0;
+  const ops=[],laid=new Set(),liq=ED_LIQ[kind]||0;let moved=0,wet=0;
   for(const pi of P){const r=SC.prims[pi],pr=MAP.ents[r.ent].prims[r.bn],fs=edFaces(pr);
+    if(liq){const was=edBrushText(fs);
+      for(const tx of edLiqFaces(fs,liq))laid.add(tx);
+      const now=edBrushText(fs);
+      if(now!==was)ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:now,sel:null});
+      continue;}
     // the compiler goes by the first face: a solid one is moved there (the shape is the same)
     const lead=kind==='shader'?-1:edContLead(fs);
     if(lead>0){fs.unshift(fs.splice(lead,1)[0]);moved++;}
     // the first face's other bits are kept; the solid bit only where the texture is solid
-    const base=fs[0].cont&~(CONT_DETAIL|CONT_TRANS|CONT_STRUCT|1);
+    const base=fs[0].cont&~(CONT_DETAIL|CONT_TRANS|CONT_STRUCT|CONT_LIQ|1);
     const solid=(texFor(fs[0].tex).p||[]).some(x=>CLEARS_SOLID.has(x))?0:1;
     const c=kind==='structural'?base|solid:kind==='detail'?base|solid|CONT_DETAIL:kind==='detailtrans'?base|CONT_DETAIL|CONT_TRANS:0;
     // EA's maps also say it in words on the face ("+surfaceparm detail"), which would make
@@ -1439,13 +1513,17 @@ function edContApply(kind){
       const extra=words?f.extra.replace(/\+surfaceparm\s+detail\b/gi,'').trim():f.extra;
       if(f.cont!==c||extra!==f.extra)changed=true;
       f.cont=c;f.extra=extra;}
+    if(brushCompiled(fs).cont&CONT_LIQ)wet++;
     if(!changed)continue;
     ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:edBrushText(fs),sel:null});}
-  if(!ops.length){flash('Surface content: no change');edPanel();return;}
+  // a water texture keeps the brush water whatever its number says
+  const still=wet&&kind!=='shader'?'. Still water, by its texture: a solid texture on every face takes that off':'';
+  if(!ops.length){flash('Surface content: no change'+still);edPanel();return;}
   // brushes are rewritten where they are, so the selection keeps its keys
   const keys=[...SEL],face=ED.face,only=ED.faceOnly,whole=ED.txBrush,picked=ED.faces,n=ops.length;
   edDoMany(ops,'Surface content, '+CONTPICKS.find(o=>o[0]===kind)[1]+': '+(n===1?'1 brush':n+' brushes')+
-    (moved?' ('+moved+' had a solid face moved first, so their face numbers changed)':'')+'. Recompute vis or Compile shows it');
+    (moved?' ('+moved+' had a solid face moved first, so their face numbers changed)':'')+
+    (liq?(laid.size?' (its solid faces are now '+[...laid].join(' and ')+')':'')+'. Compile puts it in the game':still||'. Recompute vis or Compile shows it'));
   SEL.clear();for(const k of keys)SEL.add(k);lastHit=null;selectionChanged();
   ED.face=moved?-1:face;ED.faceOnly=only&&!moved;ED.txBrush=whole;ED.faces=moved?null:picked;if(moved)ED.multi=null;edSelFaceShow();edPanel();}
 // ---- Surface flags: what a shot, a footstep or a slide finds on the selected brushes ------
@@ -6942,7 +7020,7 @@ function edSelSummary(){
 const TEXPRESETS=[['','- tool textures -'],['common/caulk','caulk (unseen faces)'],['common/hint','hint (vis split)'],['common/vis','vis (MOHAA vis brush)'],
   ['common/skip','skip (hint brush sides)'],['common/clip','clip (blocks all)'],['common/playerclip','player clip'],['common/monster','AI clip'],
   ['common/nodraw','nodraw'],['common/trigger','trigger'],['common/origin','origin'],['common/areaportal','area portal'],['common/ladder','ladder'],
-  ['common/caulksky','caulk sky'],['common/weapon','weapon clip']];
+  ['common/caulksky','caulk sky'],['common/weapon','weapon clip'],['common/foliageclip','foliage clip (shots rustle leaves)']];
 // ---- a convex hull (incremental): the brush made from its corners again ----------------------
 function hull3(P){
   const n=P.length;if(n<4)return null;

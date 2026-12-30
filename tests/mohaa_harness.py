@@ -3361,7 +3361,7 @@ class edit_Retexture(unittest.TestCase):
         import mohaa_map_page as P, mohaa_map_view as MV
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
         for frag in ("const SF_NOMARKS=0x20, CONT_BUILD=0x8000000|0x10000000;",
-                     "f.cont=((f.cont|0)&CONT_BUILD)|0;",
+                     "f.cont=((f.cont|0)&(CONT_BUILD|(texContents(texFor(tx)||{})&CONT_LIQ?CONT_LIQ:0)))|0;",
                      "const carry=was.includes('nodraw')&&now.includes('nodraw')&&!newMat?"):
             self.assertIn(frag, ed)
         self.assertIn("const cs=D&&D.csh&&D.csh[k];", open(P.__file__, encoding="utf-8").read())
@@ -3382,6 +3382,88 @@ class edit_Retexture(unittest.TestCase):
         self.assertEqual(w["cf"] & 0x40000, 0x40000)                  # weaponclip
         self.assertEqual(w["sf"] & 0x80, 0x80)                        # nodraw
         self.assertEqual(t["textures/common/metalclip"]["sf"] & 0x8000, 0x8000)   # metal
+
+
+class edit_Water(unittest.TestCase):
+    """Surface content's water, slime and lava: the brush's solid faces lose their textures, since
+    a contents number can't take solid away, and plain water gets the numbers EA's has."""
+
+    def run_js(self, body):
+        import shutil, subprocess
+        import mohaa_map_page as P
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        page = open(P.__file__, encoding="utf-8").read().replace("\r\n", "\n")
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read().replace("\r\n", "\n")
+        def part(src, a, b): i = src.index(a); return src[i:src.index(b, i)]
+        js = "\n".join([
+            part(page, "/*CORE-BEGIN*/", "/*CORE-END*/"),
+            part(page, "const CLEARS_SOLID=", "\n"), part(page, "const CF_NAMES=", "function bitNames"), part(page, "function bitNames", "\n"),
+            part(page, "const SF_MATERIALS=", "function brushGameHtml"),
+            # the page's textures: these, and as a stand-in solid until its shader comes any other
+            "const T={'common/nodraw':['nodraw','nonsolid','trans','nomarks','noimpact'],'common/caulk':['nodraw'],'walls/brick':['rock'],",
+            "'common/metalclip':['metal','nodraw','trans'],'misc_outside/canal_sludge':['trans','water','nolightmap'],'misc_outside/river':['trans','water'],",
+            "'common/waterskip':['water','nodraw','noimpact','nonsolid','trans']},CB={water:0x20,trans:0x20000000};",
+            "const texKey=n=>n,TEXI=new Map();for(const n in T)TEXI.set(n,{n:n,p:T[n],cf:T[n].reduce((a,x)=>a|(CB[x]||0),0),",
+            "sf:T[n].reduce((a,x)=>a|(SF_NAMES.find(s=>s[1]===x)||[0])[0],0)});const texFor=n=>TEXI.get(n)||{n:n};",
+            "let box='';const $=()=>({value:box}),D={},edTexName=n=>n,fmt=String;",
+            part(ed, "const SF_MATERIAL=", "function edTexPainting"), part(ed, "// ---- Surface content:", "function edContHtml(){"),
+            # a box 64 x 64 x 32: four walls, floor, top
+            "const box6=(tx,cont,flags)=>[[0,0,0,0,1,0,0,1,1],[64,0,1,64,1,1,64,1,0],[0,0,1,1,0,1,1,0,0],[0,64,0,1,64,0,1,64,1],[0,0,0,1,0,0,1,1,0],[0,0,32,0,1,32,1,1,32]]",
+            ".map((p,i)=>({p:p,tex:Array.isArray(tx)?tx[i]:tx,cont:cont|0,flags:flags|0}));",
+            "const N='common/nodraw',S='misc_outside/canal_sludge',six=t=>[N,N,N,N,N,t];",
+            "const make=(fs,k)=>{edLiqFaces(fs,ED_LIQ[k]);const B=brushCompiled(fs);return[fs.map(f=>f.tex),fs.map(f=>f.cont),fs.map(f=>f.flags),bitNames(B.cont,CF_NAMES).join(' '),edContNow(fs)];};",
+            "const out={};", body, "process.stdout.write(JSON.stringify(out));"])
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "water.js")
+            with open(path, "w", encoding="utf-8") as f: f.write(js)
+            r = subprocess.run([node, path], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+        return json.loads(r.stdout)
+
+    def test_a_solid_brush_becomes_water(self):
+        N, S, EA = "common/nodraw", "misc_outside/canal_sludge", 0x28000000
+        out = self.run_js("""
+out.caulk=make(box6('common/caulk'),'water');
+out.clip=make(box6('common/metalclip',671416321,32928),'water');
+out.half=make(box6(['common/caulk','common/caulk','common/caulk','common/caulk','common/caulk','misc_outside/river']),'water');
+box='misc_outside/river';out.box=make(box6('walls/brick'),'water');
+box='common/waterskip';out.skip=make(box6('walls/brick'),'water');box='walls/brick';
+out.unseen=make(box6(N),'water');
+out.slime=make(box6('walls/brick'),'slime');out.lava=make(box6('walls/brick'),'lava');
+const s=box6('walls/brick');make(s,'slime');out.back=make(s,'water');""")
+        # just as EA's: detail translucent on every face, the water from the top's own texture
+        for k, top in (("caulk", S), ("clip", S), ("half", "misc_outside/river"), ("box", "misc_outside/river"), ("skip", S), ("back", S)):
+            self.assertEqual(out[k], [[N] * 5 + [top], [EA] * 6, [0] * 6, "water detail translucent", "water"], k)
+        # nodraw all round stays unseen, and there the number has to say water
+        self.assertEqual(out["unseen"], [[N] * 6, [EA | 0x20] * 6, [0] * 6, "water detail translucent", "water"])
+        self.assertEqual(out["slime"][1:], [[EA | 0x10] * 6, [0] * 6, "slime water detail translucent", "slime"])
+        self.assertEqual(out["lava"][1:], [[EA | 0x8] * 6, [0] * 6, "lava water detail translucent", "lava"])
+
+    def test_the_list_shows_what_the_game_gets(self):
+        out = self.run_js("""
+out.ea=edContNow(box6(six(S),671088640));out.tex=edContNow(box6(six(S)));out.num=edContNow(box6(N,671088672));
+out.solid=[edContNow(box6(['common/caulk','common/caulk','common/caulk','common/caulk','common/caulk',S])),edContNow(box6('common/caulk',671088672))];
+out.wall=edContNow(box6('walls/brick',1));out.detail=edContNow(box6('walls/brick',671088640));
+// a new texture: slime stays under another water texture only
+const f={tex:S,cont:671088656,flags:0},g=Object.assign({},f);edRetex(f,'misc_outside/river');edRetex(g,'walls/brick');out.retex=[f.cont,g.cont];""")
+        self.assertEqual(out, {"ea": "water", "tex": "shader", "num": "water", "solid": ["solidliq", "solidliq"], "wall": "structural",
+                               "detail": "detailtrans", "retex": [0x8000010, 0x8000000]})
+
+    def test_the_page_knows_water_textures_and_foliageclip(self):
+        import mohaa_map_view as MV
+        sh = MV.parse_shaders("textures/misc_outside/pond\n{\nsurfaceparm trans\nsurfaceparm water\n}\n"
+                              "textures/walls/brick\n{\nsurfaceparm rock\n}\n"
+                              "textures/common/foliageclip\n{\nsurfaceparm nonsolid\nsurfaceparm shootonly\nsurfaceparm trans\n}\n", {})
+        t = MV.common_shaders(sh)
+        self.assertEqual(sorted(t), ["textures/common/foliageclip", "textures/misc_outside/pond"])
+        self.assertEqual(t["textures/misc_outside/pond"]["cf"], 0x20000020)
+        self.assertEqual(t["textures/misc_outside/pond"]["g"], "liquid")
+        self.assertEqual(t["textures/common/foliageclip"]["cf"], 0x20100000)
+        # every compiler build knows foliageclip's surfaceparm, or shots would rustle no leaves
+        for d in sorted(os.listdir(os.path.join(BIN, "ommap"))):
+            for f in os.listdir(os.path.join(BIN, "ommap", d)):
+                with open(os.path.join(BIN, "ommap", d, f), "rb") as fh: self.assertIn(b"shootonly", fh.read(), d)
 
 
 class edit_HideChanged(unittest.TestCase):
@@ -3477,7 +3559,7 @@ class edit_EyedropperContent(unittest.TestCase):
         def const(src, name):
             return re.search(r"^const " + name + r"=.*?;[^\n]*$", src, re.S | re.M).group(0)
         js = "\n".join([
-            const(page, "SF_NAMES"), const(ed, "SF_MATERIAL"), const(ed, "SF_NOMARKS"), const(ed, "CONT_DETAIL"),
+            const(page, "SF_NAMES"), const(ed, "SF_MATERIAL"), const(ed, "SF_NOMARKS"), const(ed, "CONT_DETAIL"), const(ed, "CONT_LIQ"),
             const(ed, "SURF_TICKS"), const(page, "SF_MATERIALS"),
             "const CLEARS_SOLID=new Set(['nonsolid','trans']),texWaiting=()=>false,isWorldlike=()=>false;",
             # the shaders as the paks have them: surfaceparms, contents and surface flags
@@ -5795,7 +5877,7 @@ class edit_PickerLists(unittest.TestCase):
         self.assertFalse(got["defs"]["static_chair"]["br"])
 
 
-edit_CASES = (edit_StarterMap, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_EyedropperContent, edit_HideChanged, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_SaveBoxFolders, edit_TexturesStay, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
+edit_CASES = (edit_StarterMap, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_EyedropperContent, edit_Water, edit_HideChanged, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_SaveBoxFolders, edit_TexturesStay, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
 
 
 # ============================================================================

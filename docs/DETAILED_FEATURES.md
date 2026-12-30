@@ -1173,7 +1173,7 @@ way here.
       (such as nodraw), and of its contents keeps only *detail* and *structural*. A texture the
       eyedropper took brings its own (see the eyedropper above).
   * **Surface content** (under Classname, with brushes selected): whether they block vis, which
-    is what `r_showtris` culls by.
+    is what `r_showtris` culls by, or are water.
     * **solid: blocks vis** makes structural walls; **detail** and **detail translucent**
       brushes are as solid to walk into and shoot but hide nothing; **as the texture says**
       clears the setting.
@@ -1183,6 +1183,32 @@ way here.
       brush's face numbers change.
     * Textures that are see-through themselves (fences, glass) and brush entities block no vis
       whatever is chosen.
+    * **water** makes the selected brushes water that works in the game: players wade in it and are
+      slowed, and shots splash.
+      * Draw a brush that fills the pool from its floor to the surface, then choose water. Compile
+        puts it in the game.
+      * Water can't be solid, and a setting can't take a texture's solid away. So faces with a
+        solid texture become `common/nodraw`, and the top gets the water texture in the Texture
+        box, else `misc_outside/canal_sludge`. A water texture already on a face stays. Put any
+        other water texture on the top afterwards (in *Browse...* they are mostly in
+        `misc_outside`: river, pond, deepbluesea...). `canal_sludge` is a thin green film, hard to
+        see in a dark place.
+      * A brush of nothing but `common/nodraw` becomes water nobody sees, for a surface drawn some
+        other way.
+      * The list says *water* for a brush whose texture makes it water, as in the game's own maps.
+        *(solid water)* means a solid face, such as caulk, keeps everybody out: choose water.
+      * A player keeps 80% of his speed 30 units deep and a third of it 120 deep. Up to 16 units
+        deep, steps sound like a puddle.
+      * It has no current of its own. A `trigger_push` in the same place carries players along.
+      * To change it back, Undo, or put a solid texture on every face.
+    * **slime** and **lava** are water with one more setting, which none of the game's own maps
+      use. Slime leaves a player a tenth of his speed, lava is like water, and AI can't see
+      through either. Neither hurts or tints the view: add a `trigger_hurt` for that.
+    * Water can move, for a room that floods: make the brush a `script_object` (Classname) and move
+      it from the level script. Leave it solid there (it doesn't push players). With `notsolid` it
+      is no longer water.
+      * Draw it inside the room, where the water should end up, and let the script lower it under
+        the floor when the map starts. Drawn under the floor, the map leaks.
     * **Recompute vis** or Compile shows the result; Save as .bsp does not keep it.
   * **Surface flags** (under Surface content): what a shot, a footstep or a slide finds on the
     selected brushes.

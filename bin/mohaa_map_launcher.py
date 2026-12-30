@@ -3852,12 +3852,12 @@ function guessGroup(k){const m=/^textures\/common\/(.+)$/.exec(k);if(!m)return '
 function texFor(name){
   const k=texKey(name);let e=TEXI.get(k);
   if(!e){e={n:k,w:64,h:64,f:TF_MISSING,c:hashCol(k),i:TEX.length,standin:1};e.g=guessGroup(k);
-    // a stock common/ shader (D.csh, from the build): its surfaceparms, contents and flags
+    // a stock common/ or water shader (D.csh, from the build): its surfaceparms, contents and flags
     // at once (pk), so what a face given it stops and sounds like needn't wait for the paks;
     // its picture is still asked for
     const cs=D&&D.csh&&D.csh[k];
     if(cs){if(cs.p)e.p=cs.p.slice();if(cs.cf)e.cf=cs.cf;if(cs.sf)e.sf=cs.sf;if(cs.g!=null)e.g=cs.g;e.pk=1;}
-    if(e.g&&e.g!=='caulk')e.f|=TF_NODRAW;TEX.push(e);TEXI.set(k,e);}
+    if(e.g&&e.g!=='caulk'&&e.g!=='liquid')e.f|=TF_NODRAW;TEX.push(e);TEXI.set(k,e);}
   return e;
 }
 // How each texture is drawn: kind 0 solid, 1 alpha-tested, 2 alpha-blended, 3 additive,
@@ -9572,7 +9572,7 @@ const MASK_PATHSOLID=0x1|0x40000000|0x2000000|0x2000|0x800|0x100|0x20000;
 // The surfaceparms that leave a brush not solid, as the compiler's table has them (tools/ommap
 // shaders.c, q3map's). alphashadow isn't one there, whatever the game's renderer table says:
 // EA's training.bsp has its common/sunblock brushes solid.
-const CLEARS_SOLID=new Set(['water','slime','lava','playerclip','monsterclip','fence','weaponclip','vehicleclip','nodrop','nonsolid','origin','areaportal','fog']);
+const CLEARS_SOLID=new Set(['water','slime','lava','playerclip','monsterclip','fence','weaponclip','vehicleclip','shootonly','nodrop','nonsolid','origin','areaportal','fog']);
 let TRACEBR=null;
 function traceBrushes(){
   if(TRACEBR)return TRACEBR;
@@ -12995,7 +12995,7 @@ function stopsText(L){
 function brushGameLine(faces){
   const B=brushCompiled(faces);
   if(B.wait.length)return'(waiting for '+B.wait.join(', ')+' from the paks)';
-  return'stops '+stopsText(contStops(B.cont))+' \u00b7 '+bitNames(B.surf&SF_MATERIALS,SF_NAMES).join(' + ');}
+  return'stops '+stopsText(contStops(B.cont))+' \u00b7 '+[bitNames(B.surf&SF_MATERIALS,SF_NAMES).join(' + ')].concat(bitNames(B.cont&0x38,CF_NAMES)).join(' \u00b7 ');}
 function brushGameHtml(faces,inEnt){
   const B=brushCompiled(faces),rest=bitNames(B.surf&~SF_MATERIALS,SF_NAMES);
   if(B.wait.length)return'<h4>In the game</h4><div class="co">Waiting for '+esc(B.wait.join(', '))+' from the paks.</div>';
@@ -18442,7 +18442,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 266
+MAPV_MAP_VIEWER_REV = 267
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 14
@@ -18500,6 +18500,7 @@ MAPV_SURFACEPARMS = {
     "water": (0x20, 0), "slime": (0x10, 0), "lava": (0x8, 0),
     "playerclip": (0x10000, 0), "monsterclip": (0x20000, 0), "fence": (0x2000, 0),
     "weaponclip": (0x40000, 0), "vehicleclip": (0x80000, 0), "nodrop": (0x80000000, 0),
+    "shootonly": (0x100000, 0),
     "nonsolid": (0, 0x800), "origin": (0x1000000, 0), "trans": (0x20000000, 0),
     "detail": (0x8000000, 0), "structural": (0x10000000, 0), "areaportal": (0x8000, 0),
     "fog": (0x40, 0), "sky": (0, 0x4), "alphashadow": (0, 0x200), "slick": (0, 0x2),
@@ -19070,9 +19071,9 @@ def mapv_shader_render_bits(info):
 
 
 def mapv_common_shaders(shaders):
-    """Every textures/common/ shader the paks define, as the page's texture entries carry
+    """Every textures/common/ and water shader the paks define, as the page's texture entries carry
     them: {name: {"p": surfaceparms, "cf": contents, "sf": surface flags, "g": editor
-    group}}. The page fills a common texture the map doesn't use yet from it at once, so a
+    group}}. The page fills such a texture the map doesn't use yet from it at once, so a
     clip given one (a helmet's metalclip made common/weapon) is worked out with the real
     shader before its picture comes from the paks."""
     out = {}
@@ -19080,7 +19081,7 @@ def mapv_common_shaders(shaders):
         if not isinstance(key, str) or not isinstance(info, dict):
             continue
         k = key.lower()
-        if not k.startswith("textures/common/"):
+        if not k.startswith("textures/common/") and "water" not in (info.get("parms") or ()):
             continue
         _bits, cont, surf = mapv_shader_render_bits(info)
         ent = {}
@@ -25443,7 +25444,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 266
+MAP_VIEWER_REV_REQUIRED = 267
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
