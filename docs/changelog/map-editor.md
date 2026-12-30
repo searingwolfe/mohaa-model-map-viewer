@@ -194,12 +194,26 @@ is set), b across, h up from the base. A brush is the convex hull of corners giv
 frame (`edHullB` through `facesFromCorners`, corners on whole units), so it is always a sound
 convex brush; shapes that can't be one convex brush (inner corner ramp, stairs, spiral,
 archway, window frame, ring, L / T / cross walls) are lists of them (`{brushes}`), written in
-one `edDo` by `edAddBrushes` and selected. Curved ones are control nets in the frame, turned
+one `edDo` by `edAddBrushes` and selected; several patches (`{patches}`, a cylinder with its
+caps) go through `edAddPatches`. Curved ones are control nets in the frame, turned
 round when the frame is mirrored so they face the way they should (`edPatchFacing`). Settings
-per shape are `ED_SP` (number, select or check box; `spv`), shown under the list
-(`edShapeParamsHtml`) and kept per shape in `ED.sp`. Settings that can't make the shape say
+per shape are `ED_SP` (number, number that may be empty, select or check box, with a test for
+when it applies; `spv`), shown under the shape button (`edShapeParamsHtml`) and kept per shape in
+`ED.sp`. `ED_PAIR` names two settings for one measure (wall and opening radius, steps and step
+height): the second counts while it has a number, typing in one lets go of the other, and the
+field left empty shows what the shape came out with (`spGot`). Settings that can't make the shape say
 why (a gambrel whose lower slope isn't the steeper, an arch that doesn't fit under the wall's
 top: its sides drop first). The list is grouped with `<optgroup>`s (`edShapeSelHtml`).
+A setting also changes the shape just made (`edShapeRemake`): `edDrawMake` keeps its drag in
+`ED.lastMade`, and while that draw is the last edit and still selected (`edMadeLive`) the shape
+is built again and the text of that same edit replaced, so it stays one Undo step (once saved, an
+edit of its own). The number of edits (`ED.n`) stays the same then, so a Save or Compile remembers
+the edits it was asked with, not how many (`edMark`, `edMarkSaved`; see **What counts as saved**). Typing waits for a rest (`edRemakeSoon`, longer on a map that is slow to rebuild), and
+a press anywhere else applies it first (`edRemakeFlush`).
+**Cubical draw** (`ED.cube`, `edCubeStart`) stays in the drag's first phase: `edCubeSpan` squares the
+outline and sets the depth with every move, `edDrawPrev` shows the whole shape, and letting go
+calls `edDrawMake` at once. A square has no longer side, so the way dragged the farthest
+(`d.way`, which takes a 1.25 times lead to change) stands in for it in `edDrawOpt`.
 Every shape was built in both directions, flat and upright, upright the other way and with each
 setting at its limits, and checked with `edCheck` / `edPatchCheck`.
 
@@ -675,8 +689,10 @@ height, origins and angles, with the grid down to 1 unit.
 - A moved brush entity: the AI's routes still trace the map's brushes where the `.bsp` has
   them (the page doesn't move them for its path checks), and in the game it keeps the light
   baked where it was compiled (its own surfaces' lightmaps go with it; the shadows it cast
-  stay on the world). It can be moved, not turned: angles on a brush entity without an
-  origin brush would turn it round the world's 0 0 0.
+  stay on the world). It can be moved, not turned, in Modify; `angles` typed in Class specs do turn
+  it, about its origin or, with none, the world's 0 0 0.
+- `angle` on a `func_crate`, `func_barrel` or `func_window` isn't drawn as a turn. The engine source
+  reads as if the game turns them by it; that hasn't been seen in the game yet.
 - A static prop in a `.bsp` (its own lump, not the entity lump) can't be changed here.
 - A terrain texture line that is both turned and shifted (or turned with two different scales)
   is laid out by EA's compiler in another order than ours. EA's, worked out from what Q3map.exe
@@ -758,6 +774,16 @@ they are drawn and in the pick pass; `edNewLines` outlines their polygon edges i
 `SC.edge`, with the editor's other marks, also with the editor off); and the editor's
 `infoPrim` puts a "New: ... not saved yet" note at the top of their More info card.
 
+**What counts as saved.** `ED.saved` is how many of the changes in `ED.all` the last save holds. A
+number alone can't tell a save's change from another one made in its place after an Undo, so
+`edDropUndone`, which every new change goes through, moves the saved changes it drops into
+`ED.cut`. The map is as it was saved when `edSavedNow()` says so: `ED.n` is `ED.saved` and
+`ED.cut` is empty. A Save or Compile takes the list of changes along (`edMark`), and `edMarkSaved`
+works out how much of it is still there when the file is written. `edUnsavedN` is the number the
+closing question names: the changes between the map now and the last save, forward or back of it,
+and those in `ED.cut`. Clear unsaved geometry goes to `ED.saved`, forward too, and puts the ones in
+`ED.cut` back.
+
 When a map with unsaved geometry is opened again, **Discard** in the "Unsaved geometry work"
 window only closes it (unless there are Modify changes too), so it is offered again next
 time. That is on purpose, so one click can't lose the work: **File → Clear unsaved
@@ -824,6 +850,23 @@ launcher can't clear.
     (`make_class_specs.py`), which `cspecGroups` uses over the shared event's. The shipped file
     got its 81 own descriptions merged in with its SH / BT marks kept: those come from Allied
     Assault's dumpallclasses listing, which a rebuild needs.
+- A brush entity's `"angles"` (1.0.389). The game turns the entity about its origin when it spawns
+  (`SimpleEntity::SetAngles`, `ScriptSlave::SetAnglesEvent`), and the compiler leaves the key alone.
+  - `TURN` (ei to its angles, a Modify row's key first) is worked out by `turnCalc`: on every rebuild
+    and by `brSync`. `doorXf` is the turn, then a door's swing, then Modify's move, and every way of
+    posing an entity (`entPose`) goes through it from one shared copy of its geometry (`POSED.m`),
+    so no two of them add up. `turnPivot` is the origin, or 0 0 0 with none.
+  - `SC.pos`, the prims' bounds and face planes are then where it is drawn; the text is not. What
+    reads the text to reshape something has to look at `TURN` first: `edTurnStop` in a tool's press,
+    `edTurnedSel` for buttons, and `edTurnGuard` in `edDo` / `edDoMany` for all the rest, which lets a
+    change through when no point in it moves.
+  - A turned brush read as a cutter, a size to match or a face to land on comes from `edFacesDrawn`
+    or the scene. `edTextPt` takes a drawn point back to the text, for a texture's place.
+  - Modify's Yaw, angle boxes and rings go by `modAngRows`, which the editor narrows to rows that
+    aren't brush entities, or have only `angle` (yaw only). `brRow` lives in the editor's own scope,
+    so a `typeof brRow` check in the page's code never finds it.
+  - `edTurnIn` turns the text (`edRotText`) and takes the key out of it (`edKeyOutOp`) and out of the
+    Modify rows, or a save would write it back. `edTurnOff` is a Modify change.
 - Textures that stay put (1.0.380).
   - A texture is laid along the wall or floor nearest to the way its face points. At exactly 45
     degrees two are equally near and the last decimal of the points decides (`edTexAxis`, the same

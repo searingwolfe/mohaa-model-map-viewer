@@ -2053,7 +2053,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <button class="sm" id="bModEdit" title="Edit the entity as the .bsp's entity lump holds it: &quot;key&quot; &quot;value&quot; lines, applied as you type. A path node joins the AI's paths again when you're done&#10;&#10;Hotkey: Alt+E">Edit parameters</button>
        <button class="sm" id="bModTrim" title="Trim origin: the camera stops and W A S D / the arrow keys move the entity along the map's axes (the way you face), Space / C up and down, by the trim step. Esc or T stops&#10;&#10;Hotkey: Alt+T">Trim origin</button>
        <button class="sm" id="bModTurn" title="Turn: what is selected turned 90 degrees about its middle, so it lies the other way (a ladder long along Y becomes long along X): with Edit map on, the selected brushes and patches (their brush entity's origin too) and the point entities selected with them; else several selected entities, moved round their middle. A copy following the mouse (Copy, Alt+C) turns before it is put down. Arrows (angle / angles) turn with the entities that have them (a copy following the mouse keeps its arrows: Yaw turns those). One Undo each&#10;&#10;Greyed out until two or more entities are selected (one has nothing to turn about: use Yaw), or, with Edit map on, brushes or patches&#10;&#10;Hotkey: Alt+Q (Alt+Shift+Q the other way)">Turn</button>
-       <button class="sm" id="bModYaw" title="Yaw: turn the selected entity to the next of 0, 90, 180 and 270 degrees (one that faces none of those starts at 0). An info_ class, a func_ladder or anything else that faces by &quot;angle&quot; keeps &quot;angle&quot;; anything else gets &quot;angles&quot; &quot;0 yaw 0&quot;. Every selected row turns to the same yaw; each press is one Undo step&#10;&#10;Hotkey: Alt+R">Yaw</button>
+       <button class="sm" id="bModYaw" title="Yaw: turn the selected entity to the next of 0, 90, 180 and 270 degrees (one that faces none of those starts at 0). An info_ class, a func_ladder or anything else that faces by &quot;angle&quot; keeps &quot;angle&quot;; anything else gets &quot;angles&quot; &quot;0 yaw 0&quot;. A brush entity with no &quot;angle&quot; is left out: Turn turns its brushes. Every selected row turns to the same yaw; each press is one Undo step&#10;&#10;Hotkey: Alt+R">Yaw</button>
        <button class="sm" id="bModLink" title="Make path: click another entity to set this one's &quot;target&quot; to its targetname (only entities that have one can be picked), drawn as a target link. The clicked one is selected after, so pressing Make path again goes on along the path (info_waypoint, info_splinepath, script_origin...). Esc cancels">Make path</button>
        <button class="sm" id="bModEye" title="Eye view: put the camera where the entity sees from, as Eye view does for the map's entities: a path node, a player start or an AI 82 units above the floor under it, anything else at its origin, facing its angles, else its target, else yaw 0">Eye view</button>
        <button class="sm" id="bModFly" title="Fly the camera to the entity&#10;&#10;Hotkey: click its row in the list again once it is selected (green), or double-click the row">Fly to</button>
@@ -3344,6 +3344,13 @@ let BRDUP={sc:null,groups:[],of:new Map()};
 function modGone(){const S=new Set();if(typeof MOD!=='undefined'&&MOD&&MOD.ents)for(const m of MOD.ents)if(m.del&&m.ei!=null&&MAP.ents[m.ei]&&MAP.ents[m.ei].prims.some(Boolean))S.add(m.ei);return S;}
 // how far Modify has moved a brush entity's row, [x, y, z], or null (only the Map Editor moves them)
 function modGeoMove(m){return null;}
+// The Map Editor knows how the "angles" key turns brush entities (brTurn there). Its answers, here for
+// one that isn't turned: all the turns as text; the angles it starts with; where it is, moved by t;
+// a face's plane there
+function turnKey(){return'';}
+function entAng0(ei){return[0,0,0];}
+function errXf(ei,t){return{R:M3I,o:[0,0,0],t:t||[0,0,0]};}
+function entPl(ei,q){return q;}
 // What Modify has done to the brush entities: gone, the deleted ones; off, how far each of the
 // others has been moved; gk, both as text, for the caches below. Read again after a change
 // (errStale); at: when it last came out different.
@@ -3352,7 +3359,7 @@ function errMod(){
   if(ERRMOD.sc===SC)return ERRMOD;
   const G=modGone(),off=new Map();
   for(const m of MOD.ents)if(m.ei!=null&&!m.del){const t=modGeoMove(m);if(t)off.set(m.ei,t);}
-  const gk=[...G].sort((a,b)=>a-b).join(',')+'/'+[...off].sort((a,b)=>a[0]-b[0]).map(x=>x[0]+':'+x[1].join(' ')).join(',');
+  const gk=[...G].sort((a,b)=>a-b).join(',')+'/'+[...off].sort((a,b)=>a[0]-b[0]).map(x=>x[0]+':'+x[1].join(' ')).join(',')+turnKey();
   return ERRMOD={sc:SC,gone:G,off:off,gk:gk,at:ERRMOD.sc0===SC&&ERRMOD.gk===gk?ERRMOD.at:performance.now(),sc0:SC};}
 function errStale(){ERRMOD.sc=null;ENTDUP.sc=null;}
 // The scene the checks look at: every brush entity where the map and Modify have it, whatever
@@ -3370,11 +3377,12 @@ function errScene(){
   if(ERRSC.sc===SC&&ERRSC.gk===M.gk)return ERRSC.s||SC;
   if(!M.off.size&&!P.size){ERRSC={sc:null,gk:'',s:null};return SC;}
   const sc=Object.assign({},SC,{pos:SC.pos.slice(),facePlane:SC.facePlane.slice(),prims:SC.prims.slice()});
-  for(const ei of new Set([...M.off.keys(),...P.keys()])){const g=P.get(ei),t=M.off.get(ei)||[0,0,0];
+  for(const ei of new Set([...M.off.keys(),...P.keys()])){const g=P.get(ei),X=errXf(ei,M.off.get(ei));
     if(g){if(g.sc)sc.pos.set(g.sc.P,g.sc.v0*3);g.faces.forEach((f,i)=>{sc.facePlane[f]=g.pl[i];});}
     for(const pi of primsOfEnt(ei)){const r=sc.prims[pi],mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
-      for(let f=r.f0;f<r.f1;f++){const q=sc.facePlane[f];if(q)sc.facePlane[f]=[q[0],q[1],q[2],q[3]+vdot(q,t)];
-        for(let v=sc.faceV0[f],e=v+sc.faceVN[f];v<e;v++)for(let k=0;k<3;k++){const w=(sc.pos[v*3+k]+=t[k]);if(w<mn[k])mn[k]=w;if(w>mx[k])mx[k]=w;}}
+      for(let f=r.f0;f<r.f1;f++){const q=sc.facePlane[f];if(q){const n=xfN(X,q);sc.facePlane[f]=[n[0],n[1],n[2],vdot(n,xfP(X,[q[0]*q[3],q[1]*q[3],q[2]*q[3]]))];}
+        for(let v=sc.faceV0[f],e=v+sc.faceVN[f];v<e;v++){const p=xfP(X,[sc.pos[v*3],sc.pos[v*3+1],sc.pos[v*3+2]]);
+          for(let k=0;k<3;k++){const w=sc.pos[v*3+k]=p[k];if(w<mn[k])mn[k]=w;if(w>mx[k])mx[k]=w;}}}
       if(isFinite(mn[0]))sc.prims[pi]=Object.assign({},r,{mins:mn,maxs:mx});}}
   ERRSC={sc:SC,gk:M.gk,s:sc};return sc;}
 // The brush checks take a moment on a big map, so while Modify is moving brush entities (Trim
@@ -8910,7 +8918,7 @@ function expRun(set,now){
   for(const ei of S.smashed)R.sm.push({ei:ei,at:frames(ei),on:false});
   R.fires=S.fire.map(ei=>({ei:ei,at:frames(ei),done:false}));
   for(const ei of S.chunk){const X=ENTS[ei];if(!X.hasGeo||!X.box)continue;
-    R.chunks.push({ei:ei,at:frames(ei),st:'wait',o0:X.box.origin.slice(),o:X.box.origin.slice(),ang:[0,0,0],vel:[0,0,0],avel:[0,0,0],
+    R.chunks.push({ei:ei,at:frames(ei),st:'wait',o0:X.box.origin.slice(),o:X.box.origin.slice(),ang:entAng0(ei),vel:[0,0,0],avel:[0,0,0],
       mins:X.box.mins.slice(),maxs:X.box.maxs.slice(),ground:false,touched:false,sink:0,sinkN:0,ks:0,inc:0,dec:null,hideAt:-1,
       d:{ei:ei,o:X.box.origin.slice(),mins:X.box.mins.slice(),maxs:X.box.maxs.slice(),gm:null}});}
   EXP.runs.set(set,R);EXP.busy.add(R);EXP.solid=null;
@@ -8943,7 +8951,7 @@ function expSolids(){
     if(p.ent>0&&!WORLDLIKE[e.cls]&&(expRole(p.ent)==='chunk'||expRole(p.ent)==='trigger'))continue;
     const pr=e.prims[p.bn];if(!pr||!pr.d)continue;
     if(p.kind===0){const faces=pr.d.faces;if(!faces.length||!(brushCont(p.ent,p.bn,faces)&(1|0x2000)))continue;
-      const pl=[];for(const f of faces){const q=planeOf(f);if(q)pl.push(q);}
+      const pl=[];for(const f of faces){const q=planeOf(f);if(q)pl.push(entPl(p.ent,q));}
       if(!pl.length)continue;bevel(pl,p.mins,p.maxs);
       L.push({ei:p.ent,mn:p.mins.slice(),mx:p.maxs.slice(),pl:pl});}
     else{
@@ -9705,7 +9713,7 @@ function pgBuild(MASK,entSolid,skip){
       // the brush's own contents (from the .bsp, where they differ from its first face's)
       const c=brushCont(p.ent,p.bn,faces);
       if(!(c&MASK))continue;
-      const pl=[];for(const f of faces){const q=planeOf(f);if(q)pl.push(q);}
+      const pl=[];for(const f of faces){const q=planeOf(f);if(q)pl.push(entPl(p.ent,q));}
       if(!pl.length)continue;bevel(pl,p.mins,p.maxs);
       L.push({ent:ent,mn:p.mins.slice(),mx:p.maxs.slice(),pl:pl,patch:false,pi:SC.prims.indexOf(p)});}
     else if(p.kind===1){
@@ -13248,8 +13256,9 @@ function modTurn(dy){
   modChanged(L.some(modIsNode));flash(L.length+' entities turned '+dy+'° round their middle, their arrows with them (one Undo)');}
 function modYaw(){
   const m=MOD.ents[MOD.sel];if(!m){flash('Select an entity in Modify first (Alt+R Yaw)');return;}
-  const L=modSelEnts(false).filter(x=>!x.del);if(!L.length)return;
-  const kv=modKvl(m);let cur=null;
+  const L=modAngRows();
+  if(!L.length){flash('Yaw leaves '+modName(m)+' as it is: Turn (Alt+Q) turns a brush entity with its brushes');return;}
+  const kv=modKvl(L.includes(m)?m:L[0]);let cur=null;
   if(kv.angles!=null){const a=parseVec(kv.angles,3);if(a)cur=a[1];}
   else if(kv.angle!=null&&isFinite(parseFloat(kv.angle)))cur=parseFloat(kv.angle);
   if(cur!=null)cur=((cur%360)+360)%360;
@@ -13262,7 +13271,7 @@ function modYaw(){
     const i=x.kv.findIndex(p=>p[0].toLowerCase()===drop);if(i>=0)x.kv.splice(i,1);
     if(modIsNode(x))node=true;}
   modChanged(node);
-  flash((L.length===1?modName(m):L.length+' entities')+': yaw '+yaw+' (Alt+R again: '+MOD_YAWS[(MOD_YAWS.indexOf(yaw)+1)%4]+')');
+  flash((L.length===1?modName(L[0]):L.length+' entities')+': yaw '+yaw+' (Alt+R again: '+MOD_YAWS[(MOD_YAWS.indexOf(yaw)+1)%4]+')');
 }
 // ---- Angles (Modify): the selected entities' angles typed in, or turned with the mouse -----
 // A path node or any other info_ entity but info_splinepath only ever turns on its yaw (its
@@ -13273,7 +13282,7 @@ function modYaw(){
 // A brush entity (a door's row with Edit map on) is left out: turn its brushes in Edit map.
 const MROT={mode:null,drag:null,hov:-1};
 function modYawOnly(m){const c=modCls(m);return c.startsWith('info_')&&c!=='info_splinepath';}
-function modAngRows(){return modSelEnts(false).filter(m=>!m.del&&!(typeof brRow==='function'&&brRow(m)));}
+function modAngRows(){return modSelEnts(false).filter(m=>!m.del);}   // (the Map Editor leaves brush entities out)
 function modAngFocus(){const L=modAngRows(),cur=MOD.ents[MOD.sel];return L.includes(cur)?cur:L[0]||null;}
 function modAngWrite(m,a){
   const n=v=>{v=Math.round(v*100)/100;return Math.abs(v)<0.005?0:v;};
@@ -13289,7 +13298,7 @@ function modAngSync(){
   const yo=m&&modYawOnly(m),a=m?entAngles(modKvl(m)):[0,0,0];
   // a yaw-only entity's pitch and roll: greyed out and empty (always 0 for it), titled why
   ids.forEach((id,k)=>{const el=$(id),off=!!(yo&&k!==1);el.disabled=!m||off;el.style.opacity=el.disabled?'0.4':'';
-    el.title=off?(k===0?'pitch':'roll')+': a path node or other info_ entity only turns on its yaw':(k===0?'pitch':k===1?'yaw':'roll');
+    el.title=off?(k===0?'pitch':'roll')+': this one only turns on its yaw':(k===0?'pitch':k===1?'yaw':'roll')+(!m&&MOD.ents[MOD.sel]?': a brush entity turns with its brushes (Turn)':'');
     if(document.activeElement!==el)el.value=m&&!off?String(Math.round(a[k]*100)/100):'';});
   for(const[id,md]of[['bModRot','circle'],['bModAxes','rings']]){const b=$(id);b.disabled=!m;b.classList.toggle('on',MROT.mode===md);}}
 function modAngSet(){
@@ -16714,11 +16723,11 @@ function objFocus(){
 function objState(ei){
   let s=OBJ.st.get(ei);if(s)return s;
   const b=ENTS[ei].box;
-  s={ang:[0,0,0],pos:b.origin.slice(),d:{ei:ei,o:b.origin.slice(),mins:b.mins.slice(),maxs:b.maxs.slice(),gm:null},
+  s={ang:entAng0(ei),ang0:entAng0(ei),pos:b.origin.slice(),d:{ei:ei,o:b.origin.slice(),mins:b.mins.slice(),maxs:b.maxs.slice(),gm:null},
     id:{cls:String(MAP.ents[ei].cls),tn:String(MAP.ents[ei].kvl.targetname||'')}};
   OBJ.st.set(ei,s);return s;
 }
-function objHome(s){return s.ang.every(v=>v===0)&&s.pos.every((v,k)=>v===s.d.o[k]);}
+function objHome(s){return s.ang.every((v,k)=>v===s.ang0[k])&&s.pos.every((v,k)=>v===s.d.o[k]);}
 // A map edit reads the map again and builds the scene anew, which would put every simulated
 // object back. objStash notes where each one is (a move still under way: where it was going)
 // and puts its geometry home before the rebuild; objRestore moves them there again after it.
@@ -16729,7 +16738,7 @@ function objStash(){
     if(!run&&objHome(s))continue;
     const ang=(move?move.a1:s.ang).slice(),pos=move?move.p1:s.pos;
     L.push({ei:ei,id:s.id,o:s.d.o.slice(),ang:ang,off:pos.map((v,k)=>v-s.d.o[k]),spin:spin});
-    s.ang=[0,0,0];s.pos=s.d.o.slice();objPose(s);
+    s.ang=s.ang0.slice();s.pos=s.d.o.slice();objPose(s);
   }
   OBJ.runs.clear();OBJ.st.clear();
   return L;
@@ -16814,7 +16823,7 @@ function objPlay(){
 function objReset(){
   const f=objFocus();if(!f)return;
   OBJ.runs.delete(f.ei);
-  const s=OBJ.st.get(f.ei);if(s){s.ang=[0,0,0];s.pos=s.d.o.slice();objPose(s);}
+  const s=OBJ.st.get(f.ei);if(s){s.ang=s.ang0.slice();s.pos=s.d.o.slice();objPose(s);}
   objPanel(f);requestDraw();
 }
 function objTick(now){
@@ -18442,7 +18451,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 267
+MAPV_MAP_VIEWER_REV = 271
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 14
@@ -25444,7 +25453,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 267
+MAP_VIEWER_REV_REQUIRED = 271
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

@@ -40,6 +40,10 @@ game's headers. These are the changes made here:
   compile-only ones, and `shootonly`, which only `common/foliageclip` has (EA's maps carry it).
 - **Vis takes a map without portals**: one small room is a single cluster, and the average
   printed per portal divided by zero.
+- **Brush sides in a node's plane** (`ClipSideWinding` in `surface.c`): two floor brushes in line can have
+  planes about a hundredth of a unit apart, too far to share one plane number and too near for
+  `ClipWindingEpsilon`, which put the lower one's top behind the node, inside the floor, and dropped
+  it. Such a side now goes to the node's front as well, unless it faces the other way.
 - **A missing shader file** named in `shaderlist.txt` is a warning, not the end of the
   compile.
 - **MOHRadiant's `detail` entities** are taken into the world as detail brushes, as

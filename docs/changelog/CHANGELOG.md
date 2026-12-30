@@ -6121,3 +6121,84 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   1024-unit block of the grid is. Fast vis and larger maps weren't affected.
 - The compiler is rebuilt for all six systems. Other maps come out the same, so none has to be
   compiled again.
+
+## 1.0.386 (December 2026)
+
+- Version 1.0.386. **Draw brush**'s shapes in the Map Editor have the settings they were missing
+  (all but freehand, which you draw point by point), and a setting now also changes **the shape
+  you just made**, for as long as it stays selected.
+  Before, the settings were only for the next shape (but for one of the staircase's), so changing
+  them after drawing seemed to do nothing.
+  - It is built again in place and stays one Undo step (after a Save or Compile the change is a step
+    of its own). A setting that can't make the shape says why, and the shape stays as it was.
+  - Once the shape isn't selected any more, or something else was changed, a note says that the
+    setting is for the next one.
+  - The settings sit right under the **shape** button. Up / Down in a field, or the arrows beside it,
+    make it bigger or smaller, with Shift by 10.
+  - **Archway**: *arch brushes* is how many brushes the curve is made of (it was called *pieces*),
+    up to 64. Also arch height, several openings side by side, and where one stands.
+  - **Hollow cylinder / pipe** and **ring**: *opening radius* beside *wall*: set either one and the
+    other follows. Also cap thickness, and sides left out for a curved wall.
+  - **n-sided room**: inner radius, floor thickness, and several doorways of any width and height.
+  - **Torus**, both the brush and the patch one: tube width and opening radius.
+  - **Stairs**: step height, landing and step thickness. The spiral and curved ones climb left or
+    right, take clip ramps, and curved stairs and ramps go any angle round, more than a turn too.
+  - **Roofs**: ridge position, upright eave, and a gable made of two slabs. **Walls**: a second
+    thickness, and where they meet. **Porthole**: the hole's radius and place.
+  - Cylinder, cone, sphere, dome, pipe bend, gable, inner corner ramp, diamond and brush sphere had
+    no settings but the number of sides, if that. They have caps, top width, bend, facing, ridge, low end, bands and more.
+  - Up to 32 sides, from 16.
+  - A shape drawn with its first settings comes out as before.
+- While you set a shape's height, moving the mouse over the side panel no longer changes it.
+- A change made while a Save as .map is still being written no longer counts as saved with it.
+
+## 1.0.387 (December 2026)
+
+- Version 1.0.387. **Draw brush** has a **cubical draw** check box beside *radial draw*. With it on, a
+  shape is as tall as it is wide and deep: the outline stays square, the height follows it while
+  you drag, and letting go makes the shape. There is no height to set after.
+  - It works for every shape but freehand and the flat terrain grid, on floors, walls, ceilings and
+    slopes. With *radial draw* on too, the shape grows out from the point you press.
+  - Ramps, stairs and roofs rise the way you drag the farthest. **Tab** turns them while you drag.
+  - A pipe bend drawn this way is a little narrower than it is tall, so it stays inside the cube. The
+    torus patch keeps its tube round and the tarp hangs only as far as its sag, so both are lower.
+- Drawing on a slope: when a shape can't be made at that size, the note at the bottom says why, as it
+  does on a flat surface.
+
+## 1.0.388 (December 2026)
+
+- Version 1.0.388. **Save as .map**, **Undo** and then a new brush, patch or terrain change: the new
+  change was taken for the saved one, so closing the map didn't ask about it, no recovery copy of it
+  was kept, and *Save as .map* did nothing. It now counts as unsaved like any other change.
+  - The same after a Compile, and when the Undo comes while the file is still being written.
+- **File > Clear unsaved geometry** then brings back the saved change that was undone, so the map is
+  the saved one again.
+- With every change undone after a save, *Save as .map* can be clicked, and the question on closing
+  says how many changes aren't saved.
+
+## 1.0.389 (December 2026)
+
+- Version 1.0.389. The compiler left holes in floors made of brushes in line with each other: the top
+  of a brush lying about a hundredth of a unit behind its neighbour's was thrown away as if it were
+  inside the floor. It was invisible in the game and in the `.bsp`, and there again with *Full
+  Brightness*. All six compiler builds have the fix; compile a map with such a hole again.
+- A brush entity with an `"angles"` key is drawn as the game has it: turned about its origin, on top
+  of the way its brushes lie. Before, the `.map` and `.bsp` views showed it unturned, so a script_object
+  whose brushes had been turned by hand and which also had the key looked right here and wrong in the
+  game.
+  - Selecting one shows a note over **Class specs** with two buttons. **Take the angles away** leaves
+    the brushes as the map has them, for brushes that were turned already. **Put the turn into its
+    brushes** keeps it as it is drawn and takes the key away. Undo puts either back.
+  - Move, Resize, Clip, Trim, Rotate and Copy ask for one of those first. Textures, contents, keys,
+    Delete and Modify's own Move work as before.
+  - *Cut intersects*, *Match dimensions* and Resize's snapping go by the turned place when such an
+    entity is what cuts, is matched or is snapped to.
+  - Modify's **Yaw** (Alt+R), angle boxes and rings no longer give a brush entity the key. They did
+    without turning a brush on the screen, so after a **Turn** as well the game turned it twice. A
+    door's `angle`, the way it opens, can still be turned with them.
+  - Doors, Simulate, exploders, paths and Map errors all start from the turned place.
+- **Save as .map** with nothing changed since the last save writes another copy, to give it a second
+  name. It did nothing and said nothing.
+- The question on closing counts the changes since the last save, not since the map was opened.
+- **File > Clear unsaved geometry** also works when all that came after the save was an Undo, and says
+  so when there is nothing to clear.

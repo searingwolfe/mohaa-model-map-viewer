@@ -2200,8 +2200,8 @@ class hard_MapEditorMoreShapes(unittest.TestCase):
         for frag in ("function edLoc(mn,mx,ax,opt)", "function edHullB(F,pts,tex)", "function edShapeMore(mn,mx,ax,opt,tex)",
                      "function edAddBrushes(ei,list,what)", "const ED_SP={", "function spv(id)", "function edShapeSelHtml()",
                      "function edShapeOpen()", "edShapeParamsBind(el);", "edAddBrushes(ent,f.brushes,",
-                     "e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&ED_TURNS[ED.shape]", "return edShapeMore(mn,mx,ax,opt,tex);",
-                     "function edShapeAdded(F,tex,net)", "function edShapeRows(q)", "function edStairsRemake()", "['rise','rises along'", "mohaa_recent_shapes", "edShapeUsed(ED.shape)"):
+                     "e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&edTurns()", "return edShapeMore(mn,mx,ax,opt,tex);",
+                     "function edShapeAdded(F,tex,net)", "function edShapeRows(q)", "function edShapeRemake()", "['rise','rises along'", "mohaa_recent_shapes", "edShapeUsed(ED.shape)"):
             self.assertIn(frag, ed)
         ids = re.findall(r"^  \['([a-z0-9]+)','", ed[ed.index("const ED_SHAPES=["):ed.index("const ED_SIDED=")], re.M)
         for sh in ("frustum", "bipyramid", "spike", "bevel", "ramp3", "cornerout", "cornerin", "stairs", "spiral", "gable", "hip",
@@ -2710,7 +2710,7 @@ process.stdout.write(JSON.stringify([help,cuts]));""")
             self.assertEqual(any(ln.startswith("Shift+click: ") for ln in lines), "Shift+click: " in more)
         self.assertEqual(cuts, [[[1, 0, 0], [0, 0, 1]], [[1, 0, 0], [0, 1, 0]]])
 
-    RS = ("vadd", "vscale", "vlen3", "RS_PX", "RS_TILT", "edPrOfPi", "edFaces", "rsStep", "rsRound", "rsReach", "rsFaces", "rsBox", "rsMeet",
+    RS = ("vadd", "vscale", "vlen3", "RS_PX", "RS_TILT", "edPrOfPi", "edFaces", "edFacesDrawn", "rsStep", "rsRound", "rsReach", "rsFaces", "rsBox", "rsMeet",
           "rsPick", "rsFlushFaces", "rsNear")
 
     def test_resize_lands_on_neighbours(self):
@@ -2720,7 +2720,7 @@ process.stdout.write(JSON.stringify([help,cuts]));""")
                 + edit__box_faces((70.176, -60, 0), (90, 160, 128), self.WALL) + '\n}\n{\n'
                 + edit__box_faces((70.4, 900, 0), (90, 990, 128), self.WALL) + '\n}\n}\n')
         out = self.run_js(self.RS, text, """
-const pr=MAP.ents[0].prims[0],W=[[64,0,0],[64,64,0],[64,64,32],[64,0,32]],L=rsFlushFaces(pr,W,[1,0,0]).sort((a,b)=>a.t-b.t);
+const TURN=new Map(),pr=MAP.ents[0].prims[0],W=[[64,0,0],[64,64,0],[64,64,32],[64,0,32]],L=rsFlushFaces(pr,W,[1,0,0]).sort((a,b)=>a.t-b.t);
 const pl=planeOf({p:L[0].p}),S=rsNear(pr,[[64,0,32]]),A=S.along([1,0,0]).map(o=>o.t).sort((a,b)=>a-b);
 const steps=[1,12,25,50].map(rsStep);GRID.on=true;const grid=rsStep(50);GRID.on=false;
 process.stdout.write(JSON.stringify([L.map(o=>o.t),pl.map(v=>+v.toFixed(4)),A,!!rsPick(L,6.4,20),!!rsPick(L,8,20),!!rsPick(L,6.9,1),steps,grid]));""")
@@ -2755,6 +2755,126 @@ modCopyStep({copy:true,step:3});got.push(MOD.undo.length);process.stdout.write(J
         self.assertGreaterEqual(ed.count("edTxFlush();"), 5)
         tool = ed[ed.index("function edSetTool(t){"):]
         self.assertIn("ED.txAdj=null", tool[:tool.index("\nfunction ")])
+
+
+class edit_TurnedEntities(edit_EditorSums):
+    """A brush entity with "angles" is drawn turned about its origin as the game turns it, its brushes
+    can't be reshaped by the text that isn't turned, and the turn can be put into them."""
+    test_mirror_keeps_textures = test_clip_help_lists_its_keys = test_resize_lands_on_neighbours = None
+    test_copy_is_one_undo = test_page_parts = None
+
+    @staticmethod
+    def spun(angles, p, about):
+        """The engine's AngleVectors (qcommon/q_math.c): the axes of pitch, yaw, roll, and a point on them."""
+        import math
+        (sp, cp), (sy, cy), (sr, cr) = [(math.sin(math.radians(a)), math.cos(math.radians(a))) for a in angles]
+        fwd = (cp * cy, cp * sy, -sp)
+        right = (-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp)
+        up = (cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp)
+        d = [a - b for a, b in zip(p, about)]
+        return [about[k] + d[0] * fwd[k] - d[1] * right[k] + d[2] * up[k] for k in range(3)]
+
+    STAND = """
+const ENTS=MAP.ents.map((e,ei)=>({hasGeo:e.prims.length>0,box:{origin:e.kvl.origin?parseVec(e.kvl.origin,3):[0,0,0],none:!e.kvl.origin}}));
+const MOD={ents:[]},modKv=(m,k)=>{const x=m.kv.find(y=>y[0]===k);return x?x[1]:null;},entName=ei=>MAP.ents[ei].cls,ED={};let TURN=new Map();
+"""
+    FN = ("vadd", "vscale", "fmt", "turnCalc", "turnPivot", "brTurn", "turnThen", "turnMoved", "edTurnA", "edTurnSay", "edTextPts", "edTurnGuard", "edKeyOutOp")
+
+    def run_js(self, names, text, body):
+        """With the page's own functions for turning a point."""
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        page = "\n".join(re.search(r"^(?:function|const) %s\b.*(?:\n .*)*(?:\n\})?" % n, page, re.M).group(0) for n in ("anglesAxis", "xfP", "m3v", "m3m", "M3I", "m3ang"))
+        return super().run_js(names, text, page + "\n" + body)
+
+    def ents(self, *rows):
+        return ('{\n"classname" "worldspawn"\n{\n' + edit__box_faces((0, 0, 0), (64, 64, 16), self.WALL) + "\n}\n}\n"
+                + "".join("{\n" + "".join('"%s" "%s"\n' % kv for kv in row) + "{\n" + edit__box_faces((10, 20, 30), (50, 40, 46), self.WALL) + "\n}\n}\n" for row in rows))
+
+    def test_turned_as_the_game_turns_it(self):
+        text = self.ents([("classname", "script_object"), ("origin", "12 18 30"), ("angles", "30 40 50")],
+                         [("classname", "script_object"), ("angles", "0 90 0")],                                   # no origin: about 0 0 0
+                         [("classname", "script_object"), ("origin", "12 18 30"), ("angles", "0 360 0")],          # a whole turn is none
+                         [("classname", "func_rotatingdoor"), ("origin", "12 18 30"), ("angle", "90")],            # which way it opens, not a turn
+                         [("classname", "func_rotatingdoor"), ("origin", "12 18 30"), ("angles", "0 30 0")])
+        out = self.run_js(self.FN, text, self.STAND + """
+const p=[50,40,46],put=(X,q)=>xfP(X,q);turnCalc();const out={turned:[...TURN.keys()],at:[1,2].map(ei=>put(brTurn(ei),p))};
+// Modify's move on top (one with no origin turns about 0 0 0 after its brushes are moved), and a door swung by 60
+D={kind:'map'};out.moved=[1,2].map(ei=>put(turnMoved(ei,brTurn(ei),[5,6,7]),p));
+out.door=put(turnThen(brTurn(5),{R:m3ang([0,60,0]),o:[12,18,30],t:[0,0,0],yaw:60}),p);
+// typed in Modify, and taken away there
+MOD.ents=[{ei:3,kv:[['angles','0 45 0']]},{ei:1,kv:[]}];turnCalc();out.modify=[...TURN].map(x=>[x[0],x[1].join(' ')]);
+process.stdout.write(JSON.stringify(out));""")
+        p, o = (50, 40, 46), (12, 18, 30)
+        near = lambda a, b: [self.assertAlmostEqual(x, y, 6) for x, y in zip(a, b)]
+        self.assertEqual(out["turned"], [1, 2, 5])
+        near(out["at"][0], self.spun((30, 40, 50), p, o)); near(out["at"][1], [-40, 50, 46])
+        near(out["moved"][0], [a + b for a, b in zip(self.spun((30, 40, 50), p, o), (5, 6, 7))])
+        near(out["moved"][1], self.spun((0, 90, 0), (55, 46, 53), (0, 0, 0)))
+        near(out["door"], self.spun((0, 90, 0), p, o))
+        self.assertEqual(sorted(out["modify"]), [[2, "0 90 0"], [3, "0 45 0"], [5, "0 30 0"]])
+
+    def test_what_is_refused(self):
+        text = self.ents([("classname", "script_object"), ("origin", "12 18 30"), ("angles", "0 90 0")], [("classname", "script_object"), ("origin", "12 18 30")])
+        for nl in ("\n", "\r\n"):
+            out = self.run_js(self.FN, text.replace("\n", nl), self.STAND + "D={srcText:" + json.dumps(text.replace("\n", nl)) + """};turnCalc();
+const pr=ei=>MAP.ents[ei].prims[0],t=ei=>D.srcText.slice(pr(ei).ts,pr(ei).te),op=(ei,ins)=>({at:pr(ei).ts,del:t(ei),ins:ins});
+const no=ops=>{try{edTurnGuard(ops);return false;}catch(e){return e.message.includes('Put the turn into its brushes');}};
+const end=ei=>MAP.ents[ei].te-1,moved=s=>s.replace(/\\( 50 /g,'( 58 '),k=edKeyOutOp(1,'angles'),out={};
+out.refused=[no([op(1,moved(t(1)))]),no([{at:end(1),del:'',ins:t(2)}]),no([op(1,''),{at:end(2),del:'',ins:t(1)}])];
+out.fine=[no([op(1,t(1).replace(/general_industrial/g,'common'))]),no([op(1,t(1).replace(/ 0 0 0 1 1 0 0 0/g,' 8 4 90 0.5 1 134217728 0 0'))]),no([op(1,'')]),no([op(2,moved(t(2)))]),no([k])];
+const was=D.srcText,cut=was.slice(0,k.at)+was.slice(k.at+k.del.length);out.key=[k.del,/angles/.test(cut),readMap(cut).ents[1].kvl.origin,readMap(cut).ents[1].prims.length,cut.split('\\n').length-was.split('\\n').length,edKeyOutOp(2,'angles')];
+process.stdout.write(JSON.stringify(out));""")
+            self.assertEqual(out["refused"], [True] * 3)
+            self.assertEqual(out["fine"], [False] * 5)
+            self.assertEqual(out["key"], [nl + '"angles" "0 90 0"', False, "12 18 30", 1, -1, None])
+
+    def test_faces_where_they_are_drawn(self):
+        """What cuts, matches or is snapped to is read where it is drawn, and a texture's middle back in the text."""
+        rows = [[("classname", "script_object"), ("origin", "12 18 30"), ("angles", a)] for a in ("30 40 50", "0 0 0")]
+        out = self.run_js(self.FN + ("edFacesDrawn", "edTextPt"), self.ents(*rows), self.STAND + """
+const edPrOfPi=pi=>MAP.ents[pi].prims[0],edFaces=pr=>pr.d.faces.map(f=>({p:f.p.slice(),tex:f.tex})),doorXf=brTurn;turnCalc();
+const p=[50,40,46];process.stdout.write(JSON.stringify({text:[1,2].map(pi=>edFaces(edPrOfPi(pi)).map(f=>f.p)),drawn:[1,2].map(pi=>edFacesDrawn(pi).map(f=>f.p)),
+  back:[1,2].map(ei=>edTextPt(ei,TURN.has(ei)?xfP(brTurn(ei),p):p))}));""")
+        self.assertEqual(out["drawn"][1], out["text"][1])
+        for was, now in zip(out["text"][0], out["drawn"][0]):
+            for i in (0, 3, 6):
+                for x, y in zip(self.spun((30, 40, 50), was[i:i + 3], (12, 18, 30)), now[i:i + 3]): self.assertAlmostEqual(x, y, 6)
+        for q in out["back"]:
+            for x, y in zip(q, (50, 40, 46)): self.assertAlmostEqual(x, y, 6)
+
+    def test_yaw_leaves_brush_entities(self):
+        """Yaw, the angle boxes and the rings never give a brush entity "angles"; a door's "angle" turns."""
+        import shutil, subprocess
+        import mohaa_map_page as P
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        page, ed = open(P.__file__, encoding="utf-8").read(), open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        fn = lambda n: re.search(r"^function %s\b.*(?:\n .*)*(?:\n\})?" % n, page, re.M).group(0)
+        wrap = ed[ed.index("const _modAngRows="):ed.index("const _modMirror=")]
+        js = """
+let said='';const flash=s=>{said=s;},modHist=()=>{},modChanged=()=>{},modEditClose=()=>{},modIsNode=()=>false,modCls=m=>m.kv[0][1],modName=modCls,parseVec=(s,n)=>s.split(' ').map(Number),
+  modKvl=m=>Object.fromEntries(m.kv),modKv=(m,k)=>modKvl(m)[k]??null,modSetKv=(m,k,v)=>{const x=m.kv.find(y=>y[0]===k);if(x)x[1]=v;else m.kv.push([k,v]);},MOD_YAWS=[0,90,180,270];
+const row=(b,...kv)=>({b:b,kv:kv}),MOD={edit:-1,sel:0,ents:[]};let modSelEnts=()=>MOD.ents;const brRow=m=>m.b;
+""" + "\n".join(fn(n) for n in ("modUsesAngle", "modYawOnly", "modAngRows", "modAngWrite", "modYaw")) + "\n" + wrap + """
+const go=(...L)=>{MOD.ents=L;said='';modYaw();modYaw();return[L.map(m=>m.kv.slice(1).map(x=>x.join(' ')).join(', ')),/leaves/.test(said)];};
+const C=['classname','script_object'],door=row(true,['classname','func_door'],['angle','90']),out=[go(row(true,C)),go(row(true,C,['angles','0 90 0'])),go(door),go(row(true,C),row(false,['classname','script_model']))];
+modAngWrite(door,[20,45,10]);out.push(door.kv[1].join(' '));process.stdout.write(JSON.stringify(out));"""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "yaw.js")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(js)
+            r = subprocess.run([node, path], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[:800])
+        out = json.loads(r.stdout)
+        self.assertEqual(out, [[[""], True], [["angles 0 90 0"], True], [["angle 270"], False], [["", "angles 0 90 0"], False], "angle 45"])
+
+    def test_page_parts(self):
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        for frag in ("function edTurnIn(){", "function edTurnOff(){", "h+=edTurnHtml();", "on('bEdTurnIn',edTurnIn);on('bEdTurnOff',edTurnOff);"):
+            self.assertIn(frag, ed)
+        self.assertEqual(ed.count("edTurnGuard("), 3)                  # the function, one change, and several
+        self.assertGreaterEqual(ed.count("edTurnStop(x,y);"), 5)       # Move, Resize, both of Clip, Slide
 
 
 class edit_BrushDuplicates(unittest.TestCase):
@@ -2960,13 +3080,14 @@ class edit_BrushDuplicates(unittest.TestCase):
             i = page.index(a)
             return page[i:page.index(z, i)]
         return (cls.core_js(text)
-                + "let MAP=MAP_,SC=SC_;const MOD={ents:[]},MOD_HID=new Set(),SIM={fail:new Map()},window={};"
+                + "let MAP=MAP_,SC=SC_;const M3I=[1,0,0,0,1,0,0,0,1],MOD={ents:[]},MOD_HID=new Set(),SIM={fail:new Map()},window={};"
                   "const D={defs:{static_vase:{t:'models/static/vase.tik'}},bcls:[['func_crate',''],['trigger_multiple','']],nomdl:['models/static/nope.tik']};"
                   "const primsOfEnt=ei=>SC.prims.map((p,pi)=>pi).filter(pi=>SC.prims[pi].ent===ei);"
                   "const cspecClass=c=>null,modKvEdited=m=>m.ei==null||!!m.ed,modNewEnts=()=>MOD.ents.filter(m=>m.ei==null&&!m.held);"
                   "const simKvl=m=>{const k={};for(const[a,v]of m.kv)k[a.toLowerCase()]=v;return k;};\n"
                 + part("const GAME_CLASS={};", "// solid as they set themselves up")
                 + part("function tikOf(mdl,c){", "\n}\n") + "\n}\n"
+                + part("function xfP(X,p){", "function xfN(") + part("function xfN(X,n){", "\n") + "\n"
                 + part("function modGone(){", "// The brush checks take a moment")
                 + part("let ERRITEMS=", "// Every spot's extra copies")
                 + "const OUT=()=>{errStale();return entDups().tags.map(t=>t.lv+t.txt.slice(1));};\n" + setup)
@@ -3096,7 +3217,7 @@ class edit_BrushDuplicates(unittest.TestCase):
                      "function edNoOrigin(ei){", "function edNoOriginAll(){", "function edGiveOrigin(L){",
                      "    const o=brOk(ei)?brInfo(ei).anchor:edOriginFor(primsOfEnt(ei));if(!o)continue;",
                      "    ops.push({at:b+1,del:'',ins:'\\n\"origin\" \"'+o.map(fmt).join(' ')+'\"',sel:null});}",
-                     "  h+=edNoOriginHtml();\n  h+=edSpecHtml();",
+                     "  h+=edNoOriginHtml();\n  h+=edTurnHtml();\n  h+=edSpecHtml();",
                      "  on('bEdOrg',()=>{const S=edNoOriginSel();", "  on('bEdOrgAll',()=>edGiveOrigin(edNoOriginAll()));"):
             self.assertIn(frag, ed)
         # what the page tells of an entity with no origin: the game's is 0 0 0
@@ -3991,7 +4112,7 @@ class edit_DrawShapes(unittest.TestCase):
               "\nconst out={},mn=[0,0,0],mx=[128,96,64];"
               "for(const ax of [0,1,2])for(const up of [1,-1])for(const n of [3,4,8,16]){"
               "out['prism'+n+ax]=edPrismFaces(mn,mx,ax,n,'t');out['pyr'+n+ax+up]=edPyramidFaces(mn,mx,ax,n,up,'t');"
-              "out['sph'+n+ax]=edSphereFaces(mn,mx,ax,n,'t');"
+              "out['sph'+n+ax]=edSphereFaces(mn,mx,ax,n,'t',Math.max(2,n/2|0));"
               "for(const k of [0,1])for(const s of [1,-1])out['wedge'+ax+up+k+s]=edWedgeFaces(mn,mx,ax,{up:up,hi:{k:k,s:s}},'t');}"
               "process.stdout.write(JSON.stringify(out));")
         with tempfile.TemporaryDirectory() as d:
@@ -4007,6 +4128,257 @@ class edit_DrawShapes(unittest.TestCase):
             for k, hi in enumerate((128, 96, 64)):
                 self.assertGreaterEqual(min(q[k] for q in pts), -0.6, name)
                 self.assertLessEqual(max(q[k] for q in pts), hi + 0.6, name)
+
+
+class edit_ShapeSettings(unittest.TestCase):
+    """Draw brush's settings for each shape: every one changes what is built, the counts and
+    sizes come out as typed, and the shape just made is built again as one Undo step."""
+    # stands in for the page: a texture box, and what the last message said
+    PAGE = """
+const $=id=>id==='edTex'?{value:'general_industrial/concrete_wall1'}:null,document={activeElement:null,querySelector:()=>null};
+const TEXI=new Map(),texInfo=()=>null;let EDDRAG=null,said='';const flash=t=>{said=t;};
+ED.sides=8;ED.sp={};ED.spGot={};
+"""
+
+    @staticmethod
+    def reach(names, but=()):
+        """The editor's functions and constants these ones use, directly or through others.
+        but: the ones the test has its own stand-in for."""
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        body, order = {}, []
+        for m in re.finditer(r"^(?:function (\w+)\(|const (\w+)=)", ed, re.M):
+            stop = re.search(r"^(?:function|const|let|var|window|//|on\()", ed[m.end():], re.M)
+            body.setdefault(m.group(1) or m.group(2), ed[m.start():m.end() + (stop.start() if stop else 0)])
+            order.append(m.group(1) or m.group(2))
+        seen, todo = set(but), list(names)
+        while todo:
+            n = todo.pop()
+            if n in seen: continue
+            seen.add(n)
+            todo += [w for w in set(re.findall(r"\w+", body[n])) if w in body and w not in seen]
+        return [n for n in order if n in seen and n not in but]
+
+    def run_js(self, names, js, but=()):
+        import shutil, subprocess
+        import mohaa_map_page as P
+        node = shutil.which("node")
+        if not node: self.skipTest("node not found")
+        src = open(P.__file__, encoding="utf-8").read()
+        core = src[src.index("/*CORE-BEGIN*/"):src.index("/*CORE-END*/")]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "settings.js")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(core + "\n" + edit_EditorSums.pieces(self.reach(names, but)) + "\n" + self.PAGE + js)
+            r = subprocess.run([node, path], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+        return json.loads(r.stdout)
+
+    BUILD = ("edDrawShape", "brushGeom", "edPiecesCheck", "edPiecesText", "edSpSet", "edSpText", "ED_SHAPES", "ED_SIDED")
+    MAKE = """
+// drawn from one corner of the outline to the other on a floor
+const make=(id,sp,sides,box)=>{ED.shape=id;ED.sides=sides||8;ED.sp={};for(const k in sp)edSpSet(k,sp[k]);
+  const[a,b]=box||[[0,0,0],[256,224,160]];EDDRAG={kind:'draw',phase:'height',ax:2,c:a[2],s:1,a:a,b:[b[0],b[1],a[2]],depth:b[2]-a[2],mid:a};
+  const f=edDrawShape().f;edPiecesCheck(f);return f;};
+"""
+
+    def test_every_setting_does_something(self):
+        out = self.run_js(self.BUILD, self.MAKE + """
+// a few values from a setting's range
+const some=d=>d[2]==='c'?[0,1]:d[2]==='s'?d[4].map(o=>o[0]):d[4][1]>1000?[6,24,40]:[d[4][0],Math.min(d[4][1],d[4][0]+2),Math.round(d[4][0]+(d[4][1]-d[4][0])*0.3),Math.round((d[4][0]+d[4][1])/2)];
+const text=(id,sp)=>{try{return edPiecesText(make(id,sp),0).text;}catch(_e){return null;}};
+const dead=[],none=[];let n=0;
+for(const [id]of ED_SHAPES){if(id==='freehand')continue;
+  const L=ED_SP[id]||[];if(!L.length&&!ED_SIDED[id])none.push(id);
+  if(text(id,{})===null)dead.push(id+' at its first settings');
+  for(const d of L){n++;
+    // alone, or beside one other setting it needs (a step's thickness shows with slabs only)
+    const beside=[{}];for(const o of L)if(o!==d)for(const v of some(o))beside.push({[o[0]]:v});
+    if(!beside.some(b=>{const was=text(id,b);return was!==null&&some(d).some(v=>{const t=text(id,Object.assign({},b,{[d[0]]:v}));return t!==null&&t!==was;});}))dead.push(id+' '+d[0]);}}
+process.stdout.write(JSON.stringify([dead,none,n]));""")
+        self.assertEqual(out[0], [])
+        self.assertGreater(out[2], 150)
+        # only these have nothing to set beyond the outline and the height
+        self.assertEqual(sorted(out[1]), [])
+
+    def test_counts_and_sizes(self):
+        """The archway has as many brushes round its curve as typed, and a round wall's opening
+        is the radius typed, or what its wall leaves."""
+        out = self.run_js(self.BUILD, self.MAKE + """
+const count=(id,sp,sides)=>make(id,sp,sides).brushes.length;
+const open=(id,sp,sides)=>{let m=1e9;for(const b of make(id,sp,sides,[[-128,-128,0],[128,128,128]]).brushes)for(const v of brushGeom(b).V)m=Math.min(m,Math.hypot(v[0],v[1]));return m;};
+const shown=id=>edSpText(ED_SP[ED.shape].find(d=>d[0]===id)),out={};
+out.arch=[8,9,16,24].map(n=>count('arch',{seg:n}));out.garch=[8,16].map(n=>count('garch',{seg:n}));
+out.three=count('arch',{seg:8,count:3});
+out.pipe=[20,40,100].map(r=>open('pipe',{open:r},16));out.ring=open('ring',{open:64},12);
+out.wall=open('pipe',{wall:40},16);out.left=shown('open');
+make('pipe',{open:100},16,[[-128,-128,0],[128,128,128]]);out.thick=shown('wall');
+make('pipe',{open:100,wall:30},16);out.last=[shown('open').auto,shown('wall')];
+out.skip=count('ring',{skip:3},8);
+out.refused=[];for(const sp of[{open:4000},{wall:4000}]){try{make('pipe',sp,8);out.refused.push('');}catch(e){out.refused.push(e.message);}}
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(out["arch"], [10, 11, 18, 26])            # and the two sides it stands on
+        self.assertEqual(out["garch"][1] - out["garch"][0], 8)
+        self.assertEqual(out["three"], 28)                         # three curves and four uprights
+        for got, want in zip(out["pipe"] + [out["ring"], out["wall"]], (20, 40, 100, 64, 88)):
+            self.assertAlmostEqual(got, want, delta=1)             # corners are on whole units
+        self.assertEqual(out["left"], {"v": "88", "auto": True})
+        self.assertEqual(out["thick"], {"v": "28", "auto": True})
+        self.assertEqual(out["last"], [True, {"v": "30", "auto": False}])      # the wall typed last counts
+        self.assertEqual(out["skip"], 5)
+        self.assertIn("the opening is as wide as the shape", out["refused"][0])
+        self.assertIn("the wall is as thick as the shape", out["refused"][1])
+
+    def test_cubical_draw(self):
+        """With cubical draw on, the drag alone makes every shape as tall as it is wide and deep,
+        up from a floor and down from a ceiling, and it stays inside that cube."""
+        out = self.run_js(self.BUILD + ("edCubeOk", "edCubeStart", "edCubeSpan", "edDrawOpt"), """
+const drag=(x,y,o)=>{const c=o&&o.c||0,d=Object.assign({kind:'draw',phase:'rect',ax:2,c:c,s:1,a:[0,0,c],b:[0,0,c],depth:0,mid:[0,0,0]},edCubeStart(),o);
+  const q=edCubeSpan(d,x,y);d.b=[q[0],q[1],c];return d;};
+const out={bad:[],n:0,off:edCubeStart()};ED.cube=true;
+out.without=ED_SHAPES.map(q=>q[0]).filter(id=>{ED.shape=id;return!edCubeOk();});
+for(const [id]of ED_SHAPES){ED.shape=id;ED.sp={};if(!edCubeOk())continue;
+  for(const o of[{},{c:300,s:-1}])for(const[x,y]of[[128,90],[-40,-128]]){EDDRAG=drag(x,y,o);
+    let R;try{R=edDrawShape();edPiecesCheck(R.f);}catch(e){out.bad.push(id+': '+e.message);continue;}
+    out.n++;const mn=R.b.mn,mx=R.b.mx,V=[];if(mx.some((v,k)=>v-mn[k]!==128)||(o.s?mx[2]!==300:mn[2]!==0))out.bad.push(id+' is '+mn+' to '+mx);
+    for(const L of R.f.faces?[R.f.faces]:R.f.brushes||[])V.push(...brushGeom(L).V);
+    for(const P of R.f.patches||(R.f.patch?[R.f.patch]:[]))for(let i=0;i<P.pts.length;i+=5)V.push(P.pts.slice(i,i+3));
+    if(V.some(v=>v.some((x,k)=>x<mn[k]-0.6||x>mx[k]+0.6)))out.bad.push(id+' sticks out');}}
+// from the middle, the height is the whole width
+out.radial=(d=>[edCubeSpan(d,-30,12),d.depth])(drag(0,0,{radial:true}));
+// a ramp rises the way dragged the farthest; near the diagonal it stays as it was
+ED.shape='wedge';const d=drag(0,0),way=(x,y)=>{const q=edCubeSpan(d,x,y);d.b=[q[0],q[1],0];EDDRAG=d;const h=edDrawOpt().hi;return[h.k,h.s];};
+out.way=[way(100,20),way(100,110),way(100,130),way(110,100),way(-150,100),way(-100,-140)];
+process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(out["off"], {"cube": False})
+        self.assertEqual(out["bad"], [])
+        self.assertGreater(out["n"], 240)
+        self.assertEqual(sorted(out["without"]), ["freehand", "tgrid"])
+        self.assertEqual(out["radial"], [[-30, 30], 60])
+        self.assertEqual(out["way"], [[0, 1], [0, 1], [1, 1], [1, 1], [0, -1], [1, -1]])
+
+    def test_the_one_just_made_is_built_again(self):
+        """A setting rewrites the text the draw added in place, in the same Undo step (in one of its
+        own once that is saved). Once something else was done, or it isn't selected any more, it
+        stays as it is and a note says so."""
+        own = ("edTextApply", "edDo", "edRebuild", "edAddBrush", "edAddBrushes", "edAddBlock", "edAddPatches", "edShow", "edPanel",
+               "edKeyOfPrim", "edShapeUsed", "modChanged", "edShapeParamsSync", "edSlopeW", "edFreeFaces")
+        out = self.run_js(("edShapeRemake", "edDrawMake", "edSpSet", "edMark", "edMarkSaved"), """
+let _edRmkMs=0,edTrimCache=null,edRotCache=null;const MAP={ents:[{prims:[]}]},MOD={undo:[]},SEL=new Set(),log=[],SC={prims:[]};let lastHit=null,lineDirty=false;
+// the draw's and the rebuild's way into the map, noted instead of done
+const isWorldlike=()=>true,selectionChanged=()=>{},requestDraw=()=>{},edShow=()=>{},edPanel=()=>{},modChanged=()=>{},edShapeUsed=()=>{},edShapeParamsSync=()=>{};
+const put=n=>{SC.prims=Array.from({length:n},(_,k)=>({ent:0,bn:k,kind:0}));MAP.ents[0].prims=SC.prims;};
+const edKeyOfPrim=pi=>'p'+pi,edRebuild=()=>{},pieces=t=>t.split('(Map Editor)').length-1;
+const edTextApply=(op,back)=>{log.push(back?'out':'in');put(back?0:pieces(op.ins));};
+const edDo=(at,del,ins,sel,what)=>{log.push('step');const op={at:at,del:del,ins:ins,what:what};ED.all.push(op);ED.n++;MOD.undo.push(op);put(pieces(ins));};
+const edAddBrushes=(e,L,what)=>{const op={at:5,del:'',ins:edPiecesText({brushes:L},0).text,what:what};ED.all.push(op);ED.n++;MOD.undo.push(op);put(L.length);};
+const state=()=>[pieces(ED.all[ED.n-1].ins),ED.all.length,ED.n,MOD.undo.length,SEL.size,log.join(' ')],out={};
+ED.shape='arch';EDDRAG={kind:'draw',phase:'height',ax:2,c:0,s:1,a:[0,0,0],b:[256,64,0],depth:160,mid:[0,0,0]};edDrawMake();out.made=state();
+const set=(k,v)=>{log.length=0;edSpSet(k,v);let why='';try{edShapeRemake();}catch(e){why=e.message;}return state().concat(why);};
+out.more=set('seg',16);out.same=set('seg',16);out.hidden=set('pos',50);
+said='';ED.shape='pipe';out.other=set('open',40).concat(said);ED.shape='arch';
+SEL.delete('p0');out.unpicked=set('seg',20).concat(said);SEL.add('p0');
+MOD.undo.push({});out.later=set('seg',22).concat(said);MOD.undo.pop();
+out.back=set('seg',12);out.said=said;
+// a Save (or Compile) asked for before the shape was built again doesn't hold it: still unsaved
+const at=edMark();set('seg',10);edMarkSaved(at);out.asked=ED.saved;edMarkSaved(edMark());out.now=ED.saved;
+// saved now: the next change is a step of its own, and the one after it goes into that step
+out.step=set('seg',14);out.step.push(ED.all[1].del===ED.all[0].ins);out.into=set('seg',16);
+process.stdout.write(JSON.stringify(out));""", own)
+        self.assertEqual(out["made"], [10, 1, 1, 1, 10, ""])
+        self.assertEqual(out["more"], [18, 1, 1, 1, 18, "out in", ""])
+        for k in ("same", "hidden"):
+            self.assertEqual(out[k], [18, 1, 1, 1, 18, "", ""], k)
+        self.assertEqual(out["other"], [18, 1, 1, 1, 18, "", "", ""])      # no pipe was made: no note
+        self.assertEqual(out["unpicked"][:7], [18, 1, 1, 1, 17, "", ""])
+        self.assertIn("Set for the next archway: the one you made is not selected any more", out["unpicked"][7])
+        self.assertEqual(out["later"][:7], [18, 1, 1, 2, 18, "", ""])      # (the 2: what was done since)
+        self.assertIn("once something else was changed", out["later"][7])
+        self.assertEqual(out["back"], [14, 1, 1, 1, 14, "out in", ""])
+        self.assertEqual(out["said"], "Archway rebuilt: 14 brushes")
+        self.assertEqual([out["asked"], out["now"]], [0, 1])
+        self.assertEqual(out["step"], [16, 2, 2, 2, 16, "step", "", True])
+        self.assertEqual(out["into"], [18, 2, 2, 2, 18, "out in", ""])
+
+
+class edit_SavedChanges(edit_ShapeSettings):
+    """Whether the brush changes are saved, told from what the save holds and not from how many
+    there are: Save, Undo and a new change give the same number with something else in it."""
+    test_every_setting_does_something = test_counts_and_sizes = test_cubical_draw = None
+    test_the_one_just_made_is_built_again = None
+
+    def test_what_the_save_holds(self):
+        out = self.run_js(("edSavedNow", "edMark", "edMarkSaved", "edDropUndone"), """
+const add=v=>{edDropUndone();ED.all.push({v:v});ED.n++;},undo=()=>{if(ED.n)ED.n--;},redo=()=>{if(ED.n<ED.all.length)ED.n++;};
+const now=()=>ED.all.slice(0,ED.n).map(o=>o.v).join(' '),state=()=>[now(),edSavedNow(),ED.saved,(ED.cut||[]).map(o=>o.v).join(' ')],out={};
+add('a');add('b');edMarkSaved(edMark());out.saved=state();undo();out.undone=state();redo();out.redone=state();
+undo();add('c');out.other=state();undo();out.other_undone=state();undo();add('d');add('e');out.both=state();
+edMarkSaved(edMark());out.again=state();
+// an Undo and another change while the file is being written
+const at=edMark();undo();add('f');edMarkSaved(at);out.late=state();
+// any order: saved exactly when the changes are the ones the save holds
+let s=11,k=0,text=null,mark=null,held='';const rnd=n=>(s=(s*1103515245+12345)&0x7fffffff)%n;
+ED.all=[];ED.n=ED.saved=0;ED.cut=null;out.wrong=[];out.yes=out.no=0;
+for(let i=0;i<20000;i++){const w=rnd(97)%9;
+  if(w<3)add(++k);else if(w<5)undo();else if(w<6)redo();else if(w<7){mark=edMark();text=now();}else if(mark&&w<8){edMarkSaved(mark);held=text;mark=null;}
+  if(ED.n>12){ED.all=[];ED.n=ED.saved=0;ED.cut=null;held='';mark=null;}
+  const same=now()===held;out[same?'yes':'no']++;if(edSavedNow()!==same)out.wrong.push([i,now(),held]);}
+out.wrong=out.wrong.slice(0,3);process.stdout.write(JSON.stringify(out));""")
+        self.assertEqual(out["saved"], ["a b", True, 2, ""])
+        self.assertEqual(out["undone"], ["a", False, 2, ""])
+        self.assertEqual(out["redone"], ["a b", True, 2, ""])
+        self.assertEqual(out["other"], ["a c", False, 1, "b"])
+        self.assertEqual(out["other_undone"], ["a", False, 1, "b"])
+        self.assertEqual(out["both"], ["d e", False, 0, "a b"])
+        self.assertEqual(out["again"], ["d e", True, 2, ""])
+        self.assertEqual(out["late"], ["d f", False, 1, "e"])
+        self.assertEqual(out["wrong"], [])
+        self.assertGreater(min(out["yes"], out["no"]), 1000)
+
+    def test_how_many_and_clear_unsaved(self):
+        """The number of unsaved changes counts from the last save, back or forward of it, and Clear
+        unsaved geometry brings the map's text back to exactly what the save holds."""
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        i = ed.index("window.MOHAA_EDIT_CLEAR_GEO=function(){"); clear = ed[i:ed.index("\n};\n", i) + 4]
+        out = self.run_js(("edSavedNow", "edMark", "edMarkSaved", "edDropUndone", "edUnsavedN", "edTextApply"), """
+const D={srcText:'start.'},window={},MAP={},SEL=new Set();let edTxQ=null,_modBkKey=null;
+const MOD={undo:[],redo:[],ents:[],sel:-1,multi:new Set()},selectionChanged=()=>{},modChanged=()=>{},edPanel=()=>{},edCopyBtn=()=>{},modBackupNow=()=>{},edRebuild=()=>{};
+const edGoto=n=>{while(ED.n>n)edTextApply(ED.all[--ED.n],true);while(ED.n<n)edTextApply(ED.all[ED.n++],false);};
+""" + clear + """
+const add=v=>{edDropUndone();const o={at:D.srcText.length,del:'',ins:v+' '};edTextApply(o,false);ED.all.push(o);ED.n++;},save=()=>edMarkSaved(edMark());
+const go=d=>edGoto(ED.n+d),now=()=>[D.srcText,edSavedNow()?0:edUnsavedN(),ED.all.length],out={},wipe=()=>{said='';window.MOHAA_EDIT_CLEAR_GEO();return now().concat(said);};
+out.untouched=wipe();
+add('a');add('b');add('c');out.three=now();save();out.saved=now();out.nothing=wipe();add('d');out.one=now();go(-3);out.back=now();out.cleared=wipe();
+add('e');go(-1);out.undone=now();go(1);go(-3);add('f');out.other=now();out.otherCleared=wipe();
+go(-1);add('g');add('h');go(-2);out.otherUndone=now();out.otherUndoneCleared=wipe();
+// any order of them: the text is the saved one after it, and nothing counts as unsaved
+let s=5;const rnd=n=>(s=(s*1103515245+12345)&0x7fffffff)%n;let held=D.srcText;out.bad=0;out.times=0;
+for(let i=0;i<4000;i++){const w=rnd(97)%8;if(w<3)add('n'+i);else if(w<5&&ED.n)go(-1);else if(w===5&&ED.n<ED.all.length)go(1);else if(w===6&&rnd(5)===1){save();held=D.srcText;}
+  else if(w===7&&rnd(3)===1){out.times++;window.MOHAA_EDIT_CLEAR_GEO();if(D.srcText!==held||!edSavedNow()||edUnsavedN()!==0)out.bad++;}}
+process.stdout.write(JSON.stringify(out));""")
+        none = "The geometry here is as it was last saved: nothing to clear"
+        self.assertEqual(out["untouched"], ["start.", 0, 0, none])
+        self.assertEqual(out["three"], ["start.a b c ", 3, 3]); self.assertEqual(out["saved"], ["start.a b c ", 0, 3])
+        self.assertEqual(out["nothing"], ["start.a b c ", 0, 3, none])
+        self.assertEqual(out["one"], ["start.a b c d ", 1, 4])
+        self.assertEqual(out["back"], ["start.a ", 2, 4])
+        self.assertEqual(out["cleared"][:3], ["start.a b c ", 0, 3]); self.assertIn("2 saved ones you had undone back in place", out["cleared"][3])
+        self.assertEqual(out["undone"], ["start.a b c ", 0, 4])
+        self.assertEqual(out["other"], ["start.a f ", 3, 2])             # b and c gone, f new
+        self.assertEqual(out["otherCleared"][:3], ["start.a b c ", 0, 3])
+        self.assertEqual(out["otherUndone"][:2], ["start.a b ", 1])
+        self.assertEqual(out["otherUndoneCleared"][:3], ["start.a b c ", 0, 3])
+        self.assertEqual(out["bad"], 0); self.assertGreater(out["times"], 50)
+
+    def test_fragments(self):
+        """Every way in and out uses it: a new change, Save, Compile, closing and the recovery copy."""
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        self.assertEqual(ed.count("ED.all.length=ED.n;"), 1)           # only edDropUndone drops them
+        self.assertEqual(ed.count("edDropUndone();"), 2)               # one change, and a copy's several
+        self.assertIn("{br:Math.max(1,edUnsavedN())}", ed)             # the number the closing question names
+        self.assertNotRegex(ed, r"ED\.n!==ED\.saved|ED\.saved!==ED\.n")
+        for frag in ("if(edSavedNow()&&!edTxQ)return u;", "if(kind==='map'&&(ED.n>0||!edSavedNow())&&", "changed=!!u||!edSavedNow();",
+                     "if(!edSavedNow())sm.disabled=false;", "at.every((o,k)=>o===ED.all[k])"):
+            self.assertIn(frag, ed)
 
 
 class edit_SpawnflagClasses(unittest.TestCase):
@@ -4332,9 +4704,11 @@ class edit_Brushes(unittest.TestCase):
         ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
         for frag in ("ED.all.push({at:at,del:ownStr(del),ins:ownStr(ins),sel:sel});",
                      "op.del=ownStr(op.del);op.ins=ownStr(op.ins);ED.all.push(op);",
-                     "op=Object.assign({},old,{ins:ownStr(ins)});"):
+                     "op=Object.assign({},old,{ins:ownStr(ins)});",
+                     # Clear unsaved geometry puts back steps that were in the list before
+                     "for(const o of back){edTextApply(o,false);ED.all.push(o);ED.n++;}"):
             self.assertIn(frag, ed)
-        self.assertEqual(ed.count("ED.all.push("), 2)        # a new place that adds steps needs ownStr too
+        self.assertEqual(ed.count("ED.all.push("), 3)        # a new place that adds steps needs ownStr too
 
     def test_map_reader_memory(self):
         # what the reader hands out (keys, values, texture names) must not hold the text it was
@@ -4593,6 +4967,34 @@ class edit_Compile(unittest.TestCase):
             self.assertGreater(len(b.surfaces), 0)
             # only the shader scripts went into the compiler's folder, and none outside it
             self.assertEqual(sorted(os.listdir(os.path.join(work, "ommap_game", "main", "scripts"))), ["common.shader"])
+
+    def test_floors_a_hair_apart(self):
+        """Sloped floor brushes in line whose planes are about a hundredth of a unit apart: every one
+        keeps its top face. The one lying that little behind its neighbour's plane was taken for
+        inside the floor, and there was a hole in the game."""
+        wall = lambda lo, hi: "{\n" + edit__box_faces(lo, hi, "general_industrial/concrete_wall1") + "\n}\n"
+        height = {2136: "-576", 2152: "-577.333391", 2173: "-579.083392", 2184: "-580"}
+        def floor(x, X, y, Y):
+            z, Z, side = height[x], height[X], " algiers/floor 0 0 0 0.5 0.5 0 0 0"
+            faces = (((x, y, z), (x, y, -584), (x, Y, -584)), ((X, Y, Z), (X, Y, -584), (X, y, -584)), ((X, y, -584), (x, y, -584), (x, y, z)),
+                     ((x, Y, z), (x, Y, -584), (X, Y, -584)), ((x, Y, -584), (x, y, -584), (X, y, -584)), ((x, y, z), (x, Y, z), (X, Y, Z)))
+            return "{\n" + "\n".join(" ".join("( %s %s %s )" % p for p in f) + side for f in faces) + "\n}\n"
+        floors = [(2173, 2184, 5327, 5479), (2136, 2152, 5327, 5479), (2152, 2173, 5327, 5457), (2152, 2173, 5457, 5479)]
+        (x, y, z), (X, Y, Z), t = (1900, 5200, -640), (2400, 5600, -300), 16
+        text = ('{\n"classname" "worldspawn"\n' + wall((x, y, z - t), (X, Y, z)) + wall((x, y, Z), (X, Y, Z + t))
+                + wall((x - t, y, z - t), (x, Y, Z + t)) + wall((X, y, z - t), (X + t, Y, Z + t))
+                + wall((x, y - t, z - t), (X, y, Z + t)) + wall((x, Y, z - t), (X, Y + t, Z + t))
+                + "".join(floor(*f) for f in floors) + '}\n{\n"classname" "info_player_start"\n"origin" "1950 5250 -600"\n}\n')
+        with tempfile.TemporaryDirectory() as d:
+            src, res, work = self._compile(d, text)
+            self.assertTrue(res["ok"], res.get("why")); self.assertIsNone(res["leak"])
+            with open(res["bsp"], "rb") as f: b = MB.Bsp(f.read())
+            tops = []
+            for s in b.surfaces:
+                P = [b.vert(k)[0] for k in range(s["firstVert"], s["firstVert"] + s["numVerts"])]
+                if s["vecs"][8] > 0.9 and min(p[2] for p in P) > -600:
+                    tops.append((round(min(p[0] for p in P)), round(max(p[0] for p in P)), round(min(p[1] for p in P)), round(max(p[1] for p in P))))
+        self.assertEqual(sorted(tops), sorted(floors))
 
     def test_one_small_room(self):
         """A room inside one of the compiler's 1024-unit blocks is a single cluster with no
@@ -5429,7 +5831,7 @@ class edit_TexturesStay(unittest.TestCase):
             L += ["( 0 0 %d ) ( 0 64 %d ) ( 64 0 %d )" % (z1, z1, z1), "( 64 0 %d ) ( 0 64 %d ) ( 0 0 %d )" % (z0, z0, z0)]
             text += "{\n" + "".join("%s %s 0 0 0\n" % (p, tex) for p in L) + "}\n"
         return self.run_js(self.SEAM, """
-const MAP=readMap(%s),TEXI=new Map([['textures/t/wall',{w:256,h:256,f:0}]]),EDITOR_SEE_THROUGH={clip:1};
+const MAP=readMap(%s),TEXI=new Map([['textures/t/wall',{w:256,h:256,f:0}]]),EDITOR_SEE_THROUGH={clip:1},TURN=new Map(),entPl=(_ei,q)=>q;
 const texFor=n=>({g:/clip/.test(n)?'clip':'',f:0,i:0,w:256,h:256,p:[]}),isWorldlike=()=>true,SC=buildScene(MAP,texFor,null);
 const P=MAP.ents[0].prims,find=(b,n)=>{const l=vnorm(n),k=edFaces(P[b]).findIndex(f=>vdot(planeOf(f),l)>0.999);if(k<0)throw new Error('no face '+b+' '+n);return k;};
 const back=f=>edFaces(readMap('{\\n"classname" "worldspawn"\\n{\\n'+edFaceLine(f)+'\\n}\\n}\\n').ents[0].prims[0])[0],out=[];
@@ -5900,7 +6302,7 @@ class edit_PickerLists(unittest.TestCase):
         self.assertFalse(got["defs"]["static_chair"]["br"])
 
 
-edit_CASES = (edit_StarterMap, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_EyedropperContent, edit_Water, edit_HideChanged, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_SaveBoxFolders, edit_TexturesStay, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
+edit_CASES = (edit_StarterMap, edit_SavedChanges, edit_TurnedEntities, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_EyedropperContent, edit_Water, edit_HideChanged, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_ShapeSettings, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_SaveBoxFolders, edit_TexturesStay, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
 
 
 # ============================================================================

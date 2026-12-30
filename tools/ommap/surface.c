@@ -321,6 +321,38 @@ void SubdivideDrawSurfs( entity_t *e, tree_t *tree ) {
 
 /*
 ====================
+ClipSideWinding
+
+Splits a brush side's winding by a node's plane, for the node's front and back.
+
+Two brushes in line with each other can have planes a few hundredths of a unit apart: too far
+for them to share one plane number, but too near for ClipWindingEpsilon to tell the side from
+the node's plane. It calls such a side behind the node, so a floor's face ended up inside the
+floor and left a hole there. A side that lies in the node's plane goes to the front as well,
+unless it faces the other way.
+====================
+*/
+static void ClipSideWinding( winding_t *w, side_t *side, plane_t *plane, winding_t **front, winding_t **back ) {
+	int			i;
+	float		d;
+
+	ClipWindingEpsilon( w, plane->normal, plane->dist, ON_EPSILON, front, back );
+	if ( *front ) {
+		return;
+	}
+	for ( i = 0 ; i < w->numpoints ; i++ ) {
+		d = DotProduct( w->p[i], plane->normal ) - plane->dist;
+		if ( d < -ON_EPSILON ) {
+			return;			// really behind it
+		}
+	}
+	if ( DotProduct( mapplanes[ side->planenum ].normal, plane->normal ) > -0.99 ) {
+		*front = CopyWinding( w );
+	}
+}
+
+/*
+====================
 ClipSideIntoTree_r
 
 Adds non-opaque leaf fragments to the convex hull
@@ -345,8 +377,7 @@ void ClipSideIntoTree_r( winding_t *w, side_t *side, node_t *node ) {
 		}
 
 		plane = &mapplanes[ node->planenum ];
-		ClipWindingEpsilon ( w, plane->normal, plane->dist,
-				ON_EPSILON, &front, &back );
+		ClipSideWinding( w, side, plane, &front, &back );
 		FreeWinding( w );
 
 		ClipSideIntoTree_r( front, side, node->children[0] );
@@ -569,8 +600,7 @@ int FilterSideIntoTree_r( winding_t *w, side_t *side, mapDrawSurface_t *ds, node
 		}
 
 		plane = &mapplanes[ node->planenum ];
-		ClipWindingEpsilon ( w, plane->normal, plane->dist,
-				ON_EPSILON, &front, &back );
+		ClipSideWinding( w, side, plane, &front, &back );
 
 		total = FilterSideIntoTree_r( front, side, ds, node->children[0] );
 		total += FilterSideIntoTree_r( back, side, ds, node->children[1] );

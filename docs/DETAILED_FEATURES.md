@@ -714,6 +714,15 @@ way here.
         several brushes, as few as the cutting finds.
       - It draws on floors, walls, ceilings and slopes; Ctrl / Alt at the first corner turn the
         drawing plane, as for a box.
+    * Two check boxes under the shape change how the drag works, and can be used together:
+      - **radial draw**: the point you press is the middle, and the shape grows out from it all round
+        (not for ramps, stairs, roofs, walls and others that point one way).
+      - **cubical draw**: the shape is as wide, as deep and as tall as each other. The outline stays
+        square, the height follows it while you drag, and the shape is made when you let go, with no
+        height to set.
+        Ramps, stairs and roofs rise the way you drag the farthest, and **Tab** turns them while you
+        drag. It isn't there for the freehand shape and the flat terrain grid. The torus patch keeps
+        its tube round and the tarp hangs only as far as its sag, so those two come out lower.
     * It gets the texture in the Texture box. **Browse...** picks one:
       - **Textures in this map** or **All textures**, then folder by folder as under `textures/`.
         The loose weather textures (rain, snow, drip, notexture) are in a *weather* folder and
@@ -764,7 +773,7 @@ way here.
     - *Ramps and stairs*: **wedge / ramp** (a *low end %* above 0 makes a truncated wedge, a *flat
       top %* a landing), **ramp on 3 sides**, **outer** and **inner corner ramps**, **curved ramp**,
       **sawtooth**, **staircase** (to the floor or as slabs, with a common/clip ramp over the noses;
-      *rises along* picks the longer or shorter side and rebuilds a staircase you just made, while it is still selected),
+      *rises along* picks the longer or shorter side),
       **curved staircase**, **spiral staircase**, **pyramid stairs**.
     - *Roofs*: **gable**, **hip**, **shed**, **gambrel**, **mansard**, **spire** (with an
       eave), **dormer** (its back cut to a bigger roof's slope, rising toward the drag's
@@ -783,8 +792,35 @@ way here.
 
     Each piece of a several-brush shape is its own convex brush, as the game needs.
 
-    A shape's settings show under the list when it is picked and change the outline while you
-    set its height. Shapes with a way round rise toward where the drag ends, along the longer
+    A shape's **settings** show right under the **shape** button.
+      - They change the outline while you set the height, and also the shape you just made, for as
+        long as it stays selected and nothing else was changed since. It is built again in place and
+        stays one Undo step (after a Save or Compile the change is a step of its own). Otherwise
+        they are for the next shape, and a note at the bottom says so.
+      - Type a number, or press Up / Down in the field (or the little arrows beside it), with Shift by
+        10. Enter applies it at once. A setting that can't make the shape says why, and the shape
+        stays as it was.
+      - A dimmed number is worked out from another setting. **wall** and **opening radius** are two
+        ways to give one measure: set either and the other shows what follows from it. **steps**
+        and **step height** go together the same way.
+      - *Round walls* (pipe, ring, n-sided room, brush torus): sides, wall or tube width, opening
+        radius. The pipe and ring can leave sides out for a curved wall, and the pipe has end caps
+        of their own thickness. The room has one or more doorways with their width and height.
+      - *Archways*: **arch brushes** (how many the curve is made of, up to 64), opening, sides,
+        arch height and sill, several openings side by side, or one anywhere along the wall. Window
+        and door frames have the last two as well, and the porthole its radius and place.
+      - *Stairs*: steps or step height, landing, step thickness, clip ramp. Curved and spiral ones
+        climb to the left or right, and curved stairs and ramps go any angle round, more than
+        a full turn too.
+      - *Roofs*: where the ridge stands, an upright eave, and a gable of two slabs with or without its
+        end walls.
+      - *Walls*: a second thickness for L, T, cross and U walls, and where T and cross walls meet.
+      - *Curved patches*: end caps and top width for the cylinder, base caps for the cone and dome,
+        opening and tube width for the torus, bend and width for the pipe bend, and whether they
+        face outward or inward.
+      - A shape of one brush can have at most 256 faces, as the compiler has a limit.
+
+    Shapes with a way round rise toward where the drag ends, along the longer
     side (the staircase can be set to the shorter one); **Tab** turns them a quarter round while
     you set the height (Shift+Tab back), and the turn stays until you Tab again or change the
     staircase's *rises along*. A shape of several brushes is one Undo step, and its brushes are
@@ -1270,6 +1306,21 @@ way here.
       and **Delete** deletes the whole entity. Delete is always last in the section, under Class
       specs or, for a world brush, a patch or a terrain block (nothing to edit but its shape),
       under Exact values on its own.
+    * **"angles" turn it** (a note over Class specs): the game turns a brush entity by its `angles`
+      (pitch yaw roll) about its origin when the level loads, on top of the way its brushes lie in the
+      map. It is drawn like that here, in a `.map` and in a `.bsp`.
+      - **Take the angles away** drops the key, and the brushes stand as the map has them. This is the
+        one for an entity whose brushes were turned already: the key would turn them once more.
+      - **Put the turn into its brushes** turns the brushes themselves and drops the key, so it looks
+        the same and can be moved and reshaped. A script that reads or adds to its angles then finds
+        0 0 0.
+      - Until then Move, Resize, Clip, Trim, Rotate, Copy, Slide and Seamless leave it alone and say
+        why. Textures, contents, keys, Delete and Modify's Move work.
+      - Modify's **Yaw**, angle boxes and rings leave a brush entity alone, so they can't add the key.
+        **Turn** (Alt+Q) turns one with its brushes.
+      - `angle` is another key: the way a door opens or a ladder faces. It isn't drawn as a turn, and
+        Yaw and the yaw box do change it.
+      - Compile to see it in the game.
     * **No "origin"** (a warning over Class specs): a `func_crate`, `func_barrel`,
       `script_object` or `func_rotatingdoor` with no origin key and no origin brush, such as a
       crate made before 1.0.375. The game turns it about the world's 0 0 0, far from itself.

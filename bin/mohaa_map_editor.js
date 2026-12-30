@@ -156,18 +156,67 @@ function brOffset(ei){
 }
 // Map errors looks at them there too
 modGeoMove=function(m){if(!brRow(m)||m.del)return null;const d=brDelta(m);return(d[0]||d[1]||d[2])?d:null;};
+// ---- "angles" on a brush entity ----------------------------------------------------------
+// The game turns a brush entity by its "angles" (pitch yaw roll) about its origin when the level
+// loads (SimpleEntity::SetAngles, ScriptSlave::SetAnglesEvent), on top of the way its brushes lie in
+// the map. It is drawn, picked and checked turned like that here, the way a swung door is. ("angle"
+// is something else: which way a door opens or a ladder faces.)
+// The brushes' own text stays unturned, so what changes their shape or place by that text is refused
+// (edTurnGuard) until the turn is put into the brushes, or the key taken away (edTurnHtml).
+let TURN=new Map();           // ei -> its angles, for each one turned: worked out again by brSync
+function turnCalc(){
+  const T=new Map();
+  if(MAP){const put=(ei,v)=>{const e=MAP.ents[ei],X=ENTS[ei],a=parseVec(v,3);T.delete(ei);
+      if(a&&ei>0&&X&&X.hasGeo&&X.box&&!e.scr&&!WORLDLIKE[e.cls]&&a.some(x=>x%360))T.set(ei,a);};
+    MAP.ents.forEach((e,ei)=>{if(e.kvl.angles!=null)put(ei,e.kvl.angles);});
+    // (its Modify row's key counts, set there or in Class specs)
+    for(const m of MOD.ents)if(m.ei!=null&&MAP.ents[m.ei]&&!m.del)put(m.ei,modKv(m,'angles'));}
+  TURN=T;}
+turnKey=function(){return'/'+[...TURN].map(x=>x[0]+':'+x[1].join(' ')).join(',');};
+entAng0=function(ei){const a=TURN.get(ei);return a?a.slice():[0,0,0];};
+// the point it turns about: its origin brush's middle or its "origin" key; with neither the game
+// has it at the world's 0 0 0
+function turnPivot(ei){const b=ENTS[ei].box;return b.none?[0,0,0]:b.origin.slice();}
+function brTurn(ei){const a=TURN.get(ei);return a?{R:m3ang(a),o:turnPivot(ei),t:[0,0,0],yaw:0,ang:a.slice()}:null;}
+// the turn, and then what a door does on top of it (X: its swing or slide, or null)
+function turnThen(T,X){
+  if(!X)return T;
+  return{R:m3m(X.R,T.R),o:T.o,t:vsub(xfP(X,T.o),T.o),yaw:0,ang:[T.ang[0],T.ang[1]+(X.yaw||0),T.ang[2]]};}
+// ...and Modify's move (d). An entity with no origin has its brushes moved when a .map is saved,
+// and turns about 0 0 0 after that, so the move turns too
+function turnMoved(ei,X,d){
+  if(!d)return X;
+  if(!X)return{R:M3I,o:[0,0,0],t:d,yaw:0};
+  if(TURN.has(ei)&&ENTS[ei].box.none&&D.kind!=='bsp')d=m3v(X.R,d);
+  return Object.assign({},X,{t:vadd(X.t,d)});}
 const _doorXf=doorXf;
 doorXf=function(ei){
-  const X=_doorXf(ei),t=brOffset(ei);if(!t)return X;
-  if(!X)return{R:[1,0,0,0,1,0,0,0,1],o:[0,0,0],t:t,yaw:0};
-  return{R:X.R,o:X.o,t:[X.t[0]+t[0],X.t[1]+t[1],X.t[2]+t[2]],yaw:X.yaw};
-};
-// what moves a brush entity the row has moved (not a door): its box, as a door's, for what
-// draws a moved door's box (the selection's outline, Fly to's bounds)
+  let X=_doorXf(ei);const T=brTurn(ei);
+  if(T&&!EXP.mov.has(ei))X=turnThen(T,X);        // (Simulate and an exploder's run count from its angles already)
+  return turnMoved(ei,X,brOffset(ei));};
+errXf=function(ei,t){return turnMoved(ei,brTurn(ei),t)||{R:M3I,o:[0,0,0],t:[0,0,0]};};
+entPl=function(ei,q){const T=TURN.size&&brTurn(ei);if(!T)return q;
+  const n=xfN(T,q);return[n[0],n[1],n[2],vdot(n,xfP(T,[q[0]*q[3],q[1]*q[3],q[2]*q[3]]))];};
+// Whatever poses an entity (a door, Simulate, an exploder, Modify) puts it where all of them together
+// have it, starting from its geometry as the map has it, which they share: one that takes hold of
+// it later would else take where it is now for that.
+const _entPose=entPose;
+entPose=function(d){
+  if(!d.gm&&POSED.sc===SC&&POSED.m.has(d.ei))d.gm=POSED.m.get(d.ei);
+  _entPose(d,doorXf(d.ei));};
+// Simulate turns one with no origin about where the game has it, once its angles turn it
+const _objState=objState;
+objState=function(ei){
+  if(OBJ.st.has(ei))return OBJ.st.get(ei);
+  const s=_objState(ei),d=s.d;
+  if(TURN.has(ei)&&ENTS[ei].box.none){for(let k=0;k<3;k++){d.mins[k]+=d.o[k];d.maxs[k]+=d.o[k];}d.o=[0,0,0];s.pos=[0,0,0];}
+  return s;};
+// what moves a brush entity the row has moved, or its angles turn (not a door): its box, as a
+// door's, for what draws a moved door's box (the selection's outline, Fly to's bounds)
 const _movObj=movObj;
-movObj=function(ei){const d=_movObj(ei);if(d||!brOffset(ei))return d;
+movObj=function(ei){const d=_movObj(ei);if(d||(!TURN.has(ei)&&!brOffset(ei)))return d;
   const I=brInfo(ei);if(!I.d){const b=ENTS[ei].box;I.d={ei:ei,o:b.origin.slice(),mins:b.mins.slice(),maxs:b.maxs.slice(),gm:null};}return I.d;};
-const brPosed=new Map();      // ei -> the offset its geometry was last put at
+const brPosed=new Map();      // ei -> the turn and offset its geometry was last put at
 function brPose(ei){
   const door=DOORS&&DOORS.get(ei);
   if(door){doorPose(door);return;}
@@ -177,13 +226,25 @@ function brPose(ei){
 }
 function brSync(){
   if(!gl||!MAP)return;
-  const want=new Map();
-  for(const m of MOD.ents)if(brRow(m)){const t=brOffset(m.ei);if(t)want.set(m.ei,t.join(','));}
+  const want=new Map(),was=TURN;turnCalc();
+  for(const[ei,a]of TURN)want.set(ei,a.join(' ')+'|'+(brOffset(ei)||[]).join(','));
+  for(const m of MOD.ents)if(brRow(m)&&!want.has(m.ei)){const t=brOffset(m.ei);if(t)want.set(m.ei,'|'+t.join(','));}
   let moved=false;
+  for(const ei of new Set([...was.keys(),...TURN.keys()]))if(String(was.get(ei))!==String(TURN.get(ei))){
+    try{PG=null;PGP=null;EXP.solid=null;EXP.grid=null;}catch(_e){}   // what the paths, the player and debris bump into
+    const s=OBJ.st.get(ei);                      // Simulate starts from the new angles
+    if(s){if(EXP.mov.has(ei)||OBJ.runs.has(ei))s.ang0=entAng0(ei);else OBJ.st.delete(ei);}}
   for(const[ei,k]of want)if(brPosed.get(ei)!==k){brPose(ei);brPosed.set(ei,k);moved=true;}
   for(const ei of[...brPosed.keys()])if(!want.has(ei)){brPose(ei);brPosed.delete(ei);moved=true;}
-  if(moved){rebuildSelection();lineDirty=true;requestDraw();}
+  if(moved){errStale();rebuildSelection();lineDirty=true;requestDraw();}
 }
+// the page's first look at the map, once there is something to draw on
+const _initGL=initGL;
+initGL=function(){const r=_initGL.apply(this,arguments);setTimeout(()=>{try{brSync();}catch(err){console.error(err);}},0);return r;};
+// r_showtris's data made anew has every entity as the map has it: the doors are put back by the
+// page, these here
+const _gvRebuild=gvRebuild;
+gvRebuild=function(){_gvRebuild();if(GVNEW&&GV)for(const ei of brPosed.keys())if(!(DOORS&&DOORS.has(ei)))brPose(ei);};
 const _modRender=modRender;
 modRender=function(){_modRender();try{brSync();}catch(err){console.error(err);}try{edSaveButtons();}catch(_e){}try{edCopyBtn();}catch(_e){}
   try{if(EON()&&!!ED._entOnly!==edEntOnly())edPanel();}catch(_e){}   // the tools on or off as Modify's selection changes
@@ -197,6 +258,7 @@ modRender=function(){_modRender();try{brSync();}catch(err){console.error(err);}t
 function edSaveButtons(){
   const sm=$('bModSaveMap'),sb=$('bModSaveBsp');if(!sm||!sb)return;
   if(sb.dataset.title==null)sb.dataset.title=sb.title;
+  if(!edSavedNow())sm.disabled=false;      // (everything undone after a save can be saved too)
   if(ED.n>0){sm.disabled=false;sb.disabled=true;
     sb.title='Brushes, patches or terrain changed, and a .bsp holds them compiled: use Save as .map (then Compile map makes the .bsp)';}
   else sb.title=sb.dataset.title;
@@ -409,7 +471,7 @@ window.MOHAA_EDIT_CAM=function(c){
 // planes, texture shift / rotation / scale. Changes are steps in Modify's Undo (its
 // snapshots carry how many brush changes are applied: ED.n), and they go into Modify's
 // recovery file. A .bsp's brushes are compiled: once they change, the map saves as .map.
-const ED={all:[],n:0,saved:0,sel:null,face:-1,lit:false,busy:false};
+const ED={all:[],n:0,saved:0,cut:null,sel:null,face:-1,lit:false,busy:false};
 const WMAX=65536;                          // q3map's MAX_WORLD_COORD
 const num=(v,lo=-WMAX,hi=WMAX)=>{const x=Number(String(v).trim());if(String(v).trim()===''||!isFinite(x)||x<lo||x>hi)throw new Error('"'+v+'" is not a number from '+lo+' to '+hi);return x;};
 const vadd=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
@@ -581,12 +643,30 @@ function edGoto(n,sel){
   while(ED.n<n){edTextApply(ED.all[ED.n],false);ED.n++;}
   edRebuild(sel!==undefined?sel:(ED.all[Math.max(0,ED.n-1)]||{}).sel);
 }
+// ---- what the last save holds ------------------------------------------------------------
+// The first ED.saved changes of the list, and then ED.cut: changes it holds that aren't in the list any
+// more, because they were undone after the save and a new change took their place. Their number alone
+// doesn't tell: Save, Undo and a new change give the same number again with something else in it.
+const edSavedNow=()=>ED.n===ED.saved&&!ED.cut;
+// the changes made so far, as a Save or Compile takes them along
+const edMark=()=>ED.all.slice(0,ED.n);
+// that save is written: how much of it is still in the list (a shape can have been built again since, or
+// something undone and another change made)
+function edMarkSaved(ops){
+  if(!ops)return;
+  let k=0;while(k<ops.length&&ED.all[k]===ops[k])k++;
+  ED.saved=k;ED.cut=k<ops.length?ops.slice(k):null;}
+// a new change comes after the ones made so far: the undone ones after them can't be redone any more
+function edDropUndone(){
+  if(ED.n<ED.saved){ED.cut=ED.all.slice(ED.n,ED.saved).concat(ED.cut||[]);ED.saved=ED.n;}
+  ED.all.length=ED.n;}
 function edDo(at,del,ins,sel,what){
+  edTurnGuard([{at:at,del:del,ins:ins}]);
   if(ED.crlf==null)ED.crlf=/\r\n/.test(D.srcText.slice(0,20000));
   if(ED.crlf)ins=ins.replace(/\r?\n/g,'\r\n');               // the file's own line endings
   try{if(MOD.edit>=0)modEditClose(true);}catch(_e){}
   modHist();
-  ED.all.length=ED.n;ED.all.push({at:at,del:ownStr(del),ins:ownStr(ins),sel:sel});
+  edDropUndone();ED.all.push({at:at,del:ownStr(del),ins:ownStr(ins),sel:sel});
   try{edTextApply(ED.all[ED.n],false);}catch(err){ED.all.pop();MOD.undo.pop();throw err;}
   ED.n++;
   edRebuild(sel);
@@ -640,8 +720,12 @@ function edNewLines(L){
 const _infoPrim=infoPrim;
 infoPrim=function(pi){
   _infoPrim.apply(this,arguments);
-  if(!EDNEW.has(pi))return;
   const b=$('infoBody');if(!b)return;
+  {const r=SC.prims[pi];
+    if(r&&TURN.has(r.ent)){const n=document.createElement('div');n.className='note warn';
+      n.textContent='Drawn turned: "angles" '+edTurnA(r.ent)+' on '+entName(r.ent)+' turn it about its origin when the level loads. Numbers here that come from the brush\'s own text are the ones before that turn.';
+      b.insertBefore(n,b.firstChild);}}
+  if(!EDNEW.has(pi))return;
   const d=document.createElement('div');d.className='note warn';
   d.textContent='New: added or changed in the Map Editor and not saved yet, so it isn\'t in the map\'s file (nor in a .bsp) until Save as .map or Compile writes it. '+
     'It is drawn, outlined in amber, and can be clicked even when a Show button hides its kind (Caulk, Clips, Nodraw...). Undo takes it back.';
@@ -657,6 +741,8 @@ function edRebuild(sel){
   // script objects posed by Simulate stay posed through the rebuild (see objStash)
   let poses=[];try{poses=objStash();}catch(err){console.error(err);}
   if(GVNEW)gvFree();           // recomputed vis data is matched to the new scene below
+  else if(GV)for(const ei of TURN.keys()){const g=POSED.sc===SC?POSED.m.get(ei):null;if(g&&g.gv)doorGv({ei:ei,o:ENTS[ei].box.origin,mins:ENTS[ei].box.mins,maxs:ENTS[ei].box.maxs},g.gv,null);}
+  TURN=new Map();
   // The .bsp's baked light belongs to the text it was compiled from: once the text differs,
   // the view draws the .map's own faces at full brightness. It is kept, and comes back as
   // soon as Undo (or an edit that undoes another) brings the text back to that very text.
@@ -679,7 +765,7 @@ function edRebuild(sel){
   try{CULL.fk=CULL.fb=null;}catch(_e){}
   try{PG=null;PGP=null;GRID.fk='';GRID.key='';}catch(_e){}     // the player collision (traces, the grid's focus) from the new geometry
   edNewCalc();
-  buildEntities();prepMaterials();prepSeeThrough();doorsInit();expInit();
+  buildEntities();turnCalc();prepMaterials();prepSeeThrough();doorsInit();expInit();
   ENTPRIMS=null;LINE_STARTS=null;TRACEBR=null;_texCounts=null;TEXUSE=null;SEARCH=null;TARGETED_BY=null;LBLOCC=null;
   GAME_TN=null;PNIDX=null;ENTVIS=null;
   // how far Modify has moved each brush entity, from the anchor it had before this change
@@ -822,7 +908,7 @@ function edTexApplySel(tx,tile){
 // On a brush: the face clicked (or picked in Exact values), else every face; on a terrain
 // block: every patch. The eyedropper takes a face's or terrain patch's tiling with its
 // texture and gives both to the selection.
-// the middle of one side of a brush as drawn (the average of its corners), or null
+// the middle of one side of a brush (the average of its corners), where its text has it, or null
 function edSideCentre(pi,side){
   const r=SC.prims[pi];if(!r)return null;
   const c=[0,0,0];let n=0;
@@ -830,7 +916,7 @@ function edSideCentre(pi,side){
     if(SC.faceSide[fc]!==side)continue;
     const v0=SC.faceV0[fc],vn=SC.faceVN[fc];
     for(let v=v0;v<v0+vn;v++){c[0]+=SC.pos[v*3];c[1]+=SC.pos[v*3+1];c[2]+=SC.pos[v*3+2];n++;}}
-  return n?[c[0]/n,c[1]/n,c[2]/n]:null;
+  return n?edTextPt(r.ent,[c[0]/n,c[1]/n,c[2]/n]):null;      // (a texture is laid by the brush's own text)
 }
 // Lays a taken tiling on face f so the picture sits on it as it did on the face it came from.
 // The texture is drawn from the map's own coordinates, so the same shift on a face somewhere else
@@ -1125,6 +1211,7 @@ function edTrim(on){
   if(!on)edTrimFlush();                                       // presses still waiting are made first
   if(on){if(MOD.trim)modTrim(false);if(!edJoinPrims().length){flash('Select a brush first');return;}
     if(ED.tool==='move'&&edCopySet().pts){flash(ED_TRIM_ENTS);return;}
+    if(edTurnedSel()>=0){flashWarn(edTurnSay(edTurnedSel()));return;}
     stopCamera();ED.trimN=0;}
   ED.trim=!!on;edPanel();
   flash(on?(ED.tool==='move'?'Trim: W A S D / arrows move the selection, Space / C up and down':'Trim: W A S D / arrows / Space / C push the brush\'s face (or a wire\'s end) that way out, Shift+key pulls it in')+
@@ -1249,6 +1336,9 @@ window.addEventListener('keyup',e=>{
   if(kl===' '||CAM_KEYS_FREE.has(kl)||CAM_KEYS_RAD.has(kl)){e.preventDefault();e.stopPropagation();}},true);
 // a click (in the view or on a button), or leaving the window, also makes the waiting presses
 window.addEventListener('mousedown',e=>{if(e.target===glcv)edTrimFlush();},true);
+// a setting of the shape just made, still waiting to be built, comes before what the press does
+// (it may let go of the shape, or start a new one)
+window.addEventListener('mousedown',e=>{if(_edRmkT&&!(e.target&&e.target.closest&&e.target.closest('[data-edspw]')))edRemakeFlush();},true);
 window.addEventListener('click',()=>edTrimFlush(),true);
 window.addEventListener('blur',()=>edTrimFlush());
 // ---- the trim arrows: as Modify's Trim origin draws them on an entity, on the selected brushes
@@ -1647,6 +1737,7 @@ const edIsOriginBrush=pr=>!!pr&&pr.kind===0&&!!pr.d&&!!pr.d.faces&&pr.d.faces.so
 // an origin brush (the compiler takes none in the world). rest: brushes
 // of other entities selected too, moved as Move into moves them. One Undo.
 function edEntsToWorld(whole,rest){
+  {const t=whole.find(ei=>TURN.has(ei));if(t!=null)throw new Error(edTurnSay(t));}
   rest=rest||[];
   const W=MAP.ents[0],end=W?D.srcText.lastIndexOf('}',W.te-1):-1;
   if(!W||end<W.ts)throw new Error('the world\'s block can\'t be found in the text');
@@ -1767,7 +1858,8 @@ function edJoin(ti){
 function edOriginFor(P,needBrush){
   const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];let ob=null;
   for(const pi of P){const r=SC.prims[pi];if(!r||!isFinite(r.mins[0]))continue;
-    const a=r.mins,b=r.maxs;
+    let a=r.mins,b=r.maxs;
+    if(TURN.has(r.ent)){const w=edTextBox(pi),t=brOffset(r.ent)||[0,0,0];if(!w)continue;a=vadd(w.mn,t);b=vadd(w.mx,t);}
     if(r.origin){ob=[0,1,2].map(k=>(a[k]+b[k])/2);continue;}
     for(let k=0;k<3;k++){if(a[k]<mn[k])mn[k]=a[k];if(b[k]>mx[k])mx[k]=b[k];}}
   if(needBrush&&!ob)return null;
@@ -1805,6 +1897,95 @@ function edNoOriginSel(){
   if(!c||!c.ents.length)return null;
   const L=c.ents.filter(edNoOrigin);if(!L.length)return null;
   return{L:L,fix:L.filter(ei=>String(edClsOf(ei)).toLowerCase()!=='func_rotatingdoor'),n:c.ents.length};}
+// ---- a brush entity turned by its "angles": the note, the two ways out of it, and the guard -----
+// a brush's faces where it is drawn: turned with its entity, for what takes over its shape or place
+// (Cut intersects' cutter, Match dimensions, Resize landing on it)
+function edFacesDrawn(pi){
+  const r=SC.prims[pi],fs=edFaces(edPrOfPi(pi));if(!TURN.has(r.ent))return fs;
+  const X=doorXf(r.ent);for(const f of fs)f.p=[0,3,6].flatMap(i=>xfP(X,f.p.slice(i,i+3)));
+  return fs;}
+// a drawn point of an entity's brush as its text has it, before the turn
+function edTextPt(ei,p){
+  const X=TURN.has(ei)?doorXf(ei):null;if(!X)return p;
+  const d=vsub(vsub(p,X.t),X.o),R=X.R;return[0,1,2].map(k=>X.o[k]+R[k]*d[0]+R[3+k]*d[1]+R[6+k]*d[2]);}
+const edTurnA=ei=>(TURN.get(ei)||[]).map(fmt).join(' ');
+function edTurnSay(ei){return entName(ei)+' is turned by its "angles" ('+edTurnA(ei)+'). Over Class specs, "Take the angles away" if its brushes are turned already, else "Put the turn into its brushes"';}
+// the first turned entity with a brush selected, or -1
+function edTurnedSel(){if(TURN.size)for(const pi of edJoinPrims()){const r=SC.prims[pi];if(r&&TURN.has(r.ent))return r.ent;}return -1;}
+// Move, Resize, Clip or Slide pressed on one (or on a selection with one in it): it is selected, so the
+// buttons are there, and the tool stops
+function edTurnStop(x,y){
+  if(!TURN.size)return;
+  const h=edHit(x,y),q=edPrimOfHit(h);let ei=-1;
+  if(q&&TURN.has(q.ei)){ei=q.ei;const k=edKeyOfPrim(q.pi);if(k&&!SEL.has(k))edSelectHit(h);}
+  else if((q&&SEL.has(edKeyOfPrim(q.pi)))||(ED.tool==='clip'&&ED.sel))ei=edTurnedSel();
+  if(ei>=0)throw new Error(edTurnSay(ei));}
+// the points in a brush's or patch's text, as numbers (a patch's s and t aren't among them)
+function edTextPts(t){
+  const out=[];
+  for(const ln of String(t||'').split('\n')){const s=ln.trim();if(s[0]!=='(')continue;
+    const row=/^\(\s*\(/.test(s),g=s.match(/\(\s*-?[\d.][^()]*\)/g)||[];
+    for(const p of row?g:g.slice(0,3)){const v=p.slice(1,-1).trim().split(/\s+/).map(Number);if(v.length>=3)out.push(v[0],v[1],v[2]);}}
+  return out;}
+// A change to the text that would reshape, move, add or take elsewhere a brush of a turned entity is
+// refused; textures, contents, keys and deleting are fine.
+function edTurnGuard(ops){
+  if(!TURN.size||ED.turning)return;
+  let left=-1;
+  const at=op=>{for(const ei of TURN.keys()){const e=MAP.ents[ei];if(op.at>=e.ts&&op.at<e.te)return ei;}return -1;};
+  for(const op of ops){const ei=at(op);if(ei<0)continue;
+    const a=edTextPts(op.del),b=edTextPts(op.ins);
+    if(!b.length){if(a.length)left=ei;continue;}
+    if(a.length!==b.length||a.some((v,i)=>!(Math.abs(v-b[i])<0.002)))throw new Error(edTurnSay(ei));}
+  if(left>=0&&ops.some(op=>at(op)<0&&edTextPts(op.ins).length))throw new Error(edTurnSay(left));}
+// a brush's or patch's bounds by its text
+function edTextBox(pi){
+  const r=SC.prims[pi],pr=r&&MAP.ents[r.ent].prims[r.bn];if(!pr)return null;
+  try{if(pr.kind===0)return edBounds(edFaces(pr));
+    const P=edPatchData(pr).pts,mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
+    for(let i=0;i<P.length;i+=5)for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],P[i+k]);mx[k]=Math.max(mx[k],P[i+k]);}
+    return{mn:mn,mx:mx};}catch(_e){return null;}}
+function edTurnEnts(){const c=TURN.size?edClsTargets():null;return c?c.ents.filter(ei=>TURN.has(ei)):[];}
+function edTurnHtml(){
+  let L=[];try{L=edTurnEnts();}catch(_e){}
+  if(!L.length)return'';
+  const one=L.length===1,none=L.filter(ei=>ENTS[ei].box.none).length;
+  return'<div class="co" style="margin-top:6px;color:var(--warn)">\u26a0 '+(one?'Its "angles" ('+esc(edTurnA(L[0]))+') turn it':'"angles" turn '+L.length+' of the entities selected, each')+
+    ' about its origin when the level loads, on top of the way its brushes lie. It is drawn as the game will have it.'+
+    (none?' With no "origin" that is about the world\'s 0 0 0.':'')+'</div><div class="row" style="gap:4px;margin-top:2px;flex-wrap:wrap">'+
+    edBtn('bEdTurnIn','Put the turn into '+(one?'its':'their')+' brushes',esc('Keep it as it is drawn now: the brushes themselves are turned and the "angles" key goes, so that they can be moved and reshaped. (A script that reads or adds to its angles then finds 0 0 0.) One Undo.'))+
+    edBtn('bEdTurnOff','Take the angles away',esc('Keep the brushes as the map has them: the "angles" key goes and the turn with it. The one to use when the brushes have been turned already and the key turns them once more. Modify\'s Undo (Alt+Z) puts it back.'))+'</div>';}
+// the change that takes a key out of an entity's block, its whole line, or null when it isn't there
+function edKeyOutOp(ei,name){
+  const e=MAP.ents[ei],first=e.prims.filter(Boolean).reduce((a,pr)=>Math.min(a,pr.ts),e.te),b=D.srcText.indexOf('{',e.ts);
+  if(b<0||b>first)throw new Error('entity '+ei+'\'s block can\'t be found in the text');
+  const m=new RegExp('"'+name+'"[ \\t]+"[^"\\r\\n]*"','i').exec(D.srcText.slice(b+1,first));if(!m)return null;
+  const at=b+1+m.index,cut=D.srcText.slice(at-2,at)==='\r\n'?2:D.srcText[at-1]==='\n'?1:0;
+  return{at:at-cut,del:D.srcText.slice(at-cut,at+m[0].length),ins:'',sel:null};}
+function edTurnIn(){
+  const L=edTurnEnts();if(!L.length)throw new Error('select a brush entity its "angles" turn first');
+  const ops=[],K=edSelKeep(),was=L.map(edTurnA);
+  for(const ei of L){const G=m3ang(TURN.get(ei)),C=turnPivot(ei);
+    if(ENTS[ei].box.none&&brOffset(ei))throw new Error(entName(ei)+' has no "origin" and Modify has moved it: save the map first, or give it an origin');
+    for(const pr of MAP.ents[ei].prims){if(!pr)continue;if(pr.kind===2)throw new Error('a terrain block doesn\'t turn');
+      ops.push({at:pr.ts,del:D.srcText.slice(pr.ts,pr.te),ins:edRotText(pr,G,C).text,sel:null});}
+    const k=edKeyOutOp(ei,'angles');if(k)ops.push(k);}
+  ED.turning=true;
+  try{edDoMany(ops,L.length===1?entName(L[0])+' looks the same: the turn ('+was[0]+') is in its brushes now, and its "angles" key is gone. Undo (Alt+Z) puts both back':
+    L.length+' entities look the same: their turns are in their brushes now, and their "angles" keys are gone. Undo (Alt+Z) puts them back');}
+  finally{ED.turning=false;}
+  // the key goes from their Modify rows too, or saving would write it back
+  let ch=false;const no=x=>x[0].toLowerCase()!=='angles';
+  for(const m of MOD.ents)if(L.includes(m.ei)){m.kv=m.kv.filter(no);if(m.orig)m.orig=m.orig.filter(no);ch=true;}
+  if(ch)modChanged(true);
+  edSelBack(K);}
+function edTurnOff(){
+  const L=edTurnEnts();if(!L.length)throw new Error('select a brush entity its "angles" turn first');
+  const rows=L.map(modRowFor);modHist();
+  for(const m of rows)m.kv=m.kv.filter(x=>x[0].toLowerCase()!=='angles');
+  modChanged(true);lineDirty=true;
+  flash((L.length===1?entName(L[0])+' has':L.length+' entities have')+' no "angles" now: the brushes stand as the map has them. Compile to see it in the game');
+  edPanel();}
 // the warning over Class specs, for one entity selected or many (after Select all), with the
 // buttons that give them an origin, select every entity in the map with the warning, or give
 // every crate and barrel one
@@ -2435,41 +2616,45 @@ modRestore=function(s){if(typeof s==='string')s=JSON.parse(s);_modRestore2(s);
     if(Array.isArray(s.esel)&&s.esel.length){SEL.clear();lastHit=null;
       for(const k of s.esel){const n=+String(k).slice(1);if(k[0]==='p'?n<SC.prims.length:k[0]==='e'?n<MAP.ents.length:false)SEL.add(k);}
       try{selectionChanged();}catch(_e){}lineDirty=true;requestDraw();}}};
+// how many brush changes lie between the map now and the last save: those made since, and those it
+// holds that have been undone (texture clicks still waiting to be made are one more)
+const edUnsavedN=()=>Math.abs(ED.n-ED.saved)+(ED.cut?ED.cut.length:0)+(edTxQ?1:0);
 // unsaved: Modify's work or brush changes since the last .map save
 const _modUnsaved=modUnsaved;
-// (texture clicks still waiting to be made count too)
-modUnsaved=function(){const u=_modUnsaved();if(ED.n===ED.saved&&!edTxQ)return u;return Object.assign({nw:0,ch:0},u||{},{br:ED.n+(edTxQ?1:0)});};
+// (texture clicks still waiting to be made count too, and undoing everything the save holds is a change)
+modUnsaved=function(){const u=_modUnsaved();if(edSavedNow()&&!edTxQ)return u;return Object.assign({nw:0,ch:0},u||{},{br:Math.max(1,edUnsavedN())});};
 const _modSave2=modSave;
 modSave=function(kind){
-  edTxFlush();
+  edTxFlush();edRemakeFlush();
   if(kind==='bsp'&&ED.n>0){const s='Brushes, patches or terrain changed, and a .bsp holds them compiled: Save as .map (a compiler turns it into a .bsp)';flash(s);$('modStat').textContent=s;modCloseAbort();return;}
-  ED.saving=kind;
-  // only brushes changed: Modify's own Save has nothing to send, so the .map goes as its does
-  if(kind==='map'&&ED.n!==ED.saved&&!modSets().length&&!modNewEnts().length){
+  ED.saving=kind;ED.savingAt=edMark();
+  // only brushes changed: Modify's own Save has nothing to send, so the .map goes as its does (also
+  // with nothing new since the last save: another copy, under another name)
+  if(kind==='map'&&(ED.n>0||!edSavedNow())&&!modSets().length&&!modNewEnts().length){
     if(MOD.edit>=0)modEditClose(true);
     MOD.pendKey=modSaveKey();
     const req={kind:'map',ents:'',set:[],brushes:ED.n,mapText:modMapText(),src:D.srcFile||'',vpath:D.path||'',mapFile:(D.bsp&&D.bsp.mapFile)||'',isBsp:D.kind==='bsp',name:D.name||''};
     if(post('mohaa-modify-save\n'+JSON.stringify(req))){flash('Saving: choose where in the launcher');return;}
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([req.mapText],{type:'text/plain'}));
     a.download=(D.name||'map')+'_modified.map';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
-    ED.saved=ED.n;ED.saving=null;edNewSync();return;}
+    edMarkSaved(ED.savingAt);ED.saving=ED.savingAt=null;edNewSync();return;}
   _modSave2(kind);
 };
 // Discard on closing lets the brush changes go too (and their kept copy)
 const _modDiscardClose=modDiscardClose;
-modDiscardClose=function(){ED.saved=ED.n;edNewSync();_modDiscardClose();};
+modDiscardClose=function(){edMarkSaved(edMark());edNewSync();_modDiscardClose();};
 // closing with brush changes unsaved: the launcher's question names them, and offers no
 // Save as .bsp (a .bsp can't take them)
 const _closeViewer=closeViewer;
 closeViewer=function(force){
-  edTxFlush();
+  edTxFlush();edRemakeFlush();
   const un=!force?modUnsaved():null;
   if(un&&un.br&&inHost()){post('mohaa-close-ask\n'+JSON.stringify({new:un.nw,changed:un.ch,brushes:un.br,isBsp:false,name:D.name||''}));return;}
   if(un&&un.br&&!inHost()&&!window.confirm('There are '+un.br+' geometry changes (brushes, patches, terrain; and '+un.nw+' new, '+un.ch+' changed entities) not saved. Close anyway and lose them?'))return;
   _closeViewer(force||(un&&un.br&&!inHost()));
 };
 const _modSaved=modSaved;
-modSaved=function(ok,msg){if(ok&&ED.saving==='map'){ED.saved=ED.n;edNewSync();}ED.saving=null;return _modSaved(ok,msg);};
+modSaved=function(ok,msg){if(ok&&ED.saving==='map'){edMarkSaved(ED.savingAt);edNewSync();}ED.saving=ED.savingAt=null;return _modSaved(ok,msg);};
 // Modify's recovery file carries the brush changes (and a copy with only those is kept too).
 // The last change itself is compared as well as their number: an Undo and another change right
 // after it leave the number as it was.
@@ -2511,25 +2696,29 @@ window.MOHAA_MODIFY_RECOVERY=function(b){
 };
 
 // File > Clear unsaved geometry (the launcher): the open page goes back to its last saved
-// geometry and forgets every change after it, keeping the page open. Modify's entity work stays,
-// unless a change wrote an entity's keys (entity numbers may have moved), when the changes to
-// the map's own entities go with the geometry. The kept copy is rewritten at once.
+// geometry and forgets every change after it, keeping the page open. A change the save holds that
+// was undone comes back, also when another has taken its place. Modify's entity work stays, unless a change
+// wrote an entity's keys (entity numbers may have moved), when the changes to the map's own
+// entities go with the geometry. The kept copy is rewritten at once.
 window.MOHAA_EDIT_CLEAR_GEO=function(){
   try{
     if(typeof MAP==='undefined'||!MAP||!ED.all)return;
-    const keep=Math.min(ED.saved||0,ED.n),gone=ED.all.slice(keep,ED.n);
-    if(!gone.length)return;
-    const touched=gone.some(o=>o&&((o.del||'')+(o.ins||'')).indexOf('"')>=0);
+    const keep=ED.saved||0,gone=ED.all.slice(keep,Math.max(keep,ED.n)),redo=ED.all.slice(ED.n,Math.max(keep,ED.n)),back=ED.cut||[];
+    const nb=redo.length+back.length;
+    if(!gone.length&&!nb){flash('The geometry here is as it was last saved: nothing to clear');return;}
+    const touched=gone.concat(redo,back).some(o=>o&&((o.del||'')+(o.ins||'')).indexOf('"')>=0);
     if(ED.carry)edCarryEnd();
     if(ED.match)edMatchEnd();
     edGoto(keep,null);
     ED.all.length=keep;ED.n=keep;
+    for(const o of back){edTextApply(o,false);ED.all.push(o);ED.n++;}
+    if(back.length){ED.saved=ED.n;ED.cut=null;edRebuild(null);}
     MOD.undo.length=0;MOD.redo.length=0;
     if(touched){MOD.ents=MOD.ents.filter(m=>m.ei==null);MOD.sel=-1;MOD.multi.clear();}
     SEL.clear();selectionChanged();
     modChanged(true);try{edPanel();edCopyBtn();}catch(_e){}
     _modBkKey=null;modBackupNow();
-    flash('Unsaved geometry cleared: '+gone.length+' change'+(gone.length===1?'':'s')+' forgotten'+(touched?'; changes to the map\'s own entities went with them':''));
+    flash('Unsaved geometry cleared: '+[gone.length?gone.length+' change'+(gone.length===1?'':'s')+' forgotten':'',nb?nb+' saved one'+(nb===1?'':'s')+' you had undone back in place':''].filter(Boolean).join(', ')+(touched?'; changes to the map\'s own entities went with them':''));
   }catch(err){console.error(err);flash('Could not clear the unsaved geometry here: '+err.message);}
 };
 
@@ -3101,7 +3290,9 @@ function edSelBehind(H){
   for(const k of SEL){if(k[0]!=='p'){other=true;continue;}
     const r=SC.prims[+k.slice(1)],pr=r&&MAP.ents[r.ent]&&MAP.ents[r.ent].prims[r.bn];
     if(!pr||pr.kind!==0||!pr.d||!pr.d.faces||!pr.d.faces.length){other=true;continue;}
-    if(lists.length<24)lists.push(pr.d.faces);else other=true;}
+    // (where it is drawn: turned by its entity's angles, moved in Modify, or a door that has swung)
+    const X=r.ent>0?doorXf(r.ent):null;
+    if(lists.length<24)lists.push(X?pr.d.faces.map(f=>({p:[0,3,6].flatMap(i=>xfP(X,f.p.slice(i,i+3)))})):pr.d.faces);else other=true;}
   if(!lists.length||other)return;
   const key=lists.map(fs=>fs.map(f=>f.p.join(',')).join(';')).join('|');
   if(edSelCache.key!==key||edSelCache.sc!==SC){
@@ -3327,6 +3518,9 @@ function edShapeKey(ev){
     const h=ESH.el.querySelector('.amItem.hot');if(h)h.scrollIntoView({block:'nearest'});return;}
   ESH.moved=false;}
 window.addEventListener('resize',edShapeClose);
+// whether the shape has a way round with its settings as they are (a ring has none until sides are
+// left out of it)
+const edTurns=()=>!!ED_TURNS[ED.shape]||ED.shape==='spiral'||((ED.shape==='ring'||ED.shape==='pipe')&&spv('skip')>0);
 function edShapeName(){const x=ED_SHAPES.find(q=>q[0]===ED.shape)||ED_SHAPES[0];return ED_SIDED[ED.shape]?ED.sides+'-sided '+x[2]:x[2];}
 ED.tool='select';ED.drop=false;ED.shape='box';ED.sides=8;ED.terr='holes';ED.trad=192;ED.clip=null;ED.prev=null;ED.exact=false;
 let EDDRAG=null,EDHOV=null,_edHovT=0,edClipCtrl=false;
@@ -3361,14 +3555,15 @@ function edToolHtml(){
   for(const[k,l,ic,tip]of EDTOOLS){const d=off&&!ED_ENT_TOOLS.has(k);
     h+='<button class="sm'+(ED.tool===k?' on':'')+'" data-edtool="'+k+'"'+(d?' disabled':'')+' title="'+esc(tip+(d?ED_ENT_OFF:''))+'" style="flex:1 1 30%">'+ic+' '+l+'</button>';}
   h+='</div>';
-  if(ED.tool==='draw')h+=edRow('shape '+edShapeSelHtml()+
-    (ED_SIDED[ED.shape]?' sides '+edSel('edSides',Array.from({length:14},(_,i)=>i+3).map(n=>[String(n),String(n)]),String(ED.sides)):'')+'')+
-    // "in entity" (and "radial draw", where the shape has no direction of its own) on a line under the shape
+  if(ED.tool==='draw')h+=edRow('shape '+edShapeSelHtml())+edShapeParamsHtml()+
+    // "in entity", "radial draw" (where the shape has no direction of its own) and "cubical draw" on a line
+    // under the shape
     edRow('<label title="Put new brushes and patches in the selected brush entity instead of the world"><input type="checkbox" id="edIntoEnt"'+(ED.into?' checked':'')+'>in entity</label>'+
-      (edRadialOk()?'<label title="'+esc('Draw from the middle: the point you press is the centre and the outline grows out from it all round, a square (a circle for the round shapes) as far out as the mouse is. Off: the press is a corner')+'"><input type="checkbox" id="edRadial"'+(ED.radial?' checked':'')+'>radial draw</label>':''))+
+      (edRadialOk()?'<label title="'+esc('Draw from the middle: the point you press is the centre and the outline grows out from it all round, a square (a circle for the round shapes) as far out as the mouse is. Off: the press is a corner')+'"><input type="checkbox" id="edRadial"'+(ED.radial?' checked':'')+'>radial draw</label>':'')+
+      (edCubeOk()?'<label title="'+esc('Draw it as wide, as deep and as tall as each other: the outline stays square, the height follows it while you drag, and the shape is made when you let go (there is no height to set after). With radial draw it grows out from its middle. Off: any outline, then its height')+'"><input type="checkbox" id="edCube"'+(ED.cube?' checked':'')+'>cubical draw</label>':''))+
     // Draw any axis and Match dimensions sit on a line of their own under the shape, whatever the shape
     edRow('<button class="sm" id="bEdDPlane" title="'+esc('Which plane a new brush\'s outline is drawn on (click for the next):\nDraw any axis: the surface under the mouse, a slope too (the brush stands square on it)\nDraw XY: flat, as a floor\nDraw XZ: upright, facing y, through the point clicked\nDraw YZ: upright, facing x, through the point clicked\nThen the mouse sets its depth.')+'">▭ '+({any:'Draw any axis',xy:'Draw XY',xz:'Draw XZ',yz:'Draw YZ'}[ED.dplane||'any'])+'</button>'+
-    '<button class="sm'+(ED.match?' on':'')+'" id="bEdMatch" '+(ED.match||edHasBrush()?'':' disabled')+' title="'+esc('Match dimensions (green until you click), greyed out until a brush is selected: with a brush selected, press this, then click another brush or any entity (a script-spawned trigger too). The selected brushes become boxes of its size, turned the way it is, and stay where they are. An entity gives its outer box, a path node its small cube. The one clicked is not changed. One Undo.\n\nEsc cancels')+'">⧉ Match dimensions</button>')+(ED.tool==='draw'?edShapeParamsHtml():'');
+    '<button class="sm'+(ED.match?' on':'')+'" id="bEdMatch" '+(ED.match||edHasBrush()?'':' disabled')+' title="'+esc('Match dimensions (green until you click), greyed out until a brush is selected: with a brush selected, press this, then click another brush or any entity (a script-spawned trigger too). The selected brushes become boxes of its size, turned the way it is, and stay where they are. An entity gives its outer box, a path node its small cube. The one clicked is not changed. One Undo.\n\nEsc cancels')+'">⧉ Match dimensions</button>');
   if(ED.tool==='terrain'){h+=edRow(edSel('edTerrMode',[['holes','cut / fill triangles'],['raise','raise / lower'],['flatten','flatten'],['smooth','smooth'],['paint','paint texture'],['new','draw a new block'],['fill','fill holes in cells']],ED.terr)+
     (['raise','flatten','smooth'].indexOf(ED.terr)>=0?' radius '+edSel('edTrad',[64,128,192,256,384,512,768,1024].map(n=>[String(n),String(n)]),String(ED.trad)):'')+
     (ED.terr==='new'?'<label title="Where the new block touches other terrain it takes its heights, its other edges stay at the height drawn, and the ground between carries on smoothly from them. Off: flat at the height drawn"><input type="checkbox" id="edTFit" checked>meet the terrain round it</label>':''));
@@ -3481,14 +3676,15 @@ function edHelp(){
     if(edHasBrush())return'Brushes selected.\n'+B('Alt+C: copy them (the copy follows the mouse until you click)','Alt+Delete or Delete: delete them','Alt+Q: turn them 90° (Alt+Shift+Q back)','Alt+Z / Alt+Y: undo / redo','Alt+click: select every brush with that texture','Ctrl+click a script_object or other brush entity: select all its brushes','Shift+click: add to the selection or take out','Esc: let go of the selection','Grid '+g);
     return'Pick a tool above to build in the view.\n'+B('Click a brush, patch or terrain block to select it','Ctrl+click a script_object or other brush entity: select all its brushes','Shift+click: add to the selection or take out','Grid '+g);}
   if(t==='draw'){
-    if(EDDRAG&&EDDRAG.phase==='height')return'Move the mouse to set the height, then click to make it.\n'+B(ED_TURNS[ED.shape]?'Tab: turn it a quarter round (Shift+Tab back)':'','Esc: cancel');
+    if(EDDRAG&&EDDRAG.phase==='height')return'Move the mouse to set the height, then click to make it.\n'+B(edTurns()?'Tab: turn it a quarter round (Shift+Tab back)':'','Esc: cancel');
     const sn=(ED_SHAPES.find(x=>x[0]===ED.shape)||[])[4],any=ED.dplane==null||ED.dplane==='any';
     if(EDDRAG&&EDDRAG.free&&EDDRAG.phase==='outline')return'Click each corner, or hold the button and trace: a corner is made where your line turns.\n'+
       B('While tracing, tap Shift, Ctrl or Alt: a corner here','Close it: click the first (green) corner, double-click or Enter','Backspace: take back a corner','Esc or right-click: cancel','Corners land on the grid ('+g+')');
     if(ED.shape==='freehand')return'Click or trace the corners of any outline on a floor, wall, ceiling or slope, close it, then set its depth.\n'+
       B(any?'On a slope, Ctrl / Alt at the first corner turn the drawing plane':'','Shift+click: select brushes without drawing',sn);
-    return'Drag on '+({any:'a floor, wall, ceiling or slope',xy:'any surface (the outline lies flat, XY)',xz:'any surface (the outline stands upright facing y, XZ)',yz:'any surface (the outline stands upright facing x, YZ)'}[ED.dplane||'any'])+' to draw the '+edShapeName()+'\'s outline (grid '+g+'), then set its height. It gets the texture below.\n'+
-      B(ED_TURNS[ED.shape]?'It rises toward where the drag ends, along its longer side':'',ED_TURNS[ED.shape]?'Tab: turn it a quarter round (Shift+Tab back)':'',
+    const cube=ED.cube&&edCubeOk();
+    return'Drag on '+({any:'a floor, wall, ceiling or slope',xy:'any surface (the outline lies flat, XY)',xz:'any surface (the outline stands upright facing y, XZ)',yz:'any surface (the outline stands upright facing x, YZ)'}[ED.dplane||'any'])+(cube?' to draw the '+edShapeName()+', as tall as it is wide and deep (grid '+g+'). Let go to make it. It gets the texture below.\n':' to draw the '+edShapeName()+'\'s outline (grid '+g+'), then set its height. It gets the texture below.\n')+
+      B((ED_SP[ED.shape]||[]).length||ED_SIDED[ED.shape]?'Its settings above also change the one you just made, while it is still selected':'',ED_TURNS[ED.shape]?(cube?'It rises the way you drag the farthest':'It rises toward where the drag ends, along its longer side'):'',edTurns()?'Tab: turn it a quarter round'+(cube?' while you drag':'')+' (Shift+Tab back)':'',
         any?'Ctrl: draw the first plane square to the face, standing up it':'',any?'Alt: square to the face, along its level line':'',any?'Ctrl+Alt: flat, level with the world':'',
         'Shift+click: select brushes without drawing',sn?sn:'');}
   if(t==='resize')return'Drag a brush\'s face along its own direction, or a corner or edge (white crosses) to reshape it.\n'+B('With a patch selected, drag its control points','Shift: left / right (along edge)','Ctrl: forward / backward (across edge)','Alt: split edge (adds new vertex)','Ctrl+Shift on a face: the whole face, every edge in or out together','Ctrl+Shift on a corner: every edge meeting it longer or shorter alike (start near edge)','Ctrl+Shift on an edge: the edge longer or shorter, both ends alike (start near vertex)','Ctrl+Alt+click a corner: remove it; an edge: its corners join at its middle','Ctrl on a face: it and the opposite face together',GRID.on?'Grid '+g:'Lands flush on the brush beside it (outlined green); finer steps closer up. Grid + snaps to the grid');
@@ -3527,9 +3723,9 @@ function edToolBind(el){
   el.querySelectorAll('[data-edtool]').forEach(b=>b.onclick=()=>edSetTool(b.getAttribute('data-edtool')));
   const s=$('edShape');if(s)s.onclick=()=>edShapeOpen();
   edShapeParamsBind(el);edBrushToolsBind();
-  const n=$('edSides');if(n)n.onchange=()=>{ED.sides=+n.value;edPanel();};
   const ie=$('edIntoEnt');if(ie)ie.onchange=()=>{ED.into=ie.checked;};
   const rd=$('edRadial');if(rd)rd.onchange=()=>{ED.radial=rd.checked;};
+  const cb=$('edCube');if(cb)cb.onchange=()=>{ED.cube=cb.checked;edHelpSync();};
   const sc=$('edStepC');if(sc)sc.oninput=()=>{MOD.stepI=+sc.value;$('modStep').value=MOD.stepI;$('modStepV').textContent=MOD_STEPS[MOD.stepI];$('edStepCV').textContent=MOD_STEPS[MOD.stepI];slidersPost();};
   const gp=$('edGridPC');if(gp)gp.onclick=()=>$('bGrid').click();
   const gs=$('edGridSzC');if(gs)gs.oninput=()=>setGridSize(+gs.value);
@@ -3840,7 +4036,7 @@ function edResizeHover(x,y,alt,scale,ctrl){
       key=(scale?'S':'R')+g.kind+':'+g.ids.join(',');}
     else if(scale){
       // Ctrl+Shift away from the corners and edges: the whole face that would grow or shrink
-      const hq=edPrimOfHit(edHit(x,y)),T=edScaleTarget(null,hq);
+      const hq=edPrimOfHit(edHit(x,y)),T=TURN.has(hq?hq.ei:ED.sel?ED.sel.ei:-1)?null:edScaleTarget(null,hq);
       if(T){const sp=T.pl;wEdges(H,T.w,G);pi=hq?hq.pi:SC.prims.findIndex(p=>p.ent===ED.sel.ei&&p.bn===ED.sel.bn);
         key='s:'+pi+':'+T.k;hotF={pi:pi,side:T.k};
         skip=(a,b)=>{const on=v=>Math.abs(P[v*3]*sp[0]+P[v*3+1]*sp[1]+P[v*3+2]*sp[2]-sp[3])<0.05;return on(a)&&on(b);};}}
@@ -3853,7 +4049,7 @@ function edResizeHover(x,y,alt,scale,ctrl){
         skip=(a,b)=>(near(a,A)&&near(b,B2))||(near(a,B2)&&near(b,A));}
       key=g.kind+(alt?'a':'')+':'+g.ids.join(',');}
     else if(!g){const h=edHit(x,y),q=edPrimOfHit(h);
-      if(q&&q.kind===0){const fs=edFaces(q.pr),w=edCheck(fs).ws[q.side],pl=planeOf(fs[q.side]);
+      if(q&&q.kind===0&&!TURN.has(q.ei)){const fs=edFaces(q.pr),w=edCheck(fs).ws[q.side],pl=planeOf(fs[q.side]);
         if(w){wEdges(H,w,G);pi=q.pi;key='f:'+q.pi+':'+q.side;hotF={pi:q.pi,side:q.side};
           if(pl)skip=(a,b)=>{const on=v=>Math.abs(P[v*3]*pl[0]+P[v*3+1]*pl[1]+P[v*3+2]*pl[2]-pl[3])<0.05;return on(a)&&on(b);};}}}}catch(_e){}
   key+='|'+setHover.key+'|'+[...SEL].slice(0,32).join(',');
@@ -3883,8 +4079,10 @@ function edTexHover(x,y,whole){
   try{const terr=!ED.drop&&ED.tool==='terrain',h=terr?edTerrHit(x,y):edHitT(x,y);
     if(h&&h.face>=0){const q=edPrimOfHit(h);
       if(q&&q.kind===0&&!terr){const fs=edFaces(q.pr),c=edCheck(fs);pi=q.pi;
+        const X=q.ei>0?doorXf(q.ei):null;          // (turned by its angles, moved in Modify, or a door that has swung)
+        if(X)c.ws=c.ws.map(w=>{if(!w)return w;const o=[];for(let i=0;i<w.length;i+=3)o.push(...xfP(X,[w[i],w[i+1],w[i+2]]));return o;});
         if(whole&&!ED.drop&&ED.tool==='texture'){for(const w of c.ws)if(w)wEdges(H,w,Y);key='b:'+pi;skip=()=>true;}
-        else{const w=c.ws[q.side],pl=planeOf(fs[q.side]);
+        else{const w=c.ws[q.side],pl=SC.facePlane[h.face]||planeOf(fs[q.side]);
           if(w){wEdges(H,w,Y);key='f:'+pi+':'+q.side;
             if(pl){const on=v=>Math.abs(P[v*3]*pl[0]+P[v*3+1]*pl[1]+P[v*3+2]*pl[2]-pl[3])<0.05;skip=(a,b)=>on(a)&&on(b);}}}}
       else if(q&&q.kind===1&&!terr){const p=SC.prims[q.pi];pi=q.pi;key='p:'+pi;skip=()=>true;
@@ -4653,6 +4851,7 @@ function edCarryItem0(pr){
       segPush(H,A,B,c);segPush(H,B,C,c);segPush(H,C,D2,c);segPush(H,D2,A,c);},
     text:o=>{const T=edTerrData(pr);T.org=[T.org[0]+o[0],T.org[1]+o[1],T.org[2]+o[2]];edTerrCheck(T);return edTerrText(T);},label:'terrain'};}
 function edCarryStart(c){
+  {const t=c.ents.concat(c.prims.map(pi=>SC.prims[pi].ent)).find(ei=>TURN.has(ei));if(t!=null)throw new Error(edTurnSay(t));}
   if(MOD.edit>=0)modEditClose(true);
   if(MOD.trim)modTrim(false);
   if(MOD.placing)modPlaceCancel();
@@ -4737,6 +4936,11 @@ modTurn=function(dy){
 // brushes carry it, and its origin key with them (turned here too it would move twice)
 const _modTurnEnts=modTurnEnts;
 modTurnEnts=function(){return _modTurnEnts().filter(m=>!brRow(m));};
+// Nor do the angle boxes, the rings and Yaw: "angles" on a brush entity turns its brushes again when
+// the game starts. One with "angle" (which way a door opens) keeps them, for its yaw only.
+const _modAngRows=modAngRows,_modYawOnly=modYawOnly;
+modAngRows=function(){return _modAngRows().filter(m=>modUsesAngle(m)||!brRow(m));};
+modYawOnly=function(m){return _modYawOnly(m)||brRow(m);};
 const _modMirror=modMirror,_modMirrorOk=modMirrorOk;
 modMirrorOk=function(){return !ED.carry&&!MOD.placing&&((EON()&&edRotPrims().length>0)||_modMirrorOk());};
 modMirror=function(k){
@@ -4807,12 +5011,13 @@ function edCarryShow(o,C0){
   edShow(H,null,true);}
 // a list of changes made as one (one Undo, one rebuild): applied from the end of the text back
 function edDoMany(ops,what){
+  edTurnGuard(ops);
   if(ED.crlf==null)ED.crlf=/\r\n/.test(D.srcText.slice(0,20000));
   if(ED.crlf)for(const op of ops)op.ins=op.ins.replace(/\r?\n/g,'\r\n');
   ops.sort((a,b)=>b.at-a.at);
   try{if(MOD.edit>=0)modEditClose(true);}catch(_e){}
   modHist();
-  ED.all.length=ED.n;const n0=ED.n;
+  edDropUndone();const n0=ED.n;
   try{for(const op of ops){op.del=ownStr(op.del);op.ins=ownStr(op.ins);ED.all.push(op);edTextApply(op,false);ED.n++;}}
   catch(err){while(ED.n>n0){ED.n--;edTextApply(ED.all[ED.n],true);}ED.all.length=n0;MOD.undo.pop();throw err;}
   edRebuild(null);
@@ -4945,7 +5150,7 @@ function edMatchTarget(x,y){
   if(!pr)return null;
   if(pr.kind!==0){const b=edPrimBox(pi);if(!b)return null;
     return{G:[1,0,0,0,1,0,0,0,1],size:[0,1,2].map(k=>b.mx[k]-b.mn[k]),centre:[0,1,2].map(k=>(b.mn[k]+b.mx[k])/2),what:'the '+(pr.kind===1?'patch':'terrain block'),pi:pi};}
-  const fs=edFaces(pr),G=edMatchFrame(fs),c=edCheck(fs),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  const fs=edFacesDrawn(pi),G=edMatchFrame(fs),c=edCheck(fs),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
   for(const k of c.live){const w=c.ws[k];for(let i=0;i<w.length;i+=3)for(let a=0;a<3;a++){
     const d=G[a]*w[i]+G[3+a]*w[i+1]+G[6+a]*w[i+2];if(d<lo[a])lo[a]=d;if(d>hi[a])hi[a]=d;}}
   const wb=edBounds(fs),centre=[0,1,2].map(k=>(wb.mn[k]+wb.mx[k])/2);
@@ -5085,6 +5290,7 @@ function edRotG(){return gzG(edRotCenter());}
 function edRingHit(x,y){return gzRingHit(edRotG(),GZ_XYZ,x,y);}
 function edRotStart(x,y,e){
   if(!edRotPrims().length)return null;
+  if(edTurnedSel()>=0)throw new Error(edTurnSay(edTurnedSel()));
   return gzStart(edRotG(),ED.rmode==='axes'?'rings':'circle',GZ_XYZ,x,y,e.shiftKey);}
 function edRotPreview(st){
   const H=[],col=C_HOT();
@@ -5147,6 +5353,8 @@ window.addEventListener('mousemove',e=>{
   if(ED.carry||!EON()||ED.tool==='select'||!MAP)return;
   const[x,y]=edXY(e);
   if(EDDRAG){e.stopPropagation();
+    // the shape's settings can be changed before the last click: its height waits meanwhile
+    if(EDDRAG.kind==='draw'&&EDDRAG.phase==='height'&&e.target&&e.target.closest&&e.target.closest('#side'))return;
     // a traced outline needs every movement, not only the last one of each frame
     if(EDDRAG.free&&EDDRAG.phase==='outline'){try{EDDRAG.move(x,y,e);}catch(err){flash(err.message);}return;}
     if(!EDDRAG.raf)EDDRAG.raf=requestAnimationFrame(()=>{const d=EDDRAG;if(!d)return;d.raf=0;try{d.move(x,y,e);}catch(err){flash(err.message);}});return;}
@@ -5188,7 +5396,7 @@ window.addEventListener('keydown',e=>{
       if(e.key==='Enter')EDDRAG.close();else if(!mod)EDDRAG.back();else if(!e.repeat)EDDRAG.corner();
       return;}}
   if(e.key==='Escape'&&(EDDRAG||(ED.clip&&ED.clip.pts.length))){e.stopPropagation();e.preventDefault();if(EDDRAG&&EDDRAG.cancel)EDDRAG.cancel();EDDRAG=null;if(ED.clip){ED.clip={pts:[],flip:false};edClipPrev(true);}else edShow();edPanel();return;}
-  if(e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&ED_TURNS[ED.shape]){e.stopPropagation();e.preventDefault();
+  if(e.key==='Tab'&&EDDRAG&&EDDRAG.kind==='draw'&&edTurns()){e.stopPropagation();e.preventDefault();
     ED.drot=((ED.drot||0)+(e.shiftKey?3:1))%4;edDrawPrev();return;}
   if(ED.tool==='clip'&&ED.clip&&ED.clip.pts.length>=2){
     if(e.key==='Enter'){e.stopPropagation();e.preventDefault();edRun(()=>edClipDo(e.shiftKey))();return;}
@@ -5203,6 +5411,22 @@ window.__edDrawPlane=()=>EDDRAG&&EDDRAG.kind==='draw'&&!EDDRAG.slope?{ax:EDDRAG.
 // Radial draw: the shapes that rise toward where the drag ends (ramps, stairs, roofs, walls...) need a
 // corner to start from; the rest can start from their middle
 function edRadialOk(){return !ED_TURNS[ED.shape]&&ED.shape!=='freehand';}
+// Cubical draw: the outline is kept square and the height the same as its sides, all from the one
+// drag. Not for an outline drawn corner by corner, nor the terrain grid, which has no height
+function edCubeOk(){return ED.shape!=='freehand'&&ED.shape!=='tgrid';}
+const ED_CUBE_CLICK=4;        // pixels: a drag shorter than this is a click that shook, and makes nothing
+const ED_CUBE_TURN=1.25;      // how much farther the drag must go one way than the other to turn a shape
+// what a drag starts with for it
+const edCubeStart=()=>ED.cube&&edCubeOk()?{cube:true,way:0,sg:[1,1]}:{cube:false};
+// how far the outline goes from the point pressed when the mouse is du, dw from it. A square has
+// no longer side for a ramp or stairs to rise along, so the way dragged the farthest is it, and
+// it takes a clear lead to change: a drag along the diagonal would turn the shape back and forth
+function edCubeSpan(d,du,dw){
+  const m=[du,dw],r=Math.max(Math.abs(du),Math.abs(dw)),o=1-d.way;
+  for(const k of[0,1])if(m[k])d.sg[k]=Math.sign(m[k]);
+  if(Math.abs(m[o])>Math.abs(m[d.way])*ED_CUBE_TURN)d.way=o;
+  d.depth=(d.radial?2:1)*r*(d.s||1);
+  return[d.sg[0]*r,d.sg[1]*r];}
 function edDrawDown(x,y){
   if(EDDRAG&&EDDRAG.phase==='height'){edDrawMake();return true;}
   const h=edHit(x,y),fixed={xy:2,xz:1,yz:0}[ED.dplane||'any'];let ax=2,n=[0,0,1],c,P=null,pl=null;
@@ -5225,20 +5449,24 @@ function edDrawDown(x,y){
   if(ED.shape==='freehand'){ED.lastZ=ax===2?c:ED.lastZ;const u=(ax+1)%3,w=(ax+2)%3;
     return edFreeStart({ax:ax,c:c,s:s},(px,py)=>{const q=rayPlane(px,py,pn,c);return q?[q[u],q[w]]:null;},
       p=>{const q=[0,0,0];q[ax]=c;q[u]=p[0];q[w]=p[1];return q;},AXV(ax),Math.max(8,snapG())*s,x,y);}
-  const d={kind:'draw',phase:'rect',ax:ax,c:c,s:s,a:a,b:a.slice(),depth:0,radial:ED.radial&&edRadialOk()};
+  const d={kind:'draw',phase:'rect',ax:ax,c:c,s:s,a:a,b:a.slice(),depth:0,radial:ED.radial&&edRadialOk(),...edCubeStart()};
   const cen=a.slice(),uu=(ax+1)%3,ww=(ax+2)%3;
   d.move=(mx,my)=>{
     if(d.phase==='rect'){const b=at(mx,my);
+      if(b&&d.cube){const q=edCubeSpan(d,b[uu]-cen[uu],b[ww]-cen[ww]);b[uu]=cen[uu]+q[0];b[ww]=cen[ww]+q[1];}
       if(b&&d.radial){const r=Math.max(Math.abs(b[uu]-cen[uu]),Math.abs(b[ww]-cen[ww]));
         d.a=cen.slice();d.b=cen.slice();d.a[uu]-=r;d.a[ww]-=r;d.b[uu]+=r;d.b[ww]+=r;}
       else if(b)d.b=b;}
     else{const t=rayLineT(mx,my,d.mid,AXV(ax));let v=snapV(t);if(!v)v=snapG()*s;d.depth=v;}
     edDrawPrev();};
-  d.up=()=>{
+  d.up=(mx,my)=>{
     if(d.phase!=='rect')return;
+    // a cubical draw is made right here, so it takes in the last of the drag
+    if(d.cube){if(Math.hypot(mx-x,my-y)<ED_CUBE_CLICK)d.a=d.b;else d.move(mx,my);}
     const u=(ax+1)%3,w=(ax+2)%3;
     if(Math.abs(d.b[u]-d.a[u])<snapG()||Math.abs(d.b[w]-d.a[w])<snapG()){EDDRAG=null;edShow();flash('Drag out an outline at least '+(GRID.on?'one grid square ('+snapG()+')':'1 unit')+' each way');return;}
-    d.phase='height';d.depth=Math.max(8,snapG())*s;d.mid=[0,1,2].map(k=>(d.a[k]+d.b[k])/2);
+    d.phase='height';if(!d.cube)d.depth=Math.max(8,snapG())*s;d.mid=[0,1,2].map(k=>(d.a[k]+d.b[k])/2);
+    if(d.cube){edDrawMake();return;}
     $('edToolHelp')&&($('edToolHelp').innerHTML=helpLinesHtml(edHelp()));edDrawPrev();};
   EDDRAG=d;ED.lastZ=ax===2?c:ED.lastZ;edDrawPrev();return true;}
 // a sloped face: the outline in the face's own frame (u along the slope's level line, w up it,
@@ -5264,17 +5492,21 @@ function edDrawSlope(x,y,P,pl,dm){
   const loc=(px,py)=>{const q=rayPlane(px,py,n,dn);if(!q)return null;const r=vsub(q,O);return[snapV(vdot(r,u)),snapV(vdot(r,w))];};
   if(ED.shape==='freehand')return edFreeStart({slope:S},(px,py)=>{const q=rayPlane(px,py,n,dn);if(!q)return null;const r=vsub(q,O);return[vdot(r,u),vdot(r,w)];},
     p=>edSlopeW(S,[p[0],p[1],0]),n,Math.max(8,snapG()),x,y);
-  const d={kind:'draw',phase:'rect',slope:S,a:[0,0],b:[0,0],depth:0,radial:ED.radial&&edRadialOk()};
+  const d={kind:'draw',phase:'rect',slope:S,a:[0,0],b:[0,0],depth:0,radial:ED.radial&&edRadialOk(),...edCubeStart()};
   d.move=(mx,my)=>{
-    if(d.phase==='rect'){const b=loc(mx,my);
+    if(d.phase==='rect'){let b=loc(mx,my);
+      if(b&&d.cube)b=edCubeSpan(d,b[0],b[1]);
       if(b&&d.radial){const r=Math.max(Math.abs(b[0]),Math.abs(b[1]));d.a=[-r,-r];d.b=[r,r];}
       else if(b)d.b=b;}
     else{const t=rayLineT(mx,my,d.mid,n);let v=snapV(t);if(!v)v=snapG();d.depth=v;}
     edDrawPrev();};
-  d.up=()=>{
+  d.up=(mx,my)=>{
     if(d.phase!=='rect')return;
+    // a cubical draw is made right here, so it takes in the last of the drag
+    if(d.cube){if(Math.hypot(mx-x,my-y)<ED_CUBE_CLICK)d.a=d.b;else d.move(mx,my);}
     if(Math.abs(d.b[0]-d.a[0])<snapG()||Math.abs(d.b[1]-d.a[1])<snapG()){EDDRAG=null;edShow();flash('Drag out an outline at least '+(GRID.on?'one grid square ('+snapG()+')':'1 unit')+' each way');return;}
-    d.phase='height';d.depth=Math.max(8,snapG());d.mid=edSlopeW(S,[(d.a[0]+d.b[0])/2,(d.a[1]+d.b[1])/2,0]);
+    d.phase='height';if(!d.cube)d.depth=Math.max(8,snapG());d.mid=edSlopeW(S,[(d.a[0]+d.b[0])/2,(d.a[1]+d.b[1])/2,0]);
+    if(d.cube){edDrawMake();return;}
     $('edToolHelp')&&($('edToolHelp').innerHTML=helpLinesHtml(edHelp()));edDrawPrev();};
   EDDRAG=d;edDrawPrev();return true;}
 // ---- Draw: a freehand outline --------------------------------------------------------------
@@ -5451,35 +5683,39 @@ function edDrawShape(){
   if(!d.slope)return{f:edShapeFaces(b.mn,b.mx,d.ax,edDrawOpt()),b:b};
   const f=edShapeFaces(b.mn,b.mx,2,edDrawOpt()),S=d.slope;
   for(const L of f.faces?[f.faces]:f.brushes||[])for(const F of L)for(let i=0;i<9;i+=3){const q=edSlopeW(S,F.p.slice(i,i+3));F.p[i]=q[0];F.p[i+1]=q[1];F.p[i+2]=q[2];}
-  if(f.patch)for(let o=0;o<f.patch.pts.length;o+=5){const q=edSlopeW(S,f.patch.pts.slice(o,o+3));f.patch.pts[o]=q[0];f.patch.pts[o+1]=q[1];f.patch.pts[o+2]=q[2];}
+  for(const P of f.patches||(f.patch?[f.patch]:[]))for(let o=0;o<P.pts.length;o+=5){const q=edSlopeW(S,P.pts.slice(o,o+3));P.pts[o]=q[0];P.pts[o+1]=q[1];P.pts[o+2]=q[2];}
   return{f:f,b:b};}
 function edDrawPrev(){
   const d=EDDRAG;if(!d||(d.free&&d.phase==='outline'))return;const H=[],col=C_HOT();
+  // (a cubical draw shows the whole shape from the start, and letting go makes it)
+  const flat=d.phase==='rect'&&!(d.cube&&d.depth),make=d.phase==='rect'?'let go to make it':'click to make it';
   if(d.slope){
-    if(d.phase==='rect'){const S=d.slope,p=(a,b)=>edSlopeW(S,[a,b,0]);
-      for(const[a,b]of edOutline2D(d.a[0],d.b[0],d.a[1],d.b[1]))segPush(H,p(a[0],a[1]),p(b[0],b[1]),col);
+    const S=d.slope,p=(a,b)=>edSlopeW(S,[a,b,0]),outline=()=>{for(const[a,b]of edOutline2D(d.a[0],d.b[0],d.a[1],d.b[1]))segPush(H,p(a[0],a[1]),p(b[0],b[1]),col);};
+    if(flat){outline();
       flash(Math.abs(d.b[0]-d.a[0])+' x '+Math.abs(d.b[1]-d.a[1])+' on the slope');}
-    else{let R=null;try{R=edDrawShape();}catch(_e){}const b=R?R.b:edDrawBox();try{edShapeEdges(H,R.f,col);}catch(_e){}
-      flash((b.mx[0]-b.mn[0])+' x '+(b.mx[1]-b.mn[1])+' x '+(b.mx[2]-b.mn[2])+' on the slope  (click to make it)');}
+    else{let R=null,why='';try{R=edDrawShape();}catch(err){why=err.message;}const b=R?R.b:edDrawBox();
+      if(R)try{edShapeEdges(H,R.f,col);}catch(_e){}else if(d.phase==='rect')outline();
+      flash((b.mx[0]-b.mn[0])+' x '+(b.mx[1]-b.mn[1])+' x '+(b.mx[2]-b.mn[2])+' on the slope'+(why?'  - '+why:'  ('+make+(edTurns()?'; Tab turns it':'')+')'));}
     edShow(H,null,true);return;}
-  if(d.phase==='rect'){const u=(d.ax+1)%3,w=(d.ax+2)%3,p=(cu,cw)=>{const q=d.a.slice();q[u]=cu;q[w]=cw;return q;};
-    for(const[a,b]of edOutline2D(d.a[u],d.b[u],d.a[w],d.b[w]))segPush(H,p(a[0],a[1]),p(b[0],b[1]),col);
+  const u=(d.ax+1)%3,w=(d.ax+2)%3,p=(cu,cw)=>{const q=d.a.slice();q[u]=cu;q[w]=cw;return q;};
+  const outline=()=>{for(const[a,b]of edOutline2D(d.a[u],d.b[u],d.a[w],d.b[w]))segPush(H,p(a[0],a[1]),p(b[0],b[1]),col);};
+  if(flat){outline();
     flash(Math.abs(d.b[u]-d.a[u])+' x '+Math.abs(d.b[w]-d.a[w]));}
   else{const b=edDrawBox();
-    let why='';try{edShapeEdges(H,edShapeFaces(b.mn,b.mx,d.ax,edDrawOpt()),col);}catch(err){why=err.message;}
-    flash((b.mx[0]-b.mn[0])+' x '+(b.mx[1]-b.mn[1])+' x '+(b.mx[2]-b.mn[2])+(why?'  - '+why:'  (click to make it'+(ED_TURNS[ED.shape]?'; Tab turns it':'')+')'));}
+    let why='';try{edShapeEdges(H,edShapeFaces(b.mn,b.mx,d.ax,edDrawOpt()),col);}catch(err){why=err.message;if(d.phase==='rect')outline();}
+    flash((b.mx[0]-b.mn[0])+' x '+(b.mx[1]-b.mn[1])+' x '+(b.mx[2]-b.mn[2])+(why?'  - '+why:'  ('+make+(edTurns()?'; Tab turns it':'')+')'));}
   edShow(H,null,true);}
 // the outlines of a shape being drawn: one brush, several, or a patch's control net
-function edShapeEdges(H,f,col){if(f.faces)facesEdges(H,f.faces,col);else if(f.brushes)for(const L of f.brushes)facesEdges(H,L,col);else edNetEdges(H,f.patch,col);}
+function edShapeEdges(H,f,col){if(f.faces)facesEdges(H,f.faces,col);else if(f.brushes)for(const L of f.brushes)facesEdges(H,L,col);else for(const P of f.patches||[f.patch])edNetEdges(H,P,col);}
 // which way the shape being drawn points: up 1 when its depth goes up its axis (the outline
 // is its base: a pyramid's point, a dome's top are at the far end), hi the side a wedge rises
-// toward (the end of the drag, along the outline's longer side; stairs can be set to climb
-// the shorter one)
+// toward (the end of the drag, along the outline's longer side, or the way a cubical draw was
+// dragged the farthest; stairs can be set to climb the shorter one)
 function edDrawOpt(){
   const d=EDDRAG;if(!d)return{up:1};
   const up=(d.depth||0)<0?-1:1;
   let du,dw;if(d.slope){du=d.b[0]-d.a[0];dw=d.b[1]-d.a[1];}else{const u=(d.ax+1)%3,w=(d.ax+2)%3;du=d.b[u]-d.a[u];dw=d.b[w]-d.a[w];}
-  let hi=Math.abs(du)>=Math.abs(dw)?{k:0,s:du<0?-1:1}:{k:1,s:dw<0?-1:1};
+  let hi=(d.cube?d.way===0:Math.abs(du)>=Math.abs(dw))?{k:0,s:du<0?-1:1}:{k:1,s:dw<0?-1:1};
   if(ED.shape==='stairs'&&spv('rise')==='short'){const k=1-hi.k;hi={k:k,s:(k?dw:du)<0?-1:1};}
   for(let r=0;r<(ED.drot||0);r++)hi=hi.k===0?{k:1,s:hi.s}:{k:0,s:-hi.s};      // Tab: a quarter turn each
   return{up:up,hi:hi};}
@@ -5513,26 +5749,39 @@ function edShapeFaces(mn,mx,ax,opt){
   opt=opt||{up:1};
   const tex=edTexOk(($('edTex')&&$('edTex').value||'').trim()||'common/caulk');
   // a tapered box or prism, or a pyramid with a pedestal or a flat top, is built as a hull in the frame
-  const taper=(ED.shape==='box'||ED.shape==='prism')&&spv('top')<100,ped=ED.shape==='pyramid'&&(spv('base')>0||spv('top')>0);
-  if(taper||ped)return edShapeMore(mn,mx,ax,opt,tex);
+  const taper=(ED.shape==='box'||ED.shape==='prism')&&spv('top')<100,ped=ED.shape==='pyramid'&&(spv('base')>0||spv('top')>0),dome=ED.shape==='bsphere'&&spv('part')==='half';
+  if(taper||ped||dome)return edShapeMore(mn,mx,ax,opt,tex);
   if(ED.shape==='freehand')return edFreeFaces(mn,mx,ax,tex);
   if(ED.shape==='box')return{faces:edBoxFaces(mn,mx,tex)};
   if(ED.shape==='prism')return{faces:edPrismFaces(mn,mx,ax,ED.sides,tex)};
   if(ED.shape==='pyramid')return{faces:edPyramidFaces(mn,mx,ax,ED.sides,opt.up,tex)};
   if(ED.shape==='wedge'&&!spv('low')&&!spv('flat'))return{faces:edWedgeFaces(mn,mx,ax,opt,tex)};
-  if(ED.shape==='bsphere')return{faces:edSphereFaces(mn,mx,ax,ED.sides,tex)};
+  if(ED.shape==='bsphere')return{faces:edSphereFaces(mn,mx,ax,ED.sides,tex,edBands(ED.sides))};
   if(['cyl','cone','sphere','dome','elbow'].indexOf(ED.shape)<0)return edShapeMore(mn,mx,ax,opt,tex);
   // the curved shapes are built standing on z, then turned so they stand on the face they were
   // drawn on (a cyclic swap of the axes keeps the patch facing outward)
   const u=(ax+1)%3,w=(ax+2)%3,lmn=[mn[u],mn[w],mn[ax]],sz=[mx[u]-mn[u],mx[w]-mn[w],mx[ax]-mn[ax]];
-  const sh=ED.shape,P=sh==='cone'?edPatchCone(lmn,sz,tex):sh==='elbow'?edPatchElbow(lmn,sz,tex):edPatchShape(sh==='sphere'||sh==='dome'?sh:'cyl',lmn,sz,tex);
+  const sh=ED.shape,P=sh==='cone'||(sh==='cyl'&&spv('top')!==100)?edPatchCone(lmn,sz,tex,spv('top')/100):sh==='elbow'?edPatchElbow(lmn,sz,tex):edPatchShape(sh==='sphere'||sh==='dome'?sh:'cyl',lmn,sz,tex);
   // drawn hanging (its depth down its axis): a cone's point, a dome's top the other way, the
   // rows' order turned round so it still faces out
-  if(opt.up<0&&(sh==='cone'||sh==='dome')){const z0=lmn[2],z1=lmn[2]+sz[2],rows=[];
+  const caps=sh==='cyl'?spv('caps'):(sh==='cone'||sh==='dome')&&+spv('cap')?'bottom':'none';
+  if(opt.up<0&&(sh==='cone'||sh==='dome'||(sh==='cyl'&&(spv('top')!==100||caps!=='none')))){const z0=lmn[2],z1=lmn[2]+sz[2],rows=[];
     for(let j=0;j<P.w;j++){const r=P.pts.slice(j*P.h*5,(j+1)*P.h*5);for(let o=0;o<r.length;o+=5)r[o+2]=z0+z1-r[o+2];rows.push(r);}
     P.pts=[].concat(...rows.reverse());edPatchTex(P,'natural',0.5);}
   if(ax!==2)for(let o=0;o<P.pts.length;o+=5){const x=P.pts[o],y=P.pts[o+1],z=P.pts[o+2];P.pts[o+u]=x;P.pts[o+w]=y;P.pts[o+ax]=z;}
-  return{patch:P};}
+  // discs over the open ends, facing the way the rest does
+  const L=[P],inward=spv('face')==='in';
+  if(caps!=='none'){const m=edPatchMid(P);
+    for(const i of[caps!=='top'?0:-1,caps==='top'||caps==='both'?P.h-1:-1]){if(i<0)continue;
+      const R=Array.from({length:P.w},(_,j)=>ptOf(P,j,i)),c=edPatchMid({pts:[].concat(...R.slice(0,-1).map(p=>[...p,0,0]))});
+      L.push(edStrip(R,R.map(()=>c),tex,inward?c.map((v,k)=>2*v-m[k]):m));}}
+  if(inward)edPatchOver(P);
+  return L.length>1?{patches:L}:{patch:P};}
+// turns a patch to face the other way
+function edPatchOver(P){
+  const q=P.pts.slice();
+  for(let j=0;j<P.w;j++)for(let i=0;i<P.h;i++)for(let k=0;k<5;k++)P.pts[(j*P.h+i)*5+k]=q[(j*P.h+(P.h-1-i))*5+k];
+  return edPatchTex(P,'natural',0.5);}
 // a pyramid (a cone with n sides): its base the outline drawn, its point over the middle at
 // the far end of its depth
 function edPyramidFaces(mn,mx,ax,n,up,tex){
@@ -5555,8 +5804,13 @@ function edWedgeFaces(mn,mx,ax,opt,tex){
   return out;}
 // a sphere of brush faces: n round, n/2 bands from pole to pole (each band's faces flat, the
 // poles' ends triangles)
-function edSphereFaces(mn,mx,ax,n,tex){
-  const u=(ax+1)%3,w=(ax+2)%3,c=[0,1,2].map(k=>(mn[k]+mx[k])/2),r=[0,1,2].map(k=>(mx[k]-mn[k])/2),m=Math.max(2,Math.round(n/2));
+// how many rows of faces a sphere has: as set, or half as many as its sides (fewer when that
+// would be too many faces for one brush)
+function edBands(n){
+  const b=spv('bands'),m=b!=null?Math.max(2,b|0):Math.max(2,Math.min(Math.round(n/2),Math.floor(ED_MAX_FACES/n)));
+  spGot({bands:m});return m;}
+function edSphereFaces(mn,mx,ax,n,tex,m){
+  const u=(ax+1)%3,w=(ax+2)%3,c=[0,1,2].map(k=>(mn[k]+mx[k])/2),r=[0,1,2].map(k=>(mx[k]-mn[k])/2);
   const off=n===4?Math.PI/4:Math.PI/2+Math.PI/n,R3=v=>Math.round(v*1000)/1000;
   const P=(i,j)=>{const ph=-Math.PI/2+Math.PI*i/m,th=off+2*Math.PI*j/n,q=[0,0,0];
     q[u]=R3(c[u]+r[u]*Math.cos(ph)*Math.cos(th));q[w]=R3(c[w]+r[w]*Math.cos(ph)*Math.sin(th));q[ax]=R3(c[ax]+r[ax]*Math.sin(ph));return q;};
@@ -5592,108 +5846,248 @@ function edLoc(mn,mx,ax,opt){
   const P=(a,b,h)=>{const q=[0,0,0];q[L]=s>0?mn[L]+a:mx[L]-a;q[K]=mn[K]+b;q[ax]=h0+up*h;return q;};
   const V=(da,db,dh)=>vsub(P(da,db,dh),P(0,0,0));
   return{A:mx[L]-mn[L],B:mx[K]-mn[K],H:mx[ax]-mn[ax],P:P,V:V};}
+// the frame turned over from side to side when the shape is set to climb the other way than it
+// would as drawn (which way that is depends on which way the outline was dragged)
+function edWay(F){
+  const way=spv('way');if(way!=='l'&&way!=='r')return F;
+  const left=vdot(vcross(F.V(1,0,0),F.V(0,1,0)),F.V(0,0,1))>0;if(left===(way==='l'))return F;
+  const P=(a,b,h)=>F.P(a,F.B-b,h);
+  return{A:F.A,B:F.B,H:F.H,P:P,V:(da,db,dh)=>vsub(P(da,db,dh),P(0,0,0))};}
+// the underside of a step that isn't solid: one step down, or as thick as set
+function edSlabLow(h0,h1){const t=spv('t');return t==null?h0:Math.max(0,h1-t);}
+// common/clip ramps over the noses of curved steps: from each step's front edge to the next's,
+// two wedges to a step, so each sloping top is flat. at(t, f): the point t of the way up, at the
+// share f of the radius
+function edStepClips(F,at,n,q,eh,solid){
+  const L=[];
+  for(let k=0;k+1<n;k++){const h0=eh(k+1),h1=eh(k+2),lo=solid?0:eh(k),o0=at(k/n,1),o1=at((k+1)/n,1),i0=at(k/n,q),i1=at((k+1)/n,q);
+    const wedge=T=>edHullB(F,[].concat(T.map(([p,h])=>[p[0],p[1],h]),T.map(([p])=>[p[0],p[1],lo])),'common/clip');
+    if(q>0)L.push(wedge([[o0,h0],[o1,h1],[i0,h0]]),wedge([[i0,h0],[o1,h1],[i1,h1]]));
+    else L.push(wedge([[o0,h0],[o1,h1],[i0,Math.round((h0+h1)/2)]]));}
+  return L;}
+const edSameSpot=(F,a0,a1)=>{const p=F.P(a0,0,0),q=F.P(a1,0,0);return p.every((v,k)=>Math.round(v)===Math.round(q[k]));};
+// the sides of a ring left out: the ones most toward where the drag ended (a), side by side
+function edLeftOut(V,k){
+  const n=V.length,c=[0,1].map(i=>V.reduce((s,p)=>s+p[i],0)/n),off=j=>{const q=V[(j+1)%n];return Math.abs(Math.atan2((V[j][1]+q[1])/2-c[1],(V[j][0]+q[0])/2-c[0]));};
+  return new Set(V.map((_p,j)=>[off(j),j]).sort((a,b)=>a[0]-b[0]).slice(0,Math.max(0,Math.min(n-1,k))).map(x=>x[1]));}
 function edTmplFace(tex){return{p:[0,0,0,0,0,0,0,0,0],tex:tex,sh:[0,0],rot:0,sc:[0.5,0.5],cont:0,flags:0,val:0,extra:'',tm:null};}
 // a brush through these corners (frame points [a, b, h]): their convex hull
 function edHullB(F,pts,tex){
   const seen=new Set(),Q=[];
   for(const p of pts){const q=F.P(p[0],p[1],p[2]).map(v=>Math.round(v));const k=q.join(',');if(!seen.has(k)){seen.add(k);Q.push(q);}}
   if(Q.length<4)throw new Error('too small to make that shape: draw it bigger');
-  return facesFromCorners(Q,[edTmplFace(tex)]);}
+  try{return facesFromCorners(Q,[edTmplFace(tex)]);}
+  catch(_e){throw new Error('a piece of it would be too thin: use fewer pieces or bigger ones, or draw it bigger');}}
 // a box in the frame, and a prism standing on a polygon (b, a pairs) between two heights
 const edBoxB=(F,a0,a1,b0,b1,h0,h1,tex)=>edHullB(F,[[a0,b0,h0],[a1,b0,h0],[a1,b1,h0],[a0,b1,h0],[a0,b0,h1],[a1,b0,h1],[a1,b1,h1],[a0,b1,h1]],tex);
 const edPrismB=(F,poly,h0,h1,tex)=>edHullB(F,[].concat(poly.map(p=>[p[0],p[1],h0]),poly.map(p=>[p[0],p[1],h1])),tex);
 // n corners round the ellipse in the frame's outline (as a prism's), around its middle
 function edPolyAB(F,n){return edPolyUV(0,F.A,0,F.B,n);}
 const edShrink=(poly,c,t)=>poly.map(p=>[c[0]+(p[0]-c[0])*t,c[1]+(p[1]-c[1])*t]);
-// the settings each shape has (shown under the shape when it is picked): id, label, kind
-// (number, select or check box), default, then the choices or the range, and a tip
+// the settings each shape has (shown under the shape when it is picked): id, label, kind, the
+// value at first, the choices or the range (and step), a tip, and when it counts (always, when
+// left out). Kinds: n a number, a a number that may be left empty (it follows from the outline
+// or from another setting), s a choice, c a check box
 // box and prism: a flat top smaller than the base (a tapered column) and a straight pedestal under it
 const TAPER_TOP=['top','flat top %','n',100,[0,100],'How big the top is, as a share of the base (100: straight sides; less: the sides slope in)'];
 const TAPER_BASE=['base','vertical base %','n',0,[0,95],'How much of the height is a straight-sided pedestal before the sides slope in (needs a top under 100)'];
+// settings several shapes share
+const SP_WALL=['wall','wall','n',16,[1,4096],'How thick the wall is (units, measured at the corners). Setting it sets the opening too'];
+const SP_OPEN=['open','opening radius','a',null,[1,8192],'How far the opening in the middle reaches from the centre (units, to its corners, across the shorter side). Bigger: a wider opening and a thinner wall. Empty: it follows from the wall'];
+const SP_SKIP=['skip','sides left out','n',0,[0,31],'Leave this many sides out, for a curved wall or an entrance. The gap is toward where the drag ended (Tab turns it)'];
+const SP_SOLID=['solid','to the floor','c',1,null,'Each step down to the floor; off: slabs'];
+const SP_STEPT=['t','step thickness','a',null,[1,4096],'How thick each slab is (units). Empty: as thick as one step is high'];
+const SP_STEPH=['sh','step height','a',null,[1,512],'How high each step is (units; players walk up 16 without a jump): it works out how many steps there are. Empty: it follows from the number of steps'];
+const SP_WAY=['way','climbs','s','auto',[['auto','as drawn'],['l','to the left'],['r','to the right']],'Which way it curves as you go up it (as drawn: it depends on which way you dragged)'];
+const SP_SWEEP=(def,max)=>['sweep','curve °','n',def,[15,max,15],'How far round it goes, in degrees (90: a quarter circle, 360: all the way round, more: another turn above the first)'];
+const SP_COUNT=['count','openings','n',1,[1,32],'How many openings side by side, evenly spaced along the wall'];
+const SP_POS=['pos','position %','n',50,[0,100],'Where the opening stands along the wall (50: in the middle, 0 and 100: at the ends)',()=>spv('count')<2];
+const SP_FACE=['face','faces','s','out',[['out','outward'],['in','inward (seen from inside)']],'Which side the patch is drawn on'];
+const SP_T2=['t2','second thickness','a',null,[1,4096],'How thick the other wall is (units). Empty: the same'];
+const SP_ARCHUP=['rise','arch height %','n',100,[5,300],'How tall the arch is over the opening\'s sides (100: its full height; less: flatter; more: taller)'];
+const SP_TUBE=['tw','tube width','a',null,[2,4096],'How thick the ring itself is (units, across the shorter side). Empty: it follows from the opening, or from the outline'];
+const SP_CAPS=['caps','end caps','s','none',[['none','none'],['bottom','bottom'],['top','top'],['both','both']],'Which ends are closed'];
 const ED_SP={
   box:[TAPER_TOP,TAPER_BASE],
   prism:[TAPER_TOP,TAPER_BASE],
   pyramid:[['base','vertical base %','n',0,[0,95],'How much of the height is a straight-sided pedestal under the slope (0: the slope starts at the base)'],['top','flat top %','n',0,[0,100],'How big the flat top is, as a share of the base (0: it comes to a point)']],
   frustum:[['base','vertical base %','n',0,[0,95],'How much of the height is a straight-sided pedestal under the slope'],['top','flat top %','n',50,[0,95],'How big the flat top is, as a share of the base (0: a point, a pyramid)']],
-  spike:[['top','top %','n',0,[0,95],'0: a point (a tetrahedron); more: a flat top, as the dragon\'s teeth anti-tank obstacles']],
+  bipyramid:[['mid','widest at %','n',50,[2,98],'How high its widest part is, as a share of the height'],['top','flat ends %','n',0,[0,95],'How big the flat ends are, as a share of the widest part (0: points)']],
+  spike:[['top','top %','n',0,[0,95],'0: a point (a tetrahedron); more: a flat top, as the dragon\'s teeth anti-tank obstacles'],['base','vertical base %','n',0,[0,95],'How much of the height is a straight-sided pedestal under the slope']],
   bevel:[['cut','bevel','n',16,[1,4096],'How far each edge is cut back (units)'],['edges','edges','s','vert',[['vert','upright edges'],['top','upright and top edges'],['all','every edge']],'Which edges are cut at 45 degrees']],
+  bsphere:[['part','part','s','all',[['all','whole sphere'],['half','half (a dome)']],'The whole sphere, or the half on the side away from the surface it is drawn on'],['bands','bands','a',null,[2,32],'How many rows of faces from bottom to top: more is rounder. Empty: it follows from the sides']],
   wedge:[['low','low end %','n',0,[0,95],'The low end\'s height, as a share of the full height (0: a thin edge; more: a truncated wedge)'],['flat','flat top %','n',0,[0,95],'How much of the top at the high end is flat (a ramp that ends in a landing)']],
-  ramp3:[['top','top %','n',50,[0,100],'How big the flat top is; its back side stands straight up at the high end']],
-  cornerout:[['top','top %','n',0,[0,95],'0: rises to a point at the high corner; more: to a flat square there']],
-  hip:[['ridge','ridge','s','auto',[['auto','slopes the same all round'],['0','none (a point)'],['25','25 % of the length'],['50','50 %'],['75','75 %']],'How long the ridge along the top is']],
+  ramp3:[['top','top %','n',50,[0,100],'How big the flat top is; its back side stands straight up at the high end'],['low','low end %','n',0,[0,95],'How high its foot is, as a share of the full height (0: a thin edge)']],
+  cornerout:[['top','top %','n',0,[0,95],'0: rises to a point at the high corner; more: to a flat square there'],['low','low end %','n',0,[0,95],'How high its foot is, as a share of the full height (as the ramps it joins)']],
+  cornerin:[['flat','flat top %','n',0,[0,95],'How much of the top along the two high sides is flat (as the ramps it joins)'],['low','low end %','n',0,[0,95],'How high its foot is, as a share of the full height (as the ramps it joins)']],
+  gable:[['ridge','ridge at %','n',50,[0,100],'Where the ridge stands across the roof (50: in the middle; 0 or 100: one slope only)'],['form','made of','s','solid',[['solid','one solid brush'],['slabs','two slabs (open under)']],'A solid block, or a slab for each slope with room under it'],
+    ['wall','upright eave %','n',0,[0,90],'How much of the height is upright wall under the slopes',()=>spv('form')!=='slabs'],['t','thickness','n',8,[1,4096],'How thick the slabs are, straight up (units)',()=>spv('form')==='slabs'],['ends','gable walls','c',0,null,'Also the two three-cornered walls that close its ends, as thick as the slabs',()=>spv('form')==='slabs']],
+  hip:[['ridge','ridge','s','auto',[['auto','slopes the same all round'],['0','none (a point)'],['25','25 % of the length'],['50','50 %'],['75','75 %']],'How long the ridge along the top is'],['wall','upright eave %','n',0,[0,90],'How much of the height is upright wall under the slopes']],
   gambrel:[['brk','break %','n',60,[5,95],'Where the steep lower slope turns into the shallow upper one, as a share of the height'],['in','inset %','n',15,[1,45],'How far in the break is, as a share of the width']],
   mansard:[['brk','break %','n',70,[5,95],'Where the steep lower slopes turn into the shallow upper ones, as a share of the height'],['in','inset %','n',12,[1,45],'How far in the break is, as a share of the size'],['top','top %','n',40,[0,90],'How big the flat top is']],
-  stairs:[['rise','rises along','s','long',[['long','the longer side'],['short','the shorter side (wide stairs)']],'Which side of the outline the steps climb along, toward where the drag ended'],['steps','steps','n',0,[0,128],'How many steps (0: one for each 16 units of height)'],['clip','clip ramp','c',1,null,'Also a common/clip ramp over the step noses, so players walk up smoothly'],['solid','to the floor','c',1,null,'Each step down to the floor; off: slabs one step thick']],
-  spiral:[['steps','steps','n',16,[3,128],'How many steps'],['turns','turns','n',1,[0.25,8],'How many times round'],['inner','inner %','n',20,[0,90],'The hole in the middle, as a share of the radius'],['col','column','c',1,null,'A column up the middle'],['solid','to the floor','c',0,null,'Each step down to the floor; off: slabs one step thick']],
-  arch:[['open','opening %','n',60,[5,95],'How wide the opening is, as a share of the wall\'s length'],['spring','sides %','n',50,[0,95],'How high the opening\'s sides are before the arch starts (lower when the arch wouldn\'t fit under the wall\'s top)'],['sill','sill %','n',0,[0,90],'How high the bottom of the opening is (0: a doorway to the floor)'],['form','arch','s','round',[['round','round'],['pointed','pointed'],['flat','flat (a lintel)']],'The arch\'s shape'],['seg','pieces','n',8,[2,32],'How many brushes the arch is made of']],
-  window:[['open','opening %','n',40,[5,95],'How wide the opening is, as a share of the wall\'s length'],['high','height %','n',40,[5,95],'How tall the opening is'],['sill','sill %','n',35,[0,90],'How high the bottom of the opening is (0: a door)']],
-  ring:[['wall','wall','n',16,[1,4096],'How thick the ring\'s wall is (units)']],
-  lwall:[['t','thickness','n',16,[1,4096],'How thick the walls are (units)']],
-  twall:[['t','thickness','n',16,[1,4096],'How thick the walls are (units)']],
-  xwall:[['t','thickness','n',16,[1,4096],'How thick the walls are (units)']],
-  vault:[['face','faces','s','in',[['in','inward (a tunnel or vault ceiling)'],['out','outward (a barrel roof)']],'Which side the patch is drawn on']],
+  stairs:[['rise','rises along','s','long',[['long','the longer side'],['short','the shorter side (wide stairs)']],'Which side of the outline the steps climb along, toward where the drag ended'],['steps','steps','a',null,[2,128],'How many steps. Empty: it follows from the step height'],
+    ['sh','step height','n',16,[1,512],'How high each step is (units; players walk up 16 without a jump): it works out how many steps there are'],['land','landing %','n',0,[0,90],'How much of the length is a flat landing at the top'],
+    ['clip','clip ramp','c',1,null,'Also a common/clip ramp over the step noses, so players walk up smoothly'],SP_SOLID,SP_STEPT.concat([()=>!+spv('solid')])],
+  spiral:[['steps','steps','n',16,[3,128],'How many steps'],SP_STEPH,['turns','turns','n',1,[0.25,8,0.25],'How many times round'],SP_WAY,['inner','inner %','n',20,[0,90],'The hole in the middle, as a share of the radius'],['col','column','c',1,null,'A column up the middle, filling the hole',()=>spv('inner')>0],
+    ['cols','column sides','n',12,[3,32],'How many sides the column has',()=>spv('inner')>0&&+spv('col')],['clip','clip ramp','c',0,null,'Also common/clip ramps over the step noses, so players walk up smoothly'],['solid','to the floor','c',0,null,'Each step down to the floor; off: slabs (always slabs when it goes round more than once)',()=>spv('turns')<=1],SP_STEPT.concat([()=>!+spv('solid')||spv('turns')>1])],
+  arch:[['seg','arch brushes','n',8,[2,64],'How many brushes the curve over the opening is made of: more is rounder',()=>spv('form')!=='flat'],['form','arch','s','round',[['round','round'],['pointed','pointed'],['flat','flat (a lintel)']],'The arch\'s shape'],['open','opening %','n',60,[5,95],'How wide the opening is, as a share of the wall\'s length'],
+    ['spring','sides %','n',50,[0,95],'How high the opening\'s sides are before the arch starts (lower when the arch wouldn\'t fit under the wall\'s top)'],SP_ARCHUP.concat([()=>spv('form')!=='flat']),['sill','sill %','n',0,[0,90],'How high the bottom of the opening is (0: a doorway to the floor)'],SP_COUNT,SP_POS],
+  window:[['open','opening %','n',40,[5,95],'How wide the opening is, as a share of the wall\'s length'],['high','height %','n',40,[5,95],'How tall the opening is'],['sill','sill %','n',35,[0,90],'How high the bottom of the opening is (0: a door)'],SP_COUNT,SP_POS],
+  ring:[SP_WALL,SP_OPEN,SP_SKIP],
+  lwall:[['t','thickness','n',16,[1,4096],'How thick the walls are (units)'],SP_T2],
+  twall:[['t','thickness','n',16,[1,4096],'How thick the walls are (units)'],SP_T2,['pos','meets at %','n',50,[0,100],'Where the second wall meets the first, along it (50: its middle)']],
+  xwall:[['t','thickness','n',16,[1,4096],'How thick the walls are (units)'],SP_T2,['pos','crosses at %','n',50,[0,100],'Where the second wall crosses the first, along it (50: its middle)'],['pos2','and at %','n',50,[0,100],'Where the first wall crosses the second, along it (50: its middle)']],
+  vault:[['face','faces','s','in',[['in','inward (a tunnel or vault ceiling)'],['out','outward (a barrel roof)']],'Which side the patch is drawn on'],['side','upright sides %','n',0,[0,90],'How much of the height is upright wall before the curve starts']],
   bevelp:[['form','curve','s','round',[['round','round edge (convex)'],['cove','cove (concave corner)']],'A rounded outside edge, or a curved fill in an inside corner']],
-  trench:[['form','profile','s','u',[['u','U (rounded)'],['v','V']],'The channel\'s cross-section']],
-  tarp:[['hang','hangs','s','flat',[['flat','flat (sags)'],['up','upright (banner)']],'A tarp held by its corners, or a banner hanging upright'],['pinch','pinch %','n',0,[0,90],'Upright: how far the top edge is gathered in'],['sag','sag %','n',30,[0,100],'How far the middle hangs down (upright: how deep the wave is)'],['pts','points','s','9',[['5','5 x 5'],['9','9 x 9'],['13','13 x 13']],'How many control points each way (more: a softer drape)'],['rip','ripple','n',0,[0,100],'Small waves across it, as a share of the height']],
+  trench:[['form','profile','s','u',[['u','U (rounded)'],['v','V']],'The channel\'s cross-section'],['floor','flat floor %','n',0,[0,90],'How wide its flat floor is, as a share of the width (0: none)']],
+  tarp:[['hang','hangs','s','flat',[['flat','flat (sags)'],['up','upright (banner)']],'A tarp held by its corners, or a banner hanging upright'],['pinch','pinch %','n',0,[0,90],'How far the top edge is gathered in',()=>spv('hang')==='up'],['sag','sag %','n',30,[0,100],'How far the middle hangs down (upright: how deep the wave is)'],['pts','points','s','9',[['5','5 x 5'],['9','9 x 9'],['13','13 x 13']],'How many control points each way (more: a softer drape)'],['rip','ripple','n',0,[0,100],'Small waves across it, as a share of the height']],
   scurve:[['across','points across','s','3',[['3','3'],['5','5']],'Control points across the strip']],
-  chamfer:[['cut','bevel','n',8,[1,4096],'How far the top and bottom rims are cut back (units)']],
-  capsule:[['dome','dome %','n',50,[5,100],'How tall each rounded end is, as a share of the most it can be (half the height, or half the width)']],
-  twisted:[['turn','twist','n',30,[-180,180],'How far the top is turned against the base (degrees)'],['top','top %','n',100,[5,400],'The top\'s size as a share of the base']],
-  pipe:[['wall','wall','n',16,[1,4096],'How thick the wall is (units)'],['caps','end caps','s','none',[['none','none'],['bottom','bottom'],['top','top'],['both','both']],'Which ends are closed, with a cap as thick as the wall']],
-  btorus:[['tube','tube sides','s','6',[['4','4'],['6','6'],['8','8'],['12','12']],'How many sides the tube has round']],
-  star:[['form','shape','s','star',[['star','star (points)'],['gear','gear (flat teeth)']],'Pointed star or flat-topped cog'],['inner','inner %','n',55,[10,95],'The middle prism\'s size as a share of the whole'],['tooth','tooth %','n',50,[10,90],'Gear: how much of each side a tooth stands on']],
-  curvramp:[['sweep','curve','s','90',[['90','quarter circle'],['180','half circle'],['270','three quarters'],['360','full circle']],'How far round the ramp goes'],['seg','pieces','n',8,[2,64],'How many brushes along the curve'],['inner','inner %','n',50,[5,95],'The inner edge, as a share of the radius'],['solid','to the floor','c',1,null,'Solid down to the floor; off: a walkway of a set thickness'],['t','thickness','n',8,[1,4096],'The walkway\'s thickness when it isn\'t solid (units)']],
-  sawtooth:[['count','teeth','n',4,[1,64],'How many wedges in the row'],['gap','gap %','n',0,[0,80],'Space after each wedge, as a share of its length']],
-  curvstairs:[['sweep','curve','s','90',[['90','quarter circle'],['180','half circle'],['270','three quarters']],'How far round the stairs go'],['steps','steps','n',8,[2,64],'How many steps'],['inner','inner %','n',50,[5,95],'The inner edge, as a share of the radius'],['solid','to the floor','c',1,null,'Each step down to the floor; off: slabs one step thick']],
+  chamfer:[['cut','bevel','n',8,[1,4096],'How far the rims are cut back (units)'],['rims','rims','s','both',[['both','top and bottom'],['top','top only'],['bottom','bottom only']],'Which rims are cut']],
+  capsule:[['dome','dome %','n',50,[5,100],'How tall each rounded end is, as a share of the most it can be'],['rings','roundness','n',3,[1,8],'How many rows of faces each rounded end has: more is rounder'],['ends','rounded ends','s','both',[['both','both'],['top','top only'],['bottom','bottom only']],'Which ends are rounded (the other one flat)']],
+  twisted:[['turn','twist °','n',30,[-180,180],'How far the top is turned against the base (degrees)'],['top','top %','n',100,[5,400],'The top\'s size as a share of the base']],
+  pipe:[SP_WALL,SP_OPEN,SP_CAPS,['capt','cap thickness','a',null,[1,4096],'How thick the end caps are (units). Empty: as thick as the wall (16 at most when the opening is set)',()=>spv('caps')!=='none'],SP_SKIP],
+  btorus:[SP_TUBE,SP_OPEN,['tube','tube sides','s','6',[['4','4'],['6','6'],['8','8'],['12','12'],['16','16']],'How many sides the tube has round']],
+  star:[['form','shape','s','star',[['star','star (points)'],['gear','gear (flat teeth)']],'Pointed star or flat-topped cog; the sides above are its points or teeth'],['inner','inner %','n',55,[10,95],'The middle prism\'s size as a share of the whole'],['hole','hole %','n',0,[0,95],'An opening through the middle, as a share of the middle prism (0: none)'],['tooth','tooth %','n',50,[10,90],'How much of each side a tooth stands on',()=>spv('form')==='gear']],
+  curvramp:[SP_SWEEP(90,1440),SP_WAY,['seg','pieces','n',8,[2,128],'How many pieces along the curve, two brushes each: more is rounder'],['inner','inner %','n',50,[5,95],'The inner edge, as a share of the radius'],['solid','to the floor','c',1,null,'Solid down to the floor; off: a walkway of a set thickness (always a walkway when it goes round more than once)',()=>spv('sweep')<=360],
+    ['t','thickness','n',8,[1,4096],'The walkway\'s thickness (units)',()=>!+spv('solid')||spv('sweep')>360]],
+  sawtooth:[['count','teeth','n',4,[1,64],'How many wedges in the row'],['gap','gap %','n',0,[0,80],'Space after each wedge, as a share of its length'],['peak','peak %','n',100,[0,100],'Where each wedge is highest along its length (100: an upright end; 50: even on both sides)'],['low','base %','n',0,[0,90],'How much of the height is a solid base under the whole row']],
+  curvstairs:[SP_SWEEP(90,1440),SP_WAY,['steps','steps','n',8,[2,128],'How many steps'],SP_STEPH,['inner','inner %','n',50,[5,95],'The inner edge, as a share of the radius'],['clip','clip ramp','c',0,null,'Also common/clip ramps over the step noses, so players walk up smoothly'],
+    ['solid','to the floor','c',1,null,'Each step down to the floor; off: slabs (always slabs when it goes round more than once)',()=>spv('sweep')<=360],SP_STEPT.concat([()=>!+spv('solid')||spv('sweep')>360])],
   pyrstairs:[['steps','tiers','n',4,[2,32],'How many tiers'],['top','top %','n',30,[5,95],'The top tier\'s size as a share of the bottom one']],
   shed:[['t','thickness','n',8,[1,4096],'The roof slab\'s thickness (units)']],
-  spire:[['eave','eave %','n',12,[0,60],'How much of the height the flared eave takes (0: no eave)'],['neck','shaft %','n',75,[10,100],'The width above the eave, as a share of the base'],['top','top %','n',0,[0,95],'0: a point; more: a flat top']],
+  spire:[['eave','eave %','n',12,[0,60],'How much of the height the flared eave takes (0: no eave)'],['neck','shaft %','n',75,[10,100],'The width above the eave, as a share of the base',()=>spv('eave')>0],['top','top %','n',0,[0,95],'0: a point; more: a flat top']],
   dormer:[['wall','wall %','n',45,[0,90],'How much of the height is wall under the little gable']],
-  sawroof:[['bays','bays','n',3,[1,32],'How many roof bays'],['peak','peak %','n',80,[0,100],'Where each ridge stands along its bay (100: an upright glazed side)']],
-  uwall:[['t','thickness','n',16,[1,4096],'How thick the walls are (units)']],
-  nroom:[['wall','wall','n',16,[1,4096],'How thick the walls are (units)'],['floor','floor','c',1,null,'A floor inside the walls\' footprint'],['ceil','ceiling','c',0,null,'A ceiling on top'],['door','doorway','c',1,null,'Leave out one wall, toward the drag\'s end']],
-  porthole:[['open','hole %','n',50,[5,95],'The hole\'s size as a share of the wall\'s length or height, whichever is less']],
-  garch:[['open','opening %','n',60,[5,95],'How wide the opening is, as a share of the wall\'s length'],['spring','sides %','n',40,[0,95],'How high the opening\'s sides are before the arch starts'],['sill','sill %','n',0,[0,90],'How high the bottom of the opening is (0: a doorway to the floor)'],['seg','pieces','n',8,[2,32],'How many brushes the arch is made of (an even number)']],
-  pillar:[['base','base %','n',10,[1,40],'The base block\'s height, as a share of the whole'],['cap','capital %','n',10,[1,40],'The top block\'s height'],['shaft','shaft %','n',65,[10,95],'The shaft\'s width, as a share of the blocks\''],['round','shaft','s','8',[['4','square'],['8','8 sides'],['12','12 sides'],['16','16 sides']],'The shaft\'s cross-section']],
+  sawroof:[['bays','bays','n',3,[1,32],'How many roof bays'],['peak','peak %','n',80,[0,100],'Where each ridge stands along its bay (100: an upright glazed side)'],['low','base %','n',0,[0,90],'How much of the height is a solid base under all the bays']],
+  uwall:[['t','thickness','n',16,[1,4096],'How thick the two side walls are (units)'],['t2','back thickness','a',null,[1,4096],'How thick the back wall is (units). Empty: the same']],
+  nroom:[SP_WALL,['open','inner radius','a',null,[1,8192],'How far the room reaches from its centre (units, to its corners, across the shorter side). Empty: it follows from the wall'],['floor','floor','c',1,null,'A floor inside the walls\' footprint'],['ceil','ceiling','c',0,null,'A ceiling on top'],
+    ['ft','floor thickness','a',null,[1,4096],'How thick the floor and ceiling are (units). Empty: as thick as the wall (16 at most when the inner radius is set)',()=>+spv('floor')||+spv('ceil')],['door','doorway','c',1,null,'An opening in one wall, toward the drag\'s end (Tab turns it)'],
+    ['doors','doorways','n',1,[1,16],'How many walls have a doorway, evenly round the room',()=>+spv('door')],['dw','door width %','n',100,[5,100],'How wide the doorway is, as a share of its wall (100: the whole wall is left out)',()=>+spv('door')],['dh','door height %','n',100,[5,100],'How tall the doorway is, as a share of the wall\'s height (under 100: wall over it)',()=>+spv('door')]],
+  porthole:[['open','hole %','n',50,[5,95],'The hole\'s size as a share of the wall\'s length or height, whichever is less'],['rad','hole radius','a',null,[1,8192],'How far the hole reaches from its middle (units). Empty: it follows from the hole %'],['pos','position %','n',50,[1,99],'Where the hole\'s middle is along the wall (50: halfway)'],['up','height %','n',50,[1,99],'How high the hole\'s middle is in the wall (50: halfway)']],
+  garch:[['seg','arch brushes','n',8,[2,64,2],'How many brushes the curve over the opening is made of (an even number): more is rounder'],['open','opening %','n',60,[5,95],'How wide the opening is, as a share of the wall\'s length'],['spring','sides %','n',40,[0,95],'How high the opening\'s sides are before the arch starts'],SP_ARCHUP,['sill','sill %','n',0,[0,90],'How high the bottom of the opening is (0: a doorway to the floor)'],SP_COUNT,SP_POS],
+  pillar:[['base','base %','n',10,[0,40],'The base block\'s height, as a share of the whole (0: none)'],['cap','capital %','n',10,[0,40],'The top block\'s height (0: none)'],['shaft','shaft %','n',65,[10,95],'The shaft\'s width, as a share of the blocks\''],['round','shaft','s','8',[['4','square'],['6','6 sides'],['8','8 sides'],['12','12 sides'],['16','16 sides'],['24','24 sides'],['32','32 sides']],'The shaft\'s cross-section'],
+    ['taper','shaft top %','n',100,[10,150],'How wide the shaft is at its top, as a share of its foot (100: straight)'],['blocks','blocks','s','square',[['square','square'],['round','as the shaft']],'The shape of the base and the capital']],
   ibeam:[['flange','flange','n',8,[1,4096],'How thick the top and bottom plates are (units)'],['web','web','n',8,[1,4096],'How thick the plate between them is (units)']],
-  buttress:[['steps','steps','n',3,[1,16],'How many stages it steps back in'],['slope','slope %','n',50,[0,100],'How much of each stage\'s height its sloped cap takes']],
+  buttress:[['steps','steps','n',3,[1,16],'How many stages it steps back in'],['slope','slope %','n',50,[0,100],'How much of each stage\'s height its sloped cap takes'],['top','top depth %','a',null,[1,95],'How deep it still is at the top, as a share of its depth at the foot. Empty: one stage\'s share']],
   crenel:[['count','merlons','n',4,[2,64],'How many raised blocks'],['high','merlon %','n',30,[5,90],'The blocks\' height, as a share of the whole'],['gap','gap %','n',75,[10,400],'Each gap\'s length as a share of a block\'s']],
-  cornice:[['form','profile','s','step',[['step','stepped'],['slope','bevelled']],'The strip\'s cross-section'],['steps','steps','n',3,[2,16],'Stepped: how many steps'],['foot','baseboard','c',0,null,'Widest at the bottom (a baseboard) instead of at the top (a cornice)']],
+  cornice:[['form','profile','s','step',[['step','stepped'],['slope','bevelled']],'The strip\'s cross-section'],['steps','steps','n',3,[2,16],'How many steps',()=>spv('form')==='step'],['foot','baseboard','c',0,null,'Widest at the bottom (a baseboard) instead of at the top (a cornice)']],
   mound:[['top','top %','n',25,[0,95],'The flat top\'s size as a share of the base (0: it comes to a point)'],['rings','rings','n',3,[1,8],'How many slopes from base to top']],
   crater:[['hole','hole %','n',45,[5,90],'The floor of the hole, as a share of the whole'],['crest','crest %','n',72,[10,98],'Where the lip is highest, as a share of the radius'],['flat','lip %','n',0,[0,40],'A flat strip along the top of the lip, as a share of the radius']],
   tgrid:[['cols','points along','s','9',[['3','3'],['5','5'],['9','9'],['17','17'],['31','31']],'Control points along the longer side'],['rows','points across','s','9',[['3','3'],['5','5'],['9','9'],['17','17'],['31','31']],'Control points across']],
-  funnel:[['neck','neck %','n',40,[5,95],'The narrow end\'s width, as a share of the flared one'],['face','faces','s','out',[['out','outward'],['in','inward']],'Which side the patch is drawn on']],
+  cyl:[['top','top %','n',100,[1,400],'How wide the far end is, as a share of the end on the surface it is drawn on (100: straight)'],SP_CAPS,SP_FACE],
+  cone:[['top','top %','n',0,[0,95],'How wide the open top is, as a share of the base (0: a point)'],['cap','base cap','c',0,null,'Close its base with a flat disc'],SP_FACE],
+  sphere:[SP_FACE],
+  dome:[['cap','base cap','c',0,null,'Close its open side with a flat disc'],SP_FACE],
+  elbow:[['sweep','bend °','n',90,[15,180,15],'How far round the pipe bends, in degrees (90: a corner)'],['tw','pipe width','a',null,[2,4096],'How wide the pipe is (units). Empty: as wide as it is tall (narrower past 90 degrees when it wouldn\'t fit)'],SP_FACE],
+  funnel:[['neck','neck %','n',40,[5,95],'The narrow end\'s width, as a share of the flared one'],['bell','flares from %','n',70,[5,95],'How far along the pipe stays narrow before it flares out'],['face','faces','s','out',[['out','outward'],['in','inward']],'Which side the patch is drawn on']],
   corner3:[['face','faces','s','out',[['out','outward (rounded corner)'],['in','inward (inside corner)']],'Which side the patch is drawn on']],
   endcap:[['form','fills','s','disc',[['disc','the half-round opening'],['back','the flat wall round it']],'The half disc itself, or what is left of the rectangle round it'],['face','faces','s','out',[['out','away from the tunnel'],['in','into the tunnel']],'Which side the patch is drawn on']],
-  spiralpatch:[['sweep','curve','s','180',[['90','quarter circle'],['180','half circle'],['270','three quarters'],['360','full circle']],'How far round the strip goes'],['inner','inner %','n',50,[0,95],'The inner edge, as a share of the radius']],
-  torus:[]};
-function spv(id){const sh=ED.shape,L=ED_SP[sh]||[],d=L.find(x=>x[0]===id);ED.sp=ED.sp||{};const v=ED.sp[sh+'.'+id];
-  if(v==null)return d?d[3]:0;if(d&&d[2]==='n'){const n=+v;return isFinite(n)?Math.min(d[4][1],Math.max(d[4][0],n)):d[3];}return v;}
+  spiralpatch:[SP_SWEEP(180,1080),SP_WAY,['inner','inner %','n',50,[0,95],'The inner edge, as a share of the radius']],
+  torus:[SP_TUBE,SP_OPEN,SP_FACE]};
+// two settings for the same measure: the second counts while it has a number, and then the
+// first shows what follows from it (and the other way round). Typing in one lets go of the other
+const ED_PAIR={ring:['wall','open'],pipe:['wall','open'],nroom:['wall','open'],btorus:['tw','open'],torus:['tw','open'],porthole:['open','rad'],stairs:['sh','steps'],spiral:['steps','sh'],curvstairs:['steps','sh']};
+const spNum=d=>d[2]==='n'||d[2]==='a';
+const spOn=d=>!d[6]||!!d[6]();
+function spv(id){const sh=ED.shape,d=(ED_SP[sh]||[]).find(x=>x[0]===id),v=(ED.sp||{})[sh+'.'+id];
+  if(!d)return 0;
+  if(!spNum(d))return v==null?d[3]:v;
+  const t=v==null?'':String(v).trim(),n=+t;
+  return t===''||!isFinite(n)?d[3]:Math.min(d[4][1],Math.max(d[4][0],n));}
+// what the shape came out with, for the settings left empty (shown in them)
+function spGot(o){ED.spGot=ED.spGot||{};ED.spGot[ED.shape]=Object.assign({},ED.spGot[ED.shape],o);}
+// the wall of a round shape as a share of its radius, from its wall or its opening
+function spWallShare(half){
+  const o=spv('open'),t=o!=null?half-o:spv('wall');
+  if(o!=null&&t<=0)throw new Error('the opening is as wide as the shape: make it smaller (or empty, to go by the wall)');
+  if(t>=half)throw new Error('the wall is as thick as the shape: make it thinner or draw it bigger');
+  spGot({wall:t,open:half-t});return t/half;}
+// how thick the caps, floor or ceiling of a round shape are: as set, or as its wall (but a wall
+// made thick by a small opening doesn't make them thick too)
+function spFlat(id,wall){const t=spv(id);return t!=null?t:spv('open')!=null?Math.min(16,wall):wall;}
+// a ring's tube (half its width, as a share of the outline's half) from its width or its opening
+function spTubeShare(m,auto){
+  const o=spv('open'),w=o!=null?m/2-o:spv('tw')!=null?spv('tw'):auto*m;
+  if(o!=null&&w<=0)throw new Error('the opening is as wide as the ring: make it smaller');
+  if(w>m/2)throw new Error('the tube is too thick for a ring this size: make it thinner or draw it bigger');
+  spGot({tw:w,open:m/2-w});return w/m;}
+// how many steps: from the number, or from how high each is
+function spSteps(H,least){
+  const sh=spv('sh'),st=spv('steps'),byH=ED.shape==='stairs'?st==null:sh!=null;
+  const n=Math.max(least,Math.min(128,byH?Math.round(H/sh):st|0));
+  spGot({steps:n,sh:H/n});return n;}
+// ---- the settings row ---------------------------------------------------------------------
+// the number a field shows: the one typed, or what the shape came out with
+function edSpText(d){
+  const sh=ED.shape,v=(ED.sp||{})[sh+'.'+d[0]],G=(ED.spGot||{})[sh]||{},P=ED_PAIR[sh];
+  if(P&&P[0]===d[0]&&spv(P[1])!=null)return{v:G[d[0]]!=null?fmt(Math.round(G[d[0]]*100)/100):'',auto:true};
+  if(v!=null&&String(v).trim()!==''&&isFinite(+v))return{v:String(spv(d[0])),auto:false};
+  if(d[2]==='n')return{v:String(d[3]),auto:false};
+  return{v:G[d[0]]!=null?fmt(Math.round(G[d[0]]*100)/100):'',auto:true};}
+const ED_SIDE_COUNTS=[3,4,5,6,7,8,9,10,11,12,13,14,15,16,18,20,24,28,32];
 function edShapeParamsHtml(){
-  const L=ED_SP[ED.shape];if(!L||!L.length)return'';
-  return edRow(L.map(([id,lab,kind,def,ch,tip])=>{const v=spv(id),t=' title="'+esc(tip)+'"';
-    if(kind==='c')return'<label'+t+'><input type="checkbox" data-edsp="'+id+'"'+(v&&v!=='0'?' checked':'')+'>'+esc(lab)+'</label>';
-    if(kind==='s')return'<span class="co"'+t+'>'+esc(lab)+'</span> <select data-edsp="'+id+'" style="padding:2px 4px;font-size:11px"'+t+'>'+ch.map(o=>'<option value="'+o[0]+'"'+(String(v)===o[0]?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select>';
-    return'<span class="co"'+t+'>'+esc(lab)+'</span> <input data-edsp="'+id+'" value="'+esc(String(v))+'" style="width:44px"'+t+'>';}).join(' '));}
+  const L=ED_SP[ED.shape]||[];if(!L.length&&!ED_SIDED[ED.shape])return'';
+  // each setting stays in one piece when the row wraps
+  const one=(id,tip,on,s)=>'<span data-edspw="'+id+'" title="'+esc(tip)+'" style="display:'+(on?'inline-flex':'none')+';align-items:center;gap:3px">'+s+'</span>';
+  const out=[];
+  if(ED_SIDED[ED.shape])out.push(one('sides','How many sides it has round'+(/\(n brushes\)/.test((ED_SHAPES.find(x=>x[0]===ED.shape)||[])[1])?' (each is a brush of its own)':'')+'. More is rounder; it stays for the next shape',true,
+    '<span class="co">sides</span>'+edSel('edSides',ED_SIDE_COUNTS.map(n=>[String(n),String(n)]),String(ED.sides))));
+  for(const d of L){const[id,lab,kind,,ch,tip]=d,v=spv(id);
+    if(kind==='c')out.push(one(id,tip,spOn(d),'<label style="display:inline-flex;align-items:center;gap:2px"><input type="checkbox" data-edsp="'+id+'"'+(+v?' checked':'')+'>'+esc(lab)+'</label>'));
+    else if(kind==='s')out.push(one(id,tip,spOn(d),'<span class="co">'+esc(lab)+'</span><select data-edsp="'+id+'" style="padding:2px 4px;font-size:11px">'+ch.map(o=>'<option value="'+o[0]+'"'+(String(v)===o[0]?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select>'));
+    else{const T=edSpText(d);
+      out.push(one(id,tip+'\n\n'+fmt(ch[0])+' to '+fmt(ch[1])+'. Up / Down (or the arrows beside it) make it bigger or smaller, with Shift by 10',spOn(d),'<span class="co">'+esc(lab)+'</span><input type="text" inputmode="decimal" autocomplete="off" data-edsp="'+id+'" value="'+esc(T.v)+'" placeholder="auto" style="width:44px;padding:1px 3px;font:inherit;font-size:11px'+(T.auto?';color:var(--dim)':'')+'">'+
+        '<span style="display:inline-flex;flex-direction:column;line-height:8px;font-size:8px;cursor:pointer;user-select:none"><span class="co" data-edspin="'+id+' 1" style="font-size:8px;padding:0 2px">▲</span><span class="co" data-edspin="'+id+' -1" style="font-size:8px;padding:0 2px">▼</span></span>'));}}
+  return edRow(out.join('')).replace('gap:4px','gap:4px 9px');}
+// brings the row up to date without building it again (the field being typed in is left alone)
+function edShapeParamsSync(){
+  for(const d of ED_SP[ED.shape]||[]){const x=document.querySelector('[data-edsp="'+d[0]+'"]');if(!x)continue;
+    const w=x.closest('[data-edspw]');if(w)w.style.display=spOn(d)?'inline-flex':'none';
+    if(!spNum(d))continue;
+    const T=edSpText(d);x.style.color=T.auto?'var(--dim)':'';
+    if(x!==document.activeElement)x.value=T.v;}}
+// a setting changed: v '' puts a number back to what it is at first
+function edSpSet(id,v){
+  const sh=ED.shape,d=(ED_SP[sh]||[]).find(x=>x[0]===id),P=ED_PAIR[sh];if(!d)return;
+  ED.sp=ED.sp||{};
+  if(spNum(d)&&String(v).trim()==='')delete ED.sp[sh+'.'+id];
+  else{ED.sp[sh+'.'+id]=v;if(P&&P[0]===id)delete ED.sp[sh+'.'+P[1]];}
+  // picking which side the stairs climb starts fresh: an earlier Tab turn would undo it
+  if(sh==='stairs'&&id==='rise'){ED.drot=0;if(ED.lastMade&&ED.lastMade.shape===sh)ED.lastMade.drag.drot=0;}}
+// what a change shows in: the shape being drawn, or the one just made
+function edSpShow(now){
+  if(EDDRAG&&EDDRAG.kind==='draw'){edDrawPrev();edShapeParamsSync();return;}
+  edShapeParamsSync();edRemakeSoon(now);}
 function edShapeParamsBind(el){
+  const n=el.querySelector('#edSides');if(n)n.onchange=()=>{ED.sides=+n.value;edHelpSync();edSpShow(true);};
+  const step=(id,by,x)=>{const d=ED_SP[ED.shape].find(q=>q[0]===id),was=parseFloat(x.value),from=isFinite(was)?was:d[3];
+    if(from==null){flash('It is worked out from the outline: draw the shape first, or type a number');return;}
+    const v=Math.min(d[4][1],Math.max(d[4][0],from+by*(d[4][2]||1)));
+    x.value=fmt(v);edSpSet(id,x.value);edSpShow(false);};
+  el.querySelectorAll('[data-edspin]').forEach(b=>{const[id,s]=b.getAttribute('data-edspin').split(' ');
+    // (the press doesn't take the keyboard from the field)
+    b.onmousedown=e=>e.preventDefault();
+    b.onclick=e=>step(id,+s*(e.shiftKey?10:1),el.querySelector('[data-edsp="'+id+'"]'));});
   el.querySelectorAll('[data-edsp]').forEach(x=>{const id=x.getAttribute('data-edsp');
-    const set=()=>{ED.sp=ED.sp||{};ED.sp[ED.shape+'.'+id]=x.type==='checkbox'?(x.checked?1:0):x.value;
-      // picking which side the stairs climb starts fresh: an earlier Tab turn would undo it
-      if(ED.shape==='stairs'&&id==='rise')ED.drot=0;
-      if(EDDRAG&&EDDRAG.kind==='draw')edDrawPrev();
-      else if(ED.shape==='stairs'&&id==='rise')edRun(edStairsRemake)();};
-    x.oninput=set;x.onchange=set;});}
-// the shape in the frame: {faces} (one brush), {brushes} (several) or {patch}
+    if(x.type==='checkbox'||x.tagName==='SELECT'){x.onchange=()=>{edSpSet(id,x.type==='checkbox'?(x.checked?1:0):x.value);edSpShow(true);};return;}
+    const d=(ED_SP[ED.shape]||[]).find(q=>q[0]===id);
+    // an emptied field may be about to get a new number: only leaving it so puts it back
+    x.oninput=()=>{const t=x.value.trim();if(t!==''&&!isFinite(+t))return;if(t===''&&d[2]==='n')return;edSpSet(id,t);edSpShow(false);};
+    x.onchange=()=>{const t=x.value.trim();if(t!==''&&!isFinite(+t)){x.value=edSpText(d).v;return;}if(t===''){edSpSet(id,'');edSpShow(false);}};
+    x.onblur=()=>edShapeParamsSync();
+    x.onkeydown=e=>{if(e.key==='Enter')edRemakeFlush();
+      else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();step(id,(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:1),x);}};});}
+// the shape in the frame: {faces} (one brush), {brushes} (several), {patch} or {patches}
 function edShapeMore(mn,mx,ax,opt,tex){
-  const F=edLoc(mn,mx,ax,opt),A=F.A,B=F.B,H=F.H,sh=ED.shape,pct=id=>spv(id)/100,c=[A/2,B/2];
+  const F=edWay(edLoc(mn,mx,ax,opt)),A=F.A,B=F.B,H=F.H,sh=ED.shape,pct=id=>spv(id)/100,c=[A/2,B/2];
   const one=f=>({faces:f}),many=L=>({brushes:L});
   if(sh==='frustum'||sh==='spike'||sh==='pyramid'||sh==='prism'||sh==='box'){
     const n=sh==='spike'?3:ED.sides,rect=[[0,0],[A,0],[A,B],[0,B]],base=sh==='box'?rect:edPolyAB(F,n);
     // the base outline at the bottom (and at the pedestal's top), the shrunk outline at the top
-    const ped=sh==='spike'?0:pct('base')*H,top=edShrink(base,c,pct('top')).map(p=>[p[0],p[1],H]),P=base.map(p=>[p[0],p[1],0]);
+    const ped=pct('base')*H,top=edShrink(base,c,pct('top')).map(p=>[p[0],p[1],H]),P=base.map(p=>[p[0],p[1],0]);
     if(ped>0)P.push(...base.map(p=>[p[0],p[1],ped]));
     return one(edHullB(F,[].concat(P,top),tex));}
-  if(sh==='bipyramid'){const e=edPolyAB(F,ED.sides);return one(edHullB(F,[].concat(e.map(p=>[p[0],p[1],H/2]),[[c[0],c[1],0],[c[0],c[1],H]]),tex));}
+  if(sh==='bipyramid'){const e=edPolyAB(F,ED.sides),t=pct('top'),ends=h=>t>0?edShrink(e,c,t).map(p=>[p[0],p[1],h]):[[c[0],c[1],h]];
+    return one(edHullB(F,[].concat(e.map(p=>[p[0],p[1],H*pct('mid')]),ends(0),ends(H)),tex));}
   if(sh==='bevel'){const k=Math.min(spv('cut'),Math.floor(Math.min(A,B)/2)-1,spv('edges')==='vert'?Infinity:Math.floor(H/2)-1),ed=spv('edges'),P=[];
     if(k<1)throw new Error('too small for that bevel: draw it bigger or bevel less');
     // a corner whose three edges are cut: a point on each of its three faces, set in along the
@@ -5703,13 +6097,23 @@ function edShapeMore(mn,mx,ax,opt,tex){
     return one(edHullB(F,P,tex));}
   if(sh==='wedge'){const lo=pct('low')*H,fl=pct('flat')*A,P=[];
     for(const b of[0,B])P.push([0,b,0],[A,b,0],[A,b,H],[A-fl,b,H],[0,b,lo]);return one(edHullB(F,P,tex));}
-  if(sh==='ramp3'){const t=pct('top'),P=[[0,0,0],[A,0,0],[A,B,0],[0,B,0]];
+  // (the ramps' feet: an upright edge as high as asked round the low sides)
+  const foot=(...L)=>pct('low')>0?L.map(p=>[p[0],p[1],pct('low')*H]):[];
+  if(sh==='ramp3'){const t=pct('top'),P=[[0,0,0],[A,0,0],[A,B,0],[0,B,0],...foot([0,0],[A,0],[A,B],[0,B])];
     P.push([A*(1-t),B*(1-t)/2,H],[A,B*(1-t)/2,H],[A,B*(1+t)/2,H],[A*(1-t),B*(1+t)/2,H]);return one(edHullB(F,P,tex));}
-  if(sh==='cornerout'){const t=pct('top');return one(edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[0,B,0],[A,B,H],[A*(1-t),B,H],[A,B*(1-t),H],[A*(1-t),B*(1-t),H]],tex));}
-  if(sh==='cornerin')return many([edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[A,0,H],[A,B,H]],tex),edHullB(F,[[0,0,0],[0,B,0],[A,B,0],[0,B,H],[A,B,H]],tex)]);
-  if(sh==='gable')return one(edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[0,B,0],[0,B/2,H],[A,B/2,H]],tex));
-  if(sh==='hip'){const rr=spv('ridge'),r=rr==='auto'?Math.max(0,A-B):A*(+rr)/100;
-    return one(edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[0,B,0],[A/2-r/2,B/2,H],[A/2+r/2,B/2,H]],tex));}
+  if(sh==='cornerout'){const t=pct('top');return one(edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[0,B,0],[A,B,H],[A*(1-t),B,H],[A,B*(1-t),H],[A*(1-t),B*(1-t),H],...foot([0,0],[A,0],[0,B])],tex));}
+  if(sh==='cornerin'){const f=pct('flat'),x=A*(1-f),y=B*(1-f),up=f>0?[[x,y,H]]:[],lo=foot([0,0]);
+    return many([edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[A,0,H],[A,B,H],...lo,...up,...(f>0?[[x,0,H]]:[])],tex),edHullB(F,[[0,0,0],[0,B,0],[A,B,0],[0,B,H],[A,B,H],...lo,...up,...(f>0?[[0,y,H]]:[])],tex)]);}
+  if(sh==='gable'){const r=B*pct('ridge'),wh=pct('wall')*H;
+    if(spv('form')==='slabs'){const t=Math.min(spv('t'),H-1),L=[];if(t<1)throw new Error('too small to make that shape: draw it bigger');
+      // each slope a slab; where the ridge is at one side there is only the one
+      const slab=(b,l0,l1)=>Math.abs(b-r)<1?null:edHullB(F,[].concat(...[l0,l1].map(a=>[[a,b,0],[a,b,t],[a,r,H],[a,r,H-t]])),tex);
+      L.push(slab(0,0,A),slab(B,0,A));
+      if(+spv('ends')&&A>2*t)for(const a of[0,A-t])L.push(edHullB(F,[].concat(...[a,a+t].map(x=>[[x,0,0],[x,B,0],[x,r,H-t]])),tex));
+      return many(L.filter(Boolean));}
+    return one(edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[0,B,0],[0,r,H],[A,r,H],...(wh>0?[[0,0,wh],[A,0,wh],[A,B,wh],[0,B,wh]]:[])],tex));}
+  if(sh==='hip'){const rr=spv('ridge'),r=rr==='auto'?Math.max(0,A-B):A*(+rr)/100,wh=pct('wall')*H;
+    return one(edHullB(F,[[0,0,0],[A,0,0],[A,B,0],[0,B,0],[A/2-r/2,B/2,H],[A/2+r/2,B/2,H],...(wh>0?[[0,0,wh],[A,0,wh],[A,B,wh],[0,B,wh]]:[])],tex));}
   if(sh==='gambrel'){const bh=pct('brk')*H,i=pct('in')*B;
     if(bh/i<=(H-bh)/(B/2-i))throw new Error('the lower slope must be steeper than the upper one: raise the break or bring it in');
     const P=[];for(const a of[0,A])P.push([a,0,0],[a,i,bh],[a,B/2,H],[a,B-i,bh],[a,B,0]);return one(edHullB(F,P,tex));}
@@ -5719,52 +6123,60 @@ function edShapeMore(mn,mx,ax,opt,tex){
     const steep=(i,half)=>bh/i>(H-bh)/Math.max(1e-6,(half-i)*(1-t));
     if(!steep(ia,A/2)||!steep(ib,B/2))throw new Error('the lower slopes must be steeper than the upper ones: raise the break, bring it in, or make the top bigger');
     return one(edHullB(F,P,tex));}
-  if(sh==='stairs'){let n=spv('steps')|0;if(!n)n=Math.max(2,Math.round(H/16));n=Math.max(2,Math.min(128,n));
-    const ea=k=>Math.round(A*k/n),eh=k=>Math.round(H*k/n),solid=!!spv('solid'),L=[];
+  if(sh==='stairs'){const n=spSteps(H,2),run=A*(1-pct('land'));
+    const ea=k=>k===n?A:Math.round(run*k/n),eh=k=>Math.round(H*k/n),solid=!!+spv('solid'),L=[];spGot({t:Math.round(H/n)});
     for(let k=0;k<n;k++){if(ea(k+1)-ea(k)<1||eh(k+1)<1)throw new Error('too many steps for that size: fewer steps or a bigger outline');
-      L.push(edBoxB(F,ea(k),ea(k+1),0,B,solid?0:eh(k),eh(k+1),tex));}
-    if(spv('clip')){const r=eh(1),last=ea(n-1);L.push(edHullB(F,[[0,0,0],[A,0,0],[A,0,H],[last,0,H],[0,0,r],[0,B,0],[A,B,0],[A,B,H],[last,B,H],[0,B,r]],'common/clip'));}
+      L.push(edBoxB(F,ea(k),ea(k+1),0,B,solid?0:edSlabLow(eh(k),eh(k+1)),eh(k+1),tex));}
+    if(+spv('clip')){const r=eh(1),last=ea(n-1);L.push(edHullB(F,[[0,0,0],[A,0,0],[A,0,H],[last,0,H],[0,0,r],[0,B,0],[A,B,0],[A,B,H],[last,B,H],[0,B,r]],'common/clip'));}
     return many(L);}
-  if(sh==='spiral'){const n=spv('steps')|0,tu=spv('turns'),q=pct('inner'),solid=!!spv('solid'),L=[];
+  if(sh==='spiral'){const n=spSteps(H,3),tu=spv('turns'),q=pct('inner'),solid=!!+spv('solid')&&tu<=1,L=[];
     if(2*Math.PI*tu/n>Math.PI/2+1e-9)throw new Error('each step would turn more than a quarter of the way round: more steps or fewer turns');
-    const pt=(ang,f)=>[c[0]+A/2*f*Math.cos(ang),c[1]+B/2*f*Math.sin(ang)],eh=k=>Math.round(H*k/n);
+    const pt=(ang,f)=>[c[0]+A/2*f*Math.cos(ang),c[1]+B/2*f*Math.sin(ang)],eh=k=>Math.round(H*k/n);spGot({t:Math.round(H/n)});
     for(let k=0;k<n;k++){const a0=2*Math.PI*tu*k/n,a1=2*Math.PI*tu*(k+1)/n,am=(a0+a1)/2;
+      if(eh(k+1)-eh(k)<1&&!solid)throw new Error('too many steps for that height');
       const poly=[pt(a0,1),pt(am,1),pt(a1,1)];if(q>0)poly.push(pt(a1,q),pt(a0,q));else poly.push([c[0],c[1]]);
-      L.push(edPrismB(F,poly,solid?0:eh(k),eh(k+1),tex));}
-    if(spv('col')&&q>0)L.push(edPrismB(F,edShrink(edPolyAB(F,12),c,q),0,H,tex));
+      L.push(edPrismB(F,poly,solid?0:edSlabLow(eh(k),eh(k+1)),eh(k+1),tex));}
+    if(+spv('col')&&q>0)L.push(edPrismB(F,edShrink(edPolyAB(F,spv('cols')|0),c,q),0,H,tex));
+    if(+spv('clip'))L.push(...edStepClips(F,(t,f)=>pt(2*Math.PI*tu*t,f),n,q,eh,solid));
     return many(L);}
   if(sh==='arch'||sh==='garch'||sh==='window'){
-    const ow=Math.round(A*pct('open')),x0=Math.round((A-ow)/2),x1=x0+ow,sill=Math.round(H*pct('sill')),L=[];
-    if(x0<1)throw new Error('the opening is as wide as the wall: make it narrower');
-    L.push(edBoxB(F,0,x0,0,B,0,H,tex),edBoxB(F,x1,A,0,B,0,H,tex));
-    if(sill>0)L.push(edBoxB(F,x0,x1,0,B,0,sill,tex));
-    if(sh==='window'){const top=sill+Math.round(H*pct('high'));if(top>=H)throw new Error('the opening reaches the top: make it lower or the sill lower');
-      L.push(edBoxB(F,x0,x1,0,B,top,H,tex));return many(L);}
-    // (the gothic arch needs a piece each side of its point: an even number)
-    const gothic=sh==='garch',form=gothic?'pointed':spv('form'),seg=form==='flat'?1:gothic?(spv('seg')|0)+((spv('seg')|0)&1):spv('seg')|0,rise=form==='round'?ow/2:form==='pointed'?ow*Math.sqrt(3)/2:0;
-    // the sides as high as asked, or lower so the arch's top stays at least 8 under the wall's
-    // (the gothic arch's point is lowered when the wall is too low for its full height)
-    const low=gothic&&rise>0?Math.max(0.05,Math.min(1,(H-8-sill)/rise)):1;
-    const spring=Math.min(Math.max(sill,Math.round(H*pct('spring'))),Math.floor(H-rise*low-8+1e-6));
-    if(spring<sill)throw new Error('the arch doesn\'t fit in the wall: make it taller, the opening narrower or the sill lower');
-    // the opening's sides up to where the arch starts are the piers; above, one brush per piece
-    const curve=x=>form==='round'?Math.sqrt(Math.max(0,(ow/2)**2-(x-(x0+x1)/2)**2)):form==='pointed'?Math.sqrt(Math.max(0,ow*ow-(x-(x<(x0+x1)/2?x1:x0))**2)):0;
-    const xs=[];for(let k=0;k<=seg;k++)xs.push(form==='round'?(x0+x1)/2-ow/2*Math.cos(Math.PI*k/seg):x0+ow*k/seg);
-    for(let k=0;k<seg;k++){const xa=xs[k],xb=xs[k+1],ya=spring+curve(xa)*low,yb=spring+curve(xb)*low;
-      L.push(edHullB(F,[[xa,0,ya],[xb,0,yb],[xb,0,H],[xa,0,H],[xa,B,ya],[xb,B,yb],[xb,B,H],[xa,B,H]],tex));}
-    return many(L.filter(Boolean));}
-  if(sh==='ring'){const n=ED.sides,t=spv('wall'),fo=1,fi=Math.max(0,1-t/Math.min(A/2,B/2));
-    if(fi<=0)throw new Error('the wall is as thick as the ring: make it thinner');
-    const outer=edPolyAB(F,n),inner=edShrink(outer,c,fi),L=[];
-    for(let k=0;k<n;k++){const k2=(k+1)%n;L.push(edPrismB(F,[outer[k],outer[k2],inner[k2],inner[k]],0,H,tex));}
+    // the wall in as many equal lengths as there are openings, one opening in the middle of each
+    // (a single one stands where it is set to), then the wall between them
+    const N=Math.max(1,spv('count')|0),ow=Math.round(A/N*pct('open')),sill=Math.round(H*pct('sill')),L=[],X=[];
+    if(ow<1||A/N-ow<1)throw new Error(N>1?'too many openings for that length: fewer, or draw the wall longer':'the opening is as wide as the wall: make it narrower');
+    for(let i=0;i<N;i++){const x=Math.round(N>1?A*(i+0.5)/N-ow/2:(A-ow)*pct('pos'));X.push([x,x+ow]);}
+    for(let i=0;i<=N;i++){const a0=i?X[i-1][1]:0,a1=i<N?X[i][0]:A;if(a1-a0>=1)L.push(edBoxB(F,a0,a1,0,B,0,H,tex));}
+    for(const[x0,x1]of X){
+      if(sill>0)L.push(edBoxB(F,x0,x1,0,B,0,sill,tex));
+      if(sh==='window'){const top=sill+Math.round(H*pct('high'));if(top>=H)throw new Error('the opening reaches the top: make it lower or the sill lower');
+        L.push(edBoxB(F,x0,x1,0,B,top,H,tex));continue;}
+      // (the gothic arch needs a piece each side of its point: an even number)
+      const gothic=sh==='garch',form=gothic?'pointed':spv('form'),seg=form==='flat'?1:gothic?(spv('seg')|0)+((spv('seg')|0)&1):spv('seg')|0,rise=(form==='round'?ow/2:form==='pointed'?ow*Math.sqrt(3)/2:0)*pct('rise');
+      // the sides as high as asked, or lower so the arch's top stays at least 8 under the wall's
+      // (the gothic arch's point is lowered when the wall is too low for its full height)
+      const low=gothic&&rise>0?Math.max(0.05,Math.min(1,(H-8-sill)/rise)):1;
+      const spring=Math.min(Math.max(sill,Math.round(H*pct('spring'))),Math.floor(H-rise*low-8+1e-6));
+      if(spring<sill)throw new Error('the arch doesn\'t fit in the wall: make it taller, the arch lower, the opening narrower or the sill lower');
+      // the opening's sides up to where the arch starts are the piers; above, one brush per piece
+      const curve=x=>form==='round'?Math.sqrt(Math.max(0,(ow/2)**2-(x-(x0+x1)/2)**2)):form==='pointed'?Math.sqrt(Math.max(0,ow*ow-(x-(x<(x0+x1)/2?x1:x0))**2)):0;
+      const xs=[],up=low*pct('rise');for(let k=0;k<=seg;k++)xs.push(form==='round'?(x0+x1)/2-ow/2*Math.cos(Math.PI*k/seg):x0+ow*k/seg);
+      for(let k=0;k<seg;k++){const xa=xs[k],xb=xs[k+1],ya=spring+curve(xa)*up,yb=spring+curve(xb)*up;
+        // (pieces too narrow to have a width in whole units: their neighbours meet there)
+        if(edSameSpot(F,xa,xb))continue;
+        L.push(edHullB(F,[[xa,0,ya],[xb,0,yb],[xb,0,H],[xa,0,H],[xa,B,ya],[xb,B,yb],[xb,B,H],[xa,B,H]],tex));}}
     return many(L);}
-  if(sh==='lwall'||sh==='twall'||sh==='xwall'){const t=Math.min(spv('t'),Math.floor(Math.min(A,B)/2));
-    if(t<1)throw new Error('too small for walls that thick');
-    if(sh==='lwall')return many([edBoxB(F,0,A,0,t,0,H,tex),edBoxB(F,0,t,t,B,0,H,tex)]);
-    const m0=Math.round(A/2-t/2),m1=m0+t;
+  if(sh==='ring'){const n=ED.sides,fi=1-spWallShare(Math.min(A/2,B/2)),outer=edPolyAB(F,n),inner=edShrink(outer,c,fi),L=[],out=edLeftOut(outer,spv('skip')|0);
+    for(let k=0;k<n;k++){if(out.has(k))continue;const k2=(k+1)%n;L.push(edPrismB(F,[outer[k],outer[k2],inner[k2],inner[k]],0,H,tex));}
+    return many(L);}
+  if(sh==='lwall'||sh==='twall'||sh==='xwall'){const most=Math.floor(Math.min(A,B)/2),t=Math.min(spv('t'),most),t2=spv('t2')!=null?Math.min(spv('t2'),most):t;
+    if(t<1||t2<1)throw new Error('too small for walls that thick');spGot({t2:t2});
+    if(sh==='lwall')return many([edBoxB(F,0,A,0,t,0,H,tex),edBoxB(F,0,t2,t,B,0,H,tex)]);
+    // where the second wall stands along the first (kept inside the outline)
+    const along2=(len,p,w)=>Math.max(0,Math.min(Math.round(len-w),Math.round(len*p-w/2))),m0=along2(A,pct('pos'),t2),m1=m0+t2;
     if(sh==='twall')return many([edBoxB(F,0,A,B-t,B,0,H,tex),edBoxB(F,m0,m1,0,B-t,0,H,tex)]);
-    const n0=Math.round(B/2-t/2),n1=n0+t;
-    return many([edBoxB(F,0,A,n0,n1,0,H,tex),edBoxB(F,m0,m1,0,n0,0,H,tex),edBoxB(F,m0,m1,n1,B,0,H,tex)]);}
+    const n0=along2(B,pct('pos2'),t),n1=n0+t,L=[edBoxB(F,0,A,n0,n1,0,H,tex)];
+    if(n0>=1)L.push(edBoxB(F,m0,m1,0,n0,0,H,tex));if(B-n1>=1)L.push(edBoxB(F,m0,m1,n1,B,0,H,tex));
+    return many(L);}
   // ---- curved patches: rows along a (j), points along the profile (i); look: the way it faces
   const net=(rows,look)=>{const Pp={tex:tex,w:rows.length,h:rows[0].length,pts:[]};
     for(const r of rows)for(const q of r){const w=F.P(q[0],q[1],q[2]);Pp.pts.push(Math.round(w[0]*1000)/1000,Math.round(w[1]*1000)/1000,Math.round(w[2]*1000)/1000,0,0);}
@@ -5772,8 +6184,9 @@ function edShapeMore(mn,mx,ax,opt,tex){
     if(fc&&vdot(fc,want)<0){const q=Pp.pts.slice();for(let j=0;j<Pp.w;j++)for(let i=0;i<Pp.h;i++)for(let k=0;k<5;k++)Pp.pts[(j*Pp.h+i)*5+k]=q[(j*Pp.h+(Pp.h-1-i))*5+k];}
     return{patch:edPatchTex(Pp,'natural',0.5)};};
   const along=(prof,n)=>{const rows=[];for(let j=0;j<n;j++){const a=A*j/(n-1);rows.push(prof.map(p=>[a,p[0],p[1]]));}return rows;};
-  if(sh==='vault'){const inw=spv('face')!=='out',prof=[[0,0],[0,H],[B/2,H],[B,H],[B,0]];return net(along(prof,3),inw?[0,0,-1]:[0,0,1]);}
-  if(sh==='trench'){const prof=spv('form')==='v'?[[0,H],[B/4,H/2],[B/2,0],[3*B/4,H/2],[B,H]]:[[0,H],[0,0],[B/2,0],[B,0],[B,H]];return net(along(prof,3),[0,0,1]);}
+  if(sh==='vault'){const inw=spv('face')!=='out',s=pct('side')*H,prof=s>0?[[0,0],[0,s/2],[0,s],[0,H],[B/2,H],[B,H],[B,s],[B,s/2],[B,0]]:[[0,0],[0,H],[B/2,H],[B,H],[B,0]];return net(along(prof,3),inw?[0,0,-1]:[0,0,1]);}
+  if(sh==='trench'){const f=pct('floor'),x0=B*(1-f)/2,x1=B-x0;
+    const prof=f>0?(spv('form')==='v'?[[0,H],[x0/2,H/2],[x0,0],[B/2,0],[x1,0],[(x1+B)/2,H/2],[B,H]]:[[0,H],[0,0],[x0,0],[B/2,0],[x1,0],[B,0],[B,H]]):spv('form')==='v'?[[0,H],[B/4,H/2],[B/2,0],[3*B/4,H/2],[B,H]]:[[0,H],[0,0],[B/2,0],[B,0],[B,H]];return net(along(prof,3),[0,0,1]);}
   if(sh==='bevelp'){const cove=spv('form')==='cove',rows=[];
     for(let k=0;k<3;k++){const b=B*k/2;rows.push([[0,b,H],cove?[0,b,0]:[A,b,H],[A,b,0]]);}
     return net(rows,[1,0,1]);}
@@ -5790,13 +6203,18 @@ function edShapeMore(mn,mx,ax,opt,tex){
       r.push([A*u,B*v,H-H*sg*f*1.6+(rp?H*rp*0.5*Math.sin(u*Math.PI*6)*f:0)]);}rows.push(r);}
     for(const r of rows)for(const q of r)q[2]=Math.max(0,Math.min(H,q[2]));
     return net(rows,[0,0,1]);}
-  if(sh==='torus'){const r=Math.min(H/2,A/4,B/4),Ra=A/2-r,Rb=B/2-r,r2=Math.SQRT2,rows=[];
+  if(sh==='torus'){const m=Math.min(A,B),set=spv('open')!=null||spv('tw')!=null;
+    // r: half the tube's width; as set, or as round as fits. Set by hand, the tube is as wide as
+    // asked and as tall as it was drawn
+    const auto=Math.min(H/2,A/4,B/4),r=set?m*spTubeShare(m,0)/2:auto,rh=set?H/2:auto,Ra=A/2-r,Rb=B/2-r,r2=Math.SQRT2,rows=[];
+    if(!set)spGot({tw:r*2,open:m/2-r*2});
     const arc=n=>{const o=[];for(let j=0;j<n;j++){const a=2*Math.PI*j/(n-1),k=(j&1)?r2:1;o.push([Math.cos(a)*k,Math.sin(a)*k]);}return o;};
-    for(const[ca,sa]of arc(9)){const row=[];for(const[cb,sb]of arc(9))row.push([c[0]+(Ra+r*cb)*ca,c[1]+(Rb+r*cb)*sa,H/2+r*sb]);rows.push(row);}
+    for(const[ca,sa]of arc(9)){const row=[];for(const[cb,sb]of arc(9))row.push([c[0]+(Ra+r*cb)*ca,c[1]+(Rb+r*cb)*sa,H/2+rh*sb]);rows.push(row);}
     const P=net(rows,[0,0,0]);const fc=edPatchFacing(P.patch);
     // faces out: away from the tube's middle at the net's middle point
     const mid=P.patch.pts.slice(((4*9)+4)*5,((4*9)+4)*5+3),ring=F.P(c[0]+Ra*Math.cos(Math.PI),c[1]+Rb*Math.sin(Math.PI),H/2);
-    if(fc&&vdot(fc,vsub(mid,ring))<0){const Q=P.patch,q=Q.pts.slice();for(let j=0;j<Q.w;j++)for(let i=0;i<Q.h;i++)for(let k=0;k<5;k++)Q.pts[(j*Q.h+i)*5+k]=q[(j*Q.h+(Q.h-1-i))*5+k];edPatchTex(Q,'natural',0.5);}
+    if(fc&&vdot(fc,vsub(mid,ring))<0)edPatchOver(P.patch);
+    if(spv('face')==='in')edPatchOver(P.patch);
     return P;}
   return edShapeAdded(F,tex,net);}
 // ---- helpers for the round and curved shapes ---------------------------------------------
@@ -5821,14 +6239,18 @@ function edLathe(F,prof,n,tex){
   edCheck(out);return out;}
 // a curve fitted in the outline: a quarter circle round a corner, a half round the middle of a
 // side, more round the middle. at(t, f): t from 0 to 1 along it, f the share of the radius
-function edArc(F,sweep){
-  const q=sweep===90?{c:[0,0],r:[F.A,F.B],a0:0}:sweep===180?{c:[F.A/2,0],r:[F.A/2,F.B],a0:0}:{c:[F.A/2,F.B/2],r:[F.A/2,F.B/2],a0:0};
-  const span=sweep*Math.PI/180;
-  return{span:span,at:(t,f)=>{const a=q.a0+span*t;return[q.c[0]+q.r[0]*f*Math.cos(a),q.c[1]+q.r[1]*f*Math.sin(a)];}};}
-// walls of a set thickness round an n-sided outline: the outer and inner corners
+// (q: the inner edge's share of the radius)
+function edArc(F,sweep,q){
+  const span=sweep*Math.PI/180,X=[],Y=[];
+  // the outline is the box round the curve and its inner edge: their ends, and the points
+  // farthest out each way that the curve passes
+  for(const a of[0,span,...[90,180,270].filter(d=>d<sweep).map(d=>d*Math.PI/180)])for(const f of[q||0,1]){X.push(f*Math.cos(a));Y.push(f*Math.sin(a));}
+  const fit=(L,size)=>{const lo=Math.min(...L.map(tidy)),hi=Math.max(...L.map(tidy)),r=size/(hi-lo);return[r,0-lo*r];},tidy=v=>Math.abs(v)<1e-9?0:v;
+  const[ra,ca]=fit(X,F.A),[rb,cb]=fit(Y,F.B);
+  return{span:span,at:(t,f)=>{const a=span*t;return[ca+ra*f*Math.cos(a),cb+rb*f*Math.sin(a)];}};}
+// walls round an n-sided outline, t of its radius thick: the outer and inner corners
 function edWallRing(F,n,t){
-  const c=[F.A/2,F.B/2],fi=1-t/Math.min(F.A/2,F.B/2);
-  if(fi<=0)throw new Error('the wall is as thick as the shape: make it thinner or draw it bigger');
+  const c=[F.A/2,F.B/2],fi=1-t;
   const outer=edPolyAB(F,n);return{c:c,outer:outer,inner:edShrink(outer,c,fi)};}
 // the added shapes. net(rows, look) makes a patch facing "look"; along(profile, n) repeats a
 // cross-section along the a side
@@ -5841,15 +6263,23 @@ function edShapeAdded(F,tex,net){
   const side=(prof,b0,b1)=>edHullB(F,[].concat(prof.map(p=>[p[0],b0,p[1]]),prof.map(p=>[p[0],b1,p[1]])),tex);
   // the same, from a cross-section in (b, h) run along from a0 to a1
   const cross=(prof,a0,a1)=>edHullB(F,[].concat(prof.map(p=>[a0,p[0],p[1]]),prof.map(p=>[a1,p[0],p[1]])),tex);
-  if(sh==='chamfer'){const k=Math.min(spv('cut'),H/2-1,Math.min(A,B)/2-1);if(k<=0)small();
-    const s=1-k/(Math.min(A,B)/2),prof=[[0,s],[k,1],[H-k,1],[H,s]];
-    return one(edLathe(F,H-2*k>0.5?prof:[[0,s],[H/2,1],[H,s]],n,tex));}
-  if(sh==='capsule'){const d=Math.min(H/2,Math.min(A,B)/2)*pct('dome');if(d<1)small();
-    const prof=[],steps=3;
-    for(let i=0;i<=steps;i++){const a=Math.PI/2*i/steps;prof.push([d-d*Math.cos(a),i?Math.sin(a):0]);}
-    for(let i=steps;i>=0;i--){const a=Math.PI/2*i/steps,h=H-d+d*Math.cos(a);
-      if(h-prof[prof.length-1][0]>0.5)prof.push([h,i?Math.sin(a):0]);}
+  if(sh==='chamfer'){const k=Math.min(spv('cut'),H/2-1,Math.min(A,B)/2-1),rims=spv('rims');if(k<=0)small();
+    const s=1-k/(Math.min(A,B)/2),lo=rims!=='top',hi=rims!=='bottom';
+    if(!lo||!hi)return one(edLathe(F,lo?[[0,s],[k,1],[H,1]]:[[0,1],[H-k,1],[H,s]],n,tex));
+    return one(edLathe(F,H-2*k>0.5?[[0,s],[k,1],[H-k,1],[H,s]]:[[0,s],[H/2,1],[H,s]],n,tex));}
+  if(sh==='bsphere'){const m=Math.max(1,Math.round(edBands(n)/2)),prof=[];
+    for(let i=0;i<=m;i++){const a=Math.PI/2*i/m;prof.push([H*Math.sin(a),i===m?0:Math.cos(a)]);}
     return one(edLathe(F,prof,n,tex));}
+  if(sh==='capsule'){const ends=spv('ends'),lo=ends!=='top',hi=ends!=='bottom',steps=spv('rings')|0;
+    const d=Math.min(lo&&hi?H/2:H,Math.min(A,B)/2)*pct('dome');if(d<1)small();
+    // (a very flat end can't take many nearly level rows: it gets as many as will hold together)
+    for(let r=steps;r>=1;r--){const prof=lo?[]:[[0,1]];
+      if(lo)for(let i=0;i<=r;i++){const a=Math.PI/2*i/r;prof.push([d-d*Math.cos(a),i?Math.sin(a):0]);}
+      if(hi)for(let i=r;i>=0;i--){const a=Math.PI/2*i/r,h=H-d+d*Math.cos(a);
+        if(h-prof[prof.length-1][0]>0.5)prof.push([h,i?Math.sin(a):0]);}
+      else if(H-prof[prof.length-1][0]>0.5)prof.push([H,1]);
+      try{return one(edLathe(F,prof,n,tex));}catch(_e){}}
+    small();}
   if(sh==='mound'){const t=pct('top');
     // a small mound can't take many nearly level slopes: it gets as many as will hold together
     for(let r=spv('rings')|0;r>=1;r--){const prof=[];
@@ -5859,21 +6289,31 @@ function edShapeAdded(F,tex,net){
   if(sh==='twisted'){const s=pct('top'),turn=spv('turn')*Math.PI/180;
     const base=edRound(c,A/2,B/2,n),top=edRound(c,A/2*s,B/2*s,n,turn);
     return one(edHullB(F,[].concat(base.map(p=>at3(p,0)),top.map(p=>at3(p,H))),tex));}
-  if(sh==='pipe'){const t=spv('wall'),R=edWallRing(F,n,t),caps=spv('caps'),L=[];
-    const lo=caps==='bottom'||caps==='both'?t:0,hi=caps==='top'||caps==='both'?H-t:H;
-    if(hi-lo<1)throw new Error('the end caps leave no room for the wall: make it taller or the wall thinner');
-    for(let k=0;k<n;k++){const k2=(k+1)%n;L.push(edPrismB(F,[R.outer[k],R.outer[k2],R.inner[k2],R.inner[k]],lo,hi,tex));}
+  if(sh==='pipe'){const half=Math.min(A/2,B/2),share=spWallShare(half),R=edWallRing(F,n,share),caps=spv('caps'),t=spFlat('capt',share*half),L=[],out=edLeftOut(R.outer,spv('skip')|0);
+    const lo=caps==='bottom'||caps==='both'?t:0,hi=caps==='top'||caps==='both'?H-t:H;spGot({capt:t});
+    if(hi-lo<1)throw new Error('the end caps leave no room for the wall: make it taller or the caps thinner');
+    for(let k=0;k<n;k++){if(out.has(k))continue;const k2=(k+1)%n;L.push(edPrismB(F,[R.outer[k],R.outer[k2],R.inner[k2],R.inner[k]],lo,hi,tex));}
     if(lo>0)L.push(edPrismB(F,R.outer,0,lo,tex));if(hi<H)L.push(edPrismB(F,R.outer,hi,H,tex));
     return many(L);}
-  if(sh==='nroom'){const t=spv('wall'),R=edWallRing(F,n,t),L=[],floor=!!spv('floor'),ceil=!!spv('ceil');
-    const lo=floor?t:0,hi=ceil?H-t:H;if(hi-lo<1)throw new Error('the floor and ceiling leave no room for walls: make it taller');
-    // the doorway: the wall whose middle lies farthest toward the drag's end
-    let skip=-1,best=-Infinity;
-    if(spv('door'))for(let k=0;k<n;k++){const m=R.outer[k][0]+R.outer[(k+1)%n][0];if(m>best){best=m;skip=k;}}
-    for(let k=0;k<n;k++){if(k===skip)continue;const k2=(k+1)%n;L.push(edPrismB(F,[R.outer[k],R.outer[k2],R.inner[k2],R.inner[k]],lo,hi,tex));}
+  if(sh==='nroom'){const half=Math.min(A/2,B/2),share=spWallShare(half),R=edWallRing(F,n,share),t=spFlat('ft',share*half),L=[],floor=!!+spv('floor'),ceil=!!+spv('ceil');
+    const lo=floor?t:0,hi=ceil?H-t:H;spGot({ft:t});if(hi-lo<1)throw new Error('the floor and ceiling leave no room for walls: make it taller');
+    // the doorways: the wall whose middle lies farthest toward the drag's end, then evenly round
+    const doors=new Set();let first=-1,best=-Infinity;
+    if(+spv('door')){for(let k=0;k<n;k++){const m=R.outer[k][0]+R.outer[(k+1)%n][0];if(m>best){best=m;first=k;}}
+      const D=Math.min(n,spv('doors')|0);for(let j=0;j<D;j++)doors.add((first+Math.round(j*n/D))%n);}
+    const dw=pct('dw'),dh=pct('dh'),top=Math.round(lo+(hi-lo)*dh);
+    for(let k=0;k<n;k++){const k2=(k+1)%n,O=[R.outer[k],R.outer[k2]],I=[R.inner[k],R.inner[k2]];
+      const wall=(s0,s1,h0,h1)=>{const p=(E,s)=>[E[0][0]+(E[1][0]-E[0][0])*s,E[0][1]+(E[1][1]-E[0][1])*s];
+        L.push(edPrismB(F,[p(O,s0),p(O,s1),p(I,s1),p(I,s0)],h0,h1,tex));};
+      if(!doors.has(k)){wall(0,1,lo,hi);continue;}
+      // a doorway: the wall either side of it and over it
+      const s=(1-dw)/2;if(s*Math.hypot(I[1][0]-I[0][0],I[1][1]-I[0][1])>=2){wall(0,s,lo,hi);wall(1-s,1,lo,hi);}
+      if(hi-top>=1)wall(s,1-s,top,hi);}
     if(floor)L.push(edPrismB(F,R.outer,0,lo,tex));if(ceil)L.push(edPrismB(F,R.outer,hi,H,tex));
     return many(L);}
-  if(sh==='btorus'){const m=+spv('tube'),r=Math.min(A*0.18,H/2),rh=H/2,Ra=A/2-r,L=[];
+  if(sh==='btorus'){const m=+spv('tube'),half=Math.min(A,B),set=spv('open')!=null||spv('tw')!=null;
+    // r: half the tube's width along a. As set, or 36 % of the ring across, no wider than tall
+    const r=set?A*spTubeShare(half,0)/2:Math.min(A*0.18,H/2),rh=H/2,Ra=A/2-r,L=[];if(!set)spGot({tw:2*r*half/A,open:half/2-2*r*half/A});
     if(r<2||rh<2||B<8)small();
     // the tube's cross-section, stretched to touch its own width and height (6 sides lie
     // flat top and bottom); the whole ring is built round, then squeezed to the outline
@@ -5889,7 +6329,8 @@ function edShapeAdded(F,tex,net){
       const good=faces.filter(Boolean);edCheck(good);L.push(good);}
     return many(L);}
   if(sh==='star'){const inner=edShrink(edPolyAB(F,n),c,pct('inner')),gear=spv('form')==='gear',w=pct('tooth');
-    const L=[edPrismB(F,inner,0,H,tex)],ang=edRound([0,0],1,1,n).map(p=>Math.atan2(p[1],p[0]));
+    // (with a hole, the middle is a ring of pieces)
+    const hole=pct('hole'),L=hole>0?inner.map((p,k)=>{const q=inner[(k+1)%n],[p1,q1]=edShrink([p,q],c,hole);return edPrismB(F,[p,q,q1,p1],0,H,tex);}):[edPrismB(F,inner,0,H,tex)],ang=edRound([0,0],1,1,n).map(p=>Math.atan2(p[1],p[0]));
     for(let k=0;k<n;k++){const p=inner[k],q=inner[(k+1)%n],mid=ang[k]+Math.PI/n;
       // (a gear tooth's foot reaches a little into the middle prism, so no hairline gap is left)
       const tip=d=>[c[0]+A/2*Math.cos(mid+d),c[1]+B/2*Math.sin(mid+d)],lerp=s=>edShrink([[p[0]+(q[0]-p[0])*s,p[1]+(q[1]-p[1])*s]],c,0.97)[0];
@@ -5897,24 +6338,26 @@ function edShapeAdded(F,tex,net){
       const half=Math.PI/n*w*pct('inner')*0.7;
       L.push(edPrismB(F,gear?[lerp((1-w)/2),tip(-half),tip(half),lerp((1+w)/2)]:[p,tip(0),q],0,H,tex));}
     return many(L);}
-  if(sh==='curvramp'||sh==='curvstairs'){const sweep=+spv('sweep'),stairs=sh==='curvstairs',q=pct('inner'),solid=!!spv('solid');
-    const N=(stairs?spv('steps'):spv('seg'))|0,arc=edArc(F,sweep),L=[];
-    if(arc.span/N>Math.PI/2+1e-9)throw new Error('each piece would turn more than a quarter of the way round: use more pieces');
+  if(sh==='curvramp'||sh==='curvstairs'){const sweep=spv('sweep'),stairs=sh==='curvstairs',q=pct('inner'),solid=!!+spv('solid')&&sweep<=360;
+    const N=stairs?spSteps(H,2):spv('seg')|0,arc=edArc(F,sweep,q),L=[],eh=k=>Math.round(H*k/N);
+    if(arc.span/N>Math.PI/2+1e-9)throw new Error('each piece would turn more than a quarter of the way round: use more '+(stairs?'steps':'pieces'));
+    if(stairs)spGot({t:Math.round(H/N)});
     for(let k=0;k<N;k++){const o0=arc.at(k/N,1),o1=arc.at((k+1)/N,1),i0=arc.at(k/N,q),i1=arc.at((k+1)/N,q);
-      const h0=Math.round(H*k/N),h1=Math.round(H*(k+1)/N);
-      if(stairs){if(h1<1)throw new Error('too many steps for that height');
-        L.push(edPrismB(F,[o0,arc.at((k+0.5)/N,1),o1,i1,i0],solid?0:h0,h1,tex));continue;}
+      const h0=eh(k),h1=eh(k+1);
+      if(stairs){if(h1<1||(!solid&&h1-h0<1))throw new Error('too many steps for that height');
+        L.push(edPrismB(F,[o0,arc.at((k+0.5)/N,1),o1,i1,i0],solid?0:edSlabLow(h0,h1),h1,tex));continue;}
       const t=spv('t'),b0=solid?0:Math.max(0,h0-t),b1=solid?0:Math.max(0,h1-t);
       // two wedge-shaped halves, so the sloping top is exactly flat in each
       const half=(P,tops,bots)=>edHullB(F,[].concat(P.map((p,j)=>at3(p,tops[j])),P.map((p,j)=>at3(p,bots[j]))),tex);
       L.push(half([o0,o1,i0],[h0,h1,h0],[b0,b1,b0]),half([i0,o1,i1],[h0,h1,h1],[b0,b1,b1]));}
+    if(stairs&&+spv('clip'))L.push(...edStepClips(F,arc.at,N,q,eh,solid));
     return many(L);}
-  if(sh==='sawtooth'||sh==='sawroof'){const roof=sh==='sawroof',N=(roof?spv('bays'):spv('count'))|0,L=[];
+  if(sh==='sawtooth'||sh==='sawroof'){const roof=sh==='sawroof',N=(roof?spv('bays'):spv('count'))|0,L=[],lo=Math.round(H*pct('low'));
+    if(lo>0)L.push(edBoxB(F,0,A,0,B,0,lo,tex));
     for(let k=0;k<N;k++){const a0=Math.round(A*k/N),a1=Math.round(A*(k+1)/N);
       const end=roof?a1:Math.round(a0+(a1-a0)*(1-pct('gap')));
       if(end-a0<2)throw new Error('too many for that length: use fewer or draw it longer');
-      const peak=roof?Math.round(a0+(end-a0)*pct('peak')):end;
-      L.push(side([[a0,0],[end,0],[peak,H]],0,B));}
+      L.push(side([[a0,lo],[end,lo],[Math.round(a0+(end-a0)*pct('peak')),H]],0,B));}
     return many(L);}
   if(sh==='pyrstairs'){const N=spv('steps')|0,t=pct('top'),base=edPolyAB(F,n),L=[];
     for(let k=0;k<N;k++){const h0=Math.round(H*k/N),h1=Math.round(H*(k+1)/N);if(h1-h0<1)throw new Error('too many tiers for that height');
@@ -5930,29 +6373,39 @@ function edShapeAdded(F,tex,net){
     const P=[[0,0,0],[0,B,0],[0,B/2,H],[A,B/2,H]];
     if(wh>0)P.push([0,0,wh],[0,B,wh],[aw,0,wh],[aw,B,wh]);
     return one(edHullB(F,P,tex));}
-  if(sh==='uwall'){const t=Math.min(spv('t'),Math.floor(Math.min(A,B/2))-1);if(t<1)small();
-    return many([edBoxB(F,A-t,A,0,B,0,H,tex),edBoxB(F,0,A-t,0,t,0,H,tex),edBoxB(F,0,A-t,B-t,B,0,H,tex)]);}
-  if(sh==='porthole'){const r=Math.min(A,H)/2*pct('open'),ca=A/2,ch=H/2,L=[];if(r<2)small();
+  if(sh==='uwall'){const t=Math.min(spv('t'),Math.floor(Math.min(A,B/2))-1),t2=spv('t2')!=null?Math.min(spv('t2'),A-1):t;if(t<1||t2<1)small();spGot({t2:t2});
+    return many([edBoxB(F,A-t2,A,0,B,0,H,tex),edBoxB(F,0,A-t2,0,t,0,H,tex),edBoxB(F,0,A-t2,B-t,B,0,H,tex)]);}
+  if(sh==='porthole'){const ca=A*pct('pos'),ch=H*pct('up'),r=spv('rad')!=null?spv('rad'):Math.min(A,H)/2*pct('open'),L=[];if(r<2)small();
+    // the hole stays inside the wall, with something left round it
+    const most=Math.min(ca,A-ca,ch,H-ch);if(most<3)throw new Error('there is no room for a hole that near the edge of the wall: move it nearer the middle');
+    if(r>most-1)throw new Error('the hole reaches the edge of the wall ('+fmt(Math.floor(most-1))+' is the widest radius there): make it smaller or move it nearer the middle');
+    spGot({rad:r,open:r/(Math.min(A,H)/2)*100});
     const turn=2*Math.PI,norm=t=>((t%turn)+turn)%turn;
     const ang=edRound([0,0],1,1,n).map(p=>Math.atan2(p[1],p[0]));
     const hole=ang.map(t=>[ca+r*Math.cos(t),ch+r*Math.sin(t)]);
     // where a ray from the middle at that angle leaves the wall's rectangle
-    const rim=t=>{const x=Math.cos(t),y=Math.sin(t),s=Math.min(Math.abs(x)>1e-9?ca/Math.abs(x):Infinity,Math.abs(y)>1e-9?ch/Math.abs(y):Infinity);return[ca+x*s,ch+y*s];};
+    const rim=t=>{const x=Math.cos(t),y=Math.sin(t),s=Math.min(Math.abs(x)>1e-9?(x>0?A-ca:ca)/Math.abs(x):Infinity,Math.abs(y)>1e-9?(y>0?H-ch:ch)/Math.abs(y):Infinity);return[ca+x*s,ch+y*s];};
     const corners=[[A,H],[0,H],[0,0],[A,0]];
     for(let k=0;k<n;k++){const k2=(k+1)%n,span=norm(ang[k2]-ang[k]);
       const P=[hole[k],hole[k2],rim(ang[k]),rim(ang[k2])];
       for(const q of corners){const d=norm(Math.atan2(q[1]-ch,q[0]-ca)-ang[k]);if(d<span-1e-9)P.push(q);}
       L.push(side(P,0,B));}
     return many(L);}
-  if(sh==='pillar'){const bh=Math.max(1,Math.round(H*pct('base'))),th=Math.max(1,Math.round(H*pct('cap'))),s=pct('shaft'),m=+spv('round');
+  if(sh==='pillar'){const part=id=>spv(id)>0?Math.max(1,Math.round(H*pct(id))):0,bh=part('base'),th=part('cap'),s=pct('shaft'),m=+spv('round'),tp=pct('taper'),L=[];
     if(H-bh-th<1)small();
     const poly=m===4?[[0,0],[A,0],[A,B],[0,B]]:edRound(c,A/2,B/2,m);
-    return many([edBoxB(F,0,A,0,B,0,bh,tex),edPrismB(F,edShrink(poly,c,s),bh,H-th,tex),edBoxB(F,0,A,0,B,H-th,H,tex)]);}
+    const block=(h0,h1)=>L.push(spv('blocks')==='round'?edPrismB(F,poly,h0,h1,tex):edBoxB(F,0,A,0,B,h0,h1,tex));
+    if(bh)block(0,bh);
+    // (a shaft that narrows is turned exactly, so its slanting sides stay flat)
+    L.push(tp===1?edPrismB(F,edShrink(poly,c,s),bh,H-th,tex):edLathe(F,[[bh,s*(m===4?Math.SQRT2:1)],[H-th,s*tp*(m===4?Math.SQRT2:1)]],m,tex));
+    if(th)block(H-th,H);
+    return many(L);}
   if(sh==='ibeam'){const f=Math.min(spv('flange'),Math.floor(H/2)-1),w=Math.min(spv('web'),B-2);if(f<1||w<1)small();
     const b0=Math.round((B-w)/2);
     return many([edBoxB(F,0,A,0,B,0,f,tex),edBoxB(F,0,A,b0,b0+w,f,H-f,tex),edBoxB(F,0,A,0,B,H-f,H,tex)]);}
-  if(sh==='buttress'){const N=spv('steps')|0,s=pct('slope'),L=[];
-    for(let k=0;k<N;k++){const h0=Math.round(H*k/N),h1=Math.round(H*(k+1)/N),a0=Math.round(A*k/(N+1)),a1=Math.round(A*(k+1)/(N+1));
+  if(sh==='buttress'){const N=spv('steps')|0,s=pct('slope'),L=[],top=spv('top')!=null?pct('top'):1/(N+1);spGot({top:top*100});
+    const deep=k=>Math.round(spv('top')!=null?A*(1-top)*k/N:A*k/(N+1));
+    for(let k=0;k<N;k++){const h0=Math.round(H*k/N),h1=Math.round(H*(k+1)/N),a0=deep(k),a1=deep(k+1);
       if(h1-h0<1||a1-a0<1)throw new Error('too many stages for that size');
       L.push(side([[a0,h0],[A,h0],[A,h1],[a1,h1],[a0,h1-(h1-h0)*s]],0,B));}
     return many(L);}
@@ -5979,20 +6432,19 @@ function edShapeAdded(F,tex,net){
     return net(rows,[0,0,1]);}
   // an eight-point ring (nine with the closing one); the points between lie on the corners
   const ring=(s,h)=>{const out=[];for(let j=0;j<9;j++){const t=j*Math.PI/4,k=(j&1)?Math.SQRT2:1;out.push([c[0]+A/2*s*k*Math.cos(t),c[1]+B/2*s*k*Math.sin(t),h]);}return out;};
-  // turns a finished patch to face the other way
-  const turnOver=R=>{const P=R.patch,q=P.pts.slice();for(let j=0;j<P.w;j++)for(let i=0;i<P.h;i++)for(let k=0;k<5;k++)P.pts[(j*P.h+i)*5+k]=q[(j*P.h+(P.h-1-i))*5+k];edPatchTex(P,'natural',0.5);return R;};
-  if(sh==='funnel'){const s=pct('neck'),lv=[[s,0],[s,H*0.35],[s,H*0.7],[s,H],[1,H]];
+  if(sh==='funnel'){const s=pct('neck'),b=pct('bell'),lv=[[s,0],[s,H*(b/2)],[s,H*b],[s,H],[1,H]];
     const R=net(ring(1,0).map((_p,j)=>lv.map(([f,h])=>ring(f,h)[j])),[0,0,0]);
     // outward: away from the upright middle at the net's first point
     const P=R.patch,fc=edPatchFacing(P),mid=F.P(c[0],c[1],0),p=P.pts.slice(0,3),fo=fc&&vdot(fc,vsub(p,mid))>0;
-    return(fo===(spv('face')==='out'))?R:turnOver(R);}
+    if(fo!==(spv('face')==='out'))edPatchOver(P);return R;}
   if(sh==='corner3'){const arc=[[1,0],[1,1],[0,1]],rows=arc.map(([ca,sa])=>arc.map(([mc,ms])=>[A*ca*mc,B*sa*mc,H*ms]));
     return net(rows,spv('face')==='out'?[1,1,1]:[-1,-1,-1]);}
   if(sh==='endcap'){const arch=[[0,0],[0,H],[B/2,H],[B,H],[B,0]],disc=spv('form')==='disc';
     const other=disc?arch.map(()=>[B/2,0]):[[0,H],[0,H],[B/2,H],[B,H],[B,H]];
     const rows=arch.map((p,j)=>[p,[(p[0]+other[j][0])/2,(p[1]+other[j][1])/2],other[j]].map(q=>[0,q[0],q[1]]));
     return net(rows,spv('face')==='out'?[-1,0,0]:[1,0,0]);}
-  if(sh==='spiralpatch'){const sweep=+spv('sweep'),arc=edArc(F,sweep),q=pct('inner'),segs=sweep/45,rows=[],stretch=1/Math.cos(arc.span/segs/2);
+  // (31 points along is the most that compiles: past 675 degrees each piece turns further)
+  if(sh==='spiralpatch'){const sweep=spv('sweep'),q=pct('inner'),arc=edArc(F,sweep,q),segs=Math.min(15,Math.ceil(sweep/45)),rows=[],stretch=1/Math.cos(arc.span/segs/2);
     for(let j=0;j<=2*segs;j++){const t=j/(2*segs),k=(j&1)?stretch:1;rows.push([q,(q+1)/2,1].map(f=>at3(arc.at(t,f*k),H*t)));}
     return net(rows,[0,0,1]);}
   throw new Error('pick a shape');}
@@ -6235,43 +6687,91 @@ function edBrushToolsBind(){
   on('bEdTopM',()=>edBrushTaper(true,false));on('bEdTopP',()=>edBrushTaper(true,true));
   on('bEdBaseM',()=>edBrushTaper(false,false));on('bEdBaseP',()=>edBrushTaper(false,true));
   on('bEdMirX',()=>edBrushMirror(0));on('bEdMirY',()=>edBrushMirror(1));on('bEdMirZ',()=>edBrushMirror(2));}
-// ---- the staircase just made follows its "rises along" while it stays selected ----------
-function edStairsSelected(L){
+// ---- the shape just made follows its settings while it stays selected ---------------------
+// Every setting under Draw brush also changes the shape last made: it is built again from the
+// same drag and the text the draw added is rewritten, so it stays one Undo step (once saved or
+// compiled, the first change after it is a step of its own). Only while nothing else has been
+// done since and all of it is still selected; otherwise a setting is for the next shape, and a
+// note says so
+function edPiecesText(f,n0){
+  const L=f.faces?[['brush',edBrushText(f.faces)]]:f.brushes?f.brushes.map(b=>['brush',edBrushText(b)]):(f.patches||[f.patch]).map(P=>['patch',edPatchText(P)]);
+  return{n:L.length,text:L.map((t,k)=>'// '+t[0]+' '+(n0+k)+' (Map Editor)\n'+t[1]+'\n').join('')};}
+function edPiecesCheck(f){
+  if(f.brushes&&!f.brushes.length)throw new Error('nothing would be left of it: leave less out');
+  for(const b of f.faces?[f.faces]:f.brushes||[]){edCheck(b);
+    // (the compiler stops at 300 sides in one brush, bevel planes and all)
+    if(b.length>ED_MAX_FACES)throw new Error('that is '+b.length+' faces in one brush, and '+ED_MAX_FACES+' is the most: use fewer sides or rows');}
+  for(const P of f.patches||(f.patch?[f.patch]:[]))edPatchCheck(P);}
+const ED_MAX_FACES=256;
+// the pieces a draw added, by their place in the entity
+function edSelectPieces(ent,nb0,n){
+  SEL.clear();lastHit=null;
+  for(let k=0;k<n;k++){const pi=SC.prims.findIndex(p=>p.ent===ent&&p.bn===nb0+k);if(pi>=0)SEL.add(edKeyOfPrim(pi));}
+  selectionChanged();lineDirty=true;requestDraw();}
+function edMadeSelected(L){
   if(SEL.size!==L.count)return false;
   for(let k=0;k<L.count;k++){const pi=SC.prims.findIndex(p=>p.ent===L.ent&&p.bn===L.nb0+k);if(pi<0||!SEL.has(edKeyOfPrim(pi)))return false;}
   return true;}
-// Builds it again from the same drag and rewrites the text the draw added, so it stays one
-// Undo step. Only while nothing has been done or saved since and all of it is selected
-function edStairsRemake(){
-  const L=ED.lastMade,rise=spv('rise');
-  // the last edit must be that very draw: brushes added after an Undo can have the same numbers
-  if(!L||ED.shape!=='stairs'||rise===L.rise||ED.all[ED.n-1]!==L.op||ED.all.length!==ED.n||MOD.undo.length!==L.undo||ED.saved===ED.n||!edStairsSelected(L))return;
-  const box=$('edTex'),typed=box?box.value:'';
-  let list;
-  try{EDDRAG=Object.assign({},L.drag);if(box)box.value=L.tex;list=edDrawShape().f.brushes;for(const f of list)edCheck(f);}
-  finally{EDDRAG=null;if(box)box.value=typed;}
-  let ins=list.map((f,k)=>'// brush '+(L.nb0+k)+' (Map Editor)\n'+edBrushText(f)+'\n').join('');
+const edMadeSig=()=>JSON.stringify([ED_SIDED[ED.shape]?ED.sides:0,ED.drot||0,(ED_SP[ED.shape]||[]).map(d=>spv(d[0]))]);
+// the shape a setting would change now, or null. The last edit must be that very draw: brushes
+// added after an Undo can have the same numbers
+function edMadeLive(){
+  const L=ED.lastMade;
+  return L&&L.shape===ED.shape&&ED.all[ED.n-1]===L.op&&ED.all.length===ED.n&&MOD.undo.length===L.undo&&!ED.carry&&edMadeSelected(L)?L:null;}
+let _edRmkT=0,_edRmkMs=0;
+// typing and held keys wait for a rest, longer on a map that takes long to build again
+function edRemakeSoon(now){
+  clearTimeout(_edRmkT);_edRmkT=0;
+  if(now)edRun(edShapeRemake)();
+  else _edRmkT=setTimeout(()=>{_edRmkT=0;edRun(edShapeRemake)();},Math.max(300,Math.min(1500,2*_edRmkMs)));}
+function edRemakeFlush(){if(_edRmkT)edRemakeSoon(true);}
+function edShapeRemake(){
+  const L=ED.lastMade;if(!L||L.shape!==ED.shape||EDDRAG)return;
+  const turned=ED.drot;ED.drot=L.drag.drot;
+  const sig=edMadeSig();if(sig===L.sig){ED.drot=turned;return;}
+  if(!edMadeLive()){ED.drot=turned;
+    const nm=edShapeName(),there=ED.all[L.n-1]===L.op&&ED.n>=L.n;
+    flash('Set for the next '+nm+': the one you made '+(!there?'was undone':ED.n===L.n&&MOD.undo.length===L.undo&&!ED.carry?'is not selected any more (select all of it to change it)':'can\'t follow its settings once something else was changed (Undo that first)'));return;}
+  const t0=performance.now(),name=edShapeName(),box=$('edTex'),typed=box?box.value:'';
+  let ins,n;
+  try{EDDRAG=Object.assign({},L.drag);if(box)box.value=L.tex;
+    const f=edDrawShape().f;edPiecesCheck(f);const T=edPiecesText(f,L.nb0);ins=T.text;n=T.n;}
+  catch(err){throw new Error(err.message+' (the '+name+' stays as it was)');}
+  finally{EDDRAG=null;ED.drot=turned;if(box)box.value=typed;}
   if(ED.crlf)ins=ins.replace(/\r?\n/g,'\r\n');
-  const old=ED.all[ED.n-1],op=Object.assign({},old,{ins:ownStr(ins)});
-  edTextApply(old,true);
-  try{edTextApply(op,false);}catch(err){edTextApply(old,false);throw err;}
-  ED.all[ED.n-1]=op;L.op=op;L.rise=rise;L.count=list.length;
-  edRebuild(op.sel);
-  SEL.clear();lastHit=null;
-  for(let k=0;k<list.length;k++){const pi=SC.prims.findIndex(p=>p.ent===L.ent&&p.bn===L.nb0+k);if(pi>=0)SEL.add(edKeyOfPrim(pi));}
-  selectionChanged();lineDirty=true;modChanged(true);requestDraw();
-  flash('Staircase rebuilt: rises along the '+(rise==='short'?'shorter':'longer')+' side');}
+  const old=ED.all[ED.n-1],saved=ED.saved===ED.n;let op=Object.assign({},old,{ins:ownStr(ins)});
+  // the field being typed in keeps the keyboard and its caret through the new panel
+  const at=document.activeElement,id=at&&at.getAttribute&&(at.getAttribute('data-edsp')||(at.id==='edSides'?'edSides':'')),keep=id&&at.type==='text'?[at.value,at.selectionStart,at.selectionEnd]:null;
+  if(saved){edDo(old.at,old.ins,ins,old.sel,name);op=ED.all[ED.n-1];L.n=ED.n;L.undo=MOD.undo.length;}
+  else{edTextApply(old,true);
+    try{edTextApply(op,false);}catch(err){edTextApply(old,false);throw err;}
+    ED.all[ED.n-1]=op;}
+  L.op=op;L.sig=sig;L.count=n;
+  // (what was worked out from the shape as it was, kept by the number of changes)
+  edTrimCache=null;edRotCache=null;
+  if(!saved)edRebuild(op.sel);
+  edSelectPieces(L.ent,L.nb0,n);modChanged(true);
+  if(ED.match)edMatchEnd();      // it holds the brushes as they were
+  const x=id&&(id==='edSides'?$(id):document.querySelector('[data-edsp="'+id+'"]'));
+  if(x&&x!==document.activeElement){x.focus();if(keep){x.value=keep[0];x.setSelectionRange(keep[1],keep[2]);}}
+  edShapeParamsSync();
+  _edRmkMs=performance.now()-t0;
+  flash(name[0].toUpperCase()+name.slice(1)+' rebuilt'+(n>1?': '+n+(op.ins.indexOf('patchDef2')>=0?' patches':' brushes'):''));}
 function edDrawMake(){
-  const d=EDDRAG,R=edDrawShape(),b=R.b,f=R.f;EDDRAG=null;edShow();
-  const tex=($('edTex')&&$('edTex').value)||'';
+  const d=EDDRAG,R=edDrawShape(),b=R.b,f=R.f;edPiecesCheck(f);EDDRAG=null;edShow();
+  const tex=($('edTex')&&$('edTex').value)||'',n0=ED.n;
   const sz=[0,1,2].map(k=>b.mx[k]-b.mn[k]),at=d.slope?edSlopeW(d.slope,b.mn):b.mn;
-  const ent=ED.sel&&ED.sel.ei>0&&!isWorldlike(ED.sel.ei)&&ED.into?ED.sel.ei:0;
-  if(f.faces)edAddBrush(ent,f.faces,'New '+(ED.shape==='box'?'brush':edShapeName())+' '+sz.map(fmt).join(' x ')+(d.slope?' on the slope':'')+' at '+at.map(fmt).join(' '));
-  else if(f.brushes){const nb0=MAP.ents[ent].prims.length;
-    edAddBrushes(ent,f.brushes,'New '+edShapeName()+' ('+f.brushes.length+' brushes) '+sz.map(fmt).join(' x ')+(d.slope?' on the slope':'')+' at '+at.map(fmt).join(' '));
-    if(ED.shape==='stairs')ED.lastMade={drag:{kind:'draw',phase:'height',a:d.a,b:d.b,c:d.c,ax:d.ax,s:d.s,depth:d.depth,slope:d.slope,mid:d.mid},
-      tex:tex,ent:ent,nb0:nb0,count:f.brushes.length,rise:spv('rise'),op:ED.all[ED.n-1],undo:MOD.undo.length};}
-  else{edPatchCheck(f.patch);edAddBlock(ent,edPatchText(f.patch),'patch','New '+edShapeName()+' '+sz.map(fmt).join(' x '));}
+  const ent=ED.sel&&ED.sel.ei>0&&!isWorldlike(ED.sel.ei)&&ED.into?ED.sel.ei:0,nb0=MAP.ents[ent].prims.length;
+  const size=sz.map(fmt).join(' x '),where=(d.slope?' on the slope':'')+' at '+at.map(fmt).join(' ');
+  if(f.faces)edAddBrush(ent,f.faces,'New '+(ED.shape==='box'?'brush':edShapeName())+' '+size+where);
+  else if(f.brushes)edAddBrushes(ent,f.brushes,'New '+edShapeName()+' ('+f.brushes.length+' brushes) '+size+where);
+  else if(f.patches)edAddPatches(f.patches,'New '+edShapeName()+' ('+f.patches.length+' patches) '+size,ent);
+  else edAddBlock(ent,edPatchText(f.patch),'patch','New '+edShapeName()+' '+size);
+  // (an origin brush that also moved its entity's origin key took two changes: not followed)
+  ED.lastMade=null;
+  if(ED.shape!=='freehand'&&ED.n===n0+1){const L=ED.lastMade={shape:ED.shape,drag:{kind:'draw',phase:'height',a:d.a,b:d.b,c:d.c,ax:d.ax,s:d.s,depth:d.depth,slope:d.slope,mid:d.mid,cube:d.cube,way:d.way,drot:ED.drot||0},
+      tex:tex,ent:ent,nb0:nb0,count:edPiecesText(f,nb0).n,sig:edMadeSig(),op:ED.all[ED.n-1],n:ED.n,undo:MOD.undo.length};
+    if(!edMadeSelected(L))edSelectPieces(ent,nb0,L.count);}
   edShapeUsed(ED.shape);edPanel();}
 
 // ---- Resize with Grid off: flush with what is beside it, finer steps close up -----------------
@@ -6317,7 +6817,7 @@ function rsFlushFaces(pr,W,n){
     const c=vdot(q.n,n);if(Math.abs(c)<0.9999)continue;
     const T=W.map(v=>(q.d-vdot(q.n,v))/c),lo=Math.min(...T),hi=Math.max(...T);if(hi-lo>RS_TILT)continue;
     let t=(lo+hi)/2;if(!rsMeet(rsBox(W.map(v=>vadd(v,vscale(n,t))),16),rsBox(q.V,0)))continue;
-    let p=null;try{p=edFaces(edPrOfPi(q.pi))[SC.faceSide[q.f]].p.slice();}catch(_e){continue;}
+    let p=null;try{p=edFacesDrawn(q.pi)[SC.faceSide[q.f]].p.slice();}catch(_e){continue;}
     const pl=p&&planeOf({p:p});if(!pl||q.V.some(v=>Math.abs(vdot(pl,v)-pl[3])>0.05))continue;
     if(c<0)p=p.slice(6,9).concat(p.slice(3,6),p.slice(0,3));
     if(hi-lo<0.002)t=Math.round(t*1e5)/1e5;
@@ -6368,6 +6868,7 @@ function rsAcross(q,ax,S,mx,my){
 // ---- Resize: pull one face of a brush ---------------------------------------------------------
 // e: the press (Ctrl+Shift grows or shrinks the whole face, Ctrl pulls it with the opposite one)
 function edResizeDown(x,y,e){
+  edTurnStop(x,y);
   const h=edHit(x,y),q=edPrimOfHit(h);if(!q)return false;
   edSelectHit(h);
   if(q.kind!==0){flash('Resize pulls brush faces. A patch: drag its control points, or ⇕ Trim makes a pipe or wire longer or shorter; a terrain block: Terrain or Exact values');return true;}
@@ -6507,6 +7008,7 @@ window.addEventListener('keydown',edMoveKey,true);
 window.addEventListener('keyup',edMoveKey,true);
 const edMoveTxt=S=>S.mode?' ('+MOVE_MODE_TXT[S.mode]+')':'';
 function edMoveDown0(x,y,e){
+  edTurnStop(x,y);
   const h=edHit(x,y),q=edPrimOfHit(h);if(!q||!h.point)return false;
   if(edMoveSelDown(h,q,e))return true;
   edSelectHit(h);
@@ -6536,6 +7038,7 @@ function edMoveDown0(x,y,e){
 
 // ---- Clip: two (or three) points, then cut ----------------------------------------------------
 function edClipDown(x,y){
+  edTurnStop(x,y);
   const h=edHit(x,y);
   const pr=edPrim(),q=edPrimOfHit(h);
   // a patch (a pipe, a bend, any curved surface) or a terrain block isn't a brush: nothing to cut
@@ -6610,6 +7113,7 @@ function edClipAltPts(p,m,q){
   const r=v=>v.map(x=>Math.round(x*1000)/1000);
   return{pts:[r(p),r(vadd(p,vscale(d1,64))),r(vadd(p,vscale(d2,64)))],prim:q||null};}
 function edClipAltDown(x,y,e){
+  edTurnStop(x,y);
   const h=edHit(x,y);if(!h||!h.point)return false;
   if(!edPrim()){const q=edPrimOfHit(h);if(!q||q.kind!==0)return false;edSelectHit(h);if(!edPrim())return false;}
   const c=edClipAltPts(edClipSnap(h),edClipMods(e));
@@ -6632,7 +7136,9 @@ function edClipFace(alt){
   if(c.flip)pts=[k,b,a];
   return{p:[].concat(pts[0],pts[1],pts[2]),tex:edCutTex(edFaces(edClipPr(alt))),sh:[0,0],rot:0,sc:[0.5,0.5],cont:0,flags:0,val:0,extra:'',tm:null};}
 // the brush a cut is for: the selected one, or the one under the mouse an Alt preview shows
-function edClipPr(alt){return edPrim()||(alt&&alt.prim&&alt.prim.pr&&alt.prim.kind===0?alt.prim.pr:null);}
+function edClipPr(alt){
+  if(TURN.size&&TURN.has(edPrim()?ED.sel.ei:alt&&alt.prim?alt.prim.ei:-1))return null;      // (it isn't where its text says: edTurnStop)
+  return edPrim()||(alt&&alt.prim&&alt.prim.pr&&alt.prim.kind===0?alt.prim.pr:null);}
 function edFlipFace(f){const g=Object.assign({},f);g.p=f.p.slice(6,9).concat(f.p.slice(3,6),f.p.slice(0,3));return g;}
 function edClipHalves(){
   const alt=ED.tool==='clip'?ED.clipAltPrev:null,pr=edClipPr(alt),nf=edClipFace(alt);if(!pr||!nf)return null;const faces=edFaces(pr),nfo=edFlipFace(nf);
@@ -6750,7 +7256,9 @@ const edIxName=pi=>{const r=SC.prims[pi];return'brush '+r.bn+(r.ent>0?' of '+ent
 function edIxRun(){
   const G=edIxGroups(),n=G.reduce((s,g)=>s+g.length,0);
   if(n<2||G.length<2)throw new Error('Cut intersects: select 2 or more brushes first (Select tool: click the brush that cuts, then Shift+click the ones it cuts)');
-  const R=edIxCutAll(G.map(g=>g.map(pi=>edFaces(edPrOfPi(pi)))));
+  // (one turned by its "angles" cuts where it is drawn, but isn't cut itself)
+  for(let j=1;j<G.length;j++)for(const pi of G[j])if(TURN.has(SC.prims[pi].ent))throw new Error(edTurnSay(SC.prims[pi].ent));
+  const R=edIxCutAll(G.map(g=>g.map(edFacesDrawn)));
   // a brush entity never loses its last brush: those are kept as they were
   const kept=new Set();
   for(let j=1;j<G.length;j++)G[j].forEach((pi,b)=>{const ei=SC.prims[pi].ent;
@@ -7098,7 +7606,7 @@ function edVertR(G,i){
 // the corner, edge or patch point of the selected brush or patch near the mouse
 // edgeOnly (Alt: split an edge): only edges are looked at, the nearest one within 8 pixels
 function edGrabAt(x,y,edgeOnly){
-  const pr=ED.sel&&MAP.ents[ED.sel.ei]&&MAP.ents[ED.sel.ei].prims[ED.sel.bn];if(!pr)return null;
+  const pr=ED.sel&&MAP.ents[ED.sel.ei]&&MAP.ents[ED.sel.ei].prims[ED.sel.bn];if(!pr||TURN.has(ED.sel.ei))return null;
   if(pr.kind===0){let G;try{G=brushGeom(edFaces(pr));}catch(_e){return null;}
     // a corner is taken within 10 pixels, less where its edges are short on screen, so the edges
     // of a tiny brush can still be picked
@@ -7312,7 +7820,7 @@ function edScaleFaceDown(x,y,g,h0,q0){
 // the selected brush's corners, shown while Resize is on
 let _edMkCam=null;
 function edCornerMarks(L){
-  if(ED.tool!=='resize'||!ED.sel)return;
+  if(ED.tool!=='resize'||!ED.sel||TURN.has(ED.sel.ei))return;
   _edMkCam=cam.pos.slice();const pr=MAP.ents[ED.sel.ei]&&MAP.ents[ED.sel.ei].prims[ED.sel.bn];if(!pr||pr.kind!==0)return;
   let G;try{G=brushGeom(edFaces(pr));}catch(_e){return;}
   // the corners the mouse would take are green (red: Ctrl+Alt would remove them), the rest white
@@ -7412,6 +7920,7 @@ function edTexAdjGroup(x,y,h,q,group){
     ED.face=-1;ED.faceOnly=true;ED.txBrush=false;ED.faces=null;ED.multi=M;edSelFaceShow();edPanel();};
   EDDRAG=d;return true;}
 function edTexAdjDown(x,y,h,q){
+  edTurnStop(x,y);
   // pressed on one of several selected faces: they all move (the selection stays as it is)
   {const G=edAdjGroup(q);if(G&&edTexAdjGroup(x,y,h,q,G))return true;}
   edSelectHit(h);
@@ -7801,6 +8310,7 @@ function edSeamPlan(F,seen){
 // own, not a common/ tool one. first: the face to begin from ({pi, k}), when it isn't the first listed.
 function edSeamFaces(items,first){
   const F=[];
+  for(const it of items){const ei=SC.prims[it.pi].ent;if(TURN.has(ei))throw new Error(edTurnSay(ei));}   // which faces touch goes by the text
   for(const it of items){const pls=it.fs.map(planeOf);if(pls.some(x=>!x))continue;const ws=brushWindings(pls);
     for(const k of it.ks){const f=it.fs[k],w=ws[k],tex=edTexName(f.tex).toLowerCase();if(!w||f.tm||/^common\//.test(tex))continue;
       // whole repeats look the same only where the picture's size is known, and not on a clampmap's clamped side
@@ -7812,7 +8322,7 @@ function edSeamFaces(items,first){
 // world (or of the entities ents) covers. A clip, trigger or hint brush hides nothing.
 function edSeamSeen(ents){
   const kept=new Map(),through=f=>{const te=texFor(f.tex);return te.g!=='caulk'&&(!!EDITOR_SEE_THROUGH[te.g]||!!(te.f&TF_NODRAW));};
-  const solid=pi=>{let v=kept.get(pi);if(v===undefined){const r=SC.prims[pi],L=MAP.ents[r.ent].prims[r.bn].d.faces;v=L.every(through)?null:L.map(planeOf).filter(Boolean);kept.set(pi,v);}return v;};
+  const solid=pi=>{let v=kept.get(pi);if(v===undefined){const r=SC.prims[pi],L=MAP.ents[r.ent].prims[r.bn].d.faces;v=L.every(through)?null:L.map(planeOf).filter(Boolean).map(q=>entPl(r.ent,q));kept.set(pi,v);}return v;};
   return(c,way)=>{
     if(!way)return 1;
     const N=9,pts=Array.from({length:N},(_x,i)=>seamAt(seamAt(c.p,vsub(c.q,c.p),(i+0.5)/N),way,0.25)),hid=pts.map(()=>false);
@@ -8010,24 +8520,34 @@ function edPatchThicken(){
     if((e[0][0]===0&&e[1][0]===0&&wrapJ)||(e[0][0]===P.w-1&&e[1][0]===P.w-1&&wrapJ)||(e[0][1]===0&&e[1][1]===0&&wrapI)||(e[0][1]===P.h-1&&e[1][1]===P.h-1&&wrapI))continue;
     out.push(edStrip(A,sameAs,P.tex,mid));}
   edAddPatches(out,'Thickened by '+fmt(t)+': '+out.length+' patches added');}
-// several new patches in one undo step, after the selected one in its entity
-function edAddPatches(list,what){
+// several new patches in one undo step, in the entity given or after the selected one in its own
+function edAddPatches(list,what,ent){
   for(const P of list)edPatchCheck(P);
-  const ei=ED.sel?ED.sel.ei:0,e=MAP.ents[ei],end=D.srcText.lastIndexOf('}',e.te-1);
+  const ei=ent!=null?ent:ED.sel?ED.sel.ei:0,e=MAP.ents[ei],end=D.srcText.lastIndexOf('}',e.te-1);
   if(end<e.ts)throw new Error('the entity\'s block can\'t be found in the text');
   const txt=list.map((P,k)=>'// patch '+(e.prims.length+k)+' (Map Editor)\n'+edPatchText(P)+'\n').join('');
   edDo(end,'',txt,{ei:ei,bn:e.prims.length},what);}
-// a cone: a cylinder whose top ring is drawn in to its middle; an elbow: a quarter bend of pipe
-function edPatchCone(mn,sz,tex){
+// a cone: a cylinder whose top ring is drawn in to its middle (or to the share t of its width);
+// an elbow: a bend of pipe, a quarter circle at first
+function edPatchCone(mn,sz,tex,t){
   const P=edPatchShape('cyl',mn,sz,tex),c=[mn[0]+sz[0]/2,mn[1]+sz[1]/2];
-  for(let j=0;j<P.w;j++){const o=(j*P.h+2)*5,m=(j*P.h+1)*5;P.pts[o]=c[0];P.pts[o+1]=c[1];P.pts[m]=(P.pts[m]+c[0])/2;P.pts[m+1]=(P.pts[m+1]+c[1])/2;}
+  for(let j=0;j<P.w;j++){const o=(j*P.h+2)*5,m=(j*P.h+1)*5;const x=c[0]+(P.pts[o]-c[0])*(t||0),y=c[1]+(P.pts[o+1]-c[1])*(t||0);P.pts[o]=x;P.pts[o+1]=y;P.pts[m]=(P.pts[m]+x)/2;P.pts[m+1]=(P.pts[m+1]+y)/2;}
   return edPatchTex(P,'natural',0.5);}
 function edPatchElbow(mn,sz,tex){
-  const r=sz[2]/2,zc=mn[2]+r,Rb=Math.max(r*1.25,Math.min(sz[0],sz[1])-r),r2=Math.SQRT2;
+  const r=sz[2]/2,zc=mn[2]+r,tw=spv('tw'),r2=Math.SQRT2,sweep=spv('sweep'),A=sweep*Math.PI/180;
+  // past a corner the bend also reaches back from its centre: the centre moves in to make room,
+  // and a pipe as wide as it is tall may have to be narrower to fit (as in a cubical draw, where
+  // it is as tall as the whole outline)
+  const back=sweep>90?-Math.cos(A):0,wide=Math.min(sz[0]/(1+back),sz[1]);
+  const rw=tw!=null?tw/2:sweep>90||(EDDRAG&&EDDRAG.cube)?Math.min(r,wide/2.25):r;
+  spGot({tw:rw*2});
+  const Rb=Math.max(rw*1.25,wide-rw),cx=mn[0]+back*(Rb+rw);
   const ring=[];for(let j=0;j<9;j++){const a=j*45*Math.PI/180,k=(j&1)?r2:1;ring.push([Math.cos(a)*k,Math.sin(a)*k]);}
   const path=[[1,0],[r2*Math.cos(Math.PI/4),r2*Math.sin(Math.PI/4)],[0,1]];
-  const P={tex:tex,w:9,h:3,pts:[]};
-  for(let j=0;j<9;j++)for(let i=0;i<3;i++){const rad=Rb+r*ring[j][0];P.pts.push(mn[0]+path[i][0]*rad,mn[1]+path[i][1]*rad,zc+r*ring[j][1],0,0);}
+  if(sweep!==90){path.length=0;const N=2*Math.ceil(sweep/90);
+    for(let i=0;i<=N;i++){const a=A*i/N,k=(i&1)?1/Math.cos(A/N):1;path.push([Math.cos(a)*k,Math.sin(a)*k]);}}
+  const P={tex:tex,w:9,h:path.length,pts:[]};
+  for(let j=0;j<9;j++)for(let i=0;i<P.h;i++){const rad=Rb+rw*ring[j][0];P.pts.push(cx+path[i][0]*rad,mn[1]+path[i][1]*rad,zc+r*ring[j][1],0,0);}
   return edPatchTex(P,'natural',0.5);}
 
 // ---- region: only what is round the selection is drawn (MOHRadiant's Region) ----------------
@@ -8690,6 +9210,7 @@ function edPanel(){
   h+='</details>';
   h+=edBeamHtml();
   h+=edNoOriginHtml();
+  h+=edTurnHtml();
   h+=edSpecHtml();
   h+=edEntBtns();
   h+='<div class="co" id="edBrSt" style="margin-top:4px"></div>';
@@ -8738,6 +9259,7 @@ function edPanel(){
     if(MOD.edit>=0)modEditClose(true);modEditOpen(i);});
   on('bEdOrg',()=>{const S=edNoOriginSel();if(!S||!S.fix.length)throw new Error('select a crate, barrel or script_object with no origin first');edGiveOrigin(S.fix);});
   on('bEdOrgSel',edSelectNoOrigin);
+  on('bEdTurnIn',edTurnIn);on('bEdTurnOff',edTurnOff);
   on('bEdOrgAll',()=>edGiveOrigin(edNoOriginAll()));
   on('bEdTrim',()=>edTrim());on('bEdTile',edTileSet);
   on('bEdAng',edAngTurn);on('bEdYaw',()=>modTurn(90));on('bEdRotT',()=>edRotMode('rotate'));on('bEdAxesT',()=>edRotMode('axes'));
@@ -8775,16 +9297,16 @@ function edNote(){
 // closed again (edCompileIdle), so clicking it several times opens the window once.
 let ED_CMP_ASK=false;
 function edCompileAsk(){
-  edTxFlush();
+  edTxFlush();edRemakeFlush();
   if(ED_CMP_ASK){flash('Compile: the Compile window is already open in the launcher');return;}
   if(MOD.edit>=0)modEditClose(true);
   if(MOD.trim)modTrim(false);
-  const u=modUnsaved(),n=u?(u.nw||0)+(u.ch||0)+(u.br||0):0,changed=!!u||ED.n!==ED.saved;
+  const u=modUnsaved(),n=u?(u.nw||0)+(u.ch||0)+(u.br||0):0,changed=!!u||!edSavedNow();
   const req={unsaved:n,changed:changed,edN:ED.n,modKey:modSaveKey(),isBsp:D.kind==='bsp',name:D.name||'',src:D.srcFile||'',
     // always the text: "saved" can mean saved into a .map Compile wrote elsewhere, and the
     // launcher compares it with the file it would compile from
     mapText:modMapText()};
-  if(post('mohaa-edit-compile\n'+JSON.stringify(req))){ED_CMP_ASK=true;edCmpBtn();flash('Compile: choose how and where in the launcher');}
+  if(post('mohaa-edit-compile\n'+JSON.stringify(req))){ED_CMP_ASK=true;ED.compileAt=edMark();edCmpBtn();flash('Compile: choose how and where in the launcher');}
   else flash('Compiling is done by the Map Viewer window (Edit map)');
 }
 // the launcher's Compile window closed (cancelled, or the compile started): the button works again
@@ -8797,7 +9319,8 @@ function edCmpBtn(){const b=$('bEdCmp');if(!b||!inHost())return;
   b.title=ED_CMP_ASK?'The Compile window is open: compile or close it there first':b.dataset.t0;}
 // a compile wrote the page's text as the .map beside the .bsp: the changes it held are saved
 function edCompiledSaved(n,key,path){
-  if(n===ED.n){ED.saved=ED.n;try{edNewSync();}catch(_e){}}
+  const at=ED.compileAt;ED.compileAt=null;
+  if(at&&at.length===n&&n===ED.n&&at.every((o,k)=>o===ED.all[k])){edMarkSaved(at);try{edNewSync();}catch(_e){}}
   if(key===modSaveKey())MOD.savedKey=key;
   try{modBackupNow();}catch(_e){}
   const m='Compiled: the changes are in '+String(path||'the .map beside the .bsp');flash(m);
