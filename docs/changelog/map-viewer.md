@@ -392,9 +392,11 @@ run at once.
   Ctrl+Alt+click do (Same path shows when the selected entity has a path: its target leads
   somewhere or something targets it). **Same spawnflags** selects every shown entity of the
   selected one's class with exactly its spawnflags (every CRATE node, say; hidden when
-  it has none), and **Same error** every path node with any of the errors the selected
-  nodes have (no paths, one-way, duplicate, no angle, in the wall, 48 paths full, and
-  Modify's own; greyed out when they have none; `selNodeErrors`, `pnErrKinds`). **Same targetname** (`$`, Shift+4) selects every
+  it has none), and **Same error** everything with any of the errors the selection has: of
+  path nodes no paths, one-way, duplicate, no angle, in the wall, 48 paths full and
+  Modify's own (greyed out when they have none; `selNodeErrors`, `pnErrKinds`), and since 1.0.391 of
+  brushes and entities what Map errors finds (`brushErrKinds`, `entErrKinds`, all of the selection's
+  in `selErrors`; `selErrBtns` sets the panel's button and the card's two). **Same targetname** (`$`, Shift+4) selects every
   entity with the selected one's targetname, the group a script reaches as `$name`; it
   shows when another entity shares the name. **Eye view** (after Same kind) shows for an
   entity with angles, a target to look at, or a player start: the camera flies to where it
@@ -619,7 +621,8 @@ run at once.
     `stackedEnts` (core) groups the ones on one spot (point entities within a unit; brush
     entities whose brushes `entGeoSame` finds alike) with kinds as `brushDupGroups` has them,
     `entOwnErrs` finds what is wrong in one alone, and `entDups` keeps it all with one tag a
-    group. `errStale` (called by `modRender`, `modChanged`) has them found again. The checks look
+    group. `errStale` (called by `modRender`, `modChanged`) has them found again, and the next draw then
+    sets the Same error buttons again (`ERRSEEN`). The checks look
     at `errScene`: the scene with each brush entity where the map and Modify's offset
     (`modGeoMove`, the editor's) put it, whatever `entPose` has it posed as (`posedNote` keeps the
     unposed geometry), so an open door changes nothing. `cardFollowMod` has an open card built again when its

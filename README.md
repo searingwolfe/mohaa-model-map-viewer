@@ -359,7 +359,7 @@ click away: its targetname, origin, `setsize`, targets and ready-to-paste script
 | **Light preview** | | For a `.map`: the lighting the compiler would bake, without compiling. |
 | **Weather** | <kbd>Y</kbd> | The game's rain and snow, with its cvars and presets. |
 | **Decals, leak trail** | <kbd>=</kbd> <kbd>P</kbd> | The map's decals, and a trail marking where a map leaks. |
-| **Map errors** | | A tag over each brush that is in the map more than once and each place where two brushes' textures flicker on one plane, and over the entities Modify can change: the same one twice or stacked on one spot, a model the paks don't have, a class the game doesn't know, a trigger with no size and more. The info card says what is wrong and links to the others. |
+| **Map errors** | | A tag over each brush that is in the map more than once and each place where two brushes' textures flicker on one plane, and over the entities Modify can change: the same one twice or stacked on one spot, a model the paks don't have, a class the game doesn't know, a trigger with no size and more. The info card says what is wrong and links to the others, and **Same error** selects everything with it. |
 | **Level script entities** | <kbd>Ctrl</kbd>+<kbd>E</kbd> | What the map's `.scr` spawns, hides and sets at the start. |
 | **Doors and exploders** | <kbd>O</kbd> | Open door, Run exploder and Reset exploder. |
 | **Game cvars** | <kbd>`</kbd> | `r_showtris`, `ai_showroutes`, `sv_showbboxes` and more, working in the page. |

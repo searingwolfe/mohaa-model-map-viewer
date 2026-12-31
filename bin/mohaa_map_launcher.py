@@ -1779,6 +1779,8 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
   <div id="hint"><span class="chip" id="hintHelp" title="Keyboard shortcuts (H)"><kbd>H</kbd> hotkeys</span><span class="chip" id="hintLeg" title="What the colours, markers and editor surfaces mean (L)"><kbd>L</kbd> legend</span><span id="hintCam"></span><span id="hintHover"></span><span id="hintFlash"></span></div>
   <div id="sideTab" title="Collapse the control panel (\)">&#10095;</div>
   <div id="info"><div id="infoHead"><span class="t" id="infoTitle">info</span>
+    <button class="sm" id="infoEntBr" style="display:none">Select all brushes</button>
+    <button class="sm" id="infoSameErr" style="display:none">Same error</button>
     <button class="sm" id="infoCopy" title="Copy everything in this card as text">Copy</button>
     <button class="sm" id="infoScr" style="display:none" title="Open the map's .scr in your Text Editor (from the launcher; in a browser its path is copied)">Open .scr</button>
     <button class="sm" id="infoClose" title="Close (Esc)">&#10005;</button></div>
@@ -1832,7 +1834,7 @@ window.setEditorMode=function(on){window.__EDITON__=!!on;
        <button class="sm" id="bClear" title="Clear the selection (Esc)">Clear</button>
        <button class="sm" id="bEye" style="display:none" title="Eye view: put the camera where the entity sees from, facing its angles or its target">Eye view</button>
        <button class="sm" id="bSameSf" disabled style="display:none" title="Select every entity of the same class with the same spawnflags">Same spawnflags</button>
-       <button class="sm" id="bSameErr" disabled style="display:none" title="Select every path node with the same error as the selected path node(s): none of the selected path nodes has an error">Same error</button>
+       <button class="sm" id="bSameErr" disabled style="display:none">Same error</button>
        <button class="sm" id="bSame" title="Select everything of the same kind: same class for entities (and the same model, for one with a model of its own such as a script_model), same texture for brushes (Alt+click)">Same kind</button>
        <button class="sm" id="bPath" style="display:none" title="Select the whole path through this entity: everything its &quot;target&quot; leads to and everything that leads to it (Ctrl+Alt+click)">Same path</button>
        <button class="sm" id="bTname" style="display:none" title="Select every entity with this targetname ($, that is Shift+4)">Same targetname</button>
@@ -3424,9 +3426,14 @@ function samePlanes(now){
   return SAMEPL={sc:SC,gk:gk,pairs:L,tags:tags,of:of};}
 function dupName(pi){const p=SC.prims[pi];return p.ent?p.bn+'/e'+p.ent:String(p.bn);}
 function dupCount(){const g=brushDups(true).groups;return {groups:g.length,extra:g.reduce((a,x)=>a+x.prims.length-1,0)};}
+// (the Same error buttons follow what is found: ERRSEEN, the entDups they were last set by; not
+// while something is being moved)
+let ERRSEEN=null;
 function drawBrushIssues2D(){
   if(!BRERR||!SC)return;
-  const B=brushDups(),Z=samePlanes(),E=entDups();if(!B.groups.length&&!Z.tags.length&&!E.tags.length)return;
+  const B=brushDups(),Z=samePlanes(),E=entDups();
+  if(ERRSEEN!==E&&!MOD.trim&&!MOD.placing&&performance.now()-errMod().at>=ERR_REST){ERRSEEN=E;if(SEL.size)selErrBtns();}
+  if(!B.groups.length&&!Z.tags.length&&!E.tags.length)return;
   ctx.font='bold 11px ui-monospace,Menlo,Consolas,monospace';ctx.textBaseline='middle';
   // One tag at wp, near the camera and in sight; key names it for lblSeen, which is asked again when
   // the spot changes (Modify moves an entity while the camera stands still). Tags that would lie
@@ -3549,6 +3556,8 @@ function errItems(){
   modNewEnts().forEach((m,i)=>L.push(errItem('n'+m.id,null,m,i+1,simKvl(m))));
   return L.filter(Boolean);}
 function errName(x){return x.ei!=null?String(x.ei):'new '+x.n;}
+// an entity's own error by kind: "scale 0" and "scale -1" are one
+function errKind(e){return /^scale /.test(e.t)?'bad scale':e.t;}
 function errDrawn(x){return x.ei!=null&&!MOD_HID.has(x.ei)?entVisible(x.ei):!!x.m&&modDrawn(MOD.ents.indexOf(x.m));}
 // where an entity's tag goes: just over its brushes, or over its box
 function errTop(x){
@@ -3628,14 +3637,19 @@ function entTag(items,g,own){
 function entDupExtras(geo){const out=[];
   for(const g of entDups().groups)for(const l of entKinds(g))if(l.length>1&&!!l[0].p.length===geo&&!l[0].k.targetname)out.push(...l.slice(1));
   return out;}
-function selectEntDupCopies(geo){
-  if(MOD.trim||MOD.placing){flash('Finish moving or trimming first');return;}
-  const L=entDupExtras(geo);SEL.clear();MOD.sel=-1;MOD.multi.clear();
+// Selects entities the checks found (errItems' records) and brushes, in place of the selection
+function selectErrs(L,prims){
+  SEL.clear();MOD.sel=-1;MOD.multi.clear();
   for(const x of L)if(x.ei!=null)SEL.add('e'+x.ei);
-  lastHit=null;selectionChanged();
+  for(const pi of prims)SEL.add('p'+pi);
+  if(lastHit&&!SEL.has(keyOfHit(lastHit)))lastHit=null;
+  selectionChanged();
   // the ones not saved yet are only in Modify
   for(const x of L)if(x.ei==null){if(MOD.sel<0)MOD.sel=MOD.ents.indexOf(x.m);else MOD.multi.add(x.m);}
-  modRender();requestDraw();
+  modRender();requestDraw();}
+function selectEntDupCopies(geo){
+  if(MOD.trim||MOD.placing){flash('Finish moving or trimming first');return;}
+  const L=entDupExtras(geo);selectErrs(L,[]);
   flash(L.length?L.length+' extra cop'+(L.length===1?'y':'ies')+' of duplicate entities selected (the first on each spot is left out): '+(geo&&!window.__EDITON__?'with Edit map on, ':'')+'Delete takes '+(L.length===1?'it':'them')+' away'+
     (!geo&&L.some(x=>x.ei!=null&&x.m&&modKvEdited(x.m))?' (one of the map\'s own that Modify has changed goes back to how the map has it)':''):'No exact copies to select');}
 // The lines on an entity's info card (key: its item's): the others on its spot, each a link that
@@ -3672,7 +3686,7 @@ function errCounts(){
   const dup=E.groups.filter(g=>entKinds(g).some(l=>l.length>1)).length,st=E.groups.length-dup;
   if(dup)out.push(n(dup,'spot has','spots have')+' the same entity more than once');
   if(st)out.push(n(st,'spot has','spots have')+' entities stacked on it');
-  const by=new Map();for(const l of E.own.values())for(const e of l){const t=/^scale /.test(e.t)?'bad scale':e.t;by.set(t,(by.get(t)||0)+1);}
+  const by=new Map();for(const l of E.own.values())for(const e of l){const t=errKind(e);by.set(t,(by.get(t)||0)+1);}
   if(E.own.size)out.push(n(E.own.size,'entity has','entities have')+' an error of '+(E.own.size===1?'its':'their')+' own ('+[...by].map(([t,k])=>t+(k>1?' \u00d7'+k:'')).join(', ')+')');
   return out;}
 function errTip(){const b=$('bBrErr');if(!b)return;if(b.dataset.t0==null)b.dataset.t0=b.title;
@@ -11077,8 +11091,8 @@ function selectSameSpawnflags(ei){
   selectionChanged();
   flash(n+' x '+cls+' with spawnflags '+sf+' selected');
 }
-// Same error: the errors the viewer shows on path nodes (the ones with a warning tag when AI
-// errors are on, and Modify's problems): no paths, one-way, a duplicate node, no angle, in the
+// Same error, for path nodes: the errors the viewer shows on them (the ones with a warning tag
+// when AI errors are on, and Modify's problems): no paths, one-way, a duplicate node, no angle, in the
 // wall, 48 paths full, and Modify's own (own group, cell full). Worked out for a map's path
 // nodes from the paths in use (PA), whether or not ai_showroutes is on. An "own group" note is
 // information only and doesn't count.
@@ -11127,17 +11141,75 @@ function selNodeErrors(){
   for(const ei of sel){const k=im.get(ei);if(k==null||k>=A.n)continue;for(const[id,t]of pnErrKinds(A,k))kinds.set(id,t);}
   return{A:A,im:im,kinds:kinds};
 }
+// What Map errors has found on one brush, and on one entity (key: its item's): id -> what to call it.
+// In a group both can be so: a copy of one there, and on the spot of another that isn't alike.
+function twinKinds(K,g,i,dup,other){
+  const n=g.kind.filter(k=>k===g.kind[i]).length;if(n>1)K.set('dup',dup);if(n<g.kind.length)K.set('stack',other);}
+function brushErrKinds(pi){
+  const K=new Map(),D=brushDups(true),g=D.groups[D.of.get(pi)];
+  if(g)twinKinds(K,g,g.prims.indexOf(pi),'duplicate brush','same shape as another brush');
+  if(samePlanes(true).of.has(pi))K.set('plane','same plane, flickers');
+  return K;}
+function entErrKinds(key){
+  const K=new Map(),E=entDups(),g=E.of.get(key);
+  if(g)twinKinds(K,g,g.items.findIndex(x=>x.key===key),'duplicate entity','stacked entity');
+  for(const e of E.own.get(key)||[])K.set(errKind(e),errKind(e));
+  return K;}
+// The errors of all that is selected: n: its path nodes' (selNodeErrors), e: its entities' (a
+// selected brush's entity too, and the ones only Modify has), b: its brushes' (a selected entity's
+// too); names: what to call them
+function selErrors(){
+  const n=selNodeErrors(),e=new Map(),b=new Map(),put=(M,K)=>{for(const[id,t]of K)M.set(id,t);};
+  if(SC&&MAP){
+    const E=selectedEnts(),P=new Set(selectedPrims());
+    for(const ei of E)if(ei>0&&!isWorldlike(ei))for(const pi of primsOfEnt(ei))P.add(pi);
+    for(const pi of P)if(SC.prims[pi]){put(b,brushErrKinds(pi));E.add(SC.prims[pi].ent);}
+    for(const ei of E)put(e,entErrKinds('e'+ei));
+    for(const m of[MOD.ents[MOD.sel],...MOD.multi])if(m&&!modIsMap(m))put(e,entErrKinds('n'+m.id));}
+  return{n:n,e:e,b:b,names:[...new Set([...(n?n.kinds.values():[]),...e.values(),...b.values()])]};}
+// Same error: everything drawn in the view (and what is selected already) with any of the errors
+// the selection has. A brush is selected by itself, also one of an entity's.
 function selectSameError(){
-  const e=selNodeErrors();
-  if(!e||!e.kinds.size){flash('Select a path node that has an error first');return;}
-  const want=[...e.kinds.keys()];let n=0;
-  const hit=new Set();
-  for(const[ei,k]of e.im){if(!entShown(ei)||k>=e.A.n)continue;
-    const ks=pnErrKinds(e.A,k);if(want.some(id=>ks.has(id)))hit.add(ei);}
-  SEL.clear();for(const ei of hit){SEL.add('e'+ei);n++;}
-  selectionChanged();
-  flash(n+' path node'+(n===1?'':'s')+' with: '+[...e.kinds.values()].join(', '));
+  if(MOD.trim||MOD.placing){flash('Finish moving or trimming first');return;}
+  const W=selErrors(),L=[],P=[],at=new Set(),sel=new Set(SEL);let hid=0;
+  if(!W.names.length){flash('Select a brush, an entity or a path node that has an error first');return;}
+  for(const m of[MOD.ents[MOD.sel],...MOD.multi])if(m&&!modIsMap(m))sel.add('n'+m.id);
+  const has=(K,w)=>{for(const id of w.keys())if(K.has(id))return true;return false;};
+  const take=(ok,x,to)=>{if(ok)to.push(x);else hid++;return ok;};
+  if(W.n&&W.n.kinds.size)for(const[ei,k]of W.n.im)
+    if(k<W.n.A.n&&(entShown(ei)||sel.has('e'+ei))&&has(pnErrKinds(W.n.A,k),W.n.kinds)){at.add(ei);L.push({ei:ei});}
+  const node=L.length;
+  if(W.e.size)for(const x of entDups().items)
+    if(!at.has(x.ei)&&has(entErrKinds(x.key),W.e)&&take(errDrawn(x)||sel.has(x.key),x,L)&&x.ei!=null)at.add(x.ei);
+  if(W.b.size)for(const pi of new Set([...brushDups(true).of.keys(),...samePlanes(true).of.keys()])){
+    const r=SC.prims[pi];if(at.has(r.ent)||!has(brushErrKinds(pi),W.b))continue;
+    let ok=sel.has('p'+pi)||sel.has('e'+r.ent);for(let f=r.f0;f<r.f1&&!ok;f++)ok=faceShown(f);
+    take(ok,pi,P);}
+  selectErrs(L,P);
+  const num=(n,one,many)=>n?[n+' '+(n===1?one:many)]:[];
+  flash([...num(P.length,'brush','brushes'),...(node===L.length?num(node,'path node','path nodes'):num(L.length,'entity','entities'))].join(' and ')+' with: '+W.names.join(', ')+(hid?' ('+hid+' more '+(hid===1?'isn\'t':'aren\'t')+' shown)':''));
 }
+// The brush entities that are selected, or have a brush that is
+function selBrushEnts(){
+  const E=selectedEnts();for(const pi of selectedPrims())if(SC.prims[pi])E.add(SC.prims[pi].ent);
+  return[...E].filter(ei=>ei>0&&!isWorldlike(ei)&&primsOfEnt(ei).length);}
+// Select all brushes, for all of them; what else is selected stays so
+function selectAllEntBrushes(){
+  const E=selBrushEnts();let n=0;
+  for(const ei of E){SEL.delete('e'+ei);for(const pi of primsOfEnt(ei)){SEL.add('p'+pi);n++;}}
+  lastHit=null;selectionChanged();
+  flash(n+' brushes of '+(E.length===1?entName(E[0]):E.length+' entities')+' selected');}
+// The Selection panel's Same error, and the buttons beside Copy on a selection's card: Same error
+// when the selection has any (greyed for path nodes without one), Select all brushes with two or
+// more things selected, unless every brush of theirs is
+function selErrBtns(){
+  const W=selErrors(),n=W.names.length,node=[...selectedEnts()].some(ei=>MAP.ents[ei]&&MAP.ents[ei].cls==='info_pathnode'),on=infoMode==='sel';
+  for(const id of['bSameErr','infoSameErr']){const b=$(id);
+    b.style.display=n&&(on||id==='bSameErr')||node&&id==='bSameErr'?'':'none';b.disabled=!n;b.textContent=n>1?'Same errors':'Same error';
+    b.title=n?'Select everything shown with '+(n>1?'any of these errors':'this error')+': '+W.names.join(', '):'None of the selected path nodes has an error';}
+  const E=on&&SEL.size>1?selBrushEnts():[],b=$('infoEntBr');
+  b.style.display=E.some(ei=>primsOfEnt(ei).length>1)&&E.some(ei=>SEL.has('e'+ei)||primsOfEnt(ei).some(pi=>!SEL.has('p'+pi)))?'':'none';
+  b.title='Select every brush of '+(E.length===1?'the selected entity':'the '+E.length+' selected entities')+', one by one';}
 // Ctrl+Shift+click (or middle-click): the texture card of the clicked face (in Radiant,
 // Ctrl+Shift+click selects a single face). Models and markers have no face of their own.
 function faceInfoAt(h){
@@ -11866,7 +11938,7 @@ function buildPanel(){
   $('bClear').onclick=()=>{SEL.clear();selectionChanged();};$('bUnhide').onclick=()=>{const had=hidCount();unhideAll();flash((had?'Everything is shown again (Ctrl+Z hides it again)':'Nothing is hidden')+modDelNote());};$('bUndoHide').onclick=undoHide;
   $('bSame').onclick=()=>{if(lastHit)selectSameKind(lastHit,false);};
   $('bSameSf').onclick=()=>selectSameSpawnflags(selFocusEnt());
-  $('bSameErr').onclick=selectSameError;
+  $('bSameErr').onclick=$('infoSameErr').onclick=selectSameError;$('infoEntBr').onclick=selectAllEntBrushes;
   $('bEye').onclick=()=>{const ei=+$('bEye').dataset.ei,v=ei>0?eyeView(ei):null;if(!v)return;
     flyTo(v.pos,v.ang[1],v.ang[0],-v.ang[2]);requestDraw();flash(v.flash);};
   $('bPath').onclick=()=>{const ei=+$('bPath').dataset.ei;if(ei>0)selectPath({ent:ei,face:-1,prim:-1,point:null},false);};
@@ -12021,10 +12093,7 @@ function updateSelPanel(){
   // node), hidden when it has none, whatever its class could have
   {const sf=sfOf(pe),b=$('bSameSf');b.style.display=sf?'':'none';b.disabled=!sf;
     if(sf)b.title='Select every '+MAP.ents[pe].cls+' with spawnflags '+sf;}
-  // Same error: shown with path nodes selected (the errors the viewer finds are path nodes');
-  // greyed out unless one of them has an error
-  {const b=$('bSameErr'),e=selNodeErrors();b.style.display=ents.some(ei=>MAP.ents[ei]&&MAP.ents[ei].cls==='info_pathnode')?'':'none';b.disabled=!(e&&e.kinds.size);
-    b.title=(e&&e.kinds.size)?'Select every path node with '+(e.kinds.size>1?'any of these errors':'this error')+': '+[...e.kinds.values()].join(', '):'Select every path node with the same error as the selected path node(s): none of the selected path nodes has an error';}
+  selErrBtns();
   // Same targetname: when other entities share its targetname
   const tn=(pe>0&&!isWorldlike(pe))?MAP.ents[pe].kvl.targetname:'', tl=tn?(ENTS.tn.get(tn)||[]):[];
   $('bTname').style.display=tl.length>1?'':'none';
@@ -12456,7 +12525,7 @@ function modChangesHtml(ei){
   return h+'<div class="note">The sections below show the map\'s own keys, as it was loaded.</div>';
 }
 function srcText(a,b){return D.srcText.slice(a,b);}
-function card(title,body){$('infoScr').style.display=(infoMode==='scr'&&D.scr&&D.scr.files&&D.scr.files.length)?'':'none';$('infoTitle').textContent=title;$('infoBody').innerHTML=body;$('info').classList.add('on');$('infoBody').scrollTop=0;}
+function card(title,body){$('infoScr').style.display=(infoMode==='scr'&&D.scr&&D.scr.files&&D.scr.files.length)?'':'none';$('infoTitle').textContent=title;$('infoBody').innerHTML=body;$('info').classList.add('on');$('infoBody').scrollTop=0;selErrBtns();}
 function kvTable(rows){return '<table>'+rows.map(r=>'<tr><td class="k">'+esc(r[0])+'</td><td>'+r[1]+'</td></tr>').join('')+'</table>';}
 function copyBtn(text,label){return ' <button class="sm" data-copy="'+esc(text)+'">'+(label||'Copy')+'</button>';}
 // Open (beside Copy on a card's .map source): in the launcher's pane, the launcher opens the
@@ -18451,7 +18520,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 271
+MAPV_MAP_VIEWER_REV = 272
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 14
@@ -25453,7 +25522,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 271
+MAP_VIEWER_REV_REQUIRED = 272
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}

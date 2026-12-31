@@ -3173,6 +3173,117 @@ class edit_BrushDuplicates(unittest.TestCase):
         self.assertEqual(out[0], own)
         self.assertEqual(out[1:], [["1 stacked: entities 14, new 1 (no targetname)"], "n7", 0, 0, ["2 duplicate: entities new 1, new 2"]])
 
+    @classmethod
+    def same_js(cls, text, setup=""):
+        """ents_js with the page's own Same error and Select all brushes, and a selection stood in
+        for: PICK(keys) selects and gives the buttons, GO() clicks Same error, ALL() Select all
+        brushes; each answers with the selection (sorted) and the note shown."""
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        def part(a, z):
+            i = page.index(a)
+            return page[i:page.index(z, i)]
+        return (cls.ents_js(text)
+                + part("let BRDUP=", "\n") + "\n" + part("const ERR_REST=250", "function dupName(pi)")
+                + "const SEL=new Set(),HID=new Set(),EL={},$=id=>EL[id]=EL[id]||{style:{}},TEX=[];let lastHit=null,infoMode='sel',FL='',NODE=null;"
+                  "Object.assign(MOD,{sel:-1,multi:new Set()});"
+                  "const flash=t=>{FL=t;},selectionChanged=()=>{},modRender=()=>{},requestDraw=()=>{},modIsMap=m=>m.ei!=null,modDrawn=()=>true,"
+                  "entShown=()=>true,entVisible=ei=>!HID.has('e'+ei),faceShown=f=>!HID.has('p'+SC.facePrim[f]),entName=ei=>'entity '+ei,"
+                  "isWorldlike=ei=>!!WORLDLIKE[MAP.ents[ei].cls],selNodeErrors=()=>NODE,pnErrKinds=(A,k)=>A.kinds[k];\n"
+                + part("function selectedEnts(){", "let ENTPRIMS=")
+                + part("function selectErrs(L,prims){", "function selectEntDupCopies(geo){")
+                + part("// What Map errors has found on one brush", "// Ctrl+Shift+click (or middle-click)")
+                + "const BTN=()=>{selErrBtns();return ['bSameErr','infoSameErr','infoEntBr'].map(id=>EL[id].style.display==='none'?'':(EL[id].disabled?'grey ':'')+(EL[id].textContent||'all'));},"
+                  "NOW=()=>[[...SEL].sort(),FL],PICK=k=>{errStale();SEL.clear();MOD.sel=-1;MOD.multi.clear();for(const x of k)SEL.add(x);return [BTN(),selErrors().names];},"
+                  "GO=()=>{selectSameError();return NOW();},ALL=()=>{selectAllEntBrushes();return NOW();};\n" + setup)
+
+    def test_same_error_of_brushes_and_entities(self):
+        """Same error picks everything with an error the selected brush or entity has: both sides of a
+        flickering place, every copy and look-alike, an entity by its own error or its brush's, and
+        the ones only Modify has. What is hidden is left out and counted. The card has the button
+        too, but not a card of something else."""
+        e, box = self.ent, edit__box_faces
+        def b(x, tex="a/one", z=0, h=64): return "{\n%s\n}\n" % box((x, 0, z), (x + 64, 64, z + h), tex)
+        crate = ("classname", "static_item_crate", "model", "static/crate.tik")
+        text = ('{\n"classname" "worldspawn"\n' + b(0) + b(0) + b(200) + b(200) + b(200, "a/two")               # 0-1 copies; 2-3 copies, 4 their shape
+                + b(400) + "{\n%s\n}\n" % box((430, 0, 0), (500, 64, 64), "a/two") + b(600) + "}\n"           # 5-6 one plane, 7 nothing
+                + e("classname", "func_crate", "origin", "832 32 32", box=((800, 0, 0), (864, 64, 64)))         # 1
+                + e("classname", "func_crate", box=((1000, 0, 0), (1064, 64, 64)))                              # 2
+                + e("classname", "script_model", "model", "static/nope.tik", "origin", "0 500 0")               # 3
+                + e("classname", "script_model", "model", "static/nope.tik", "origin", "0 600 0")               # 4
+                + e(*crate, "origin", "0 700 0", "targetname", "box")                                           # 5
+                + e("classname", "info_pathnode", "origin", "0 800 0") + e("classname", "info_pathnode", "origin", "0 900 0"))  # 6, 7
+        out = self.run_js(self.same_js(text) + (
+            "const R=[];R.push(PICK(['p7']),GO(),PICK(['p0']),GO(),PICK(['p4']),GO(),PICK(['p5','p7']),GO());"
+            "HID.add('p6');PICK(['p5']);R.push(GO());HID.clear();"
+            # an entity by its own error; another card than the selection's has no button
+            "R.push(PICK(['e3']));infoMode='world';R.push(BTN());infoMode='sel';R.push(GO());"
+            # a path node with an error and one without, as before
+            "NODE={A:{n:2,kinds:[new Map([['ow','one-way paths']]),new Map()]},im:new Map([[6,0],[7,1]]),kinds:new Map()};R.push(PICK(['e7']));"
+            "NODE.kinds=NODE.A.kinds[0];R.push(PICK(['e6']),GO());NODE=null;"
+            # copies only Modify has, alike but for the targetname: the map's one is stacked with both
+            "const row=id=>({id:id,kv:[['classname','static_item_crate'],['model','static/crate.tik'],['origin','0 700 0']]});"
+            "MOD.ents=[row(7),row(8)];R.push(PICK(['e5']),GO(),[MOD.sel,MOD.multi.size]);"
+            # nothing is picked while something is being moved
+            "MOD.placing={};R.push(GO());process.stdout.write(JSON.stringify(R));"))
+        same, plane, none = ["Same error", "Same error", ""], "same plane, flickers", "Select a brush, an entity or a path node that has an error first"
+        shape = "same shape as another brush"
+        self.assertEqual(out, [
+            [["", "", ""], []], [["p7"], none],
+            [same, ["duplicate brush"]], [["p0", "p1", "p2", "p3"], "4 brushes with: duplicate brush"],
+            [same, [shape]], [["p2", "p3", "p4"], "3 brushes with: " + shape],
+            [same, [plane]], [["p5", "p6"], "2 brushes with: " + plane],
+            [["p5"], "1 brush with: %s (1 more isn't shown)" % plane],
+            [same, ["model not in the paks"]], ["Same error", "", ""], [["e3", "e4"], "2 entities with: model not in the paks"],
+            [["grey Same error", "", ""], []],
+            [same, ["one-way paths"]], [["e6"], "1 path node with: one-way paths"],
+            [same, ["stacked entity"]], [["e5"], "3 entities with: stacked entity"], [0, 1],
+            [["e5"], "Finish moving or trimming first"]])
+
+    def test_same_error_of_an_entitys_brushes(self):
+        """An entity whose brush has an error has the button too, and the brush is what is picked; a
+        brush of a copied entity picks the entities. Same errors when there is more than one."""
+        e, box = self.ent, edit__box_faces
+        def crate(x, *kv): return ('{\n"classname" "func_crate"\n"origin" "%d 32 32"\n' % (x + 32) + "".join('"%s" "%s"\n' % k for k in kv)
+                                   + "{\n%s\n}\n{\n%s\n}\n}\n" % (box((x, 0, 0), (x + 64, 64, 64), "a/one"), box((x, 0, 0), (x + 64, 64, 64), "a/one")))
+        text = e("classname", "worldspawn") + crate(0) + crate(200) + crate(400, ("scale", "2")) + crate(400, ("scale", "2"))
+        out = self.run_js(self.same_js(text) + (
+            "process.stdout.write(JSON.stringify([PICK(['e1']),GO(),PICK(['p'+primsOfEnt(3)[0]]),GO()]));"))
+        self.assertEqual(out[0], [["Same error", "Same error", ""], ["duplicate brush"]])
+        self.assertEqual(out[1], [["p%d" % i for i in range(8)], "8 brushes with: duplicate brush"])
+        self.assertEqual(out[2], [["Same errors", "Same errors", ""], ["duplicate entity", "duplicate brush"]])
+        self.assertEqual(out[3], [["e3", "e4", "p0", "p1", "p2", "p3"], "4 brushes and 2 entities with: duplicate entity, duplicate brush"])
+
+    def test_select_all_brushes_of_several(self):
+        """With several things selected the card has Select all brushes, for every brush entity among
+        them or with a brush among them; the rest stays selected. Not with one thing selected (its
+        card has its own), with one-brush entities only, or once every brush is."""
+        e, box = self.ent, edit__box_faces
+        def barrel(x, n): return ('{\n"classname" "func_barrel"\n"origin" "%d 32 32"\n' % (x + 32)
+                                  + "".join("{\n%s\n}\n" % box((x, 0, 80 * i), (x + 64, 64, 80 * i + 64), "a/one") for i in range(n)) + "}\n")
+        text = (e("classname", "worldspawn", box=((-500, 0, 0), (-400, 64, 64))) + barrel(0, 3) + barrel(200, 2) + barrel(400, 1) + barrel(600, 1)
+                + e("classname", "light", "origin", "0 500 0"))
+        out = self.run_js(self.same_js(text) + (
+            "const R=[];for(const k of[['e1'],['e1','e2'],['p1','p4'],['e3','e4'],['p0','e5'],['e5','p0','e1','e3']])R.push(PICK(k)[0][2]);"
+            "R.push(ALL(),BTN()[2]);PICK(['p1','p4']);R.push(ALL());infoMode='errs';R.push(PICK(['e1','e2'])[0][2]);"
+            "process.stdout.write(JSON.stringify(R));"))
+        self.assertEqual(out[:6], ["", "all", "all", "", "", "all"])
+        self.assertEqual(out[6:], [[["e5", "p0", "p1", "p2", "p3", "p6"], "4 brushes of 2 entities selected"], "",
+                                   [["p1", "p2", "p3", "p4", "p5"], "5 brushes of 2 entities selected"], ""])
+
+    def test_same_error_buttons_page(self):
+        """The two buttons stand before Copy on the card, and are set again with every card, every
+        selection and every change in what Map errors has found."""
+        import mohaa_map_page as P
+        page = open(P.__file__, encoding="utf-8").read()
+        self.assertLess(page.index('id="infoEntBr"'), page.index('id="infoSameErr"'))
+        self.assertLess(page.index('id="infoSameErr"'), page.index('id="infoCopy"'))
+        for frag in ("$('bSameErr').onclick=$('infoSameErr').onclick=selectSameError;$('infoEntBr').onclick=selectAllEntBrushes;",
+                     "$('infoBody').scrollTop=0;selErrBtns();}", "{ERRSEEN=E;if(SEL.size)selErrBtns();}"):
+            self.assertIn(frag, page)
+        panel = page[page.index("function updateSelPanel(){"):]
+        self.assertIn("  selErrBtns();\n", panel[:panel.index("\n}\n")])
+
     def test_modify_lets_go_on_plain_click_page(self):
         """A plain click on something else lets go of Modify's focus on a map entity, even a changed
         one (a new func_crate with its debristype), unless it is busy; and the Classname box is
@@ -5018,6 +5129,49 @@ class edit_Compile(unittest.TestCase):
                 # the vis lump: one cluster, eight bytes a row, its own bit set
                 lumps = [struct.unpack_from("<ii", data, 12 + 8 * n) for n in range(28)]
                 self.assertIn(struct.pack("<iiQ", 1, 8, 1), [data[o:o + n] for o, n in lumps if n == 16], opt)
+
+    def test_light_beside_a_detail_pillar(self):
+        """A light point of a wall that lies inside a detail pillar standing against it takes the
+        average of the points beside it, as in EA's light step. It was lit from inside the pillar,
+        where no light comes, and left a dark strip on the wall next to the pillar. The points
+        touching the ceiling beside a thin detail beam aren't dark either."""
+        import struct
+        wall = lambda lo, hi: "{\n" + edit__box_faces(lo, hi, "general_industrial/concrete_wall1") + "\n}\n"
+        detail = lambda lo, hi: wall(lo, hi).replace(" 1 1 0 0 0", " 1 1 134217728 0 0")
+        text = ('{\n"classname" "worldspawn"\n"ambientlight" "3 3 3"\n' + wall((0, 0, -16), (512, 512, 0)) + wall((0, 0, 256), (512, 512, 272))
+                + wall((-16, 0, -16), (0, 512, 272)) + wall((512, 0, -16), (528, 512, 272))
+                + wall((0, -16, -16), (512, 0, 272)) + wall((0, 512, -16), (512, 528, 272))
+                + detail((240, 456, 0), (272, 512, 256)) + detail((384, 0, 252), (400, 512, 256))
+                + '}\n{\n"classname" "info_player_start"\n"origin" "64 64 40"\n}\n'
+                + '{\n"classname" "light"\n"origin" "128 256 128"\n"light" "300"\n}\n'
+                + '{\n"classname" "light"\n"origin" "384 256 128"\n"light" "300"\n}\n')
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "room.map")
+            with open(src, "w", newline="\n") as f: f.write(text)
+            os.makedirs(os.path.join(d, "ws"))
+            res = self.MCO.compile_map(src, self._Vfs({}), os.path.join(d, "ws"), ("bsp", "light"), log=lambda line: None)
+            self.assertTrue(res["ok"], res.get("why")); self.assertIsNone(res["leak"])
+            with open(res["bsp"], "rb") as f: data = f.read()
+        lump = lambda n: struct.unpack_from("<ii", data, 12 + 8 * n)
+        (so, sl), (lo, _) = lump(3), lump(2)
+        light = {}
+        for i in range(sl // 108):
+            u = struct.unpack_from("<12i12f2if", data, so + i * 108)
+            page, x0, y0, w, h = u[7:12]
+            at, across, down, normal = u[12:15], u[15:18], u[18:21], u[21:24]
+            if normal[1] > -0.9 or at[1] < 500 or w < 8:
+                continue                                  # not the wall the pillar stands against
+            for a in range(w):
+                for b in range(h):
+                    p = tuple(round(at[k] + a * across[k] + b * down[k]) for k in range(3))
+                    light[p[0], p[2]] = max(data[lo + ((page * 128 + y0 + b) * 128 + x0 + a) * 3:][:3])
+        for z in (64, 96, 128, 160, 192):
+            beside = [light[x, z + dz] for x in (224, 288) for dz in (-32, 0, 32)]
+            self.assertGreater(min(beside), 20)
+            self.assertAlmostEqual(light[256, z], sum(beside) / 6, delta=3)
+        for x in (384, 400):                             # level with the ceiling, at the beam's sides
+            if (x, 256) in light:
+                self.assertGreater(light[x, 256], light[x, 224] / 2)
 
     def test_caulk_not_drawn(self):
         """The room's outer faces are caulk: their sides keep caulk's no-draw flag, but no

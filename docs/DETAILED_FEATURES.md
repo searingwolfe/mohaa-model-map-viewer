@@ -537,10 +537,19 @@ opened in a plain browser shows everything already built into it.
     model) the same model too. `Ctrl+Alt+click` selects a whole path (a node's
     `target` chain, before and after it), and `Ctrl+Shift+click` shows a face's texture.
   * The Selection panel's **Same spawnflags** selects every entity of that class with the same
-    spawnflags (every CRATE node, say), and **Same error** every path node with the same AI path
-    problem (no paths, one-way, no angle, 48 paths full ...). Same spawnflags shows only when
-    the selected entity has some set (a `light` with LINEAR, a CRATE node), and Same error only
-    with path nodes selected.
+    spawnflags (every CRATE node, say). It shows only when the selected entity has some set (a
+    `light` with LINEAR, a CRATE node).
+  * **Same error**, there and beside **Copy** on the info card, selects everything with an error the
+    selection has: what **Map errors** finds in brushes and entities (duplicate, same shape, same
+    plane, stacked, no origin ...) and the AI path problems of path nodes (no paths, one-way, no
+    angle, 48 paths full ...). It shows when something selected has an error, one thing or many,
+    and says **Same errors** when there is more than one kind; its tooltip names them. An error of
+    a brush selects brushes, an entity's own error selects entities. What is hidden is left out,
+    and the note says how many. For duplicates it takes every copy: use **Select every extra copy**
+    on the card to keep one of each.
+  * **Select all brushes**, beside Copy on the info card with two or more things selected, selects
+    every brush of every brush entity among them (or with a brush among them), such as several
+    explosive barrels at once. The card of a single one has the button in its text.
 * **Find** any class, targetname, key or texture (`Ctrl+F`), with `"exact"`, `$targetname`,
   `key: value`, `entity 25`, `( x y z )` and `-term` searches, or browse every class and
   texture the map uses; Shift+click a green (selected) row to deselect just that row.

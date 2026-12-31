@@ -645,10 +645,50 @@ void InitTrace( void ) {
 
 /*
 ===================
-PointInSolid
+PointInDetailBrush
+
+Whether a point lies more than 0.1 inside a solid detail brush of its leaf. Detail brushes
+aren't in the BSP tree, so the tree calls the space inside them open. Clips, fences, triggers,
+see-through brushes and hints don't count, as in EA's light step.
 ===================
 */
-qboolean PointInSolid_r( vec3_t start, int node ) {
+#define	DETAIL_IGNORED	( MASK_CLIP | CONTENTS_FENCE | CONTENTS_AREAPORTAL | CONTENTS_SHOOTONLY \
+						| CONTENTS_TRANSLUCENT | CONTENTS_TRIGGER )
+
+static qboolean PointInDetailBrush( const vec3_t point, const dleaf_t *leaf ) {
+	const dbrush_t	*brush;
+	const dshader_t	*shader;
+	const dplane_t	*plane;
+	int				i, j;
+
+	for ( i = 0 ; i < leaf->numLeafBrushes ; i++ ) {
+		brush = &dbrushes[ dleafbrushes[ leaf->firstLeafBrush + i ] ];
+		shader = &dshaders[ brush->shaderNum ];
+		if ( !( shader->contentFlags & CONTENTS_DETAIL ) || ( shader->contentFlags & DETAIL_IGNORED )
+			|| ( shader->surfaceFlags & SURF_HINT ) ) {
+			continue;
+		}
+		for ( j = 0 ; j < brush->numSides ; j++ ) {
+			plane = &dplanes[ dbrushsides[ brush->firstSide + j ].planeNum ];
+			if ( DotProduct( point, plane->normal ) - plane->dist > -0.1f ) {
+				break;		// in front of this side, or on it
+			}
+		}
+		if ( j == brush->numSides ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+/*
+===================
+PointInSolid_r
+
+With detail set, the inside of a solid detail brush is solid too.
+===================
+*/
+static qboolean PointInSolid_r( vec3_t start, int node, qboolean detail ) {
 	tnode_t	*tnode;
 	float	front;
 
@@ -671,8 +711,8 @@ qboolean PointInSolid_r( vec3_t start, int node ) {
 
 		if ( front == 0 ) {
 			// exactly on node, must check both sides
-			return (qboolean) ( PointInSolid_r( start, tnode->children[0] ) 
-				| PointInSolid_r( start, tnode->children[1] ) );
+			return (qboolean) ( PointInSolid_r( start, tnode->children[0], detail )
+				| PointInSolid_r( start, tnode->children[1], detail ) );
 		}
 
 		if ( front > 0 ) {
@@ -685,7 +725,7 @@ qboolean PointInSolid_r( vec3_t start, int node ) {
 	if ( node & ( 1 << 30 ) ) {
 		return qtrue;
 	}
-	return qfalse;
+	return (qboolean) ( detail && PointInDetailBrush( start, &dleafs[ node & ~(3 << 30) ] ) );
 }
 
 /*
@@ -695,7 +735,19 @@ PointInSolid
 =============
 */
 qboolean PointInSolid( vec3_t start ) {
-	return PointInSolid_r( start, 0 );
+	return PointInSolid_r( start, 0, qfalse );
+}
+
+/*
+=============
+PointInSolidOrDetail
+
+For the light points of faces and patches: one inside a detail pillar or beam standing against
+the wall sees no light, and would darken the part of the wall beside it.
+=============
+*/
+qboolean PointInSolidOrDetail( vec3_t start ) {
+	return PointInSolid_r( start, 0, qtrue );
 }
 
 

@@ -1630,7 +1630,7 @@ void TraceLtm( int num ) {
 				if ( notrace ) {
 					break;
 				}
-				if ( !PointInSolid( origin ) ) {
+				if ( !PointInSolidOrDetail( origin ) ) {
 					break;
 				}
 			}

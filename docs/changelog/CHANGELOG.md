@@ -6202,3 +6202,34 @@ look of the walk and the doors should be confirmed by eye in the launcher.
 - The question on closing counts the changes since the last save, not since the map was opened.
 - **File > Clear unsaved geometry** also works when all that came after the save was an Undo, and says
   so when there is nothing to clear.
+
+## 1.0.390 (December 2026)
+
+- Version 1.0.390. The compiler's light step left a dark strip on a wall beside a detail pillar, beam or
+  other detail brush standing against it. Light is baked at points up to 32 units apart, and a point
+  inside the detail brush was lit from in there, came out almost black and was blended into the wall
+  beside it. Such a point now takes the average of the points round it, as points in structural
+  brushes always did.
+  - This is how EA's own light step does it. Lit from the same `.bsp` (m3l1b without its patches), the
+    points this changes away from a face's edges were 24 off EA's `MOHlight.exe`, and are 6 off now.
+    The light in eleven of the game's own maps follows the same rule.
+  - Clips, fences, triggers, see-through brushes and hints don't count as solid here, as in EA's.
+  - About 1% of m3l1b's light points change and 0.2% of m3l1a's. The light grid and static props are lit as
+    before.
+  - All six compiler builds have it. Compile a map again, with light, to see it.
+- A wall can still be darker beside a detail pillar when the room behind the pillar is darker: the point
+  then takes the average of both sides. Splitting the wall at the pillar's edge evens it out.
+
+## 1.0.391 (December 2026)
+
+- Version 1.0.391. **Same error** in the Selection section works for brushes and entities too, not only
+  path nodes: with one selected that Map errors has something on (duplicate, same shape, same plane,
+  stacked, no origin, model not in the paks and the rest), it selects everything shown with the same
+  error. With several errors in the selection it says **Same errors** and takes any of them.
+  - The same button stands beside **Copy** at the top of the info card, for one thing or many.
+  - A brush's error selects brushes, also when the entity it belongs to is what is selected; an
+    entity's own error selects entities, the ones added in Modify too.
+  - What is hidden is left out and counted in the note.
+  - The button comes and goes by itself when a change in Modify makes or mends an error.
+- **Select all brushes** beside Copy on the info card with two or more things selected: every brush of
+  every brush entity among them, several explosive barrels say. Only the card of a single one had it.

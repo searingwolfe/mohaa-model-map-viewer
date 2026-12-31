@@ -68,6 +68,16 @@ game's headers. These are the changes made here:
   sky or ambient) light surfaces 1.25 times as brightly as q3map's formula, which is what
   the game's lightmaps show on both maps. The light grid and static props keep their own
   scale.
+- **Light points inside detail brushes** (`PointInSolidOrDetail`, `light_trace.c`): q3map leaves out
+  a light point in solid and fills it in from the points round it, but only knew solid from the BSP
+  tree, which has no detail brushes. A point more than 0.1 inside a detail brush of its leaf counts
+  as in solid too, as in EA's `MOHlight.exe`, unless the brush is a clip, fence, area portal,
+  shoot-only, translucent, a trigger or a hint. For the lightmaps of faces and patches only: the
+  light grid, static props and lights in solid still go by the tree. On the same `.bsp` (m3l1b without
+  its patches) the points this changes, leaving out faces' edges, went from 24 to 6 off EA's.
+  Not found yet: a point level with the ceiling beside a thin detail beam is darker than EA's.
+  EA nudges a point in solid to 17 places in 1/32 steps, ours to 9 in 1/16 steps; trying EA's
+  changed nothing worth having.
 - **The world's light read as EA's light step reads it** (`mohlight.c`, `light.c`; checked by
   running EA's own `MOHlight.exe` on test maps: the same floor values to the byte for the
   sun at four angles, the sky, `sundiffuse` 0 / 0.5 / 3.0, and `sunlight`):

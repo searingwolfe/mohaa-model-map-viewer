@@ -121,7 +121,7 @@ Model Viewer and what both share; the Map Viewer has its own notes in
 
 ## Current state
 
-- Version 1.0.389 (the last number counts delivered changes), with both viewers and the Map Editor (Edit map: brushes, patches,
+- Version 1.0.391 (the last number counts delivered changes), with both viewers and the Map Editor (Edit map: brushes, patches,
   terrain, Modify, the level script, Compile with the built-in compiler ommap) and
   SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 84; the Map Viewer's `MAP_VIEWER_REV` 160 and
   `INDEX_VERSION` 12. 1.0.010 added the Map Editor and the compiler; 1.0.011 adds the
@@ -137,6 +137,9 @@ Model Viewer and what both share; the Map Viewer has its own notes in
   terrain patches and keeps new terrain within a .bsp cell's height; 1.0.224 also adds the
   program's logo (window icons and the shortcut helpers) for the first official release (see the
   changelog).
+  1.0.391 has Same error for brushes and entities too, on the info card as well, and Select all
+  brushes for several entities at once;
+  1.0.390 no longer bakes a dark strip on a wall beside a detail pillar or beam;
   1.0.389 compiles floor brushes a hair apart without a hole, and draws brush entities turned by
   their "angles" as the game does;
   1.0.388 counts a new change made after a save and an Undo as unsaved;
