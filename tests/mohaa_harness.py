@@ -2686,7 +2686,8 @@ process.stdout.write(JSON.stringify(all));""")
 
     def test_clip_help_lists_its_keys(self):
         # at every step of a cut each held key has a help line of its own, starting with the key
-        # (that part is shown in the accent colour), and the slices stand as the lines say
+        # (that part is shown in the accent colour), and the slices stand as the lines say, never in
+        # the plane of the face under the mouse (the top of a crate, a side seen at a low angle)
         text = '{\n"classname" "worldspawn"\n{\n' + edit__box_faces((0, 0, 0), (64, 64, 64), self.WALL) + '\n}\n}\n'
         out = self.run_js(("vadd", "vscale", "ED_CLIP_PICK_TIP", "ED_CLIP_ALT_TIPS", "ED_CLIP_ADD_TIP", "ED_CLIP_ESC_TIP", "ED_CLIP_IX_TIP",
                            "edHelp", "edClipAltPts"), text, """
@@ -2695,20 +2696,39 @@ const at=(n,alt)=>{ED.clip={pts:Array(n).fill([0,0,0]),alt:!!alt};return edHelp(
 const help=[at(0)];brush={};for(const a of[[0],[1],[2],[3],[3,true]])help.push(at(...a));
 // the camera looking along +y, level and then steeply down: which way each slice faces
 const cam={pos:[0,-100,0]};let ax;const camAxes=()=>ax;
-const way=(m)=>{const c=edClipAltPts([0,0,0],m,null).pts;return vnorm(vcross(vsub(c[1],c[0]),vsub(c[2],c[0]))).map(v=>Math.abs(Math.round(v)));};
+const way=(m,own)=>{const c=edClipAltPts([0,0,0],m,null,own).pts;return vnorm(vcross(vsub(c[1],c[0]),vsub(c[2],c[0]))).map(v=>Math.abs(Math.round(v)));};
 const cuts=[];for(const p of[5,75]){const c=Math.cos(p*Math.PI/180),s=Math.sin(p*Math.PI/180);ax={r:[1,0,0],u:[0,s,c],f:[0,c,-s]};
   cuts.push([way({}),way({shift:true})]);}
-process.stdout.write(JSON.stringify([help,cuts]));""")
-        steps, cuts = out
-        slices = ["Alt+click: vertical", "Alt+Shift+click: horizontal", "Ctrl+Alt+click: vertical", "Ctrl+Alt+Shift+click: horizontal", "Hold the keys: "]
+// down at 40 degrees on a top, and level at 60 degrees to the side on the face that faces -x
+const r=Math.PI/180;ax={r:[1,0,0],u:[0,Math.sin(40*r),Math.cos(40*r)],f:[0,Math.cos(40*r),-Math.sin(40*r)]};
+const top=[way({shift:true},[0,0,1,0]),way({},[0,0,1,0]),way({shift:true},[0,0.6,0.8,0])];
+ax={r:[Math.cos(30*r),-Math.sin(30*r),0],u:[0,0,1],f:[Math.sin(30*r),Math.cos(30*r),0]};const side=[way({},[-1,0,0,0]),way({},null)];
+process.stdout.write(JSON.stringify([help,cuts,top,side]));""")
+        steps, cuts, top, side = out
+        slices = ["Hold Alt: shows a vertical", "Hold Ctrl (or Alt+Shift): shows a horizontal", "Hold Ctrl+Alt: vertical", "Hold Ctrl+Alt+Shift: horizontal", "Click while holding them: "]
         make = ["Enter: ", "Shift+Enter: ", "Tab: "]
-        also = (["Shift+click: "], ["Ctrl+click: ", "Shift+click: "], ["Ctrl+click: ", "Esc: "]) + (make + ["Ctrl+click: ", "Esc: "],) * 3
+        pick = "Ctrl+click another brush: "
+        also = (["Shift+click: "], [pick, "Shift+click: "], [pick, "Esc: "]) + (make + [pick, "Esc: "],) * 3
         for lines, more in zip(steps, also):
             for key in slices + more:
                 self.assertEqual(sum(ln.startswith(key) for ln in lines), 1, (key, lines))
             # a Shift+click puts a point down once there is one
             self.assertEqual(any(ln.startswith("Shift+click: ") for ln in lines), "Shift+click: " in more)
         self.assertEqual(cuts, [[[1, 0, 0], [0, 0, 1]], [[1, 0, 0], [0, 1, 0]]])
+        self.assertEqual(top, [[0, 1, 0], [1, 0, 0], [0, 0, 1]])
+        self.assertEqual(side, [[0, 1, 0], [1, 0, 0]])
+
+    def test_clip_ctrl_alone(self):
+        # Ctrl alone asks for the slice Alt+Shift does, over the brush being cut (any brush while none is
+        # selected), and for none over another brush, where a Ctrl+click picks that one
+        out = self.run_js(("edClipMods", "edClipSliceKeys", "edClipOnOwn"), '{\n"classname" "worldspawn"\n}\n', """
+const A={},B={};let sel=A;const edPrim=()=>sel,edPrimOfHit=h=>h&&h.q;
+const hit=(pr,kind)=>({point:[0,0,0],q:{pr:pr,kind:kind||0}}),k=s=>edClipMods({altKey:s.includes('a'),ctrlKey:s.includes('c'),shiftKey:s.includes('s')});
+const ask=(s,h)=>{const r=edClipSliceKeys(k(s),h);return r?(r.ctrl?'sight ':'')+(r.shift?'H':'V'):'';};
+const own=['','c','s','cs','a','as','ca','cas'].map(s=>ask(s,hit(A))),other=['c','a','as'].map(s=>ask(s,hit(B)));
+sel=null;const none=[ask('c',hit(B)),ask('c',hit(B,1)),ask('c',null),ask('a',{q:null})];
+process.stdout.write(JSON.stringify([own,other,none]));""")
+        self.assertEqual(out, [["", "H", "", "", "V", "H", "sight V", "sight H"], ["", "V", "H"], ["H", "", "", ""]])
 
     RS = ("vadd", "vscale", "vlen3", "RS_PX", "RS_TILT", "edPrOfPi", "edFaces", "edFacesDrawn", "rsStep", "rsRound", "rsReach", "rsFaces", "rsBox", "rsMeet",
           "rsPick", "rsFlushFaces", "rsNear")
@@ -2760,7 +2780,7 @@ modCopyStep({copy:true,step:3});got.push(MOD.undo.length);process.stdout.write(J
 class edit_TurnedEntities(edit_EditorSums):
     """A brush entity with "angles" is drawn turned about its origin as the game turns it, its brushes
     can't be reshaped by the text that isn't turned, and the turn can be put into them."""
-    test_mirror_keeps_textures = test_clip_help_lists_its_keys = test_resize_lands_on_neighbours = None
+    test_mirror_keeps_textures = test_clip_help_lists_its_keys = test_clip_ctrl_alone = test_resize_lands_on_neighbours = None
     test_copy_is_one_undo = test_page_parts = None
 
     @staticmethod
@@ -6264,6 +6284,412 @@ class edit_SaveBoxFolders(unittest.TestCase):
                 self.assertTrue(os.path.isdir(os.path.join(own, app.OUTDIR_NAME, "skc")))
 
 
+class edit_LightSeams(unittest.TestCase):
+    """Light seams ($world's window): brushes cut exactly, the seams of a small room found and
+    cut away with the real compiler, the launcher's answers, and the page's side."""
+    # a wall of three brushes, the middle one over a niche, whose light points don't line up
+    @staticmethod
+    def room():
+        walls = [((0, 0, -16), (300, 300, 0)), ((0, 0, 160), (300, 300, 176)), ((-16, 0, 0), (0, 300, 160)),
+                 ((300, 0, 0), (316, 300, 160)), ((0, -16, 0), (300, 0, 160)), ((0, 300, 0), (50, 316, 160)),
+                 ((50, 300, 100), (140, 316, 160)), ((140, 300, 0), (300, 316, 160)), ((50, 316, 0), (140, 332, 100))]
+        return ('{\n"classname" "worldspawn"\n' + "".join("{\n%s\n}\n" % edit__box_faces(lo, hi, "t/wall") for lo, hi in walls)
+                + '}\n{\n"classname" "light"\n"origin" "60 260 130"\n"light" "200"\n}\n')
+
+    def setUp(self):
+        import mohaa_light_seams as LS
+        self.LS = LS
+
+    def test_cut(self):
+        """The pieces fill the brush, keep its lines as they are and get caulk where it was cut;
+        a cut that misses the brush or leaves less than a unit is not made."""
+        LS = self.LS
+        text = '{\n"classname" "worldspawn"\n{\n%s\n}\n}\n' % edit__box_faces((0, 0, 0), (96, 32, 64), "t/wall")
+        brush = LS.world_brushes(text)[0]
+        old = [l for l in brush.text.split("\n") if l.startswith("(")]
+        two = LS.cut_brush(brush, 0, 40)
+        self.assertEqual([p.bounds() for p in two], [([0, 0, 0], [40, 32, 64]), ([40, 0, 0], [96, 32, 64])])
+        for p in two:
+            lines = [l for l in p.text.split("\n") if l.startswith("(")]
+            new = [l for l in lines if l not in old]
+            self.assertEqual((len(lines), len(new)), (6, 1))
+            self.assertIn("common/caulk", new[0])
+        for at in (0, 96, 120, -5):
+            self.assertEqual(LS.cut_brush(brush, 0, at), [brush])
+
+    def test_bad_input(self):
+        LS = self.LS
+        for text in ("", "nothing", '{\n"classname" "worldspawn"\n{\n( 0 0'):
+            with self.assertRaises(LS.SeamError):
+                LS.world_brushes(text)
+        for data in (b"", b"2015", b"IBSP" + bytes(600), b"2015" + b"\xff" * 600):
+            with self.assertRaises(LS.SeamError):
+                LS.Light(data)
+
+    def test_planned_cuts(self):
+        """Light points lie at multiples of 32 or half a narrow piece's width, so which cuts give
+        both pieces one right on the line can be worked out; and both brushes at a seam are
+        offered the same places along it."""
+        LS = self.LS
+        self.assertEqual([LS._lands(56, w) for w in (8, 24, 64, 192)], [True, False, False, False])
+        self.assertTrue(LS._lands(-1504, 64))
+        for at, way, far in ((56, -1, -136), (-1052, 1, -900), (7, 1, 200)):
+            for cuts in LS._ladder(at, way, far, 32, 2):
+                line = (at,) + cuts
+                for a, b in zip(line, line[1:]):
+                    self.assertTrue(LS._lands(a, abs(b - a)) and LS._lands(b, abs(b - a)), (at, cuts))
+                self.assertTrue(LS._lands(line[-1], abs(far - line[-1])), (at, cuts))
+        text = ('{\n"classname" "worldspawn"\n{\n%s\n}\n{\n%s\n}\n}\n'
+                % (edit__box_faces((0, -88, -136), (64, 0, 80), "t/wall"), edit__box_faces((0, 0, 56), (48, 80, 80), "t/wall")))
+        a, b = LS.world_brushes(text)
+        seam = dict(p=[0, 0, 56], q=[0, 0, 80], n=(-1, 0, 0), ax=[1, 2], reach=([0, 0, 56], [0, 0, 80]), a=a, b=b)
+        ways = [LS.ways_for(x, seam, span) for x, span in ((a, {1: (-88, 0), 2: (-136, 80)}), (b, {1: (0, 80), 2: (56, 80)}))]
+        for brush, offered in zip((a, b), ways):
+            lo, hi = brush.bounds()
+            self.assertEqual(sorted(r for r, _c in offered), [r for r, _c in offered])
+            for _rank, cuts in offered:
+                self.assertTrue(cuts)
+                for axis, at, _near in cuts:
+                    self.assertIsInstance(at, int)
+                    self.assertTrue(lo[axis] < at < hi[axis], (axis, at))
+        level = [{tuple(at for axis, at, _n in cuts if axis == 2) for _r, cuts in offered} for offered in ways]
+        self.assertIn((56,), level[0])                       # level with the other brush
+        self.assertTrue({(61,), (62,), (64,)} <= level[0] & level[1])
+
+    def test_what_hides_a_wall(self):
+        """Editors mark nearly every detail brush as see-through. It still hides the wall behind
+        it when its textures are on plain solid brushes too; glass doesn't."""
+        LS = self.LS
+        boxes = (((0, 0, 0), (64, 8, 64), "t/wall", 0), ((0, -8, 0), (64, 0, 32), "t/wall", 0x28000000),
+                 ((0, -8, 32), (64, 0, 64), "t/glass", 0x28000000), ((64, -8, 0), (96, 0, 32), "t/wall", 0x28002000),
+                 ((64, -8, 32), (96, 0, 64), "common/nodraw", 0))
+        faces = [edit__box_faces(lo, hi, tex).replace(" 1 1 0 0 0", " 1 1 %d 0 0" % bits) for lo, hi, tex, bits in boxes]
+        brushes = LS.world_brushes('{\n"classname" "worldspawn"\n' + "".join("{\n%s\n}\n" % f for f in faces) + "}\n")
+        self.assertEqual([b.contents() for b in brushes], [b[3] for b in boxes])
+        index = LS.WallIndex(brushes)
+        self.assertEqual([index.hides(b) for b in brushes], [True, True, False, False, False])
+        self.assertTrue(index.covered([32, 0, 16], (0, -1, 0)))
+        self.assertFalse(index.covered([32, 0, 48], (0, -1, 0)))
+
+    def test_cuts_in_a_strip(self):
+        """A long wall can be cut across first and then along the line only in the strip beside it,
+        so the rest of the wall stays whole."""
+        LS = self.LS
+        text = '{\n"classname" "worldspawn"\n{\n%s\n}\n}\n' % edit__box_faces((0, 0, 0), (16, 640, 96), "t/wall")
+        brush = LS.world_brushes(text)[0]
+        seam = dict(p=[0, 0, 40], q=[0, 0, 72], n=(-1, 0, 0), ax=[1, 2], reach=([0, 0, 40], [0, 0, 72]), a=brush, b=brush)
+        halves, strips = LS._Halves(), 0
+        for _rank, cuts in LS.ways_for(brush, seam, {1: (0, 640), 2: (0, 96)}):
+            if any(axis == 2 and near for axis, _at, near in cuts):
+                strips += 1
+                boxes = [p.bounds() for p in halves.pieces(brush, cuts)]
+                far = max(boxes, key=lambda b: b[1][1])
+                self.assertEqual((far[0][2], far[1][2]), (0, 96))
+                self.assertGreater(len([b for b in boxes if b[0][1] == 0]), 1)
+        self.assertGreater(strips, 5)
+        # or only in a slab behind it, which leaves the far side of a thick wall alone
+        text = '{\n"classname" "worldspawn"\n{\n%s\n}\n}\n' % edit__box_faces((0, 0, 0), (200, 640, 96), "t/wall")
+        brush = LS.world_brushes(text)[0]
+        seam.update(a=brush, b=brush)
+        ways = LS.ways_for(brush, seam, {1: (0, 640), 2: (0, 96)})[:40]
+        slabs = LS.slabs_for(brush, seam, ways)
+        self.assertGreater(len(slabs), len(ways))
+        for _rank, cuts in slabs:
+            pieces = halves.pieces(brush, cuts)
+            if pieces:
+                behind = [p.bounds() for p in pieces if p.bounds()[1][0] == 200]
+                self.assertEqual([(b[0][1:], b[1][1:]) for b in behind], [([0, 0], [640, 96])])
+                self.assertGreater(len(pieces), 2)
+        self.assertEqual(LS.slabs_for(brush, dict(seam, n=(-0.8, 0.6, 0)), ways), [])
+
+    def test_triangles_told_apart(self):
+        """Two triangles that fill one square have the same box, but aren't the same face."""
+        one = self.LS._middle([(0, 0, 0), (8, 0, 0), (8, 8, 0)], 0, 1)
+        two = self.LS._middle([(0, 0, 0), (8, 8, 0), (0, 8, 0)], 0, 1)
+        self.assertEqual((one[0], two[0]), (32, 32))
+        self.assertNotEqual(one[1], two[1])
+        # a corner more on an edge, as the compiler adds them, changes nothing
+        more = self.LS._middle([(0, 0, 0), (4, 0, 0), (8, 0, 0), (8, 8, 0)], 0, 1)
+        self.assertEqual(more[0], one[0])
+        for x, y in zip(more[1], one[1]):
+            self.assertAlmostEqual(x, y)
+        # those points, and the one it puts in the middle of some faces, are left out
+        square = [(0, 0, 5), (8, 0, 5), (8, 8, 5), (0, 8, 5)]
+        for way in (1, -1):
+            plain = square[::way]
+            for points in (plain, plain[:1] + [(plain[1][0] / 2, plain[1][1] / 2, 5)] + plain[1:], plain + [(4, 3, 5)]):
+                got = self.LS._true_corners(points, 0, 1)
+                self.assertEqual(len(got), 4)
+                at = got.index(plain[0])
+                self.assertEqual(got[at:] + got[:at], plain)
+
+    def test_light_may_reach_further_than_shade(self):
+        """A wall lit up to x 60 and dark from there on: light may be out of place by up to 24 units,
+        a shadow by 8 only, as a dark spot on a bright wall is what shows."""
+        LS = self.LS
+
+        class Wall:
+            def seen_at(self, _wall, p):
+                return (100, 100, 100) if p[0] < 60 else (10, 10, 10)
+        face = dict(ax=(0, 1), n=(0, 0, 1), d=0.0, wall="floor")
+        true = LS.TrueLight(Wall(), Wall(), None)
+
+        def allowed(x):
+            return true.allowed(face, [x, 0, 0])[0]
+        self.assertEqual(allowed(0), (100, 100))
+        self.assertEqual(allowed(48), (100, 100))       # 12 units beside the shadow: has to be bright
+        self.assertEqual(allowed(52), (10, 100))
+        self.assertEqual(allowed(80), (10, 100))        # 20 units into it: a bit of light is fine
+        self.assertEqual(allowed(100), (10, 10))
+        # with nothing but the map's own light to go by, both reach a whole light point's distance
+        self.assertEqual(LS.TrueLight(Wall(), None, None).allowed(face, [32, 0, 0])[0], (10, 100))
+
+    def test_harm_held_against_the_cut(self):
+        """A light point that changed is put down to the brush with a cut right through it."""
+        LS = self.LS
+        fixer = LS._Fixer.__new__(LS._Fixer)
+        text = '{\n"classname" "worldspawn"\n{\n%s\n}\n}\n' % edit__box_faces((0, 0, 0), (100, 100, 50), "t/wall")
+        brush = LS.world_brushes(text)[0]
+        cuts = {3: [(0, 40, None)], 4: [(0, 90, None)], 5: [(1, 60, None), (0, 40, (None, 80, None))]}
+        fixer.now = {i: LS._Way(frozenset(c), LS._Halves().pieces(brush, c)) for i, c in cuts.items()}
+        # a floor at z 0, light points every 20 units along x and y; the one at 40 20 went black
+        s = (0, 0, 1, 0, 4, 0, 6, 0, 0, 0, 4, 2) + (0, 0, 0) + (20, 0, 0) + (0, 20, 0) + (0, 0, 1)
+        was = dict(s=s, n=(0, 0, 1), px=bytes([90] * 24))
+        now = dict(was, px=bytes([90] * 18 + [0] * 3 + [90] * 3))
+        boxes = [(4, ([0, 0, 0], [100, 100, 50])), (3, ([0, 0, 0], [100, 100, 50]))]
+        self.assertEqual(fixer._cause(now, was, boxes, None), (3, (0, 40, None)))
+        # a cut that stops short of the spot had nothing to do with it
+        self.assertEqual(fixer._cause(now, was, [(5, boxes[0][1])], None), (5, None))
+        self.assertIsNone(fixer._cause(now, was, [(5, ([50, 0, 0], [100, 100, 50]))], None))
+        self.assertEqual(fixer._nearest([(4, ([60, 0, 0], [100, 9, 9])), (3, ([0, 0, 0], [30, 9, 9]))], now, was), 3)
+        self.assertEqual(fixer._cause(now, was, boxes, 3), (4, None))
+        self.assertEqual(fixer._cause(now, was, boxes[:1], None), (4, None))
+        self.assertIsNone(fixer._cause(was, was, boxes, None))
+
+    def test_neighbours_follow(self):
+        """Three brushes in a row that only match when all are cut: no two of them alone make it
+        better, so the third has to follow. Where it can't, all stay as they were."""
+        LS = self.LS
+
+        class Row(LS._Fixer):
+            def __init__(self, ways):
+                self.ways = {i: [LS._Way(frozenset(c), []) for c in cuts] for i, cuts in ways.items()}
+                self.now, self.copies = {}, self
+
+            def check(self):
+                pass
+
+            def _next_to(self, i):
+                return {j for j in (i - 1, i + 1) if j in self.ways}
+
+            def _own(self, way):
+                return 0.1 * len(way.cuts)
+
+            def _edge(self, i, way, j, other):
+                if bool(way.cuts) != bool(other.cuts):
+                    return 5.0
+                return 1.5 if {i, j} == {1, 2} and not way.cuts else 0.0
+        cut = [(0, 8, None)]
+        row = Row({1: [(), cut], 2: [(), cut], 3: [(), cut]})
+        row.choose()
+        self.assertEqual({i: bool(row._way_now(i).cuts) for i in (1, 2, 3)}, {1: True, 2: True, 3: True})
+        self.assertAlmostEqual(row._cost({1, 2, 3}), 0.3)
+        row = Row({1: [(), cut], 2: [(), cut], 3: [()]})
+        row.choose()
+        self.assertEqual({i: bool(row._way_now(i).cuts) for i in (1, 2, 3)}, {1: False, 2: False, 3: False})
+        self.assertAlmostEqual(row._cost({1, 2, 3}), 1.5)
+
+    def test_second_go(self):
+        """Where a seam is left, Fix all starts again from the cut map. Each brush still comes back
+        once, as the map has it, with the pieces of both goes."""
+        LS, seen = self.LS, []
+        boxes = [((0, 0, 0), (64, 64, 64)), ((64, 0, 0), (128, 64, 64)), ((128, 0, 0), (192, 64, 64))]
+        text = '{\n"classname" "worldspawn"\n%s}\n' % "".join("{\n%s\n}\n" % edit__box_faces(lo, hi, "t/wall") for lo, hi in boxes)
+        first = LS.world_brushes(text)
+
+        class Copies:
+            grid, check, fine = 32, None, None
+
+            def __call__(self, changes):
+                seen.append(changes)
+                return b""
+
+        class Job(LS._Fixer):
+            goes = []
+
+            def __init__(self, text, copies, may_cut):
+                self.first, self.line, self.now, self.light = LS.world_brushes(text), "\n", {}, None
+                self.copies, self.before = copies, [dict(bad=5.0)]
+                self.allowed = [may_cut(b.text) for b in self.first]
+                Job.goes.append(self)
+
+            def run(self, say):
+                say(0, 1)
+                # the first go cuts the middle brush, the second one of its pieces and the last brush
+                for i, at in {1: [(1, 96)], 2: [(2, 112), (3, 160)]}[len(Job.goes)]:
+                    self.now[i] = LS._Way(frozenset([(0, at, None)]), LS.cut_brush(self.first[i], 0, at))
+                self.copies(self._changes(self.now))
+                self.seams = [dict(bad=3.0)] if len(Job.goes) == 1 else []
+        kept, told = (LS._Fixer, LS.find_seams), []
+        LS._Fixer, LS.find_seams = Job, lambda light, index: []
+        try:
+            got = LS.fix_all(text, Copies(), lambda turn, left: told.append((turn, left)), lambda t: t in text)
+        finally:
+            LS._Fixer, LS.find_seams = kept
+        self.assertEqual(told, [(0, 1), (1, 1)])
+        self.assertEqual(Job.goes[1].allowed, [True] * 4)
+        self.assertEqual([p.bounds()[0][0] for p in got["pieces"]], [0, 64, 96, 112, 128, 160])
+        self.assertEqual((got["brushes"], got["before"], got["after"]), (3, [dict(bad=5.0)], []))
+        self.assertEqual([(c["i"], c["old"]) for c in got["cuts"]], [(1, first[1].text), (2, first[2].text)])
+        self.assertEqual([len(LS.world_brushes('{\n"classname" "worldspawn"\n' + c["new"] + "\n}\n")) for c in got["cuts"]], [3, 2])
+        # the copies are told the same as changes of the map itself
+        self.assertEqual(sorted(seen[1]), sorted((c["old"], c["new"]) for c in got["cuts"]))
+
+    def test_quick_copies(self):
+        """Copies that light only the changed walls give those exactly the light of a whole
+        compile, and leave the walls that stay as they were alone."""
+        if not C.ommap_path():
+            self.skipTest("no ommap build for " + C.platform_dir())
+        LS, text = self.LS, self.room()
+        with tempfile.TemporaryDirectory() as d:
+            app, _js = self._host(d, text)
+            path = os.path.join(d, "seams.map")
+            with open(path, "w", encoding="latin-1", newline="") as f:
+                f.write(text)
+            copies = LS.MapCopies(sys.modules[E.EditApp.__module__], app._vfs, path, text, {}, [], lambda: False, lambda m: None)
+            self.assertEqual(copies.grid, 32)
+            base = LS.Light(copies([]))
+            brushes = LS.world_brushes(text)
+            jobs = []
+            for axis, at in ((0, 20), (2, 100), (2, 64)):
+                pieces = LS.cut_brush(brushes[5], axis, at)
+                self.assertEqual(len(pieces), 2)
+                jobs.append([(brushes[5].text, "\n".join(p.text for p in pieces))])
+            known = {f["raw"]: f for f in base.faces}
+            for job, faces in zip(jobs, copies.quick(jobs, known)):
+                whole = {f["key"]: f["px"] for f in LS.Light(copies(job)).faces}
+                self.assertEqual({f["key"]: f["px"] for f in faces}, whole)
+                self.assertTrue([f for f in faces if f["raw"] not in known])
+                self.assertTrue([f for f in faces if known.get(f["raw"]) is f])
+            # a copy that can't be compiled is left out, and the rest still come
+            odd = copies.quick([[("{\nnot there\n}", "")], jobs[0]], known)
+            self.assertIsNone(odd[0])
+            self.assertEqual({f["key"] for f in odd[1]}, {f["key"] for f in copies.quick(jobs[:1], known)[0]})
+            fine = copies.fine()
+            # points 7 apart, not 8: brushes end at multiples of 8, where a point can come out black
+            self.assertAlmostEqual(max(abs(x) for f in LS.Light(fine).faces for x in f["s"][15:21]), 7, 3)
+            self.assertAlmostEqual(max(abs(x) for f in base.faces for x in f["s"][15:21]), 32, 3)
+            with self.assertRaises(LS.SeamError):
+                copies([("{\nnot there\n}", "")])
+            stopped = LS.MapCopies(sys.modules[E.EditApp.__module__], app._vfs, path, text, {}, [], lambda: True, lambda m: None)
+            with self.assertRaises(LS.Stopped):
+                stopped([])
+
+    def _host(self, d, text, **req):
+        """A window without a window: _edit_seams asked, and what it told the page."""
+        import queue
+        app = E.EditApp.__new__(E.EditApp)
+        app.tk = None
+        app._compiling, app._cfg, app._page_requests, app._log_q = False, {}, [], queue.Queue()
+        app._tmp, app._tex_ready = d, True
+        app._vfs = edit_Compile._Vfs({"scripts/common.shader": b"textures/common/caulk\n{\n\tsurfaceparm nodraw\n}\n"})
+        js = []
+        app._page_js, app._log_line = js.append, lambda m, tag="": None
+        app.ask = lambda: app._edit_seams(json.dumps(dict(req, tag="t", mapText=text)))
+        app.answer = lambda: json.loads([j for j in js if "MOHAA_SEAMS(" in j][-1][len("try{MOHAA_SEAMS("):-len(")}catch(e){}")])
+        return app, js
+
+    def _wait(self, app):
+        for _ in range(1200):
+            while app._page_requests:
+                app._page_requests.pop(0)()
+            if not app._compiling:
+                return
+            time.sleep(0.05)
+        self.fail("no answer")
+
+    def test_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            for change, why in ((dict(_compiling=True), "already running"), (dict(_tex_ready=False), "still loading")):
+                app, _js = self._host(d, self.room())
+                vars(app).update(change)
+                app.ask()
+                self.assertFalse(app.answer()["ok"])
+                self.assertIn(why, app.answer()["why"])
+            app, _js = self._host(d, "")
+            app.ask()
+            self.assertIn("map's text", app.answer()["why"])
+
+    def test_found_and_cut_away(self):
+        if not C.ommap_path():
+            self.skipTest("no ommap build for " + C.platform_dir())
+        text = self.room()
+        with tempfile.TemporaryDirectory() as d:
+            app, js = self._host(d, text, fix=False)
+            app.ask()
+            self.assertTrue(app._compiling)
+            self._wait(app)
+            r = app.answer()
+            self.assertEqual((r["ok"], r["tag"], r["brushes"]), (True, "t", 9), r["why"])
+            self.assertEqual(sorted(sorted((s["a"], s["b"])) for s in r["seams"]), [[5, 6], [6, 7]])
+            for s in r["seams"]:
+                self.assertGreater(s["jump"], 4)
+                self.assertAlmostEqual(s["at"][1], 300, delta=0.2)
+            app, js = self._host(d, text, fix=True)
+            app.ask(); self._wait(app)
+            r = app.answer()
+            self.assertEqual((r["ok"], r["before"], r["seams"]), (True, 2, []), r["why"])
+            self.assertTrue(any("MOHAA_SEAMS_AT(1,2)" in j for j in js))
+            self.assertTrue(r["cuts"] and {c["i"] for c in r["cuts"]} <= {5, 6, 7})
+            for c in r["cuts"]:
+                self.assertEqual(text.count(c["old"]), 1)
+                text = text.replace(c["old"], c["new"])
+            self.assertEqual(len(self.LS.world_brushes(text)), r["pieces"])
+            # the cut map asked again has none either; and one stopped at once says so
+            app, js = self._host(d, text, fix=False)
+            app.ask(); self._wait(app)
+            self.assertEqual(app.answer()["seams"], [])
+            app, js = self._host(d, text, fix=True)
+            app.ask(); app._edit_compile_stop(); self._wait(app)
+            self.assertEqual((app.answer()["ok"], app.answer()["why"]), (False, "stopped"))
+
+    def test_page_side(self):
+        """The page: the world's brushes counted as the launcher counts them, the cuts made as one
+        change, a map changed meanwhile left alone, and a brush that isn't what was sent refused."""
+        ed = open(os.path.join(BIN, "mohaa_map_editor.js"), encoding="utf-8").read()
+        i = ed.index("const LS={tag")
+        body = ed[i:ed.index("const LS_SHOWN=", i)]
+        js = """
+const window={},SEL=new Set(),EL={classList:{contains:()=>true}},$=()=>EL,out=[];let infoMode='world',lastHit=null,lineDirty=false,on=true,sent=null,said='',done=[];
+const D={srcText:'{A}[P]{B}{C}',kind:'map',srcFile:'x'},P=(s,k)=>({ts:D.srcText.indexOf(s),te:D.srcText.indexOf(s)+s.length,kind:k,d:{}});
+const MAP={ents:[{prims:[P('{A}',0),P('[P]',1),null,P('{B}',0),P('{C}',0)]}]},SC={prims:[0,1,3,4].map(bn=>({ent:0,bn:bn}))},ED={n:0,all:[]},MOD={edit:-1};
+const EON=()=>on,flash=t=>{said=t;},post=m=>{sent=JSON.parse(m.split('\\n').slice(1).join('\\n'));return true;},edTxFlush=()=>{},edRemakeFlush=()=>{},modSets=()=>[],modNewEnts=()=>[],
+  modMapText=()=>D.srcText,modSaveKey=()=>'k',edMark=()=>ED.all.slice(0,ED.n),lsDraw=()=>{},showInfo=()=>{},selectionChanged=()=>{},requestDraw=()=>{},fvec=v=>v.join(' '),
+  edSelectOpBrushes=()=>{},edDoMany=(ops,what)=>{done.push(ops);ED.all.push(...ops);ED.n=ED.all.length;};
+""" + body + """
+const row=(a,b)=>({a:a,b:b,at:[1,2,3],n:[0,0,1],pair:[10,40],jump:30,bad:5}),ans=o=>window.MOHAA_SEAMS(Object.assign({ok:true,tag:LS.tag,brushes:3,seams:[]},o));
+on=false;lsAsk(true);out.push([said,sent]);
+lsAsk(false);out.push([sent.fix,sent.own,sent.mapText]);ans({seams:[row(1,2)]});out.push([...SEL].sort(),LS.rows.length,LS.tag);
+sent=null;SEL.clear();lsAsk(false);out.push([sent,SEL.size]);                            // nothing changed since: no compile
+on=true;lsAsk(true);ans({before:4,pieces:4,cuts:[{i:1,old:'{B}',new:'{b}\\n{b}'}],seams:[]});
+out.push(done.length,done[0].map(o=>[o.at,o.del,o.ins]),LS.say);
+lsAsk(true);ED.all.push(1);ED.n++;ans({before:1,pieces:4,cuts:[{i:1,old:'{B}',new:'x'}]});out.push(done.length,/changed meanwhile/.test(LS.say));
+lsAsk(true);ans({before:1,pieces:4,cuts:[{i:0,old:'{Z}',new:'x'}]});out.push(done.length,/isn't what/.test(LS.say));
+lsAsk(true);ans({brushes:9});out.push(/couldn't be matched/.test(LS.say));
+lsAsk(true);const was=LS.tag;window.MOHAA_SEAMS({ok:true,tag:'another map',brushes:3,seams:[]});out.push(LS.tag===was);ans({ok:false,why:'stopped'});out.push(LS.say);
+process.stdout.write(JSON.stringify(out));"""
+        target = os.path.join(SANDBOX, "seams_page.js")
+        with open(target, "w", encoding="utf-8") as f:
+            f.write(js)
+        run = subprocess.run(["node", target], capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr[-900:])
+        self.assertEqual(json.loads(run.stdout), [
+            ["Fix all cuts brushes: turn on Edit map first", None], [False, False, "{A}[P]{B}{C}"], ["p2", "p3"], 1, "",
+            [None, 2], 1, [[6, "{B}", "{b}\n{b}"]],
+            "4 light seams found, 0 left: 1 brush cut into 2 pieces (Undo takes it all back). Compile with light to see it.",
+            1, True, 1, True, True, True, "Light seams: stopped."])
+
+
 class edit_CompileOptions(unittest.TestCase):
     """The switches Compile passes on, and a .bsp's vis groups written into the .map made
     from it."""
@@ -6295,6 +6721,24 @@ class edit_CompileOptions(unittest.TestCase):
         self.assertEqual(cap({"viscap_n": "lots"}), ["-cap", str(E.EditApp.VIS_CAP)])
         self.assertEqual(cap({"viscap": False, "viscap_n": "5"}), [])
         self.assertEqual(app._compile_switches({"bsp_nohint": True})["bsp"], ["-nohint"])
+
+    def test_light_detail(self):
+        """The game's own 32 passes no switch at all; a finer one, chosen or typed for either
+        step, goes to bsp and light alike (the light step stops when they differ)."""
+        app = E.EditApp.__new__(E.EditApp)
+        app.tk = None
+        def got(**o):
+            sw = app._compile_switches(dict(o, sunscale="1", viscap=False))
+            self.assertEqual(sw["vis"], [])
+            return sw["bsp"], sw["light"]
+        own, fine, finest = E.EditApp.LIGHT_DETAIL
+        self.assertTrue(own.startswith("32"))
+        for o in ({}, {"bsp_light": own}, {"bsp_light": "nonsense"}):
+            self.assertEqual(got(**o), ([], []), o)
+        self.assertEqual(got(bsp_light=fine), (["-samplesize", "16"],) * 2)
+        self.assertEqual(got(bsp_light=finest), (["-samplesize", "8"],) * 2)
+        self.assertEqual(got(light_more="-samplesize 12"), (["-samplesize", "12"],) * 2)
+        self.assertEqual(got(bsp_light=finest, bsp_more="-samplesize 4"), (["-samplesize", "4"],) * 2)
 
     def _bsp(self, vis_brush, clusters, rows):
         """A tiny .bsp: one world vis brush per entry of vis_brush (its planes), leafs in the
@@ -6456,7 +6900,7 @@ class edit_PickerLists(unittest.TestCase):
         self.assertFalse(got["defs"]["static_chair"]["br"])
 
 
-edit_CASES = (edit_StarterMap, edit_SavedChanges, edit_TurnedEntities, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_EyedropperContent, edit_Water, edit_HideChanged, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_ShapeSettings, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_SaveBoxFolders, edit_TexturesStay, edit_AsEaBuildsIt, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
+edit_CASES = (edit_StarterMap, edit_SavedChanges, edit_TurnedEntities, edit_PropCollision, edit_EditorSums, edit_BrushDuplicates, edit_SurfaceFlags, edit_ClearsSolid, edit_ShowButtons, edit_Retexture, edit_EyedropperContent, edit_Water, edit_HideChanged, edit_StaticPropsInModify, edit_Pages, edit_LevelScript, edit_Pane, edit_BspBrushModel, edit_TooltipLines, edit_EditToggleKeyboard, edit_DrawShapes, edit_ShapeSettings, edit_SpawnflagClasses, edit_RebuildShown, edit_BspStaticProps, edit_EscAsksFirst, edit_Brushes, edit_Compile, edit_CompilerBuilds, edit_CompileFlow, edit_SaveBoxFolders, edit_TexturesStay, edit_AsEaBuildsIt, edit_LightSeams, edit_CompileOptions, edit_TerrainStreaks, edit_PickerLists,)
 
 
 # ============================================================================

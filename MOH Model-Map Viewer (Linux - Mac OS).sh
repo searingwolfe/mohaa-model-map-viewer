@@ -114,7 +114,7 @@ if [ "$MODE" = "map" ]; then
     NAME="Map Viewer"
     LAUNCHER="mohaa_map_launcher.py"
     MODE=""
-    FILES="mohaa_map_launcher.py mohaa_model_launcher.py mohaa_map_editor.js mohaa_map_fx.js"
+    FILES="mohaa_map_launcher.py mohaa_model_launcher.py mohaa_light_seams.py mohaa_map_editor.js mohaa_map_fx.js"
 else
     NAME="Model Viewer"
     LAUNCHER="mohaa_model_launcher.py"

@@ -158,7 +158,7 @@ set "R_NAME=Map Viewer"
 set "R_LOG=map"
 set "R_LAUNCHER=mohaa_map_launcher.py"
 set "R_MODE="
-set "R_FILES=mohaa_map_launcher.py mohaa_model_launcher.py mohaa_map_editor.js mohaa_map_fx.js"
+set "R_FILES=mohaa_map_launcher.py mohaa_model_launcher.py mohaa_light_seams.py mohaa_map_editor.js mohaa_map_fx.js"
 :mode_done
 title MOHAA !R_NAME!
 echo [OK] Python !R_VER!: !R_PY!

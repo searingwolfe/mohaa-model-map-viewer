@@ -202,6 +202,28 @@ Viewer; map pages are built by `mohaa_model_launcher.py --build-map` (`MAP_BUILD
 `mohaa_model_launcher.py`. It stays because every earlier version's updater checks that GitHub
 has it before updating, and restarts the program through it afterwards.
 
+## How `bin/mohaa_light_seams.py` is organised
+
+Edit map's **Light seams** buttons: where the baked light jumps between two brushes of one flat
+wall, and the cuts that take it away. Finding and cutting are plain sums on a map's text and a
+`.bsp`'s bytes; only `MapCopies` runs the compiler, and only `SeamsJob` knows the window and the page.
+How it works: [map-editor.md](map-editor.md), "Light seams".
+
+| Section | What it owns |
+|---|---|
+| [01] Constants | Units and thresholds, `SeamError`, `Stopped` |
+| [02] Vectors and polygons | Planes and polygons |
+| [03] The map's brushes | `world_brushes`, `Brush`, `cut_brush` |
+| [04] The compiled light | `read_faces` and `Light`: a compiled `.bsp`'s lit faces and the light at a spot; `only_these`: a `.bsp` with the other faces taken out of the light step |
+| [05] Seams | `find_seams`, `WallIndex`, `TrueLight` (is a wall further from the right light than before?) |
+| [06] Cuts to try | `ways_for`, `slabs_for`: the ways to cut a brush at a seam, worked out from where light points lie |
+| [07] Fixing | `survey`, `fix_all` (`_Fixer`: light new ways, choose, check) |
+| [08] Compiling copies | `MapCopies`: bsp and light on copies in the workspace, many at once with `quick` |
+| [09] The editor's request | `run`, and `SeamsJob`, which `edit_EditApp` inherits |
+
+- **Reads:** the workspace copy of the map; the compiler through `mohaa_map_launcher.py`'s `comp_` functions.
+- **Read by:** `mohaa_map_launcher.py`.
+
 ## How `bin/mohaa_envcheck.py` is organised
 
 Dependency checks, installs, the start menu and shortcuts for the RUN launchers.

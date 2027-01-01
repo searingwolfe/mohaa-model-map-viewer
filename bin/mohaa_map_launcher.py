@@ -109,6 +109,7 @@ if __name__ == "__main__":
     sys.modules.setdefault("mohaa_map_launcher", sys.modules[__name__])
 
 # The shared half of the program. The theme names are read through ML (see above).
+import mohaa_light_seams as SEAMS
 import mohaa_model_launcher as ML
 from mohaa_model_launcher import (
     App, apply_theme, BOTTOM_ROW_HEIGHT, BOTTOM_ROW_MIN, bsp_brush_windings, bsp_Bsp, bsp_BspError,
@@ -7914,7 +7915,7 @@ window.MOHAA_COMPILING=function(on){CMPRUN=!!on;};
 function jobStop(){
   if(!VISREQ&&!CMPRUN)return false;
   try{if(!(window.chrome&&window.chrome.webview))return false;window.chrome.webview.postMessage('mohaa-edit-compile-stop');}catch(_e){return false;}
-  flash(VISREQ?'Recompute vis: stopping...':'Compile: stop it? (the launcher asks)');return true;}
+  flash(VISREQ?'Recompute vis: stopping...':window.LSBUSY?'Light seams: stopping...':'Compile: stop it? (the launcher asks)');return true;}
 // Stop whatever is still being worked out (the AI paths, a Recompute vis, a compile): true when
 // there was one. Esc with Alt or Ctrl held, and the launcher (an Esc in its window), call it.
 function escJobs(){return paCancel()||jobStop();}
@@ -18520,7 +18521,7 @@ main();
 # Page format revision, baked into each page as <!--mohaa-map-viewer-rev:N-->. Raise it
 # (and MAP_VIEWER_REV_REQUIRED in mohaa_map_launcher.py) when the page changes in a way
 # that a cached page must pick up.
-MAPV_MAP_VIEWER_REV = 272
+MAPV_MAP_VIEWER_REV = 276
 
 # Bumped when the cached shader / entity index format changes, so old caches are ignored.
 MAPV_INDEX_VERSION = 14
@@ -19565,7 +19566,7 @@ MAPV_MAP_VIEWER_KEYS = {
             _mapv_kx("L", "the legend: what the colours, markers and editor surfaces mean", ("L", "legend")),
             _mapv_kx("Ctrl+T", "light / dark theme (the launcher's and the page's)", ("Ctrl+T", "theme")),
             _mapv_kx("\\", "collapse / expand the control panel", ("\\", "panel")),
-            _mapv_kx("Esc", "stop working out AI paths / close a card / clear the selection (Modify's too) / stop a Recompute vis or a compile / close the map, after asking (one a press)", ("Esc", "back")),
+            _mapv_kx("Esc", "stop working out AI paths / close a card / clear the selection (Modify's too) / stop a Recompute vis, Light seams or a compile / close the map, after asking (one a press)", ("Esc", "back")),
         ]},
         {"title": "Show / hide and display", "rows": [
             _mapv_kx_sub("Show / hide (as in MOHRadiant)", "show"),
@@ -25158,7 +25159,7 @@ def comp_texture_images(vfs, gamedir, used, log=print):
     return n
 
 
-def _comp_bsp_shaders(data):
+def comp_bsp_shaders(data):
     """The shader names a .bsp uses (lower case)."""
     off, ln = struct.unpack_from("<ii", data, 12)
     return {data[off + i * 140:off + i * 140 + 64].split(b"\0")[0].decode("latin-1").lower()
@@ -25416,7 +25417,7 @@ def comp_compile_map(map_path, vfs, work, steps=COMP_STEPS, log=print, procs=Non
                     os.remove(smv)          # never an older compile's models
                 with open(out_bsp, "rb") as f:
                     bsp_data = f.read()
-                comp_alpha_shadow_images(vfs, gamedir, _comp_bsp_shaders(bsp_data), log)
+                comp_alpha_shadow_images(vfs, gamedir, comp_bsp_shaders(bsp_data), log)
                 data, missing = comp_static_model_vertices(vfs, bsp_data, log)
                 with open(smv, "wb") as f:
                     f.write(data)
@@ -25522,7 +25523,7 @@ MAP_LOG = os.path.join(DATADIR, "output_console_map.log")
 MAP_TEMP_PREFIX = "mohaamap_"
 # Oldest page format a cached map page may have; keep equal to MAP_VIEWER_REV in
 # mohaa_map_view.py. Older pages are rebuilt so new viewer features show up.
-MAP_VIEWER_REV_REQUIRED = 272
+MAP_VIEWER_REV_REQUIRED = 276
 # Files the map tree lists, and what each kind is.
 MAP_KINDS = {".bsp": "bsp", ".map": "map", ".bak": "map", ".scr": "scr", ".txt": "scr", ".pth": "bin",
              ".min": "bin", ".dcl": "bin", ".vis": "bin", ".lin": "bin", ".cfg": "scr"}
@@ -25546,7 +25547,7 @@ MAP_KEYS_LAUNCHER = {
             _kx("Ctrl+O", "add .pk3 pak(s)", ("Ctrl+O", "add paks")),
             _kx("Ctrl+Shift+O", "open a loose .bsp / .map / .bak file", ("Ctrl+Shift+O", "open file")),
             _kx("Ctrl+F", "focus the search box", ("Ctrl+F", "search")),
-            _kx("Esc", "clear the search / close a menu / cancel loading, a Recompute vis or a compile (a compile asks first)", ("Esc", "cancel")),
+            _kx("Esc", "clear the search / close a menu / cancel loading, a Recompute vis, Light seams or a compile (a compile asks first)", ("Esc", "cancel")),
             _kx("F5", "reload all loaded paks", ("F5", "reload")),
             _kx("Ctrl+T", "dark / light theme", ("Ctrl+T", "theme")),
             _kx("Ctrl+Shift+T", "old (OS-default) popup windows on / off", ("Ctrl+Shift+T", "old pop")),
@@ -28542,7 +28543,7 @@ def edit_check_map_text(text):
 # ==============================================================================
 #  [49] MAP EDIT: MAP EDITOR WINDOW
 # ==============================================================================
-class edit_EditApp(map_MapApp):
+class edit_EditApp(SEAMS.SeamsJob, map_MapApp):
     """The Map Viewer's launcher window with the map editor (see the top of this file)."""
     EDITOR_LABEL = "Edit map"
     EDITOR_TIP = ("Edit map (Ctrl+Shift+E): open maps in the map editor - brushes, patches, terrain,\n"
@@ -28695,6 +28696,12 @@ class edit_EditApp(map_MapApp):
         "map": "No compile: only the .map is written, with the page's changes and the MAP box's\n"
                "worldspawn keys, where you choose (or in the game's maps folder).",
     }
+    # how far apart a face's light points lie, the game's own way first
+    LIGHT_DETAIL = ("32 (the game's)", "16 (finer)", "8 (finest)")
+    LIGHT_DETAIL_TIP = ("Units between the points the light is worked out at (-samplesize, for bsp and light both).\n"
+                        "32: as in the game's own maps. 16 or 8: sharper shadows, and brushes that meet show\n"
+                        "far fewer light seams, but a bigger .bsp (m3l1b: 10 MB, 11 or 15).\n"
+                        "To keep 32 and cut the brushes instead: $world's Light seams, in the map")
     SUN_SCALE = 0.82   # the Compile window's sun scale: the game's own maps were lit this much darker
     VIS_CAP = 100000   # the vis work cap's default: flow steps for each portal (ommap -cap)
     GAMETYPES = (("sp", "Single player", "maps", "0"), ("dm", "Deathmatch / team / round based", "maps/dm", "1"),
@@ -28734,7 +28741,7 @@ class edit_EditApp(map_MapApp):
     MORE_SWITCH_TIPS = {
         "bsp": "More of ommap's bsp switches, separated by spaces:\n"
                "-threads N  CPU threads to use (default: all)\n"
-               "-samplesize N  units a lightmap texel (16; smaller is sharper, bigger files)\n"
+               "-samplesize N  as Light detail above, any number\n"
                "-nowater  leave water surfaces out\n"
                "-nofog  leave fog volumes out\n"
                "-notjunc  no T-junction fixing (quicker; cracks can show)\n"
@@ -28753,7 +28760,6 @@ class edit_EditApp(map_MapApp):
                "-saveprt  keep the .prt and .lgv files",
         "light": "More of ommap's light switches, separated by spaces:\n"
                  "-threads N  CPU threads to use (default: all)\n"
-                 "-samplesize N  units a lightmap texel (16)\n"
                  "-sunscale N  scale the sun's baked light (0.82 matches m3l1b's own .bsp with\n"
                  "    sundiffuse 1); the game's sun for models keeps suncolor\n"
                  "-skyscale N  scale the sky's light (sundiffuse) by N\n"
@@ -28878,6 +28884,16 @@ class edit_EditApp(map_MapApp):
                 v = vars_[key] = tk.BooleanVar(value=bool(opts.get(key)))
                 cb = widgets[key] = chk(fr, "%s  (%s)" % (label, sw), v); cb.pack(anchor="w")
                 self._tip(cb, tip)
+            if step == "bsp":
+                df = F(fr); df.pack(anchor="w", pady=(2, 0))
+                dl = dim(df, "Light detail:"); dl.pack(side="left")
+                v = vars_["bsp_light"] = tk.StringVar(value=opts.get("bsp_light"))
+                if v.get() not in self.LIGHT_DETAIL:
+                    v.set(self.LIGHT_DETAIL[0])
+                cb = widgets["bsp_light"] = ttk.Combobox(df, textvariable=v, values=self.LIGHT_DETAIL, width=17,
+                                                         state="readonly", **({} if old else {"style": "Panel.TCombobox"}))
+                cb.pack(side="left", padx=(4, 0))
+                self._tip(cb, self.LIGHT_DETAIL_TIP); self._tip(dl, self.LIGHT_DETAIL_TIP)
             if step == "vis":
                 v = vars_["manvis"] = tk.BooleanVar(value=opts.get("manvis", True))
                 cb = widgets["manvis"] = chk(fr, "Vis groups (vis_leafgroup)", v); cb.pack(anchor="w")
@@ -29131,8 +29147,15 @@ class edit_EditApp(map_MapApp):
             if not (n.isdigit() and 0 < int(n) < 4000000000):
                 n = str(self.VIS_CAP)   # not a number: the default
             sw["vis"] += ["-cap", str(int(n))]
+        more = {st_: str(o.get(st_ + "_more") or "").split() for st_ in sw}
+        n = str(o.get("bsp_light") or "").split(" ")[0]
+        # bsp and light must work with the same spacing: one typed for either goes to both
+        typed = [w[w.index("-samplesize"):][:2] for w in (more["bsp"], more["light"]) if "-samplesize" in w]
+        for st_ in ("bsp", "light"):
+            if "-samplesize" not in more[st_] and (typed or n in ("16", "8")):
+                sw[st_] += typed[0] if typed else ["-samplesize", n]
         for st_ in sw:
-            sw[st_] += str(o.get(st_ + "_more") or "").split()
+            sw[st_] += more[st_]
         return sw
 
     _BEAM_RE = re.compile(r'"classname"\s+"func_beam"', re.I)
@@ -29278,9 +29301,9 @@ class edit_EditApp(map_MapApp):
         """File > Compile map... (F9), or the page's Compile button: what the page shows
         (changes included) into a .bsp where the user chooses, on a worker thread."""
         if getattr(self, "_compiling", False):
-            if getattr(self, "_compile_kind", None) == "vis":
+            if getattr(self, "_compile_kind", None) != "compile":
                 # (stopping a Recompute vis is Esc's job: Compile only waits for it)
-                self._log_line("Compile: a Recompute vis is running; try again when it's done (Esc stops it).", "dim")
+                self._log_line("Compile: a Recompute vis or Light seams is running; try again when it's done (Esc stops it).", "dim")
                 return
             # F9 again while it runs: offer to stop it (vis can take an hour on a big map)
             self._edit_compile_stop(); return
@@ -29554,10 +29577,11 @@ class edit_EditApp(map_MapApp):
         can take an hour on a big map. What it wrote beside the map before the compiler ran
         (the .map it builds from, a .map.bak) is put back as it was once the compiler has
         stopped; the .bsp and the files beside it are only written when a compile finishes.
-        A Recompute vis stops without asking: it only ever writes in the workspace."""
+        A Recompute vis or Light seams stops without asking: both only write in the workspace."""
         if not getattr(self, "_compiling", False):
             self._log_line("Compile: no compile is running.", "dim"); return
-        if getattr(self, "_compile_kind", None) == "vis":
+        kind = getattr(self, "_compile_kind", None)
+        if kind != "compile":
             ask = False
         if ask and self._unsaved_dialog("Compile", "A compile is running.",
                                         "Stop it? The .bsp isn't written until it finishes, and the .map it wrote "
@@ -29570,8 +29594,7 @@ class edit_EditApp(map_MapApp):
         for p in list(getattr(self, "_compile_procs", [])):
             try: p.kill()
             except OSError: com_swallowed()
-        self._log_line("Recompute vis: stopping." if getattr(self, "_compile_kind", None) == "vis"
-                       else "Compile: stopping.", "dim")
+        self._log_line({"vis": "Recompute vis", "seams": "Light seams"}.get(kind, "Compile") + ": stopping.", "dim")
 
     def _edit_compile_undo(self, undo):
         """Put back what a stopped compile wrote: a file it made is deleted, one it replaced
@@ -30008,6 +30031,10 @@ class edit_EditApp(map_MapApp):
         if m.startswith("mohaa-edit-vis\n"):
             body = m.split("\n", 1)[1]
             self._page_requests.append(lambda b=body: self._edit_vis(b))
+            return True
+        if m.startswith("mohaa-edit-seams\n"):
+            body = m.split("\n", 1)[1]
+            self._page_requests.append(lambda b=body: self._edit_seams(b))
             return True
         if m == "mohaa-edit-compile-stop":
             # Esc pressed again while "Stop it?" is open (or before it opens) asks only once

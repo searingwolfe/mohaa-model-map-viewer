@@ -17,6 +17,7 @@ menu with its own settings, logs and folders; those were folded into the Map Vie
 |---|---|
 | `bin/mohaa_map_edit.py` | The editor mode. `EditApp` subclasses `mohaa_map_launcher.MapApp` and is the class the Map Viewer runs (`mohaa_map_launcher.py`'s `__main__`). `EDITOR_LABEL` gives the window its View → Edit map item and button (`App._editor_set`, `_editor_hash`); a cached page is reused only when it is newer than the editor's own files too (`_html_current`). Always: the File menu (New map..., which turns the mode on, and Compile map...), the level script's reading and saving (`_edit_scr_*`), the texture browser's list and pictures (`_edit_texlist`, `_edit_tex`), the recovery file and close question with brush changes (`_modify_backup`, `_close_ask`) and its page messages (`_page_message`). |
 | `bin/mohaa_map_editor.js` | The editor's page code. `mohaa_map_view.py` inlines it in every page at the `__EDITOR_JS__` token, at the end of the page script just before `main()` runs; it reads the page's globals and wraps some of Modify's functions (`modTakes`, `modDrawn`, `modBox`, `modPlaceAt`, `doorXf`, `modSets`, `modMapText`... reassigned, each calling the page's own), which is how brush entities join Modify. Its brush, patch and terrain section edits the map's text and rebuilds the scene from it. Dormant until the page's mode is on (`EON()`, `edMode`, registered in `__EDITHOOKS__`): off, `modTakes` takes no new brush entity, `edPickSync` selects nothing and `edMarks` draws only the leak trail; the rows and edits already made keep working. |
+| `bin/mohaa_light_seams.py` | Light seams: finds where baked light jumps between two brushes and tries the cuts that even it out. |
 | `bin/mohaa_compile.py` | Compiling: the game folder for ommap, its steps, the `.bsp` and `.lin` written beside the map. |
 | `bin/ommap/<system>/ommap` | The compiler, built from `tools/ommap` by `tools/build_ommap.py`. |
 | `tests/mohaa_harness.py`, map editor section | New map's room and its check, page names, the editor's code (dormant) in every page, the toggle switching the open page without a rebuild, page messages, which `.scr` the page may write, the Linux pane's early messages, the launcher's side of brush editing (the recovery copy of brush-only work and its check, texture names refused, the close question), and (with `MOHAA_GAMEFOLDER`) a door written into m4l0's `.bsp` keeping its brush model. |
@@ -525,6 +526,75 @@ Not yet the same (details in `tools/ommap/README.md`):
   a portal) m3l1b's full vis takes under 3 minutes on two cores and sees about 15% less
   than fast vis and 12% more than vis run to the end (`tools/ommap/README.md`, Full vis on
   an open map).
+
+## Light seams
+
+`bin/mohaa_light_seams.py`, and `LS`, `lsAsk`, `MOHAA_SEAMS`, `lsCut`, `lsSelect` in the editor's page
+code. The row is in `$world`'s card (`infoWorld`, wrapped by the editor).
+
+- **Why light jumps.** The bsp step gives each flat face its own light points: every 32 units, or half the
+  face's size on a side shorter than 64, starting at a multiple of that. The game blends between them. Two
+  brushes in one flat wall are two faces; where their points don't coincide along the line where they meet,
+  each side shows another blend.
+- **Finding.** `find_seams` takes the faces of one wall with one texture, follows the lines two of them share,
+  and compares the light every 4 units as the game would show it. A jump counts by its length and by the part
+  of the brighter side it is, and only where both sides can be seen.
+  - Editors mark nearly every detail brush as translucent, so that says nothing. `WallIndex.hides` takes such a
+    brush for solid when its textures are on unmarked brushes too.
+  - The compiler adds points to a face's outline, along its edges and now and then in the middle.
+    `_true_corners` takes them out; with them one seam looked like several too short to count.
+- **Which cuts can work.** Both sides show the same light when they have the same distance between points
+  along the line, and each either has points right on the line or the same distance across it too. A
+  piece's points lie at the multiples of that distance (32, or half the piece's width where that is less), so the
+  cuts that give this can be worked out: `_ladder` (pieces that get wider away from the line), `_splits` (a
+  piece cut evenly) and both brushes cut alike a few units beside the end (`DODGE`). `ways_for` puts them together
+  along and across the line, through the whole brush or only in the strip beside the seam. `slabs_for` has them
+  only in a slab behind the wall, for a brush whose other sides would suffer: a long ceiling with a seam on its
+  narrow end, say.
+- **Trying them.** Whether a light point ends up in the dark is only known once it is lit. How a brush is lit
+  doesn't depend on how the one beside it is cut, so each copy of the map tries one way of every brush
+  (`light_new_ways`), up to 64 copies a round, and `choose` works out which ways go together: two brushes that
+  meet are picked as a pair, and where a pair stays stuck, `_loosen` cuts it as suits the two and lets the
+  brushes beside them follow.
+  - A wall nobody cut can get another visible shape beside a cut, and other light points with it. What that
+    spoils counts against the nearest cut (`_take`).
+  - `check` then compiles the whole map with the ways chosen. Now and then a brush does depend on a cut beside
+    it: a light point that lay inside a pillar and now lies right on the cut through it stays black.
+    `_learn` holds that against the cut, in every way that has it, and `choose` goes again; what still isn't
+    better is put back.
+  - The next round tries more ways at the seams left, slabs too, on top of the cuts made and instead of them.
+    When one is still left at the end, `fix_all` starts once more from the cut map (`_AfterCuts`): a piece can be cut
+    further than the whole brush could be at once.
+- **What a cut can spoil.** A light point right against a beam, or between two pieces of a pillar, sees nothing and
+  stays black. `TrueLight` has the same map lit with points 7 units apart, and a spot counts as worse only
+  where it is brighter than anything that one has within 24 units or darker than anything within 8
+  (`SHADE`: a dark spot on a bright wall shows more than light that reaches a bit far), and further off than
+  before. It counts twice as much as a seam (`SPOILED_COSTS`). Not 8 units: brushes end at multiples of 8, and the finer map would have the same black
+  points at their edges.
+- **Compiling the copies.** `MapCopies` prepares the map once as a compile does (the props' collision added), then
+  puts the cuts into that text. bsp and `light -nogrid -novertex` without vis give the same light on the
+  walls as a full compile. The Compile window's switches are used. A brush that isn't in the prepared copy as
+  the page has it (a prop's old collision) is never cut.
+  - In the copies that only try something, the faces already known are marked as unlit between the two steps
+    and the terrain is taken out (`only_these`). The rest get exactly the light they get in the whole map,
+    in a fifth of the time, several copies side by side.
+- **The answer.** `mohaa-edit-seams` with `tag`, `fix`, `own`, `src`, `mapText`; back come the brushes by their
+  place among the world's plane brushes, and for a fix each one's old text and its pieces'. The page checks
+  the count, the old text and that nothing was changed meanwhile, then makes one `edDoMany`.
+- **Measured** (January 2027, 24 cores), on remastered versions of two maps, each as it was before any Fix all and after
+  the old one. No leak, volumes exact, no wall further from its true light by as much as would count as a seam:
+
+  | map | seams before | after | brushes cut | world brushes | time |
+  |---|---|---|---|---|---|
+  | m3l1a | 25 | 0 | 32 | 2061 to 2152 | about 2 min |
+  | m3l1a, after the old Fix all | 10 | 0 | 22 | 2123 to 2169 | 40 s |
+  | m3l1b | 58 | 0 | 88 | 3715 to 3880 | 1 min 55 s |
+  | m3l1b, after the old Fix all | 31 | 0 | 63 | 3781 to 3902 | 1 min 40 s |
+
+  From the page it can take more rounds, as it compiles the map without the props' old collision: the last one came to
+  30 seams, none left and just under 4 minutes, with other work running beside it.
+- **Light detail** in the Compile window is the other way: `-samplesize 16` or `8` for bsp and light. At 8 the
+  same two maps had 4 and 13 seams left with no cut at all, for a `.bsp` half as big again.
 
 ## Surface content and picking faces
 

@@ -463,6 +463,7 @@ Everything Modify does works here too.
 | **New map...** | <kbd>Ctrl</kbd>+<kbd>N</kbd> | Writes a starter `.map`: a sealed 512 x 512 x 256 room with a player start, a deathmatch start and a light. |
 | **Brush entities, static props** | | Doors and triggers get a row in Modify, to change, move and delete them (a `.bsp`'s static props get one with Edit map off too). |
 | **Recompute vis** | | Works out `r_showtris` again after `hint` or `vis` brushes change. |
+| **Light seams** | | In the `$world` window (click the line under the map's name): **Select all** finds every place where the baked light jumps between two brushes of one flat wall, **Fix all** cuts the brushes so it runs on. |
 | **Level script** | | Edit the map's `.scr` in a box over the view, and the page rebuilds. |
 | **Unsaved changes** | | New and changed geometry stays outlined in amber until it is saved. |
 | **Save as .map, Save as .bsp** | | Always write a new file, never over the map you opened. |
@@ -481,7 +482,7 @@ Undo step. Each tool's cursor carries its button's picture, so you can tell whic
 | **⇕ Resize** | Drag a face, corner, edge or patch control point.<br>• With **Grid** off it lands flush on the brush beside it, and the steps get finer as you move closer. |
 | **✥ Move** | Drag, and nudge with **Trim**. |
 | **Copy** (`Alt+C`) | The selection follows the mouse until a click puts it down.<br>• **Turn** (`Alt+Q`) and **Yaw** (`Alt+R`); a turned brush keeps its textures in place (texture lock). |
-| **✂ Clip** | Cut a brush through two or three points, or in one click straight through it as you see it: `Alt+click` vertical, `Alt+Shift+click` horizontal.<br>• **Cut intersects**: the brush selected first cuts through the others it overlaps. They lose the part inside it, split into pieces where one brush can't keep the shape, deleted when wholly inside. |
+| **✂ Clip** | Cut a brush through two or three points, or hold `Alt` to see a vertical slice right through it under the mouse, `Ctrl` a horizontal one: click puts it down, `Enter` cuts.<br>• **Cut intersects**: the brush selected first cuts through the others it overlaps. They lose the part inside it, split into pieces where one brush can't keep the shape, deleted when wholly inside. |
 | **▦ Texture** | Select faces, then fit, turn, mirror, shift or scale their texture, or lay a held one.<br>• **Seamless** runs one texture on across the selected faces that touch, round corners too.<br>• The **eyedropper** takes a surface's texture and tiling, and a brush's surface content and flags.<br>• **Same faces** and **Apply** retexture many brushes at once.<br>• `Shift+click` selects several faces, and `Ctrl` takes the whole brush. |
 | **Angles** | Turn the selection by typing, or with **⟳ Rotate** and **⊕ Axes**. |
 | **Classname** | Make brushes into a crate, door, trigger or other brush entity, and back into the world (`worldspawn`), and **Move into** another entity. |
@@ -514,6 +515,7 @@ Windows, its 64-bit or 32-bit build, whichever your Windows is):
 | **Stopping** | `Esc` stops it, after asking. |
 | **One window** | The button greys out until its window closes, so extra clicks don't open it again. |
 | **Vis** | Full vis takes minutes, not hours, with vis groups and a cap on the work per portal. |
+| **Light detail** | 32 units between light points as in the game's own maps, or 16 or 8 for sharper light and a bigger `.bsp`. |
 
 Every map page carries the editor, so turning Edit map off just hides the Editor section.
 

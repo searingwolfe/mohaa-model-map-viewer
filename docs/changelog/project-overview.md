@@ -26,6 +26,7 @@ Model Viewer and what both share; the Map Viewer has its own notes in
 | `MOH Model-Map Viewer (Windows x86-x64).bat` | Windows entry point for both programs. Uses the py launcher's default Python if it's 3.8+ with tkinter, else the newest suitable one on PATH or in the default install folders (Store aliases skipped); if there is none, asks Y/N to run the installer below. Then a menu picks the program (`bin/mohaa_envcheck.py menu`: 1 Map Viewer, 2 Model Viewer, Up / Down and Enter; exit 11 / 12, 10 to quit), skipped when a `.bsp` / `.map` / `.bak` or `.skd` / `.tik` is dropped on it. Then `mohaa_envcheck.py deps bin\libs --embed --log map|model` (Pillow and the embedded-pane packages vendored into `bin\libs`, WebView2 Runtime reported) and `mohaa_envcheck.py start`, which starts the program without a console and lets the window close once it is open; on an error it pauses once at the end. Generated with the `.sh` from one template by `tools/make_launchers.py` (see [hardening-notes.md](hardening-notes.md)). |
 | `MOH Model-Map Viewer (Linux - Mac OS).sh` | Linux / macOS entry point for both programs: the same steps and the same menu, vendoring into `bin/libs-linux` (`bin/libs-mac`); reopens itself in a terminal when double-clicked in a Linux file manager. Bash 3.2 compatible (macOS). |
 | `bin/mohaa_model_launcher.py`, `bin/mohaa_map_launcher.py` | Both programs, in two files (Model Viewer and shared code; Map Viewer, Map Editor and compiler steps; `bin/mohaa_launcher.py` forwards to the first): the two windows and their editor modes, the model and map page builders, the pak and texture code, the `.bsp` decompiler, the compiler's runner, the Linux pane and the shared hardening helpers. Sections and name prefixes: [layout.md](layout.md) |
+| `bin/mohaa_light_seams.py` | Edit map's Light seams: finds where the baked light jumps between two brushes and tries the cuts that even it out |
 | `bin/mohaa_anim_solver.js`, `bin/mohaa_map_editor.js`, `bin/mohaa_map_fx.js` | Page code put into the pages that are built |
 | `bin/ommap/`, `tools/ommap/`, `tools/build_ommap.py`, `tools/bsp_compare.py` | Edit map's compiler (built from `tools/ommap`) and the `.bsp` comparison tool |
 | `bin/mohaa_envcheck.py` | What the RUN files call: dependency checks and installs into the vendored libs folder (`python -m pip install --target`), verified by importing in a fresh process; the embedded-pane checks (WebView2 on Windows, PySide6 6.11.1 and `libxcb-cursor0` on Linux). |
@@ -121,7 +122,7 @@ Model Viewer and what both share; the Map Viewer has its own notes in
 
 ## Current state
 
-- Version 1.0.391 (the last number counts delivered changes), with both viewers and the Map Editor (Edit map: brushes, patches,
+- Version 1.0.395 (the last number counts delivered changes), with both viewers and the Map Editor (Edit map: brushes, patches,
   terrain, Modify, the level script, Compile with the built-in compiler ommap) and
   SIMULATE's ladder climb and ai_ actor poses. `VIEWER_REV` 84; the Map Viewer's `MAP_VIEWER_REV` 160 and
   `INDEX_VERSION` 12. 1.0.010 added the Map Editor and the compiler; 1.0.011 adds the
@@ -137,6 +138,12 @@ Model Viewer and what both share; the Map Viewer has its own notes in
   terrain patches and keeps new terrain within a .bsp cell's height; 1.0.224 also adds the
   program's logo (window icons and the shortcut helpers) for the first official release (see the
   changelog).
+  1.0.395 has Light seams' Fix all leave next to nothing: it works out which cuts can give both sides the same light;
+  1.0.394 has Clip show a horizontal slice while Ctrl alone is held, as Alt shows a vertical one;
+  1.0.393 says in Clip's help what each held key shows before any click, and its slices also show
+  on a floor, the top of a crate and a side seen at a low angle;
+  1.0.392 finds the places where baked light jumps between two brushes of a flat wall and cuts the
+  brushes so it doesn't (Light seams in $world's window), and has Light detail in the Compile window;
   1.0.391 has Same error for brushes and entities too, on the info card as well, and Select all
   brushes for several entities at once;
   1.0.390 no longer bakes a dark strip on a wall beside a detail pillar or beam;

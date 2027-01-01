@@ -35,7 +35,8 @@ PROGRAMS = {
     # code both share), and the other files are the page code each one puts into what it
     # builds.
     "map": dict(NAME="Map Viewer", EXTS=[".bsp", ".map", ".bak"], LAUNCHER="mohaa_map_launcher.py", MODE="",
-                FILES=["mohaa_map_launcher.py", "mohaa_model_launcher.py", "mohaa_map_editor.js", "mohaa_map_fx.js"]),
+                FILES=["mohaa_map_launcher.py", "mohaa_model_launcher.py", "mohaa_light_seams.py", "mohaa_map_editor.js",
+                       "mohaa_map_fx.js"]),
     "model": dict(NAME="Model Viewer", EXTS=[".skd", ".tik"], LAUNCHER="mohaa_model_launcher.py", MODE="",
                   FILES=["mohaa_model_launcher.py", "mohaa_anim_solver.js"]),
 }

@@ -3535,7 +3535,7 @@ const EDTOOLS=[['select','Select','↖','Click to select; the view and Modify wo
   ['draw','Draw brush','▭','Drag on a floor, wall or ceiling to draw the brush\'s outline on it; let go, move the mouse to set its height, click to make it (Esc cancels).'],
   ['resize','Resize','⇕','Drag a face of a brush to pull it out or push it in; drag a corner or an edge (the white crosses) to reshape it; drag a patch\'s control point. Shift+drag: along the edge; Ctrl+drag: across it, either way square to it (the way the mouse goes first picks); Ctrl+Shift+drag: the whole face grows or shrinks, every edge together; Ctrl+drag a face: it and the opposite face together; Alt+drag on an edge: add a corner in its middle and drag it; Alt+Shift+drag: up and down. With Grid off it stops exactly flush with the brush beside it (outlined green), and moves by less than a unit when you are close.'],
   ['move','Move','✥','Drag a brush, patch or terrain block to slide it across at its height (a brush in a selection of more: all of them); Shift+click: add to the selection. Held while dragging: Shift up and down; Ctrl along the face\'s normal; Ctrl+Shift along one axis; Ctrl+Alt stacked over where it started.'],
-  ['clip','Clip','✂','Click the brush to cut, then two points: the cut runs through them straight through the brush from the face clicked (or, set below, along the line as you see it). A third point tilts it: the cut then passes through all three. With Grid on, the points snap to the grid on the face clicked. The part that stays is tinted red, the cut face cyan, the part cut away a faint outline. Enter cuts, Shift+Enter splits it in two, Tab swaps the side kept. Alt+click cuts right through in one click, a vertical slice as you see it (Alt+Shift: horizontal; with Ctrl as well: exactly along your line of sight). Ctrl+click picks another brush.'],
+  ['clip','Clip','✂','Click the brush to cut, then two points: the cut runs through them straight through the brush from the face clicked (or, set below, along the line as you see it). A third point tilts it: the cut then passes through all three. With Grid on, the points snap to the grid on the face clicked. The part that stays is tinted red, the cut face cyan, the part cut away a faint outline. Enter cuts, Shift+Enter splits it in two, Tab swaps the side kept. Hold Alt to see a vertical slice right through the brush under the mouse, before any click and Ctrl (or Alt+Shift) for a horizontal one; Ctrl+Alt and Ctrl+Alt+Shift stand exactly along your line of sight. A click puts the slice down. Ctrl+click on another brush picks that one.'],
   ['texture','Texture','▦','Click a face to select it (Ctrl+click: the whole brush), to fit, turn, mirror, shift or scale its texture. Take a texture with the eyedropper or Alt+click (or choose one with Browse or tool textures) and each click lays it, until Let go or Esc. Shift+click adds a face to the selection or takes it out, Ctrl+Shift+click a whole brush; neither lays the texture.'],
   ['terrain','Terrain','▲','Click or drag on terrain: cut or fill single triangles, raise or lower ground, flatten or smooth it.']];
 // The selection is only what Modify changes (point entities, path nodes, a .bsp's static
@@ -3656,13 +3656,13 @@ function edTrimHelp(){
 // the help under the tool buttons (keys in the accent colour), after the selection or a copy changes
 function edHelpSync(){const th=$('edToolHelp');if(th)th.innerHTML=helpLinesHtml(edHelp());}
 // Clip's help lines for its held-key cuts (a line for each, so every key shows in the accent
-// colour) and the Cut intersects button, shown whichever point the cut is at. Vertical and
-// horizontal are as seen on the screen: looking steeply down, Alt+Shift cuts straight down too,
-// from left to right
-const ED_CLIP_PICK_TIP='Ctrl+click: select a different brush';
-const ED_CLIP_ALT_TIPS=['Alt+click: vertical slice as you see it, right through the brush in one click',
-  'Alt+Shift+click: horizontal, as you see it','Ctrl+Alt+click: vertical slice exactly along your line of sight',
-  'Ctrl+Alt+Shift+click: horizontal slice exactly along your line of sight','Hold the keys: the cut shows before you click'];
+// colour) and the Cut intersects button, shown whichever point the cut is at. The slices show as
+// soon as the keys are held; a click only puts one down. Vertical and horizontal are as seen on
+// the screen: looking down on a floor, Alt+Shift cuts straight down too, from left to right
+const ED_CLIP_PICK_TIP='Ctrl+click another brush: select that one instead';
+const ED_CLIP_ALT_TIPS=['Hold Alt: shows a vertical slice under the mouse, no click needed','Hold Ctrl (or Alt+Shift): shows a horizontal slice',
+  'Hold Ctrl+Alt: vertical, exactly along your line of sight','Hold Ctrl+Alt+Shift: horizontal, exactly along your line of sight',
+  'Click while holding them: puts that slice down; then Enter cuts'];
 const ED_CLIP_ADD_TIP='Shift+click: add to the selection or take out';      // before the first point only: after it, a point goes down
 const ED_CLIP_ESC_TIP='Esc: start over';
 const ED_CLIP_IX_TIP='Cut intersects: with 2 or more brushes selected (Select tool, Shift+click), the one selected first cuts away where the others overlap it';
@@ -3696,8 +3696,8 @@ function edHelp(){
     return n===0?'Click the first point of the cut'+(GRID.on?' (it snaps to grid '+gridSize()+' on the face)':'')+'.\n'+B(...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP,ED_CLIP_ADD_TIP,ED_CLIP_IX_TIP):
       n===1?'Click the second point: the cut runs through both points, '+(ED.clipMode==='eye'?'along the line as you see it (from an angle it slants through the brush).':'straight through the brush from the face the first point is on.')+'\n'+B(...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP,ED_CLIP_ESC_TIP,ED_CLIP_IX_TIP):
       n===2?'Make the cut (the red part stays, the cyan face is the cut).\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','Or click a third point: the cut then passes through all three (one on another face tilts it)',ED_CLIP_ESC_TIP,...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP):
-      ED.clip&&ED.clip.alt?'One-click cut (Alt) through the point clicked, right through the brush.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','A click starts over with points',ED_CLIP_ESC_TIP,...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP):
-      'Three points: the cut passes through all of them.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','A fourth click starts over with a new first point',ED_CLIP_ESC_TIP,...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP);}
+      ED.clip&&ED.clip.alt?'The slice is down, right through the brush (the red part stays, the cyan face is the cut). Enter makes the cut.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','Click: starts over with points',ED_CLIP_ESC_TIP,...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP):
+      'Three points: the cut passes through all of them.\n'+B('Enter: cut','Shift+Enter: split in two','Tab: keep the other side','Click: starts over with a new first point',ED_CLIP_ESC_TIP,...ED_CLIP_ALT_TIPS,ED_CLIP_PICK_TIP);}
   if(t==='terrain'){const m=ED.terr;
     if(m==='paint')return'Click a terrain cell (512 x 512) to give it the Texture box\'s texture.\n'+B('Alt+click: take the texture under the mouse','Hold Ctrl: see every triangle of the cell, cut-away ones too','Ctrl+click: texture the whole cell and fill its holes');
     if(m==='fill')return'Click a terrain cell to fill all its holes at once (the green outlines show them), or drag across many: each cell whose middle is in the area.\n'+B('With "reshape", the filled ground is worked out to meet the ground round it, all the cells together','The Fill holes button does every selected block at once','Fill gaps adds new cells where there is no terrain');
@@ -5339,7 +5339,7 @@ window.addEventListener('mousedown',e=>{
     else if(ED.tool==='resize')took=edShiftPick(x,y,e,false,(a,b,ev)=>edGrabDown(a,b,ev)||edResizeDown(a,b,ev));
     else if(ED.tool==='texture')took=edPaintDown(x,y,e);
     else if(ED.tool==='move')took=edMoveDown(x,y,e);
-    else if(ED.tool==='clip'){edClipCtrl=e.ctrlKey||e.metaKey;took=e.altKey?edClipAltDown(x,y,e):(ED.clip&&ED.clip.pts.length)?edClipDown(x,y):edShiftPick(x,y,e,false,(a,b)=>edClipDown(a,b));}
+    else if(ED.tool==='clip'){edClipCtrl=e.ctrlKey||e.metaKey;took=e.altKey||(edClipCtrl&&edClipSliceKeys(edClipMods(e),edHit(x,y)))?edClipAltDown(x,y,e):(ED.clip&&ED.clip.pts.length)?edClipDown(x,y):edShiftPick(x,y,e,false,(a,b)=>edClipDown(a,b));}
     else if(ED.tool==='terrain'){
       // Shift only selects (terrain blocks, or a brush to join them to). Drawing a new block is the exception: there it
       // raises the block while dragging. Ctrl takes the whole cell
@@ -7072,13 +7072,20 @@ function edClipSnap(h){
 let _edClipHovT=0,_edClipHovTo=0,_edClipHov=null;
 function edClipHover(x,y,m){
   _edClipHov=null;ED.clipAltPrev=null;_edClipLast=[x,y];
-  // Alt held: the one-click cut it would make there, shown before the click
-  if(m&&m.alt&&ED.tool==='clip'){const h=edHit(x,y),q=edPrimOfHit(h);
-    if(h&&h.point&&(edPrim()||(q&&q.kind===0)))ED.clipAltPrev=edClipAltPts(edClipSnap(h),m,edPrim()?null:q);}
-  else if(ED.tool==='clip'&&ED.clip&&edPrim()&&!(ED.clip.pts.length>=3)){
-    const h=edHit(x,y);if(h&&h.point)_edClipHov=edClipSnap(h);}
+  // Alt or Ctrl held: the slice a click would put down there, shown before the click
+  const next=ED.clip&&edPrim()&&!(ED.clip.pts.length>=3);          // a plain click would put a point down
+  if(ED.tool==='clip'&&(next||(m&&(m.alt||m.ctrl)))){
+    const h=edHit(x,y),q=edPrimOfHit(h),s=edClipSliceKeys(m,h);
+    if(s){if(edPrim()||(q&&q.kind===0))ED.clipAltPrev=edClipAltPts(edClipSnap(h),s,edPrim()?null:q,edClipOwnFace(h));}
+    else if(next&&h&&h.point)_edClipHov=edClipSnap(h);}
   edClipPrev(true);}
 const edClipMods=e=>({alt:!!e.altKey,shift:!!e.shiftKey,ctrl:!!(e.ctrlKey||e.metaKey)});
+// the slice the held keys (edClipMods) ask for at a hit, for edClipAltPts, or null for none. Ctrl
+// alone is the same as Alt+Shift, horizontal, but only over the brush being cut: on any other
+// brush a Ctrl+click picks that one instead
+function edClipSliceKeys(m,h){
+  if(!m||!h||!h.point)return null;if(m.alt)return m;
+  return m.ctrl&&!m.shift&&edClipOnOwn(h)?{alt:true,shift:true,ctrl:false}:null;}
 let _edClipLast=null;
 window.addEventListener('mousemove',e=>{
   if(!EON()||!MAP||ED.tool!=='clip'||EDDRAG||ED.carry||ED.drop)return;
@@ -7092,6 +7099,7 @@ function edClipModKey(e){
   if(!(e.key==='Alt'||e.key==='Shift'||e.key==='Control'||e.key==='Meta'))return;
   if(!EON()||!MAP||ED.tool!=='clip'||EDDRAG||ED.carry||ED.drop)return;
   if(e.type==='keydown'&&e.key==='Alt')e.preventDefault();
+  clearTimeout(_edClipHovTo);              // a move still waiting has the keys from before
   if(_edClipLast)edClipHover(_edClipLast[0],_edClipLast[1],edClipMods(e));}
 window.addEventListener('keydown',edClipModKey,true);
 window.addEventListener('keyup',edClipModKey,true);
@@ -7102,21 +7110,33 @@ window.addEventListener('blur',()=>{if(ED.clipAltPrev){ED.clipAltPrev=null;try{e
 //   Alt+click: on the world's own planes (x, y or z), the one that looks most upright on the
 //     screen: a clean vertical slice as you look at it
 //   Alt+Shift+click: the same, the one that looks flattest: a level slice
+//   (either way not the plane of the face clicked, which would cut nothing off: on a floor or the
+//     top of a crate, Alt+Shift cuts straight down from left to right, and on a crate's side seen
+//     at a low angle, Alt cuts across that side)
 //   Ctrl+Alt+click: exactly along your line of sight, upright on the screen (Ctrl+Alt+Shift: flat)
-// With no brush selected yet, the brush clicked is selected and cut. The cut is shown while Alt
-// is held, before the click; then Enter, Shift+Enter and Tab work as for any cut.
-function edClipAltPts(p,m,q){
+//   Ctrl+click on the brush being cut: as Alt+Shift+click (edClipSliceKeys)
+// With no brush selected yet, the brush clicked is selected and cut. The cut is shown while the
+// keys are held, before the click; then Enter, Shift+Enter and Tab work as for any cut.
+function edClipAltPts(p,m,q,own){
   const a=camAxes();let d1,d2;
   if(m.ctrl){d1=vnorm(vsub(p,cam.pos))||a.f;d2=m.shift?a.r:a.u;}
-  else{const s=m.shift?a.u:a.r;let k=0;for(let i=1;i<3;i++)if(Math.abs(s[i])>Math.abs(s[k]))k=i;
+  else{const s=m.shift?a.u:a.r;let k=-1;
+    for(let i=0;i<3;i++)if(!(own&&Math.abs(own[i])>0.9999)&&(k<0||Math.abs(s[i])>Math.abs(s[k])))k=i;
     d1=[0,0,0];d2=[0,0,0];d1[(k+1)%3]=1;d2[(k+2)%3]=1;}
   const r=v=>v.map(x=>Math.round(x*1000)/1000);
   return{pts:[r(p),r(vadd(p,vscale(d1,64))),r(vadd(p,vscale(d2,64)))],prim:q||null};}
+// whether a hit is on the brush a slice is for: the selected brush, or with none selected the one
+// under the mouse
+function edClipOnOwn(h){const q=edPrimOfHit(h);return!!q&&q.kind===0&&(!edPrim()||q.pr===edPrim());}
+// the plane of the face under the mouse, when it is one of that brush's; null on any other
+function edClipOwnFace(h){
+  if(!edClipOnOwn(h))return null;
+  return h.face>=0&&SC.faceKind&&SC.faceKind[h.face]===0&&SC.facePlane?SC.facePlane[h.face]:null;}
 function edClipAltDown(x,y,e){
   edTurnStop(x,y);
-  const h=edHit(x,y);if(!h||!h.point)return false;
+  const h=edHit(x,y),s=edClipSliceKeys(edClipMods(e),h);if(!s)return false;
   if(!edPrim()){const q=edPrimOfHit(h);if(!q||q.kind!==0)return false;edSelectHit(h);if(!edPrim())return false;}
-  const c=edClipAltPts(edClipSnap(h),edClipMods(e));
+  const c=edClipAltPts(edClipSnap(h),s,null,edClipOwnFace(h));
   ED.clip={pts:c.pts,flip:false,alt:true,eye:cam.pos.map(v=>Math.round(v))};ED.clipAltPrev=null;
   edClipPrev();edPanel();return true;}
 // the cutting face: through the points, keeping the side the flip says
@@ -9338,6 +9358,97 @@ function edVisAsk(){
   const b=$('bEdVis');if(b){b.disabled=true;b.textContent='Computing vis...';}
   flash('Recompute vis: compiling bsp + vis of the map as it is (Esc stops it)');
 }
+// ---- Light seams ($world's window) --------------------------------------------------------
+// Where two brushes with one texture meet in a flat wall and the baked light jumps from one to
+// the other. The launcher finds them on a compiled copy of the map as it is now, and tries the
+// cuts that take them away on more copies (mohaa_light_seams.py); its answer comes to
+// MOHAA_SEAMS. The cuts are made here, all as one change, so one Undo takes them back.
+const LS={tag:'',fix:false,at:[],key:'',rows:null,say:''};
+let _lsN=0;
+// the map is still as it was when the launcher was asked (or its cuts were made)
+const lsSame=()=>LS.at.length===ED.n&&LS.at.every((o,k)=>o===ED.all[k])&&LS.key===modSaveKey();
+// the world's brushes in the order they are written, as the launcher counts them: their numbers here
+function lsWorld(){const L=[];(MAP.ents[0].prims||[]).forEach((pr,bn)=>{if(pr&&pr.kind===0&&pr.d)L.push(bn);});return L;}
+function lsAsk(fix){
+  if(LS.tag)return;
+  if(fix&&!EON()){flash('Fix all cuts brushes: turn on Edit map first');return;}
+  if(!fix&&LS.rows&&lsSame()){lsSelect();return;}
+  edTxFlush();edRemakeFlush();
+  if(MOD.edit>=0)modEditClose(true);
+  if(MOD.trim)modTrim(false);
+  const tag=String(D.srcFile||D.name||'map')+'#s'+Date.now()+'.'+(++_lsN);
+  // a .bsp nothing was changed in is looked at with its own light; anything else is compiled first
+  const own=D.kind==='bsp'&&!ED.n&&!modSets().length&&!modNewEnts().length;
+  if(!post('mohaa-edit-seams\n'+JSON.stringify({tag:tag,fix:fix,own:own,src:D.srcFile||'',mapText:modMapText()}))){
+    flash('Light seams are worked out by the Map Viewer window, which runs the compiler');return;}
+  LS.tag=tag;LS.fix=fix;LS.rows=null;LS.at=edMark();LS.key=modSaveKey();window.LSBUSY=true;
+  LS.say=fix?'Compiling a copy of the map to find the light seams, then trying cuts on more copies. A big map takes a few minutes (Esc stops it).'
+    :own?'Looking at the light of this .bsp...':'Compiling a copy of the map (bsp + light) to look at its light. Esc stops it.';
+  lsDraw();flash('Light seams: '+(fix?'working out the cuts':'looking')+' (Esc stops it)');}
+window.MOHAA_SEAMS_AT=function(turn,left){if(!LS.tag||!LS.fix)return;
+  LS.say='Round '+turn+': '+left+' light seam'+(left===1?'':'s')+' left. Trying cuts on copies of the map (Esc stops it).';lsDraw();};
+window.MOHAA_SEAMS=function(r){
+  if(!LS.tag||!r||r.tag!==LS.tag)return;
+  LS.tag='';window.LSBUSY=false;
+  try{
+    if(!r.ok)throw new Error(r.why||'it didn\'t work');
+    if(!lsSame())throw new Error('the map was changed meanwhile, so press it again');
+    const W=lsWorld(),n=r.seams.length,s=n===1?'':'s';
+    if(W.length!==r.brushes)throw new Error('the brushes couldn\'t be matched to the page\'s');
+    if(LS.fix)lsKeepCard(()=>lsCut(W,r));
+    LS.rows=r.seams;LS.at=edMark();LS.key=modSaveKey();
+    if(!LS.fix)LS.say=n?n+' light seam'+s+' found, the strongest first.':'No light seams: the light runs on wherever two brushes with one texture meet.';
+    lsDraw();
+    if(!LS.fix)lsSelect();
+  }catch(err){LS.rows=null;LS.say='Light seams: '+(err&&err.message||err)+'.';lsDraw();flash(LS.say);}};
+// the cuts the launcher found to help: each brush's text replaced by its pieces'
+function lsCut(W,r){
+  const E=MAP.ents[0].prims,was=r.before,left=r.seams.length,k=r.cuts.length;
+  const ops=r.cuts.map(c=>{const pr=E[W[c.i]],old=D.srcText.slice(pr.ts,pr.te);
+    if(old.replace(/\r/g,'')!==String(c.old).replace(/\r/g,''))throw new Error('a brush isn\'t what the launcher was sent');
+    return{at:pr.ts,del:old,ins:String(c.new).replace(/\r/g,''),sel:null};});
+  LS.say=!was?'No light seams, so nothing to fix.':!k?'None of the cuts tried helps with the '+was+' light seam'+(was===1?'':'s')+' here, so nothing was cut.':
+    was+' light seam'+(was===1?'':'s')+' found, '+left+' left: '+k+' brush'+(k===1?'':'es')+' cut into '+(r.pieces-r.brushes+k)+' pieces (Undo takes it all back). Compile with light to see it.';
+  if(ops.length){edDoMany(ops,'Light seams: '+LS.say);edSelectOpBrushes(ops);}else flash('Light seams: '+LS.say);}
+// $world's window stays open, where it was, over something that changes the selection
+function lsKeepCard(fn){
+  const on=infoMode==='world'&&$('info').classList.contains('on'),top=$('infoBody').scrollTop;
+  try{fn();}finally{if(on){showInfo('world');$('infoBody').scrollTop=top;}}}
+// the brushes on both sides of the seams given (all of them, or one), selected
+function lsSelect(one){
+  const W=lsWorld(),pi=new Map();SC.prims.forEach((p,i)=>{if(p.ent===0)pi.set(p.bn,i);});
+  const L=one?[one]:LS.rows||[],S=new Set();
+  for(const q of L)for(const i of[q.a,q.b])if(pi.has(W[i]))S.add('p'+pi.get(W[i]));
+  if(!S.size){flash('Light seams: '+LS.say);return;}
+  lsKeepCard(()=>{SEL.clear();for(const k of S)SEL.add(k);lastHit=null;selectionChanged();lineDirty=true;requestDraw();});
+  flash(one?'Light '+one.pair.join(' | ')+' at '+fvec(one.at):L.length+' light seam'+(L.length===1?'':'s')+': '+S.size+' brush'+(S.size===1?'':'es')+' selected');}
+const LS_SHOWN=60;
+function lsHtml(){
+  const off=LS.tag||!inHost()?' disabled':'',old=LS.rows&&!lsSame(),no=inHost()?'':'\n\nNeeds the Map Viewer window, which runs the compiler';
+  let h='<h4>Light seams<span class="sp"></span><button class="sm" id="lsSel"'+off+' title="'+esc('Find every place where two brushes with the same texture meet in one flat wall and the baked light jumps between them, and select those brushes. A copy of the map as it is now is compiled to look at (a .bsp without changes is looked at as it is). Nothing is saved'+no)+'">Select all</button> '+
+    '<button class="sm" id="lsFix"'+off+' title="'+esc('Cut the brushes at every light seam so the light runs on, with caulk inside the cuts. Different cuts are tried on copies of the map, each compiled and measured, and only those that help are made. Textures stay as they are. One Undo takes it all back. Needs Edit map'+no)+'">Fix all</button></h4>';
+  h+='<div class="note">'+esc(old?'The map has changed since the last look: Select all looks again.':LS.say||
+    'Two brushes can meet in one flat wall and still show different light, because the compiler works the light out at points 32 units apart on each by itself.')+'</div>';
+  if(LS.rows&&!old&&LS.rows.length){const W=lsWorld();
+    h+='<div class="note" style="max-height:150px;overflow:auto">'+LS.rows.slice(0,LS_SHOWN).map((q,i)=>'<div><a class="ek" data-ls="'+i+'" title="Select the two brushes and look at the seam">'+
+      q.pair[0]+' | '+q.pair[1]+'</a> brush '+W[q.a]+(q.a===q.b?'':' and '+W[q.b])+' at '+esc(fvec(q.at))+'</div>').join('')+
+      (LS.rows.length>LS_SHOWN?'<div>and '+(LS.rows.length-LS_SHOWN)+' weaker ones</div>':'')+'</div><div class="note">The numbers are the light (0 to 255) on either side of the seam.</div>';}
+  return h;}
+function lsDraw(){
+  const d=$('cardLs');if(!d)return;
+  d.innerHTML=lsHtml();
+  $('lsSel').onclick=()=>lsAsk(false);$('lsFix').onclick=()=>lsAsk(true);
+  for(const a of d.querySelectorAll('[data-ls]'))a.onclick=()=>{const q=LS.rows&&LS.rows[+a.getAttribute('data-ls')];if(!q||!lsSame()){lsDraw();return;}
+    lsSelect(q);
+    // straight at a wall; at a floor or a ceiling a little from the side the camera is facing from
+    const f=camAxes().f,s=Math.abs(q.n[2])>.9?70/(Math.hypot(f[0],f[1])||1):0;
+    flyLook(q.at,LS_LOOK,[q.at[0]+q.n[0]*200-f[0]*s,q.at[1]+q.n[1]*200-f[1]*s,q.at[2]+q.n[2]*200]);};}
+const LS_LOOK=112;             // how far from it a seam is looked at
+const _infoWorld=infoWorld;
+infoWorld=function(){
+  _infoWorld.apply(this,arguments);
+  const k=$('cardWorldDyn');if(!k||infoMode!=='world')return;
+  const d=document.createElement('div');d.id='cardLs';k.parentNode.insertBefore(d,k);lsDraw();};
 // Shift+Esc: stop a compile that is running (the launcher asks first, and says when none is).
 // Esc alone does it too, through escape() (escJobs), once the transient tools have let go of it.
 window.addEventListener('keydown',e=>{

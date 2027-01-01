@@ -567,6 +567,8 @@ opened in a plain browser shows everything already built into it.
   * The changes go with Save as `.bsp` / `.map` and with Compile. Only the key lines of its block
     change, so its brushes and terrain stay. The lighting keys change the game's look once the map
     is compiled with light.
+  * The card also has **Light seams**, with **Select all** and **Fix all** (see
+    [Edit map](#edit-map)).
 
 It uses the same Python and packages as the Model Viewer, and both can be open at once.
 Press `H` in the viewer or `F1` in the launcher for every shortcut.
@@ -690,6 +692,25 @@ way here.
     stays until the next Recompute vis, so after more changes, run it again.
   * On a `.bsp` it compiles the decompiled map, so some spots can differ a little from the
     `.bsp` even with no changes: run it once before editing to have something to compare with.
+* **Light seams**, in the `$world` window (click the line under the map's name, "decompiled from the
+  .bsp", or Find `$world`), is for places where two brushes meet in one flat wall and still show
+  different light. The compiler works light out at points 32 units apart on each brush by itself and
+  blends between them, so two brushes whose points don't line up come out different along the line
+  where they meet.
+  * **Select all** finds them all, on world brushes with the same texture on both sides, and selects
+    those brushes. It compiles a copy of the map as you see it (bsp and light, about 15 seconds for
+    m3l1b); a `.bsp` without changes is looked at as it is, at once. It works with Edit map off too.
+  * The list under it has the strongest first, with the light on either side (0 to 255). A click on
+    one selects its two brushes and flies there.
+  * **Fix all** (Edit map on) cuts the brushes so the light runs on. It works out which cuts can give both
+    sides the same light, tries many of them on copies of the map, compiled and measured, and keeps only
+    what helps, round after round until nothing is left to gain. A cut that would leave a dark spot
+    beside the seam counts as worse. A map like m3l1b takes two to four minutes on 24 cores. The cuts
+    get caulk inside, everything seen keeps its texture, and one Undo takes them all back.
+  * Now and then a weak one is left, where no cut helps. It stays in the list.
+  * Neither button saves anything or changes the compiler's settings, and Esc stops both. To see the
+    result, compile the map with light.
+  * Brushes of doors, crates and other entities, patches and terrain are left alone.
   * The view's farplane cull takes the map's `farplane` key or the `r_farplane` cvar, not one
     the level script sets.
 * **Level script**: the "level script" link at the top, then **Edit script here...** (a map
@@ -1018,19 +1039,24 @@ way here.
     * The half that stays is tinted red like the selection, the cutting face is cyan and the
       half cut away a faint outline; **Tab** moves the red to the other half.
     * **Enter** cuts, **Shift+Enter** splits it into two brushes. Cuts make any shape: bevels,
-      wedges, stairs, roofs. Ctrl+click picks another brush, Esc takes the points away to start
+      wedges, stairs, roofs. Ctrl+click on another brush picks that one, Esc takes the points away to start
       over. Before the first point, Shift+click adds a brush to the selection or takes it out.
-    * **Alt+click** makes the whole cut in one click, through the point clicked and right through
-      the brush, without finding points on its faces. The cut is shown while Alt is held, before
-      the click; then Enter, Shift+Enter and Tab work as for any cut. With no brush selected, the
-      brush clicked is selected and cut. The help under the tools lists each of these keys.
-      - **Alt+click**: on the world's own x, y or z plane that looks most upright on the screen: a
+    * **Hold Alt or Ctrl** to see a slice right through the brush at the point under the mouse, before any
+      click and without finding points on its faces. A click puts the slice down; then Enter,
+      Shift+Enter and Tab work as for any cut. With no brush selected, the brush under the mouse is
+      the one shown cut, and the click selects it. The help under the tools lists each of these keys.
+      - **Alt**: on the world's own x, y or z plane that looks most upright on the screen: a
         clean vertical slice as you look at it.
-      - **Alt+Shift+click**: the same, the plane that looks flattest: a horizontal slice as you
+      - **Ctrl** (or **Alt+Shift**): the same, the plane that looks flattest: a horizontal slice as you
         look at it. That is a level cut, or, looking steeply down, one straight down that runs
         from left to right on the screen.
-      - **Ctrl+Alt+click**: exactly along your line of sight, upright on the screen
+      - **Ctrl+Alt**: exactly along your line of sight, upright on the screen
         (**Ctrl+Alt+Shift**: flat on the screen).
+      - These slices never lie in the face under the mouse, which would cut nothing off. On a
+        floor or the top of a crate Ctrl cuts straight down, from left to right; on a side seen
+        at a low angle Alt cuts across that side.
+      - Ctrl alone shows its slice only over the brush being cut. Over any other brush there is
+        none, and a Ctrl+click picks that brush instead.
     * Brushes with many faces meeting at very shallow creases (the Make material clips brushes, for
       one) cut anywhere: a cut is checked again exactly before it is refused.
     * **Cut intersects** (beside the 2 points button, on with 2 or more brushes selected) lets
@@ -1509,7 +1535,11 @@ way here.
   2. Each step's switches (hold the mouse over one for what it does).
      * **BSP**: verbose, no curves, no detail brushes, no hint brushes, entities only (the
        entities written into the `.bsp` compiled before: seconds, for lights, spawns or triggers
-       changed), detail as structural.
+       changed), detail as structural, and **Light detail**: the units between the points light is
+       worked out at. It starts at 32, as in the game's own maps, and nothing is passed to the
+       compiler then. 16 and 8 give sharper shadows and far fewer light seams, and a bigger `.bsp`
+       (m3l1b: 11 and 15 MB instead of 10). It is passed to bsp and light both (`-samplesize`),
+       also when typed in one of the boxes for more switches.
      * **VIS**: verbose, passage vis only, merge leafs, vis groups skip the work, ignore the
        farplane, **Vis groups** (on) and **Cap the work per portal** (on).
      * **LIGHT**: verbose, extra detail, no shadows, and **Sun scale**. Ticked, it's 0.82, which

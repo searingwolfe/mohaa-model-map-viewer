@@ -6233,3 +6233,57 @@ look of the walk and the doors should be confirmed by eye in the launcher.
   - The button comes and goes by itself when a change in Modify makes or mends an error.
 - **Select all brushes** beside Copy on the info card with two or more things selected: every brush of
   every brush entity among them, several explosive barrels say. Only the card of a single one had it.
+
+## 1.0.392 (December 2026)
+
+- Version 1.0.392, page revision 273. **Light seams** in the `$world` window (click the line under the map's
+  name): places where two brushes meet in one flat wall and still show different light, because the compiler
+  works light out at points 32 units apart on each brush by itself.
+  - **Select all** finds them and selects the brushes. A copy of the map as it is shown is compiled (bsp and
+    light only); a `.bsp` without changes is looked at as it is. The list has the strongest first, and a click
+    on one selects its two brushes and flies there.
+  - **Fix all** (Edit map on) cuts the brushes so the light runs on. Several ways of cutting are tried at each
+    place on copies of the map, compiled and measured, and only what helps is made: textures stay, the cuts
+    get caulk, one Undo takes them all back. A cut that would leave a dark spot beside the seam counts as worse.
+  - On two big maps it left 8 of 27 and 21 of 57, the weak ones and those where every cut makes a dark strip.
+  - Nothing is saved, the compiler and its settings stay as they are, and Esc stops it.
+  - The code is in a new file, `bin/mohaa_light_seams.py`; the RUN files check that it is there.
+- **Light detail** in the Compile window's BSP box: 32 units between light points, as in the game's own maps and
+  as before, or 16 or 8 for sharper light, fewer seams and a bigger `.bsp`. Nothing is passed to the compiler
+  at 32.
+  - `-samplesize` typed for bsp or light alone is passed to both now. The light step stopped with a "Mesh
+    lightmap miscount" when only one had it.
+  - The tooltips said the compiler's own value is 16; it is 32.
+
+## 1.0.393 (January 2027)
+
+- Version 1.0.393, page revision 274. Clip's help under the tools says what each held key shows: **Hold Alt** a
+  vertical slice under the mouse, **Hold Alt+Shift** a horizontal one, with Ctrl as well exactly along the line of
+  sight, all before any click. It had listed them as clicks ("in one click"), though a click only puts the slice
+  down and Enter cuts. The Clip button's tooltip says the same.
+- Alt+Shift showed nothing over a floor or the top of a crate, and Alt nothing over a side seen at a low angle:
+  the slice lay exactly in the face under the mouse, where it cuts nothing off. It takes the next best direction
+  there, so Alt+Shift cuts straight down from left to right, and Alt across that side.
+
+## 1.0.394 (January 2027)
+
+- Version 1.0.394, page revision 275. With Clip, holding **Ctrl** alone shows a horizontal slice under the mouse, as
+  Alt alone shows a vertical one. A click puts it down, Enter cuts. Alt+Shift does the same as before.
+  - It shows over the brush being cut (with none selected, over any brush). Ctrl+click on another brush still
+    picks that one; on the brush already picked it used to do nothing but clear the points.
+- A slice could stay on the screen after its key was let go while the mouse was moving, until it moved again.
+
+## 1.0.395 (January 2027)
+
+- Version 1.0.395, page revision 276. **Light seams**' **Fix all** finishes the job where it used to leave a
+  third of the seams. On remastered versions of m3l1a and m3l1b, 25 and 58 seams came down to none, and so did the 10
+  and 31 still there after the old Fix all.
+  - It works out which cuts can give both sides of a seam the same light, where it used to try seven fixed ways of
+    cutting, and tries up to 64 of them a round on copies of the map. Both brushes can be cut alike beside the seam,
+    or only in a strip or a thin slab behind the wall, which leaves a long ceiling or pillar whole.
+  - What a cut does to the walls beside it is measured against the same map lit with much closer points, so a cut that
+    would leave a dark spot there isn't made.
+  - When a seam is left at the end, it starts once more from the cut map by itself.
+  - The copies only light what changed, so more can be tried in less time.
+- **Select all** finds seams it used to miss, on small triangles and mitred corners of door frames and archways, and
+  no longer lists some that are hidden behind a detail brush.
